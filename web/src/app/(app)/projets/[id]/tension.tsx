@@ -124,8 +124,8 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
                 <th colSpan={3} className="border-b border-l border-bordure px-1 py-1 text-center font-semibold">Côté B</th>
                 <th rowSpan={2} className="border-l border-bordure px-2 py-1 text-right align-bottom font-semibold">Total</th>
                 <th rowSpan={2} className="px-2 py-1 text-right align-bottom font-semibold">Moyenne</th>
-                <th rowSpan={2} className="px-1 py-1 text-right align-bottom font-semibold">Ao mm</th>
                 <th rowSpan={2} className="px-2 py-1 text-right align-bottom font-semibold">{fr(vue.borneBasse)} Ao</th>
+                <th rowSpan={2} className="px-1 py-1 text-right align-bottom font-semibold">Ao mm</th>
                 <th rowSpan={2} className="px-2 py-1 text-right align-bottom font-semibold">{fr(vue.borneHaute)} Ao</th>
                 <th rowSpan={2} className="px-2 py-1 align-bottom font-semibold">Verdict</th>
                 {!lecture && <th rowSpan={2} />}
@@ -156,8 +156,8 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
                     <td className="whitespace-nowrap px-1 py-1 text-right font-display text-secondaire">{nb(r.dB)}</td>
                     <td className="whitespace-nowrap border-l border-bordure px-2 py-1 text-right font-display font-bold">{nb(r.m)}</td>
                     <td className="whitespace-nowrap px-2 py-1 text-right font-display">{nb(r.moy)}</td>
-                    <td className="w-16 px-1 py-1"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Ao, ${l.cable}`} value={l.theo} onChange={(e) => majLigne(i, { theo: e.target.value })} /></td>
                     <td className="whitespace-nowrap px-2 py-1 text-right font-display text-secondaire">{nb(r.min)}</td>
+                    <td className="w-16 px-1 py-1"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Ao, ${l.cable}`} value={l.theo} onChange={(e) => majLigne(i, { theo: e.target.value })} /></td>
                     <td className="whitespace-nowrap px-2 py-1 text-right font-display text-secondaire">{nb(r.max)}</td>
                     <td className="whitespace-nowrap px-2 py-1">
                       {r.conforme === null ? <span className="text-attenue">À mesurer</span> : <Badge ton={r.conforme ? "vert" : "rouge"}>{r.conforme ? "Conforme" : "Hors tolérance"}</Badge>}

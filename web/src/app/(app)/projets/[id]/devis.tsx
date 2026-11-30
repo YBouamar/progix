@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -10,6 +10,7 @@ import { formatDate, formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TON_ETAT, type DevisDetail, type DevisListe } from "../../devis/types";
+import { SupprimerDevis } from "../../devis/suppression";
 
 export function DevisProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
   const router = useRouter();
@@ -21,9 +22,10 @@ export function DevisProjet({ projetId, lectureSeule }: { projetId: string; lect
   const [envoi, setEnvoi] = useState(false);
   const sansPdf = liste.filter((d) => d.pdfSigne === false);
 
-  useEffect(() => {
+  const charger = useCallback(() => {
     api<DevisListe>(`/devis?projetId=${projetId}&pageSize=100`).then((r) => setListe(r.items)).catch(() => undefined);
   }, [projetId]);
+  useEffect(() => { charger(); }, [charger]);
 
   async function creer() {
     setEnvoi(true); setErreur("");
@@ -52,8 +54,8 @@ export function DevisProjet({ projetId, lectureSeule }: { projetId: string; lect
       {liste.length === 0 ? <div className="text-[13px] text-attenue">Aucun devis pour ce projet.</div> : (
         <ul className="divide-y divide-bordure">
           {liste.map((d) => (
-            <li key={d.id}>
-              <Link href={`/devis/${d.id}?depuis=projet`} className="flex flex-wrap items-center gap-3 py-2.5 hover:text-marine">
+            <li key={d.id} className="flex items-center gap-1">
+              <Link href={`/devis/${d.id}?depuis=projet`} className="flex flex-1 flex-wrap items-center gap-3 py-2.5 hover:text-marine">
                 <span className="font-display font-bold text-marine">{d.numero} · version {d.version}</span>
                 {d.variante && <span className="text-[13px] font-semibold text-secondaire">{d.variante}</span>}
                 <Badge ton={TON_ETAT[d.etat] ?? "neutre"}>{d.etatLabel}</Badge>
@@ -61,6 +63,7 @@ export function DevisProjet({ projetId, lectureSeule }: { projetId: string; lect
                 <span className="text-[13px] text-secondaire">{formatDate(d.dateDevis)}</span>
                 <span className="ml-auto font-display font-bold">{formatDH(d.totalTTC)} TTC</span>
               </Link>
+              {!lectureSeule && d.supprimable && <SupprimerDevis devis={d} documents={d.documents} onSupprime={charger} />}
             </li>
           ))}
         </ul>

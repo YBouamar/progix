@@ -19,6 +19,7 @@ import { ImpressionDevis, type Controle } from "./impression";
 import { Documents } from "@/components/documents";
 import type { Adapt } from "../../projets/[id]/adapt";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
+import { ConfirmerSuppressionDevis } from "../suppression";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; sys: Record<number, { a: string; g: string }> };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -62,6 +63,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   // Relecture interne : null, ou la décision en cours de saisie (validation, ou refus avec sa remarque).
   const [relecture, setRelecture] = useState<{ valide: boolean; remarque: string } | null>(null);
   const [suppression, setSuppression] = useState(false);
+  const [documentsDevis, setDocumentsDevis] = useState(0);
   // Provenance : « projet » quand on arrive depuis l'onglet des devis de la fiche du projet ; sinon, depuis la liste des devis.
   const depuis = useSearchParams().get("depuis") === "projet" ? "projet" : "liste";
   // Étapes de la fiche : 1, fichiers ADAPT ; 2, chiffrage. Un brouillon pas encore chiffré s'ouvre sur les fichiers.
@@ -184,6 +186,13 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     }
   }
 
+  // Le nombre de documents est relu à l'ouverture : des fichiers ont pu être déposés depuis le chargement de la fiche.
+  async function ouvrirSuppression() {
+    const frais = await api<DevisDetail>(`/devis/${id}`).catch(() => null);
+    setDocumentsDevis(frais?.documents ?? d?.documents ?? 0);
+    setSuppression(true);
+  }
+
   async function supprimerBrouillon() {
     setEnvoi(true); setMessage(null);
     try {
@@ -230,7 +239,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   // Ratio passif commun de l'offre : saisi pour le devis, sinon la moyenne calculée. Une dalle sans ratio propre le reprend.
   const rpCommun = Math.round((lireNombre(f.rpSaisi) > 0 ? lireNombre(f.rpSaisi) : calcul.ratioPassif) * 100) / 100;
   // Même règle que le PDF : les dalles sans surface ne figurent pas sur le devis remis au client.
-  const parDalle = f.lignes.filter((l) => lireNombre(l.surface) > 0).map((l) => ({ ref: l.reference, r: Math.round((lireNombre(l.rpm) || rpCommun) * 100) / 100 }));
+  const parDalle = f.lignes.filter((l) => lireNombre(l.surface) > 0).map((l) => ({ ref: l.emplacement || l.reference, r: Math.round((lireNombre(l.rpm) || rpCommun) * 100) / 100 }));
   const ratiosOffre = parDalle.length > 0 && parDalle.every((x) => x.r === parDalle[0].r)
     ? `${ent(parDalle[0].r, 2)} kg/m²`
     : [`${ent(rpCommun, 2)} kg/m²`, ...parDalle.filter((x) => x.r !== rpCommun).map((x) => `${x.ref} : ${ent(x.r, 2)}`)].join(" ; ");
@@ -310,7 +319,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           {d.actions.dupliquer && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("dupliquer")}>Dupliquer le devis</Button>}
           {d.actions.nouvelleVersion && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("nouvelle-version")}>Nouvelle version</Button>}
           {d.actions.rejeter && <Button size="sm" variant="outline" disabled={envoi} onClick={() => setAnnulation("")}>Rejeter le devis</Button>}
-          {d.actions.supprimer && <Button size="sm" variant="outline" className="text-rouge-texte" disabled={envoi} onClick={() => setSuppression(true)}><Trash2 size={14} aria-hidden />Supprimer le brouillon</Button>}
+          {d.actions.supprimer && <Button size="sm" variant="outline" className="text-rouge-texte" disabled={envoi} onClick={ouvrirSuppression}><Trash2 size={14} aria-hidden />Supprimer le brouillon</Button>}
         </div>
         {brouillon && d.revue?.etat === "refusee" && (
           <div role="alert" className="mt-3 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
@@ -319,9 +328,15 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           </div>
         )}
         {importOuvert && <ImportDevis devisId={d.id} onClose={() => setImportOuvert(false)} onImporter={importer} />}
-        {/* Documents du devis : visibles à toutes les étapes, ils partent avec le devis dans le dossier ZIP. */}
-        <Documents compact key={`plans-${d.etat}`} contexte="plan_principe" cibleId={d.id} lectureSeule={d.etat !== "brouillon"} titre="Documents joints au devis"
-          aide="Plans de principe et autres pièces remises au client avec le devis. Dépôt possible tant que le devis est en brouillon." />
+        {/* Les deux dossiers du devis côte à côte (l'un sous l'autre sur un petit écran). */}
+        <div className="grid gap-x-6 md:grid-cols-2">
+        {/* Dossier de l'offre : remis au client, il part avec le devis dans le dossier ZIP. */}
+        <Documents compact key={`plans-${d.etat}`} contexte="plan_principe" cibleId={d.id} lectureSeule={d.etat !== "brouillon"} titre="Dossier de l'offre" aideVisible
+          aide="Remis au client : plans de principe et autres pièces, mis avec le devis dans le dossier ZIP. Modifiable tant que le devis est en brouillon." />
+        {/* Dossier Phase Devis : documents de travail internes, jamais envoyés au client. */}
+        <Documents compact contexte="devis_travail" cibleId={d.id} titre="Dossier Phase Devis" aideVisible
+          aide="Interne : documents de travail (notes de calcul, échanges, pièces intermédiaires), jamais envoyés au client ni mis dans le dossier ZIP." />
+        </div>
         {d.etat === "valide" && (
           <div className={cn("mt-4 rounded-lg border px-4 py-3", d.pdfSigne === false ? "border-orange-texte/40 bg-orange-fond" : "border-bordure bg-fond")}>
             {d.pdfSigne === false && (
@@ -633,14 +648,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         </label>
       </Modal>
 
-      <Modal open={suppression} onOpenChange={setSuppression} title="Supprimer le brouillon ?"
-        description={`Le brouillon ${d.numero}${d.version > 1 ? `, version ${d.version}` : ""} sera supprimé définitivement. ${d.version > 1 ? "La version précédente reprend son état. " : ""}Un devis envoyé ne se supprime pas : il se rejette.`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setSuppression(false)}>Retour</Button>
-            <Button variant="danger" disabled={envoi} onClick={supprimerBrouillon}>Supprimer le brouillon</Button>
-          </>
-        } />
+      <ConfirmerSuppressionDevis ouvert={suppression} devis={d} documents={documentsDevis} envoi={envoi}
+        onFermer={() => setSuppression(false)} onConfirmer={supprimerBrouillon} />
 
       <Modal open={annulation !== null} onOpenChange={(o) => !o && setAnnulation(null)} title="Rejeter le devis"
         description="Le devis passe à l'état Rejeté et ne pourra plus être modifié."

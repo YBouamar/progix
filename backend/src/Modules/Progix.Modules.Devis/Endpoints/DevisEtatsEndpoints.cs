@@ -75,7 +75,7 @@ public static class DevisEtatsEndpoints
         // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
         envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,
         reviser = d.Etat == EtatsDevis.Brouillon && PeutRevoir(user),
-        supprimer = d.Etat == EtatsDevis.Brouillon && PeutEcrire(user),
+        supprimer = SuppressionDevis.Supprimable(d) && PeutEcrire(user),
         // Dépôt du devis signé et cacheté par le client : après la validation.
         deposerSigne = d.Etat == EtatsDevis.Valide && PeutSigner(user),
         valider = d.Etat == EtatsDevis.Envoye && RolesValidation.Any(user.IsInRole),

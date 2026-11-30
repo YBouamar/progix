@@ -226,6 +226,9 @@ public interface IDevisDocuments
     /// <summary>Contexte de fichiers du devis signé et cacheté par le client, déposé après la validation.</summary>
     public const string ContexteSigne = "devis_signe";
 
+    /// <summary>« Dossier Phase Devis » : documents de travail internes du devis, jamais envoyés au client ni mis dans le dossier ZIP.</summary>
+    public const string ContexteTravail = "devis_travail";
+
     Task<DevisDocument?> DocumentAsync(Guid id, CancellationToken ct = default);
 }
 
@@ -241,14 +244,15 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
 
     /// <summary>
     /// Ratios passifs moyens des conditions de l'offre. Chaque dalle a le sien (le ratio du devis par défaut, ou celui saisi pour elle).
-    /// Tous égaux : un seul ratio (Commun), sans exception. Sinon : le ratio du devis, puis chaque dalle qui en diffère.
+    /// Tous égaux : un seul ratio (Commun), sans exception. Sinon : le ratio du devis, puis chaque dalle qui en diffère,
+    /// désignée par son libellé (emplacement : bloc, immeuble, niveau), ou par sa référence si elle n'en a pas.
     /// </summary>
-    public (decimal Commun, IReadOnlyList<(string Reference, decimal Ratio)> Exceptions) RatiosPassifsOffre
+    public (decimal Commun, IReadOnlyList<(string Libelle, decimal Ratio)> Exceptions) RatiosPassifsOffre
     {
         get
         {
             var commun = Math.Round(RatioPassifAffiche, 2);
-            var parDalle = Lignes.Select(l => (l.Reference, Ratio: Math.Round(l.RatioPassifMoyen ?? commun, 2))).ToList();
+            var parDalle = Lignes.Select(l => (Libelle: string.IsNullOrWhiteSpace(l.Emplacement) ? l.Reference : l.Emplacement, Ratio: Math.Round(l.RatioPassifMoyen ?? commun, 2))).ToList();
             if (parDalle.Count > 0 && parDalle.All(x => x.Ratio == parDalle[0].Ratio)) return (parDalle[0].Ratio, []);
             return (commun, parDalle.Where(x => x.Ratio != commun).ToList());
         }

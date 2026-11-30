@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { TON_ETAT, type DevisListe } from "./types";
+import { SupprimerDevis } from "./suppression";
 
 const PAGE = 20;
 /** Valeur du filtre Ingénieur pour les devis sans ingénieur. */
@@ -163,6 +164,7 @@ export default function DevisPage() {
               <th className="px-5 py-3 font-semibold">État</th>
               <th className="px-5 py-3 font-semibold">Échéance</th>
               <th className="px-5 py-3 text-right font-semibold">Montant TTC</th>
+              <th className="w-10" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -185,6 +187,7 @@ export default function DevisPage() {
                   {a.dalles === 0 ? <Link href={`/projets/${a.projetId}`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet</Link>
                     : aCreer.peutCreer && <Button size="sm" disabled={!!creation} onClick={() => creer(a)}>{creation === a.projetId ? "Création..." : "Créer le devis"}</Button>}
                 </td>
+                <td />
               </tr>
             ))}
             {devis.map((d) => (
@@ -205,10 +208,11 @@ export default function DevisPage() {
                 <td className="px-5 py-3">{d.ingenieur ?? <span className="text-orange-texte">Sans ingénieur</span>}</td>
                 <td className="px-5 py-3 text-secondaire">{d.commercial ?? "Non renseigné"}</td>
                 <td className="px-5 py-3"><Badge ton={TON_ETAT[d.etat] ?? "neutre"}>{d.etatLabel}</Badge></td>
-                <td className="whitespace-nowrap px-5 py-3 text-secondaire">
+                <td className="min-w-[200px] px-5 py-3 text-[13px] text-secondaire">
                   {d.info}{d.alerte && <span className={d.alerte.startsWith("expire") ? "font-semibold text-rouge-texte" : "font-semibold text-orange-texte"}> · {d.alerte}</span>}{d.pdfSigne === false && <span className="font-semibold text-orange-texte"> · devis signé du client à importer</span>}
                 </td>
                 <td className="whitespace-nowrap px-5 py-3 text-right font-display font-bold">{formatDH(d.totalTTC)}</td>
+                <td className="w-10 py-3 pr-3">{d.supprimable && <SupprimerDevis devis={d} documents={d.documents} onSupprime={charger} />}</td>
               </tr>
             ))}
           </tbody>

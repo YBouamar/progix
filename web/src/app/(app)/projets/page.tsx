@@ -4,13 +4,14 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { peutGererProjets, useAuth } from "@/lib/auth";
+import { peutDiriger, peutGererProjets, peutSupprimerProjet, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
 import { ProjetSheet } from "./projet-sheet";
+import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
 
 const PAGE = 20;
@@ -26,6 +27,7 @@ function Projets() {
   const router = useRouter();
   const adresse = useSearchParams();
   const ecriture = peutGererProjets(user);
+  const suppression = peutSupprimerProjet(user);
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
   const [entite, setEntite] = useState("");
@@ -117,37 +119,38 @@ function Projets() {
         <table className="w-full text-left">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
-              <th className="px-4 py-3 font-semibold">Code</th>
-              <th className="px-4 py-3 font-semibold">Libellé et client</th>
-              <th className="px-4 py-3 font-semibold">Ville</th>
-              <th className="px-4 py-3 font-semibold">Créé le</th>
-              <th className="px-4 py-3 font-semibold">Entité</th>
-              <th className="px-4 py-3 font-semibold">Type</th>
-              <th className="px-4 py-3 font-semibold">Ingénieur</th>
-              <th className="px-4 py-3 font-semibold">Statut</th>
-              <th className="px-4 py-3 text-right font-semibold">Dalles</th>
-              <th className="px-4 py-3 text-right font-semibold">Surface</th>
+              <th className="px-3 py-3 font-semibold">Code</th>
+              <th className="px-3 py-3 font-semibold">Libellé et client</th>
+              <th className="px-3 py-3 font-semibold">Ville</th>
+              <th className="px-3 py-3 font-semibold">Créé le</th>
+              <th className="px-3 py-3 font-semibold">Entité</th>
+              <th className="px-3 py-3 font-semibold">Type</th>
+              <th className="px-3 py-3 font-semibold">Ingénieur</th>
+              <th className="px-3 py-3 font-semibold">Statut</th>
+              <th className="px-3 py-3 text-right font-semibold">Dalles</th>
+              <th className="px-3 py-3 text-right font-semibold">Surface</th>
+              {suppression && <th className="w-10" aria-label="Actions" />}
             </tr>
           </thead>
           <tbody>
             {data?.items.map((p) => (
               <tr key={p.id} onClick={() => router.push(`/projets/${p.id}`)}
                 className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", p.supprime && "bg-fond text-secondaire")}>
-                <td className={cn("whitespace-nowrap px-4 py-3 font-display font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</td>
-                <td className="min-w-[240px] px-4 py-3">
+                <td className={cn("whitespace-nowrap px-3 py-3 font-display font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</td>
+                <td className="min-w-[190px] px-3 py-3">
                   <div className="font-semibold">{p.libelle}</div>
                   <div className="text-[13px] text-secondaire">{p.supprime ? p.suppressionInfo : p.client}</div>
                 </td>
-                <td className="px-4 py-3 text-secondaire">{p.ville}</td>
-                <td className="whitespace-nowrap px-4 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
-                <td className="px-4 py-3 font-display">{p.entite}</td>
-                <td className="px-4 py-3 text-secondaire">{p.typeLabel}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td className="px-3 py-3 text-secondaire">{p.ville}</td>
+                <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
+                <td className="px-3 py-3 font-display">{p.entite}</td>
+                <td className="px-3 py-3 text-secondaire">{p.typeLabel}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
+                <td className="whitespace-nowrap px-3 py-3">
                   <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
                   {p.bloque && <Badge ton="rouge" className="ml-1.5">Bloqué</Badge>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-display">
+                <td className="whitespace-nowrap px-3 py-3 text-right font-display">
                   {p.dallesRealisees} sur {p.nbDalles}
                   {/* Part des dalles réalisées : lisible d'un coup d'oeil dans la liste. */}
                   {p.nbDalles > 0 && (
@@ -157,7 +160,8 @@ function Projets() {
                     </span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-display">{formatSurface(p.surface)}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-right font-display">{formatSurface(p.surface)}</td>
+                {suppression && <td className="w-10 py-3 pr-3">{!p.supprime && <SupprimerProjet projet={p} direction={peutDiriger(user)} onSupprime={charger} />}</td>}
               </tr>
             ))}
           </tbody>

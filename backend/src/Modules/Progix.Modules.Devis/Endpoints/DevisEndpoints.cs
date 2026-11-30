@@ -139,7 +139,7 @@ public static class DevisEndpoints
 
         // Liste filtrée par état, texte, projet, commercial, date du devis et ingénieur ; « sansIngenieur » ajoute à l'ingénieur choisi
         // les devis qui n'en ont pas (vue d'un ingénieur : les siens et ceux à prendre), ou les montre seuls.
-        g.MapGet("/", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers,
+        g.MapGet("/", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user,
             string? etat, Guid? projetId, string? q, Guid? ingenieur, bool? sansIngenieur, Guid? commercial, DateOnly? du, DateOnly? au, int page = 1, int pageSize = 20) =>
         {
             await db.ExpirerAsync();
@@ -173,6 +173,10 @@ public static class DevisEndpoints
             var sansSigne = new HashSet<Guid>();
             foreach (var v in rows.Where(r => r.Etat == EtatsDevis.Valide))
                 if (await fichiers.NombreAsync(IDevisDocuments.ContexteSigne, v.Id) == 0) sansSigne.Add(v.Id);
+            // Brouillons supprimables : leurs documents, pour avertir avant de les perdre avec le devis.
+            var documents = new Dictionary<Guid, int>();
+            foreach (var v in rows.Where(SuppressionDevis.Supprimable))
+                documents[v.Id] = await NombreDocumentsAsync(fichiers, v.Id);
             return Results.Ok(new
             {
                 items = rows.Select(d =>
@@ -187,6 +191,8 @@ public static class DevisEndpoints
             info = DevisEtatsEndpoints.Info(d), alerte = DevisEtatsEndpoints.Alerte(d),
                         avancement = Avancement(d, avecFichiers.GetValueOrDefault(d.ProjetId)),
                         pdfSigne = d.Etat == EtatsDevis.Valide ? !sansSigne.Contains(d.Id) : (bool?)null,
+                        supprimable = SuppressionDevis.Supprimable(d) && DevisEtatsEndpoints.PeutEcrire(user),
+                        documents = documents.GetValueOrDefault(d.Id),
                     };
                 }),
                 total, page, pageSize,
@@ -322,13 +328,14 @@ public static class DevisEndpoints
             return Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        // Suppression d'un brouillon (jamais émis : ni envoyé ni signé). Un brouillon qui avait remplacé une version la rend à son état d'avant.
+        // Suppression d'un brouillon sans chiffrage (jamais émis : ni envoyé ni signé). Un brouillon qui avait remplacé une version la rend à son état d'avant.
         g.MapDelete("/{id:guid}", async (Guid id, DevisDbContext db, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return Conflit("Seul un brouillon se supprime : un devis envoyé ne se supprime pas, il se rejette avec un motif.");
+            if (!SuppressionDevis.SansDonnees(d)) return Conflit("Ce brouillon est déjà chiffré (ratios, ancrages ou gaines saisis sur des dalles) : seul un brouillon sans chiffrage se supprime.");
             if (d.Version > 1 && await db.Devis.FirstOrDefaultAsync(x => x.Entite == d.Entite && x.Numero == d.Numero && x.Version == d.Version - 1) is { } precedente
                 && ValidationDevis.EtatAvantRemplacement(precedente) is { } etat)
             {
@@ -428,6 +435,10 @@ public static class DevisEndpoints
     internal static async Task<bool> Exonere(ProjetResume projet, IPartenairesLookup partenaires) =>
         (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId)?.ExonereTva ?? false;
 
+    /// <summary>Documents du devis : Dossier de l'offre et Dossier Phase Devis.</summary>
+    internal static async Task<int> NombreDocumentsAsync(IFichiersLookup fichiers, Guid devisId) =>
+        await fichiers.NombreAsync(IDevisDocuments.ContexteDocuments, devisId) + await fichiers.NombreAsync(IDevisDocuments.ContexteTravail, devisId);
+
     internal static async Task<object> Detail(DevisEntete d, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user, DevisDbContext db, IFichiersLookup fichiers)
     {
         var derniere = !await db.Devis.AnyAsync(x => x.Entite == d.Entite && x.Numero == d.Numero && x.Version > d.Version);
@@ -457,6 +468,7 @@ public static class DevisEndpoints
             revue = d.Etat == EtatsDevis.Brouillon ? new { etat = d.RevueEtat, par = d.RevuePar, le = d.RevueLe, remarque = d.RevueRemarque } : null,
             // Devis validé : le devis signé et cacheté par le client est-il déposé ? Tant que non, une alerte reste affichée.
             pdfSigne = d.Etat == EtatsDevis.Valide ? await fichiers.NombreAsync(IDevisDocuments.ContexteSigne, d.Id) > 0 : (bool?)null,
+            documents = await NombreDocumentsAsync(fichiers, d.Id),
             actions = DevisEtatsEndpoints.Actions(d, user, derniere),
             historique = d.Evenements.OrderByDescending(e => e.CreatedAt).Select(e => new { quand = e.CreatedAt, quoi = e.Quoi, qui = e.Qui }),
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new

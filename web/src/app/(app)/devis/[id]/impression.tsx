@@ -119,7 +119,7 @@ export function ImpressionDevis({ d, controles, modifie, occupe, onEnvoyer, onSi
 
         <section className="flex flex-col gap-3 rounded-xl border border-bordure bg-white p-5">
           <h3 className="text-[15px] font-bold">Dossier du devis</h3>
-          <p className="text-[13px] text-secondaire">Un fichier ZIP avec le devis, ses conditions d&apos;offre et les documents joints au devis.</p>
+          <p className="text-[13px] text-secondaire">Un fichier ZIP avec le devis, ses conditions d&apos;offre et le dossier de l&apos;offre. Le Dossier Phase Devis n&apos;y figure pas.</p>
           {apercu
             ? <a href={`/api/devis/${d.id}/dossier.zip`} className={LIEN}><FileDown size={16} />Télécharger le dossier (ZIP)</a>
             : <Button variant="outline" disabled title={brouillon ? "Enregistrez d'abord le brouillon" : "Le devis doit d'abord être signé"}><FileDown size={16} />Télécharger le dossier (ZIP)</Button>}

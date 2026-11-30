@@ -5,7 +5,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Devis.Infrastructure;
 
-/// <summary>Plans de principe joints à un devis : déposés tant que le devis est en brouillon, par les rôles qui voient les devis.</summary>
+/// <summary>« Dossier de l'offre » : plans de principe et pièces remis au client avec le devis, mis dans le dossier ZIP. Déposés tant que le devis est en brouillon.</summary>
 public class FichiersDevis(DevisDbContext db) : IContexteFichiers
 {
     public const string Nom = IDevisDocuments.ContexteDocuments;
@@ -18,6 +18,6 @@ public class FichiersDevis(DevisDbContext db) : IContexteFichiers
     {
         var d = await db.Devis.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
         if (d is null) return "Devis introuvable.";
-        return d.Etat == EtatsDevis.Brouillon ? null : "Les plans de principe se déposent tant que le devis est en brouillon. Créez une nouvelle version pour les changer.";
+        return d.Etat == EtatsDevis.Brouillon ? null : "Le dossier de l'offre se modifie tant que le devis est en brouillon. Créez une nouvelle version pour le changer.";
     }
 }

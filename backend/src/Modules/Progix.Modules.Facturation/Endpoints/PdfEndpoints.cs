@@ -132,7 +132,8 @@ public static class PdfEndpoints
                 }
                 await Ajouter($"{nom}.pdf", DocumentsPdf.Devis(d, p, client, e, lien, DocumentsPdf.PartieDevis.DevisSeul));
                 await Ajouter($"{nom}-conditions-offre.pdf", DocumentsPdf.Devis(d, p, client, e, lien, DocumentsPdf.PartieDevis.ConditionsSeules));
-                // Documents joints au devis, du plus ancien au plus récent ; deux fichiers du même nom gardent chacun leur place.
+                // Dossier de l'offre, du plus ancien au plus récent ; deux fichiers du même nom gardent chacun leur place.
+                // Le Dossier Phase Devis (documents de travail internes) n'y entre jamais.
                 var pris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var f in (await fichiers.ListerAsync(IDevisDocuments.ContexteDocuments, id, null, ct)).Reverse())
                 {
@@ -140,7 +141,7 @@ public static class PdfEndpoints
                     var propre = NomDeFichier(f.Nom);
                     var chemin = propre;
                     for (var n = 2; !pris.Add(chemin); n++) chemin = $"{Path.GetFileNameWithoutExtension(propre)} ({n}){Path.GetExtension(propre)}";
-                    await Ajouter($"documents/{chemin}", lu.Contenu.ToArray());
+                    await Ajouter($"Dossier de l'offre/{chemin}", lu.Contenu.ToArray());
                 }
             }
             return Results.File(tampon.ToArray(), "application/zip", NomDossierDevis(d.Numero, p.Libelle) + ".zip");

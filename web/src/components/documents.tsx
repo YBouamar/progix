@@ -14,8 +14,10 @@ type Liste = { peutDeposer: boolean; imagesSeulement?: boolean; tailleMax: numbe
 const extension = (nom: string) => (nom.includes(".") ? nom.split(".").pop()!.slice(0, 4).toUpperCase() : "?");
 
 /** Dépôt et liste de fichiers rattachés à un objet (projet, étape, version de plan). */
-export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents", aide, categorie, compact, onChange }: {
+export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents", aide, aideVisible, categorie, compact, onChange }: {
   contexte: string; cibleId: string; lectureSeule?: boolean; titre?: string; aide?: string; categorie?: string; compact?: boolean;
+  /** En mode compact, affiche quand même l'aide sous le titre (dossiers dont le rôle doit se lire d'un coup d'œil). */
+  aideVisible?: boolean;
   /** Appelé après un dépôt ou une suppression réussis. */
   onChange?: () => void;
 }) {
@@ -68,6 +70,7 @@ export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents"
   return (
     <div className={compact ? "mt-3" : "mt-5 rounded-xl border border-bordure bg-white p-6"}>
       <h3 className={compact ? "mb-1.5 text-[13px] font-semibold text-secondaire" : "mb-4 text-[15px] font-bold"}>{titre} <span className="font-display text-attenue">{liste.length}</span></h3>
+      {compact && aideVisible && aide && <p className="-mt-1 mb-1.5 text-[12px] text-attenue">{aide}</p>}
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
 
       {!lectureSeule && regles.peutDeposer && (

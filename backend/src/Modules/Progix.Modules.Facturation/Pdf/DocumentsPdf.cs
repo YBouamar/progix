@@ -161,7 +161,7 @@ public static class DocumentsPdf
             var calcule = d.RatioPassifSaisi is not > 0 && commun == Math.Round(d.RatioPassifMoyen, 2) && d.Lignes.All(l => l.RatioPassifMoyen is null);
             var texte = $"Ratio moyen des aciers passifs : {commun.ToString("N2", fr)} kg/m²" + (calcule ? ", moyenne pondérée par la surface des dalles" : "") + " (sans gaines et sans poutres BA)";
             // Les dalles dont le ratio diffère suivent le ratio commun.
-            if (exceptions.Count > 0) texte += " ; " + string.Join(" ; ", exceptions.Select(x => $"dalle {x.Reference} : {x.Ratio.ToString("N2", fr)} kg/m²"));
+            if (exceptions.Count > 0) texte += " ; " + string.Join(" ; ", exceptions.Select(x => $"dalle {x.Libelle} : {x.Ratio.ToString("N2", fr)} kg/m²"));
             Puce(texte + ".");
         }
         Puce("Quantités : mesurées selon le plan ; seules les ouvertures entourées par des supports (voiles ou poutres) seront déduites.");

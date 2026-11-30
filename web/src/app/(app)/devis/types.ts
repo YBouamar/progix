@@ -5,6 +5,10 @@ export type DevisListItem = {
   avancement: { titre: string; detail: string | null; etape: 1 | 2 | 3 };
   /** Devis validé : le devis signé et cacheté par le client est-il déposé ? Null hors devis validé. */
   pdfSigne: boolean | null;
+  /** Brouillon sans chiffrage que l'utilisateur peut supprimer. */
+  supprimable: boolean;
+  /** Documents du brouillon supprimable (Dossier de l'offre et Dossier Phase Devis), perdus avec lui. */
+  documents: number;
 };
 
 export type DevisListe = {
@@ -32,6 +36,8 @@ export type DevisDetail = {
   /** Relecture interne du brouillon (null hors brouillon) : etat vaut null (à faire), « validee » ou « refusee ». */
   revue: { etat: "validee" | "refusee" | null; par: string | null; le: string | null; remarque: string | null } | null;
   pdfSigne: boolean | null;
+  /** Documents du devis : Dossier de l'offre et Dossier Phase Devis. */
+  documents: number;
   actions: {
     modifier: boolean; trame: boolean; envoyer: boolean; envoyerPret: boolean; reviser: boolean; supprimer: boolean; deposerSigne: boolean;
     valider: boolean; rejeter: boolean; nouvelleVersion: boolean; dupliquer: boolean;

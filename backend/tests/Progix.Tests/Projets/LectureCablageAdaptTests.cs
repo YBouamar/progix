@@ -60,6 +60,19 @@ public class LectureCablageAdaptTests
             foreach (var t in textes) Doc.Entities.Add(new MText { Layer = c, Value = t, InsertPoint = new XYZ(0, 0, 0) });
         }
 
+        /// <summary>Câble tracé en courbe (SPLINE de degré 3, droite en plan), de (x1, y) à (x2, y) : autre réglage d'export d'ADAPT.</summary>
+        public void Courbe(double x1, double x2, double y)
+        {
+            var sp = new Spline { Layer = Calque("Tendon"), Degree = 3 };
+            for (var i = 0; i < 4; i++) sp.ControlPoints.Add(new XYZ(x1 + (x2 - x1) * i / 3, y, 0.1));
+            foreach (var k in new double[] { 0, 0, 0, 0, 1, 1, 1, 1 }) sp.Knots.Add(k);
+            Doc.Entities.Add(sp);
+        }
+
+        /// <summary>Étiquette sur le calque « _Tendon_Text », avec la longueur et l'allongement : « #n;S=torons;L9.410;Elong=60 ».</summary>
+        public void EtiquetteTexte(int numero, int torons, double longueur, double x, double y) =>
+            Doc.Entities.Add(new MText { Layer = Calque("Tendon_Text"), Value = $"\\FSTANDARD.shx;#{numero};S={torons};L{longueur.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)};Elong=60", InsertPoint = new XYZ(x, y, 0) });
+
         public MemoryStream Flux()
         {
             var m = new MemoryStream();
@@ -188,6 +201,50 @@ public class LectureCablageAdaptTests
         Assert.Equal("Mk4-847-HY-10-26", p.Reference);
         Assert.Equal("PLAN DE CABLAGE SUIVANT X", p.Titre);
         Assert.Equal("PH- RDC", p.Niveau);
+    }
+
+    /// <summary>
+    /// Export ADAPT avec câbles en courbes et étiquettes « #n;S=torons;L… » sur le calque « _Tendon_Text », posées dans l'axe environ 3 m
+    /// après le bout du câble. Deux câbles courts voisins : l'extrémité la plus proche de l'étiquette du 20 est celle du 21 ;
+    /// la longueur annoncée départage.
+    /// </summary>
+    [Fact]
+    public void Courbes_et_etiquettes_avec_longueur()
+    {
+        var d = new Dessin();
+        d.Courbe(0, 9.41, 0.4);                          // câble 20
+        d.Courbe(0, 10.64, 0);                           // câble 21
+        d.Courbe(0, 21.93, 3);                           // câble 22
+        d.EtiquetteTexte(20, 1, 9.41, 12.17, 0.43);
+        d.EtiquetteTexte(21, 1, 10.64, 13.32, 0.02);
+        d.EtiquetteTexte(22, 2, 21.93, 24.95, 3.03);     // à plus de 3 m du bout, confirmée par sa longueur
+        var p = Lire(d);
+        Assert.True(p.Erreurs.Count == 0, string.Join(" | ", p.Erreurs));
+        Assert.Empty(p.Avertissements);
+        Assert.Equal([(20, 9.41m), (21, 10.64m), (22, 21.93m)], p.Cables.Select(c => (c.Numero, c.Longueur)).ToArray());
+        Assert.Equal(2, p.Cables.Single(c => c.Numero == 22).Torons);
+    }
+
+    /// <summary>
+    /// Plans réels exportés avec les câbles en courbes (SPLINE) et les étiquettes « #n;S=torons;L…;Elong=… » sur le calque « _Tendon_Text »
+    /// (non versionnés) : dossier donné par PROGIX_DXF_COURBES, sinon le test est ignoré. La longueur lue doit égaler le « L » de l'étiquette.
+    /// </summary>
+    [Fact]
+    public void Plans_reels_cables_en_courbes()
+    {
+        var dossier = Environment.GetEnvironmentVariable("PROGIX_DXF_COURBES");
+        if (string.IsNullOrEmpty(dossier) || !Directory.Exists(dossier)) return;
+        foreach (var f in Directory.GetFiles(dossier, "*.dxf"))
+        {
+            var texte = File.ReadAllText(f, System.Text.Encoding.Latin1);
+            var attendues = System.Text.RegularExpressions.Regex.Matches(texte, @"#(\d+);S=\d+;L([\d.]+)")
+                .ToDictionary(m => int.Parse(m.Groups[1].Value), m => decimal.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+            using var s = File.OpenRead(f);
+            var plan = LectureCablageAdapt.Lire(s, Path.GetFileName(f));
+            Assert.True(plan.Erreurs.Count == 0, string.Join(" | ", plan.Erreurs));
+            Assert.Equal(attendues.Count, plan.Cables.Count);
+            foreach (var c in plan.Cables) Assert.True(Math.Abs(c.Longueur - attendues[c.Numero]) <= 0.05m, $"{Path.GetFileName(f)} #{c.Numero} : {c.Longueur} m lus, {attendues[c.Numero]} m attendus");
+        }
     }
 
     /// <summary>Plans réels de démonstration (non versionnés) : dossier donné par PROGIX_DXF, sinon le test est ignoré.</summary>

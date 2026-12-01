@@ -252,6 +252,11 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("EtageCommun")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<decimal>("MontantHT")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");

@@ -5,6 +5,8 @@ import { api, ApiError } from "@/lib/api";
 import { formatDate, initiales } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
+import { useAuth } from "@/lib/auth";
+import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
 
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
 type Personne = { id: string; nom: string };
@@ -17,6 +19,9 @@ type Equipe = {
 export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
   const [equipe, setEquipe] = useState<Equipe | null>(null);
   const [erreur, setErreur] = useState("");
+  const [info, setInfo] = useState("");
+  const [nouvelle, setNouvelle] = useState<FonctionPersonnel | null>(null);
+  const { user } = useAuth();
   const base = `/projets/${projetId}/equipe`;
 
   useEffect(() => { api<Equipe>(base).then(setEquipe).catch(() => undefined); }, [base]);
@@ -71,8 +76,28 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
 
   return (
     <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
-      <h3 className="mb-4 text-[15px] font-bold">Équipe</h3>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <h3 className="mr-auto text-[15px] font-bold">Équipe</h3>
+        {/* Ajout rapide d'un ingénieur ou d'un dessinateur (technicien) : administrateur et direction. */}
+        {peutAjouterPersonnel(user) && !lectureSeule && (
+          <>
+            <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("ingenieur"); }}>Nouvel ingénieur</Button>
+            <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("dessinateur"); }}>Nouveau dessinateur</Button>
+          </>
+        )}
+      </div>
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
+      {info && <div role="status" className="mb-3 rounded-lg bg-vert-fond px-4 py-2 text-vert-texte">{info}</div>}
+      {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
+        const fonction = nouvelle;
+        setNouvelle(null);
+        // Un ingénieur créé devient l'ingénieur de réalisation si l'on a ce droit ; sinon il est seulement proposé.
+        if (fonction === "ingenieur" && equipe.droits.ingenieurs) await agir(base, { fonction: "ingenieur", userId: p.id });
+        else setEquipe(await api<Equipe>(base));
+        setInfo(fonction === "ingenieur"
+          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur de réalisation" : " aux ingénieurs"}. Identifiant : ${p.login}.`
+          : `${p.nom} est ajouté aux dessinateurs : il se choisit dans le tableau des dalles. Identifiant : ${p.login}.`);
+      }} />}
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
           <Bloc titre="Ingénieur de réalisation" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />

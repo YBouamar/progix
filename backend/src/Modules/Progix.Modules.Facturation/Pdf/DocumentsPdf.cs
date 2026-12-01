@@ -157,12 +157,17 @@ public static class DocumentsPdf
         if (commun > 0 || exceptions.Count > 0)
         {
             var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
-            // Le ratio calculé (ni saisi pour le devis ni pour une dalle) est présenté comme une moyenne pondérée.
-            var calcule = d.RatioPassifSaisi is not > 0 && commun == Math.Round(d.RatioPassifMoyen, 2) && d.Lignes.All(l => l.RatioPassifMoyen is null);
-            var texte = $"Ratio moyen des aciers passifs : {commun.ToString("N2", fr)} kg/m²" + (calcule ? ", moyenne pondérée par la surface des dalles" : "") + " (sans gaines et sans poutres BA)";
-            // Les dalles dont le ratio diffère suivent le ratio commun.
-            if (exceptions.Count > 0) texte += " ; " + string.Join(" ; ", exceptions.Select(x => $"dalle {x.Libelle} : {x.Ratio.ToString("N2", fr)} kg/m²"));
-            Puce(texte + ".");
+            // Le ratio calculé (ni saisi pour le devis ni pour une dalle commune) est présenté comme une moyenne pondérée.
+            var calcule = d.RatioPassifSaisi is not > 0 && d.Lignes.Where(l => l.EtageCommun).All(l => l.RatioPassifMoyen is null);
+            var valeurs = new List<string>();
+            if (commun > 0) valeurs.Add($"{commun.ToString("N2", fr)} kg/m²" + (calcule ? ", moyenne pondérée par la surface des dalles" : "") + (exceptions.Count > 0 ? " des étages communs" : ""));
+            // Dalles retirées des étages communs : chacune avec son propre ratio, après le ratio moyen.
+            valeurs.AddRange(exceptions.Select(x => $"dalle {x.Libelle} : {x.Ratio.ToString("N2", fr)} kg/m²"));
+            // « (sans gaines et sans poutres BA) » en gras, avant la valeur (décidé le 2026-12-01).
+            var ratio = s.AddParagraph("•  " + (commun > 0 ? "Ratio moyen des aciers passifs " : "Ratio des aciers passifs "));
+            ratio.Format.Font.Size = 9; ratio.Format.LeftIndent = "0.8cm"; ratio.Format.FirstLineIndent = "-0.4cm"; ratio.Format.SpaceBefore = "0.08cm"; ratio.Format.Alignment = ParagraphAlignment.Justify;
+            ratio.AddFormattedText("(sans gaines et sans poutres BA)", TextFormat.Bold);
+            ratio.AddText(" : " + string.Join(" ; ", valeurs) + ".");
         }
         Puce("Quantités : mesurées selon le plan ; seules les ouvertures entourées par des supports (voiles ou poutres) seront déduites.");
         Puce("Modification du prix : ces prix peuvent être modifiés en fonction des cours de la matière première.");

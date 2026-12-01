@@ -74,6 +74,24 @@ public interface IUsagesDalle
 }
 
 /// <summary>
+/// Dalle extraite vers un nouveau projet (décidé le 2026-12-01) : chaque module fait suivre ce qui appartient à la dalle
+/// (dépenses de la dalle en facturation). Les devis de l'ancien projet sont traités par <see cref="IUsagesDalle.RetirerAsync"/>.
+/// </summary>
+public interface IDeplacementDalle
+{
+    Task DeplacerAsync(Guid dalleId, ProjetResume nouveau, string par, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Ce qui empêche un ingénieur de changer l'entité d'un projet (décidé le 2026-12-01) : côté facturation, un contrat validé (signé) par le client.
+/// La réponse est une phrase prête à afficher, ou null. La direction et l'administratif changent l'entité sans ces conditions.
+/// </summary>
+public interface IVerrouEntite
+{
+    Task<string?> RefusAsync(Guid projetId, CancellationToken ct = default);
+}
+
+/// <summary>
 /// Engagement d'un projet dans un module (devis envoyé, facture, paiement...) : sert à refuser qu'un ingénieur supprime un projet déjà avancé.
 /// La réponse est une phrase prête à afficher, ou null si le module n'a rien d'engagé sur ce projet.
 /// </summary>
@@ -236,31 +254,30 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
     string? Commercial, IReadOnlyList<DevisDocumentLigne> Lignes, decimal SurfaceTotale, decimal TotalHT, decimal RemiseM2, decimal RemiseTotale, decimal NetHT,
     bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null)
 {
-    /// <summary>Ratio passif moyen du devis en kg/m², pondéré par la surface des dalles ; 0 sans surface.</summary>
-    public decimal RatioPassifMoyen => Lignes.Sum(l => l.Surface) is > 0 and var s ? Lignes.Sum(l => l.RatioPassif * l.Surface) / s : 0;
+    /// <summary>
+    /// Ratio passif moyen calculé, pondéré par la surface, sur les seules dalles des étages communs. Le ratio d'une dalle est
+    /// celui saisi pour l'offre, sinon celui d'ADAPT (RebarTotal).
+    /// </summary>
+    public decimal RatioPassifMoyen => Lignes.Where(l => l.EtageCommun).ToList() is var c && c.Sum(l => l.Surface) is > 0 and var s
+        ? c.Sum(l => (l.RatioPassifMoyen ?? l.RatioPassif) * l.Surface) / s : 0;
 
     /// <summary>Ratio passif des conditions de l'offre : celui saisi s'il existe, sinon le ratio moyen calculé (0 : rien à afficher).</summary>
     public decimal RatioPassifAffiche => RatioPassifSaisi is > 0 ? RatioPassifSaisi.Value : RatioPassifMoyen;
 
     /// <summary>
-    /// Ratios passifs moyens des conditions de l'offre. Chaque dalle a le sien (le ratio du devis par défaut, ou celui saisi pour elle).
-    /// Tous égaux : un seul ratio (Commun), sans exception. Sinon : le ratio du devis, puis chaque dalle qui en diffère,
-    /// désignée par son libellé (emplacement : bloc, immeuble, niveau), ou par sa référence si elle n'en a pas.
+    /// Ratios passifs des conditions de l'offre (décidé le 2026-12-01) : le ratio moyen des étages communs (saisi pour le devis, sinon calculé),
+    /// puis chaque dalle retirée des étages communs avec son propre ratio (celui saisi pour l'offre, sinon celui d'ADAPT),
+    /// désignée par son libellé (emplacement), ou sa référence si elle n'en a pas. Commun vaut 0 sans étage commun.
     /// </summary>
-    public (decimal Commun, IReadOnlyList<(string Libelle, decimal Ratio)> Exceptions) RatiosPassifsOffre
-    {
-        get
-        {
-            var commun = Math.Round(RatioPassifAffiche, 2);
-            var parDalle = Lignes.Select(l => (Libelle: string.IsNullOrWhiteSpace(l.Emplacement) ? l.Reference : l.Emplacement, Ratio: Math.Round(l.RatioPassifMoyen ?? commun, 2))).ToList();
-            if (parDalle.Count > 0 && parDalle.All(x => x.Ratio == parDalle[0].Ratio)) return (parDalle[0].Ratio, []);
-            return (commun, parDalle.Where(x => x.Ratio != commun).ToList());
-        }
-    }
+    public (decimal Commun, IReadOnlyList<(string Libelle, decimal Ratio)> Exceptions) RatiosPassifsOffre =>
+        (Lignes.Any(l => l.EtageCommun) ? Math.Round(RatioPassifAffiche, 2) : 0,
+         Lignes.Where(l => !l.EtageCommun)
+            .Select(l => (string.IsNullOrWhiteSpace(l.Emplacement) ? l.Reference : l.Emplacement, Math.Round(l.RatioPassifMoyen ?? l.RatioPassif, 2))).ToList());
 }
 
-/// <param name="RatioPassifMoyen">Ratio passif moyen saisi pour la dalle (conditions de l'offre) ; null : celui du devis.</param>
-public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, int PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null);
+/// <param name="RatioPassifMoyen">Ratio passif saisi pour la dalle dans l'offre ; null : celui d'ADAPT.</param>
+/// <param name="EtageCommun">La dalle entre dans le ratio passif moyen ; sinon elle est annoncée à part.</param>
+public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, int PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true);
 
 /// <summary>Fiches de chantier d'une dalle (auto-contrôle, mise en tension, injection), prêtes à imprimer.</summary>
 public interface IFichesChantier

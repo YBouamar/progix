@@ -63,6 +63,9 @@ public static class Policies
 
     public static readonly string[] RolesDirection = [Roles.Directeur, Roles.ChefProjet];
 
+    /// <summary>Changement d'entité : la direction et l'administratif sans condition, les ingénieurs tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.</summary>
+    public static readonly string[] RolesChangementEntite = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
+
     /// <summary>Suppression d'un projet : la direction sans condition, les ingénieurs tant que rien n'est engagé.</summary>
     public static readonly string[] RolesSuppressionProjet = [.. RolesDirection, Roles.IngenieurChef, Roles.Ingenieur];
 

@@ -123,6 +123,12 @@ public class LigneDevis : Entity
     /// Null : la dalle prend le ratio passif moyen du devis (saisi, sinon calculé).
     /// </summary>
     public decimal? RatioPassifMoyen { get; set; }
+
+    /// <summary>
+    /// Étage commun (coché par défaut) : la dalle entre dans le ratio passif moyen du devis. Décochée, elle est annoncée à part
+    /// dans les conditions de l'offre avec son propre ratio, et sort du calcul de la moyenne.
+    /// </summary>
+    public bool EtageCommun { get; set; } = true;
     public List<SystemeLigne> Systemes { get; set; } = [];
     public int PrixM2 { get; set; }
     public decimal MontantHT { get; set; }

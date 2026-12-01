@@ -30,7 +30,8 @@ public class PlanCablage
 }
 
 /// <summary>
-/// Lecture déterministe d'un plan de câblage ADAPT enregistré en DXF : tendons (calque « _Tendon »), étiquettes « #n;S=torons »,
+/// Lecture déterministe d'un plan de câblage ADAPT enregistré en DXF : tendons (calque « _Tendon », polylignes ou courbes), étiquettes « #n;S=torons »
+/// (calque « _Tendon » ou « _Tendon_Text », avec parfois la longueur « ;L21.930 »),
 /// longueurs, surface de la dalle et cartouche. Les coordonnées sont en mètres.
 /// </summary>
 public static partial class LectureCablageAdapt
@@ -40,7 +41,7 @@ public static partial class LectureCablageAdapt
     public const double DistanceMax = 3.0;
     public const decimal LongueurMin = 1m, LongueurMax = 60m;
 
-    [GeneratedRegex(@"^#\s*(\d+)\s*;\s*S\s*=\s*(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^#\s*(\d+)\s*;\s*S\s*=\s*(\d+)(?:\s*;\s*L\s*(\d+(?:[.,]\d+)?))?", RegexOptions.IgnoreCase)]
     private static partial Regex Etiquette();
 
     // Codes de mise en forme d'un texte multiligne (police, souligné, saut de ligne...).
@@ -55,7 +56,8 @@ public static partial class LectureCablageAdapt
         public (double X, double Y) B { get; set; } = t.Points[^1];
         public double Longueur => Troncons.Sum(x => x.Longueur);
     }
-    private sealed record Etiq(int Numero, int Torons, double X, double Y);
+/// <summary>Étiquette d'un câble ; Longueur : le « L » que certains exports ADAPT ajoutent (« #n;S=torons;L21.930;Elong=138 »).</summary>
+    private sealed record Etiq(int Numero, int Torons, double X, double Y, double? Longueur = null);
 
     public static PlanCablage Lire(Stream contenu, string nom, string? orientation = null)
     {
@@ -87,7 +89,13 @@ public static partial class LectureCablageAdapt
         foreach (var e in doc.Entities)
         {
             var calque = e.Layer?.Name ?? "";
-            if (calque.EndsWith("_Tendon", StringComparison.OrdinalIgnoreCase))
+            // Certains exports ADAPT placent les étiquettes sur un calque à part (« _Tendon_Text ») : seules les étiquettes « #n;S=torons » y comptent.
+            if (calque.EndsWith("_Tendon_Text", StringComparison.OrdinalIgnoreCase))
+            {
+                if (e is MText mt && Etiquette().Match(Texte(mt)) is { Success: true } r)
+                    etiquettes.Add(Lue(r, mt.InsertPoint.X, mt.InsertPoint.Y));
+            }
+            else if (calque.EndsWith("_Tendon", StringComparison.OrdinalIgnoreCase))
             {
                 calques.Add(calque);
                 switch (e)
@@ -102,10 +110,16 @@ public static partial class LectureCablageAdapt
                         var p2 = p.Vertices.Select(v => (v.Location.X, v.Location.Y)).ToList();
                         troncons.Add(new(p2, Enumerable.Range(0, p2.Count - 1).Sum(i => Distance2(p2[i], p2[i + 1]))));
                         break;
+                    case Spline sp when sp.ControlPoints.Count >= 2:
+                        // Câble tracé en courbe (autre réglage d'export d'ADAPT) : la courbe est découpée en segments pour sa longueur.
+                        var ps = sp.TryPolygonalVertexes(64, out var pts) && pts.Count >= 2 ? pts : sp.ControlPoints;
+                        var p3s = ps.Select(v => (v.X, v.Y, v.Z)).ToList();
+                        troncons.Add(new(p3s.Select(v => (v.X, v.Y)).ToList(), Enumerable.Range(0, p3s.Count - 1).Sum(i => Distance3(p3s[i], p3s[i + 1]))));
+                        break;
                     case MText m:
                         // Seules les étiquettes « #n;S=torons » comptent ; les autres textes sont des hauteurs de profil.
                         if (Etiquette().Match(Texte(m)) is { Success: true } r)
-                            etiquettes.Add(new(int.Parse(r.Groups[1].Value), int.Parse(r.Groups[2].Value), m.InsertPoint.X, m.InsertPoint.Y));
+                            etiquettes.Add(Lue(r, m.InsertPoint.X, m.InsertPoint.Y));
                         break;
                 }
             }
@@ -132,6 +146,12 @@ public static partial class LectureCablageAdapt
         Cables(plan, troncons, etiquettes);
         return plan;
     }
+
+    private static Etiq Lue(Match r, double x, double y) => new(int.Parse(r.Groups[1].Value), int.Parse(r.Groups[2].Value), x, y,
+        r.Groups[3].Success ? double.Parse(r.Groups[3].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) : null);
+
+    /// <summary>Écart toléré entre la longueur annoncée par l'étiquette et celle du câble, en mètres.</summary>
+    public const double EcartLongueurEtiquette = 0.05;
 
     private static string Texte(MText m) => Mise().Replace(m.Value ?? "", " ").Replace("�", "'").Trim();
 
@@ -201,8 +221,11 @@ public static partial class LectureCablageAdapt
         for (var i = 0; i < etiquettes.Count; i++)
             for (var j = 0; j < chaines.Count; j++)
                 paires.Add((Math.Min(Distance2((etiquettes[i].X, etiquettes[i].Y), chaines[j].A), Distance2((etiquettes[i].X, etiquettes[i].Y), chaines[j].B)), i, j));
+        // Étiquette qui annonce sa longueur : elle confirme le câble de même longueur (5 cm près).
+        bool Confirme(int e, int c) => etiquettes[e].Longueur is { } l && Math.Abs(chaines[c].Longueur - l) <= EcartLongueurEtiquette;
         var etiquetee = new Dictionary<int, (int E, double D)>();
         var prises = new HashSet<int>();
+        var confirmees = new HashSet<int>();
         // Affectation gloutonne un pour un, paires triées par distance. Première passe : étiquettes à 3 m au plus d'un câble.
         void Affecter(double maxi, Func<int, bool> chaineLibre)
         {
@@ -211,6 +234,13 @@ public static partial class LectureCablageAdapt
                 if (prises.Contains(e) || etiquetee.ContainsKey(c) || !chaineLibre(c)) continue;
                 prises.Add(e); etiquetee[c] = (e, d);
             }
+        }
+        // Passe zéro : étiquettes qui annoncent leur longueur, posées dans l'axe après le bout du câble par certains exports ;
+        // la plus proche extrémité peut alors être celle d'un voisin. Elles vont d'abord au câble le plus proche de même longueur, jusqu'à 2 × 3 m.
+        foreach (var (d, e, c) in paires.Where(p => p.D <= 2 * DistanceMax && Confirme(p.E, p.C)).OrderBy(p => p.D))
+        {
+            if (prises.Contains(e) || etiquetee.ContainsKey(c)) continue;
+            prises.Add(e); etiquetee[c] = (e, d); confirmees.Add(c);
         }
         Affecter(DistanceMax, _ => true);
 
@@ -244,8 +274,11 @@ public static partial class LectureCablageAdapt
             var morceaux = 1 + (annexes.TryGetValue(c, out var a) ? a.Count : 0);
             var longueur = chaines[c].Longueur + (a?.Sum(x => x.Longueur) ?? 0);
             plan.Cables.Add(new CableDxf(et.Numero, et.Torons, plan.Orientation, Math.Round((decimal)longueur, 2), Math.Round((decimal)d, 2), morceaux));
+            if (et.Longueur is { } annoncee && Math.Abs(longueur - annoncee) > EcartLongueurEtiquette)
+                plan.Avertissements.Add($"Tendon {et.Numero:00} : longueur tracée de {longueur:0.00} m, l'étiquette annonce {annoncee:0.00} m.");
         }
         plan.Cables.Sort((x, y) => x.Numero.CompareTo(y.Numero));
+        var numerosConfirmes = etiquetee.Where(x => confirmees.Contains(x.Key)).Select(x => etiquettes[x.Value.E].Numero).ToHashSet();
 
         // Contrôles bloquants.
         foreach (var c in orphelins)
@@ -260,7 +293,8 @@ public static partial class LectureCablageAdapt
         // Avertissements.
         foreach (var c in plan.Cables)
         {
-            if (c.Distance > (decimal)DistanceMax) plan.Avertissements.Add($"Tendon {c.Numero:00} : l'étiquette est à {c.Distance:0.00} m du câble (plus de {DistanceMax:0} m), vérifiez l'association.");
+            // Une étiquette confirmée par la longueur qu'elle annonce n'a pas besoin d'être vérifiée.
+            if (c.Distance > (decimal)DistanceMax && !numerosConfirmes.Contains(c.Numero)) plan.Avertissements.Add($"Tendon {c.Numero:00} : l'étiquette est à {c.Distance:0.00} m du câble (plus de {DistanceMax:0} m), vérifiez l'association.");
             if (c.Longueur < LongueurMin) plan.Avertissements.Add($"Tendon {c.Numero:00} : longueur de {c.Longueur:0.00} m, inférieure à {LongueurMin:0} m.");
             if (c.Longueur > LongueurMax) plan.Avertissements.Add($"Tendon {c.Numero:00} : longueur de {c.Longueur:0.00} m, supérieure à {LongueurMax:0} m.");
         }

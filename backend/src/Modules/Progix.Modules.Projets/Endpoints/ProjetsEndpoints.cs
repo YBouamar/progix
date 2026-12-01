@@ -140,13 +140,17 @@ public static class ProjetsEndpoints
 
         // Réaffectation à une autre entité : nouveau code de projet, et nouveaux numéros pour tous ses documents.
         g.MapPost("/{id:guid}/reaffecter", async (Guid id, ReaffectationInput input, ProjetsDbContext db, IPartenairesLookup partenaires,
-            IProjetsLookup lookup, IEnumerable<IReaffectationEntite> modules, ClaimsPrincipal user) =>
+            IProjetsLookup lookup, IEnumerable<IReaffectationEntite> modules, IEnumerable<IVerrouEntite> verrous, ClaimsPrincipal user) =>
         {
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (!Entites.Labels.ContainsKey(input.Entite)) return Conflit("Entité inconnue.");
             if (input.Entite == p.Entite) return Conflit("Le projet appartient déjà à cette entité.");
+            // Un ingénieur change l'entité tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.
+            if (!user.IsInRole(Roles.Directeur) && !user.IsInRole(Roles.ChefProjet) && !user.IsInRole(Roles.ResponsableAdministratif)
+                && await VerrouEntiteAsync(p, db, verrous) is { } refus)
+                return Conflit($"L'entité de ce projet ne peut plus être changée par un ingénieur : {refus}. Demandez au directeur, au chef de projet ou au responsable administratif.");
             var ancienne = p.Entite;
             var ancienCode = p.Code;
             var annee = p.DateCreation.Year;
@@ -162,7 +166,66 @@ public static class ProjetsEndpoints
             var resume = (await lookup.ProjetAsync(p.Id, avecDalles: true))!;
             foreach (var m in modules) await m.ReaffecterAsync(resume, ancienne, user.UserName());
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(p => p.RequireRole(Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif));
+        }).RequireAuthorization(p => p.RequireRole(Policies.RolesChangementEntite));
+
+        // Extraction de dalles vers un nouveau projet (décidé le 2026-12-01) : dalles dont le chantier n'a pas commencé,
+        // avec toutes leurs informations (suivi, études, plans, fichiers, dépenses). Le nouveau projet reprend la fiche de l'ancien,
+        // dans l'entité choisie. Les devis non validés de l'ancien projet perdent ces dalles ; un devis validé garde ses lignes.
+        g.MapPost("/{id:guid}/extraire", async (Guid id, ExtractionInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IProjetsLookup lookup,
+            IEnumerable<IUsagesDalle> usages, IEnumerable<IDeplacementDalle> deplacements, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (p is null) return Results.NotFound();
+            if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
+            var entite = input.Entite?.Trim() ?? "";
+            var libelle = input.Libelle?.Trim() ?? "";
+            var ids = (input.Dalles ?? []).Distinct().ToList();
+            var e = new Dictionary<string, string[]>();
+            if (ids.Count == 0) e["dalles"] = ["Choisissez au moins une dalle."];
+            if (!Entites.Labels.ContainsKey(entite)) e["entite"] = ["Entité inconnue."];
+            if (libelle.Length is < 2 or > 200) e["libelle"] = ["Le libellé du nouveau projet compte entre 2 et 200 caractères."];
+            if (e.Count > 0) return Results.ValidationProblem(e);
+            var dalles = await db.Dalles.Where(d => d.ProjetId == id && ids.Contains(d.Id)).OrderBy(d => d.Numero).ToListAsync(ct);
+            if (dalles.Count != ids.Count) return Conflit("Une des dalles choisies n'appartient pas à ce projet.");
+            if (dalles.FirstOrDefault(d => d.EtapesFaites >= Etapes.ReceptionCoffrage) is { } commencee)
+                return Conflit($"La dalle {p.Code}-{commencee.Numero:00}{commencee.Version} a commencé son chantier (réception du coffrage) : elle reste dans ce projet.");
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var date = DateOnly.FromDateTime(DateTime.UtcNow);
+            var n = new Projet
+            {
+                Code = $"{entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{entite}:{date.Year}", ct):00000}",
+                Entite = entite, DateCreation = date, CreePar = user.UserName(), Libelle = libelle,
+                ClientId = p.ClientId, ProprietaireId = p.ProprietaireId, ProprietaireLibre = p.ProprietaireLibre, Adresse = p.Adresse, Ville = p.Ville,
+                TypeConstruction = p.TypeConstruction, Description = p.Description, CommercialId = p.CommercialId, CommercialNom = p.CommercialNom,
+                CommercialRepris = p.CommercialRepris, ForfaitPropre = p.ForfaitPropre,
+            };
+            db.Projets.Add(n);
+            await db.SaveChangesAsync(ct);
+            var anciennes = new List<string>();
+            foreach (var d in dalles)
+            {
+                anciennes.Add($"{p.Code}-{d.Numero:00}{d.Version}");
+                d.ProjetId = n.Id;
+                d.Numero = await db.NumeroSuivantAsync($"dalle:{n.Id:N}", ct);
+            }
+            var liste = string.Join(", ", anciennes);
+            db.Remarques.Add(new Remarque { ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"{(dalles.Count > 1 ? "Dalles extraites" : "Dalle extraite")} vers le nouveau projet {n.Code} : {liste}." });
+            db.Remarques.Add(new Remarque { ProjetId = n.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"Projet créé par extraction depuis {p.Code} ({p.Libelle}). Anciennes références : {liste}." });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            // Les autres modules suivent : devis non validés de l'ancien projet, dépenses de la dalle.
+            var resume = (await lookup.ProjetAsync(n.Id, avecDalles: true))!;
+            foreach (var d in dalles)
+            {
+                foreach (var u in usages) await u.RetirerAsync(d.Id, user.UserName(), ct);
+                foreach (var m in deplacements) await m.DeplacerAsync(d.Id, resume, user.UserName(), ct);
+            }
+            return Results.Ok(new { id = n.Id, code = n.Code });
+        }).RequireAuthorization(p => p.RequireRole(Policies.RolesChangementEntite));
 
         g.MapPost("/{id:guid}/bloquer", async (Guid id, MotifInput input, ProjetsDbContext db, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
@@ -222,6 +285,16 @@ public static class ProjetsEndpoints
     }
 
     internal static IResult Conflit(string message) => Results.Conflict(new { message });
+
+    /// <summary>Ce qui empêche un ingénieur de changer l'entité : une dalle dont le chantier a commencé (réception du coffrage faite), ou un contrat signé par le client.</summary>
+    internal static async Task<string?> VerrouEntiteAsync(Projet projet, ProjetsDbContext db, IEnumerable<IVerrouEntite> verrous, CancellationToken ct = default)
+    {
+        if (await db.Dalles.Where(d => d.ProjetId == projet.Id && d.EtapesFaites >= Etapes.ReceptionCoffrage).OrderBy(d => d.Numero).FirstOrDefaultAsync(ct) is { } dalle)
+            return $"le chantier de la dalle {projet.Code}-{dalle.Numero:00}{dalle.Version} a commencé";
+        foreach (var v in verrous)
+            if (await v.RefusAsync(projet.Id, ct) is { } refus) return refus;
+        return null;
+    }
 
     /// <summary>Ce qui montre qu'un projet a avancé (étape de chantier faite, devis envoyé, contrat, livraison, facture, paiement), ou null.</summary>
     internal static async Task<string?> EngagementAsync(Guid projetId, ProjetsDbContext db, IEnumerable<IUsagesProjet> usages, CancellationToken ct)

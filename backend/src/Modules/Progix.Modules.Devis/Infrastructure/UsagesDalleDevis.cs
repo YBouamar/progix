@@ -32,8 +32,8 @@ public class UsagesDalleDevis(DevisDbContext db, IProjetsLookup projets, IParten
             if (!RetraitDalle.Retirer(d, dalleId, grille, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose)) continue;
             d.UpdatedAt = DateTime.UtcNow;
             db.Add(new EvenementDevis { DevisId = d.Id, Quoi = etatAvant == EtatsDevis.Labels[EtatsDevis.Brouillon]
-                ? "Une dalle supprimée du projet a été retirée du devis : prix recalculé, relecture à refaire"
-                : $"Une dalle supprimée du projet a été retirée du devis ({etatAvant.ToLowerInvariant()}) : il redevient brouillon, à relire, signer et renvoyer", Qui = par });
+                ? "Une dalle supprimée du projet, ou extraite vers un autre projet, a été retirée du devis : prix recalculé, relecture à refaire"
+                : $"Une dalle supprimée du projet, ou extraite vers un autre projet, a été retirée du devis ({etatAvant.ToLowerInvariant()}) : il redevient brouillon, à relire, signer et renvoyer", Qui = par });
         }
         await db.SaveChangesAsync(ct);
     }

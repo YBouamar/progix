@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { Layers, Paperclip, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Layers, Paperclip, Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
 import { formatNombre, formatSurface } from "@/lib/utils";
@@ -15,6 +15,9 @@ import { GererNiveaux, BoutonGerer } from "../gestion-listes";
 import { SuiviDalle } from "./suivi";
 import { type Adapt, AdaptDalle } from "./adapt";
 import { TauxPaiement, type VuePaiements } from "./paiements";
+import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
+import { ExtraireDalles, peutExtraire } from "./extraction";
+import type { Ref } from "../types";
 
 type Dalle = {
   id: string; reference: string; numero: number; version: string; produit: string;
@@ -29,7 +32,12 @@ type FormNiveaux = { bloc: string; immeuble: string; niveaux: number[] };
 const somme = (l: Dalle[]) => l.reduce((s, d) => s + d.surface, 0);
 const pluriel = (n: number) => `${n} dalle${n > 1 ? "s" : ""}`;
 
-export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi }: { projetId: string; ecriture: boolean; lectureSeule: boolean; onSuivi: () => void }) {
+export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extraction }: {
+  projetId: string; ecriture: boolean; lectureSeule: boolean; onSuivi: () => void;
+  /** Extraction de dalles vers un nouveau projet : fiche du projet et entités proposées. */
+  extraction?: { projet: { id: string; code: string; libelle: string; entite: string }; entites: Ref[] };
+}) {
+  const [extraire, setExtraire] = useState(false);
   const [suivi, setSuivi] = useState<string | null>(null);
   const [dessinateurs, setDessinateurs] = useState<Personne[]>([]);
   const [peutDessin, setPeutDessin] = useState(false);
@@ -57,6 +65,8 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi }: { pr
   // Taux de paiement par dalle : seulement pour les rôles qui voient les chiffres financiers.
   const { user } = useAuth();
   const montants = voitMontants(user);
+  // Dalle pour laquelle on crée un nouveau dessinateur, affecté dès sa création.
+  const [nouveauDessinateur, setNouveauDessinateur] = useState<Dalle | null>(null);
   const [taux, setTaux] = useState<Record<string, number | null> | null>(null);
   useEffect(() => {
     if (!montants) return;
@@ -176,15 +186,30 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi }: { pr
 
   return (
     <div className="mt-5 rounded-xl border border-bordure bg-white">
+      {nouveauDessinateur && <NouvellePersonne fonction="dessinateur" onClose={() => setNouveauDessinateur(null)} onCree={async (p) => {
+        const d = nouveauDessinateur;
+        setNouveauDessinateur(null);
+        setDessinateurs((l) => [...l, { id: p.id, nom: p.nom }].sort((a, b) => a.nom.localeCompare(b.nom)));
+        await affecter(d, p.id);
+      }} />}
       <div className="flex items-center justify-between gap-3 px-6 py-4">
         <h3 className="text-[15px] font-bold">Dalles <span className="font-display text-attenue">{dalles.length}</span></h3>
-        {ecriture && (
+        {(ecriture || (extraction && peutExtraire(user?.role) && dalles.length > 0)) && (
           <div className="flex gap-2">
+            {extraction && peutExtraire(user?.role) && dalles.length > 0 && (
+              <Button size="sm" variant="outline" onClick={() => setExtraire(true)}><ArrowRightLeft size={14} />Extraire vers un nouveau projet</Button>
+            )}
+            {ecriture && <>
             <Button size="sm" variant="outline" onClick={() => { setMessage(""); setParNiveaux({ bloc: dalles[dalles.length - 1]?.bloc ?? "", immeuble: dalles[dalles.length - 1]?.immeuble ?? "", niveaux: [] }); }}>
               <Layers size={14} />Créer par niveaux
             </Button>
             <Button size="sm" onClick={() => ouvrir()}><Plus size={14} />Ajouter une dalle</Button>
+            </>}
           </div>
+        )}
+        {extraire && extraction && (
+          <ExtraireDalles projet={extraction.projet} entites={extraction.entites} onClose={() => setExtraire(false)}
+            dalles={dalles.map((d) => ({ id: d.id, reference: d.reference, emplacement: [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · "), etapesFaites: d.etapesFaites }))} />
         )}
       </div>
       {dalles.length === 0 ? (
@@ -238,9 +263,10 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi }: { pr
                         <td className="px-5 py-2">
                           {peutDessin ? (
                             <Select className="h-8 w-44 text-[13px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
-                              value={d.dessinateurId ?? ""} onChange={(e) => affecter(d, e.target.value)}>
+                              value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                               <option value="">Non assigné</option>
                               {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
+                              {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                             </Select>
                           ) : <span className={d.dessinateur ? "" : "text-secondaire"}>{d.dessinateur ?? "Non assigné"}</span>}
                         </td>

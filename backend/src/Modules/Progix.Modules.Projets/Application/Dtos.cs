@@ -24,4 +24,7 @@ public record ForfaitProjetInput(decimal? Forfait);
 
 public record ReaffectationInput(string Entite);
 
+/// <summary>Extraction de dalles vers un nouveau projet : dalles à déplacer, entité et libellé du nouveau projet.</summary>
+public record ExtractionInput(List<Guid>? Dalles, string? Entite, string? Libelle);
+
 public record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);

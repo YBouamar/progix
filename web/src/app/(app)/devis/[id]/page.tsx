@@ -21,7 +21,7 @@ import type { Adapt } from "../../projets/[id]/adapt";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 
-type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; sys: Record<number, { a: string; g: string }> };
+type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }> };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
 type Form = {
   variante: string; dateDevis: string; duree: string; ingenieurId: string; remise: string; motif: string; rpSaisi: string;
@@ -40,7 +40,7 @@ function versForm(d: DevisDetail): Form {
     echeances: d.echeances.map((e) => ({ label: e.label, pct: fr(e.pourcentage), retenue: e.retenue })),
     contrat: d.modalitesContrat ?? "", systemes,
     lignes: d.lignes.map((l) => ({
-      id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0),
+      id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0), commun: l.etageCommun,
       sys: Object.fromEntries(l.systemes.map((s) => [s.torons, { a: fr(s.ancrages), g: fr(s.gaine) }])),
     })),
   };
@@ -96,7 +96,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     // Brouillon : forfait de la grille en vigueur selon la surface totale ; devis émis : forfait figé à son calcul.
     // Un forfait propre au projet remplace la grille.
     const forfait = d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surfaceTotale) : d.forfait;
-    let totalHT = 0, actif = 0, passif = 0;
+    let totalHT = 0, actif = 0, passif = 0, surfaceCommune = 0;
     const rows = lignes.map(({ l, s, ra, rp }) => {
       let sa = 0, sg = 0;
       const detail: [string, string, boolean?][] = [];
@@ -110,7 +110,9 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       const brut = quotient + act + forfait;
       const prix = s > 0 ? Math.floor(brut) + 1 : 0;
       const montant = Math.round(prix * s * 100) / 100;
-      totalHT += montant; actif += ra * s; passif += rp * s;
+      totalHT += montant; actif += ra * s;
+      // Ratio passif moyen : étages communs seulement, avec le ratio saisi pour l'offre, sinon celui d'ADAPT.
+      if (l.commun) { passif += (lireNombre(l.rpm) || rp) * s; surfaceCommune += s; }
       detail.push([`Somme ÷ surface : ${ent(sa + sg)} ÷ ${ent(s, 2)}`, ent(quotient, 2)]);
       detail.push([`Ratio actif : ${ent(ra, 1)} × 12 × 1,05`, ent(act, 2)]);
       detail.push([`Forfait (surface totale de ${ent(surfaceTotale, 2)} m²)`, ent(forfait, 2)]);
@@ -126,7 +128,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     const totalPct = f.echeances.reduce((a, e) => a + lireNombre(e.pct), 0);
     return {
       rows, surfaceTotale, forfait, totalHT, remiseTotale, netHT, tva, ttc: netHT + tva, totalPct,
-      ratioActif: surfaceTotale > 0 ? actif / surfaceTotale : 0, ratioPassif: surfaceTotale > 0 ? passif / surfaceTotale : 0,
+      ratioActif: surfaceTotale > 0 ? actif / surfaceTotale : 0, ratioPassif: surfaceCommune > 0 ? passif / surfaceCommune : 0,
     };
   }, [f, d]);
 
@@ -215,7 +217,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         echeances: f.echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pct), retenue: e.retenue })),
         modalitesContrat: f.contrat,
         lignes: f.lignes.map((l) => ({
-          id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null,
+          id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null, etageCommun: l.commun,
           systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
         })),
       });
@@ -235,14 +237,13 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const echeance = f.dateDevis ? (() => { const x = new Date(f.dateDevis); x.setDate(x.getDate() + (parseInt(f.duree, 10) || 0)); return formatDate(x.toISOString()); })() : "";
   const pctOk = Math.abs(calcul.totalPct - 100) < 0.001;
   const aRetenue = f.echeances.some((e) => e.retenue);
-  const nbCols = 6 + f.systemes.length * 2 + 3;
-  // Ratio passif commun de l'offre : saisi pour le devis, sinon la moyenne calculée. Une dalle sans ratio propre le reprend.
-  const rpCommun = Math.round((lireNombre(f.rpSaisi) > 0 ? lireNombre(f.rpSaisi) : calcul.ratioPassif) * 100) / 100;
+  const nbCols = 7 + f.systemes.length * 2 + 3;
+  // Ratio passif moyen de l'offre : saisi pour le devis, sinon la moyenne calculée sur les étages communs.
   // Même règle que le PDF : les dalles sans surface ne figurent pas sur le devis remis au client.
-  const parDalle = f.lignes.filter((l) => lireNombre(l.surface) > 0).map((l) => ({ ref: l.emplacement || l.reference, r: Math.round((lireNombre(l.rpm) || rpCommun) * 100) / 100 }));
-  const ratiosOffre = parDalle.length > 0 && parDalle.every((x) => x.r === parDalle[0].r)
-    ? `${ent(parDalle[0].r, 2)} kg/m²`
-    : [`${ent(rpCommun, 2)} kg/m²`, ...parDalle.filter((x) => x.r !== rpCommun).map((x) => `${x.ref} : ${ent(x.r, 2)}`)].join(" ; ");
+  const visibles = f.lignes.filter((l) => lireNombre(l.surface) > 0);
+  const rpCommun = Math.round((lireNombre(f.rpSaisi) > 0 ? lireNombre(f.rpSaisi) : calcul.ratioPassif) * 100) / 100;
+  const horsCommun = visibles.filter((l) => !l.commun).map((l) => `${l.emplacement || l.reference} : ${ent(lireNombre(l.rpm) || lireNombre(l.rp), 2)}`);
+  const ratiosOffre = [...(visibles.some((l) => l.commun) ? [`${ent(rpCommun, 2)} kg/m²`] : []), ...horsCommun].join(" ; ") || "Aucun";
   const brouillon = d.etat === "brouillon";
   const etapeVue = etape ?? (!brouillon ? 3 : d.actions.modifier && d.totalHT === 0 ? 1 : 2);
   const nbAdapt = d.lignes.filter((l) => l.adapt).length;
@@ -439,7 +440,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                 <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Surface m²</th>
                 <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio actif</th>
                 <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio passif</th>
-                <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Ratio passif moyen de la dalle annoncé dans les conditions de l'offre. Vide : le ratio passif moyen du devis.">Ratio passif<br />de l&apos;offre</th>
+                <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Ratio passif de la dalle pour l'offre. Vide : celui d'ADAPT (colonne voisine).">Ratio passif<br />de l&apos;offre</th>
+                <th rowSpan={2} className="px-2 py-2 text-center font-semibold" title="Coché : la dalle entre dans le ratio passif moyen. Décoché : elle est annoncée à part dans les conditions de l'offre, avec son propre ratio.">Étage<br />commun</th>
                 {f.systemes.map((t) => (
                   <th key={t} colSpan={2} className="border-l border-bordure px-2 py-2 text-center font-semibold">
                     Type d&apos;ancrage <span className="font-display text-texte">S{t}</span>
@@ -475,7 +477,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                       <td className="w-24 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
                       <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
                       <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].rp !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={l.rp} onChange={(e) => majLigne(l.id, { rp: e.target.value })} /><Lu v={parLigne[i].rp} /></td>
-                      <td className="w-20 px-1 py-2 align-top"><input className={CELL} disabled={lecture} inputMode="decimal" placeholder={ent(rpCommun, 2)} aria-label={`Ratio passif de l'offre, dalle ${l.reference}`} value={l.rpm} onChange={(e) => majLigne(l.id, { rpm: filtrerDecimal(e.target.value) })} /></td>
+                      <td className="w-20 px-1 py-2 align-top"><input className={CELL} disabled={lecture} inputMode="decimal" placeholder={l.rp || "0"} aria-label={`Ratio passif de l'offre, dalle ${l.reference}`} value={l.rpm} onChange={(e) => majLigne(l.id, { rpm: filtrerDecimal(e.target.value) })} /></td>
+                      <td className="w-14 px-1 py-2 text-center align-top"><input type="checkbox" className="mt-2 h-4 w-4 cursor-pointer accent-marine" disabled={lecture} aria-label={`Étage commun, dalle ${l.reference}`} checked={l.commun} onChange={(e) => majLigne(l.id, { commun: e.target.checked })} /></td>
                       {f.systemes.map((t) => (
                         <Fragment key={t}>
                           <td className="w-20 border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.a !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={l.sys[t]?.a ?? ""} onChange={(e) => majSys(l, t, "a", e.target.value)} /><Lu v={parLigne[i].sys[t]?.a} d={0} /></td>
@@ -518,7 +521,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                   <input aria-label="Ratio passif moyen saisi, en kg/m²" inputMode="decimal" disabled={lecture} placeholder="—" value={f.rpSaisi}
                     onChange={(e) => maj({ rpSaisi: filtrerDecimal(e.target.value) })} className={CELL} />
                 </td>
-                <td className="px-3 py-2.5 text-right align-top font-sans text-[11px] font-normal text-secondaire" title="Ratio repris par les dalles dont la case est vide">Commun<div className="mt-1 font-display text-[13px] font-bold text-texte">{ent(rpCommun, 2)}</div></td>
+                <td className="px-3 py-2.5 text-right align-top font-sans text-[11px] font-normal text-secondaire" title="Ratio passif moyen des étages communs annoncé dans l'offre">Moyen<div className="mt-1 font-display text-[13px] font-bold text-texte">{ent(rpCommun, 2)}</div></td>
+                <td className="px-2 py-2.5 text-center align-top font-sans text-[11px] font-normal text-secondaire" title="Dalles des étages communs">{f.lignes.filter((l) => l.commun).length} / {f.lignes.length}</td>
                 {f.systemes.length > 0 && <td colSpan={f.systemes.length * 2} className="border-l border-bordure px-3 py-2.5 font-sans text-[12px] font-normal text-secondaire">Ratios en kg/m², pondérés par la surface</td>}
                 <td className="border-l border-bordure" />
                 <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(calcul.totalHT)}</td>
@@ -589,7 +593,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             {([
               ["Surface totale", `${formatNombre(calcul.surfaceTotale)} m²`],
               ["Ratio actif moyen, pondéré", `${ent(calcul.ratioActif, 2)} kg/m²`],
-              ["Ratio passif moyen, calculé", `${ent(calcul.ratioPassif, 2)} kg/m²`],
+              ["Ratio passif moyen des étages communs, calculé", `${ent(calcul.ratioPassif, 2)} kg/m²`],
               ...(lireNombre(f.rpSaisi) > 0 ? [["Ratio passif saisi", `${ent(lireNombre(f.rpSaisi), 2)} kg/m²`]] : []),
               ["Ratio passif de l'offre", ratiosOffre],
               ["Total HT", formatDH(calcul.totalHT)],

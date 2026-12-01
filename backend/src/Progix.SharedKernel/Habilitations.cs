@@ -99,7 +99,7 @@ public static class Habilitations
         new(Depenses, "Dépenses du projet", "Dépenses de dalle d'un projet. Le menu Chantier garde la saisie des dépenses de chantier.", false, true, Policies.RolesCommercial, Tous.Except(Policies.RolesCommercial).Except(Chantiers).ToArray(), null, GroupeProjet),
         new(TypesConstruction, "Types de construction", "Ajouter, renommer, ordonner ou retirer les types proposés sur la fiche du projet.", false, true, [.. Direction, .. Ingenieurs], [], null, GroupeProjet),
         new(Forfaits, "Prix forfaitaires", "Forfait propre à un projet, et grille des forfaits des devis.", false, true, [.. Direction, Roles.ResponsableAdministratif, .. Ingenieurs], [], null, GroupeProjet),
-        new(Commerciaux, "Commerciaux", "Ajouter, renommer ou désactiver les commerciaux proposés sur la fiche du projet.", false, true, [.. Direction, .. Ingenieurs], [], null, GroupeProjet),
+        new(Commerciaux, "Commerciaux", "Ajouter, renommer ou désactiver les commerciaux proposés sur la fiche du projet.", false, true, [.. Direction, Roles.Administrateur, .. Ingenieurs], [], null, GroupeProjet),
     ];
 
     public static Module? Trouver(string code) => Modules.FirstOrDefault(m => m.Code == code);

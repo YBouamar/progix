@@ -135,7 +135,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             <div className="flex flex-wrap gap-2">
               {peutGererProjets(user) && <Button variant="outline" onClick={() => setEdition(true)}><Pencil size={15} />Modifier</Button>}
               {user?.role === "directeur" && !p.bloque && <Button variant="outline" onClick={() => setAction("bloquer")}><Lock size={15} />Bloquer</Button>}
-              {user && ["directeur", "chef_projet", "responsable_administratif"].includes(user.role) && <Button variant="outline" onClick={() => setReaffectation(true)}><ArrowLeftRight size={15} />Changer d&apos;entité</Button>}
+              {user && ["directeur", "chef_projet", "responsable_administratif", "ingenieur_chef", "ingenieur"].includes(user.role) && <Button variant="outline" onClick={() => setReaffectation(true)}><ArrowLeftRight size={15} />Changer d&apos;entité</Button>}
               {peutSupprimerProjet(user) && <Button variant="outline" onClick={() => setAction("supprimer")}><Trash2 size={15} />Supprimer</Button>}
             </div>
           )}
@@ -217,7 +217,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </div>
         </>
       )}
-      {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger} />}
+      {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
+        extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
       {onglet === "commercial" && (
         <>
           {voitMontants(user) && <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
@@ -247,7 +248,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
 
       <Modal open={reaffectation} onOpenChange={(o) => { if (!o) { setReaffectation(false); setErreur(""); } }}
         title="Changer l'entité du projet"
-        description={`Le projet passe de ${p.entite} à ${p.entite === "APT" ? "BBR" : "APT"}. Il reçoit un nouveau code, et tous ses documents (devis, bons de livraison) reçoivent de nouveaux numéros dans la numérotation de la nouvelle entité.`}
+        description={`Le projet passe de ${p.entite} à ${p.entite === "APT" ? "BBR" : "APT"}. Il reçoit un nouveau code, ses dalles de nouvelles références, et tous ses documents (devis, contrats, bons de livraison, factures, reçus, courriers) de nouveaux numéros dans la numérotation de la nouvelle entité. Leurs PDF portent ensuite l'en-tête et le pied de page de la nouvelle entité.`}
         footer={
           <>
             <Button variant="outline" onClick={() => { setReaffectation(false); setErreur(""); }}>Annuler</Button>
@@ -262,6 +263,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           </>
         }>
         <p className="text-[13px] text-secondaire">Les anciens numéros restent tracés dans l&apos;historique des devis, sur les bons de livraison et dans les remarques du projet.</p>
+        {user && ["ingenieur_chef", "ingenieur"].includes(user.role) && (
+          <p className="mt-2 text-[13px] text-secondaire">Un ingénieur change l&apos;entité tant que le contrat n&apos;est pas signé par le client et qu&apos;aucune dalle n&apos;a commencé son chantier (réception du coffrage).</p>
+        )}
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
       </Modal>
 

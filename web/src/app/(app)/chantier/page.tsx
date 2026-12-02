@@ -13,6 +13,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { DepensesProjet } from "../projets/[id]/depenses";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
@@ -69,6 +70,8 @@ function Chantier() {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, etat, q, chef]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:EtapeDalle", "type:Affectation", "type:Dalle", "type:FicheTension", "type:FicheInjection", "type:FicheAutoControle", "type:Projet"], () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 

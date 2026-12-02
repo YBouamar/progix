@@ -15,6 +15,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { GenerationFondPlan } from "./fond-plan";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Etude = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
@@ -62,6 +63,8 @@ export default function EtudesPage() {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, etat, q, ingenieur]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:AffectationEtude", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 

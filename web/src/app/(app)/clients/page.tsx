@@ -14,6 +14,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { PartenaireSheet } from "./partenaire-sheet";
 import { ImportPartenaires } from "./import";
 import type { Compteur, PartenaireListItem } from "./types";
+import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
 
@@ -65,6 +66,8 @@ function Clients() {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, type, q]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation((s) => s.some((x) => x.startsWith("client:") || x === "type:Contact"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 

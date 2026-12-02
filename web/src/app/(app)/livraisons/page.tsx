@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SignatureDoc } from "@/components/signature-doc";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Bon = {
   id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
@@ -41,6 +42,8 @@ export default function LivraisonsPage() {
     api<Paged<Bon>>(`/livraisons?${p}`).then((r) => { setData(r); setErreur(""); })
       .catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [page, q, annee]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:BonLivraison", "type:LigneLivraison", "type:Facture", "type:EtapeDalle"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE)) : 1;

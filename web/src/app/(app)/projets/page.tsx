@@ -13,6 +13,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { ProjetSheet } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
+import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -68,6 +69,8 @@ function Projets() {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, statut, entite, annee, q, supprimes]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 

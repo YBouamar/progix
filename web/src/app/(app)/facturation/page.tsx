@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Ligne = { libelle: string; surface: number | null; prixM2: number | null; montantHT: number };
 type Facture = {
@@ -72,6 +73,8 @@ export default function FacturationPage() {
     if (annee) p.set("annee", annee);
     api<Liste>(`/factures?${p}`).then((r) => { setData(r); setErreur(""); }).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [page, statut, q, annee]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:Facture", "type:LigneFacture", "type:Avoir", "type:Encaissement", "type:Contrat", "type:Courrier", "type:BonLivraison"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
 
   const ouvrir = (id: string) => api<Facture>(`/factures/${id}`).then(setOuverte).catch(() => undefined);

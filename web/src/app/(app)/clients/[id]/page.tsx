@@ -1,10 +1,11 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth, voitMontants } from "@/lib/auth";
+import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate, formatDH, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { AttenteFiche } from "@/components/ui/attente";
@@ -67,11 +68,16 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
   const [erreur, setErreur] = useState("");
   const [onglet, setOnglet] = useState<Onglet>("projets");
 
-  useEffect(() => {
+  const charger = useCallback(() => {
     if (!voitMontants(user)) return;
     api<Synthese>(`/clients/${id}/synthese`).then(setS).catch((e) => setErreur(e instanceof ApiError ? e.message : "Fiche indisponible."));
     api<Coordonnees>(`/partenaires/${id}`).then(setCoord).catch(() => setCoord(null));
   }, [id, user]);
+  useEffect(() => { charger(); }, [charger]);
+
+  // Mises à jour en direct : le client, ses projets (dalles, factures, règlements, dépenses) et l'avancement des chantiers.
+  const projetsIds = s?.projets.map((p) => `projet:${p.id}`) ?? [];
+  useActualisation((sujets) => sujets.some((x) => x === `client:${id}` || x === "type:EtapeDalle" || projetsIds.includes(x)), charger, { forcer: true, delai: 1500 });
 
   if (user && !voitMontants(user)) return <p className="p-8 text-secondaire">La fiche 360° d&apos;un client est réservée aux fonctions qui voient les montants.</p>;
   if (erreur) return <p role="alert" className="p-8 text-rouge-texte">{erreur}</p>;

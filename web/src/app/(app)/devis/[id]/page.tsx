@@ -1,6 +1,7 @@
 "use client";
 
 import { peutEcrire, useAuth } from "@/lib/auth";
+import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
 import { Fragment, use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronUp, FileDown, Plus, Trash2, X } from "lucide-react";
@@ -84,6 +85,15 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       .catch((e) => setMessage({ ok: false, texte: e instanceof ApiError && e.status === 404 ? "Devis introuvable." : "Chargement impossible." }));
     api<{ id: string; nom: string }[]>("/devis/ingenieurs").then(setIngenieurs).catch(() => undefined);
   }, [id]);
+
+  // Mises à jour en direct : un enregistrement du devis (lignes, état, relecture, fichiers) par quelqu'un d'autre recharge la fiche ;
+  // une saisie en cours non enregistrée n'est pas effacée, un avis propose d'actualiser.
+  const { enAttente, actualiser } = useActualisation([`devis:${id}`, `cible:${id}`], (dIci) => {
+    // Son propre enregistrement a déjà mis la fiche à jour.
+    if (dIci) return;
+    api<DevisDetail>(`/devis/${id}`).then((r) => { setD(r); setF(versForm(r)); setModifie(false); }).catch(() => undefined);
+    chargerAdapts();
+  }, { retenir: () => modifie });
 
   // Calcul en direct, identique à celui du serveur.
   // Les formules et le détail du calcul du prix sont réservés à la direction et au responsable administratif.
@@ -292,6 +302,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   return (
     <div className="pb-24">
       <Retour depuis={depuis} projetId={d?.projetId} />
+      <AvisActualisation visible={enAttente} onActualiser={actualiser} sujet="ce devis" />
       <div className="rounded-xl border border-bordure bg-white p-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-display text-xl font-bold text-marine">{d.numero}</span>

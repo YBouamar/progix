@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { TON_ETAT, type DevisListe } from "./types";
 import { SupprimerDevis } from "./suppression";
+import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
 /** Valeur du filtre Ingénieur pour les devis sans ingénieur. */
@@ -86,6 +87,8 @@ export default function DevisPage() {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, etat, q, f]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation((s) => s.some((x) => x.startsWith("devis:")), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 

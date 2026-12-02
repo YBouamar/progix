@@ -27,7 +27,7 @@ Monolithe modulaire : un seul processus API ; chaque module a son Domain, son Db
 2. Redis (cache distribué, préfixe `progix:`), Hangfire (stockage PostgreSQL, schéma `hangfire`), Swagger, ProblemDetails.
 3. `InitializeAsync` de chaque module : migrations, données de référence, compte directeur, comptes de démonstration si `Seed:DemoUsers`. Jusqu'à 15 essais espacés de 3 s si PostgreSQL n'est pas prêt.
 4. Swagger et tableau de bord Hangfire seulement en développement.
-5. `/api/health`, puis les endpoints de chaque module.
+5. `/api/evenements` (flux SSE des changements, voir section 6), `/api/health`, puis les endpoints de chaque module.
 6. Tâche récurrente quotidienne à 3 h : `PurgeFichiers` efface du stockage les fichiers supprimés depuis plus d'un mois.
 7. Notifications : `NotificationsDirection` (Progix.Api/Notifications/Courriels.cs) met en file Hangfire un courriel MailKit (5 essais) vers les directeurs actifs.
 
@@ -74,7 +74,8 @@ Facture 1--n LigneFacture, Encaissement, Avoir ; BonLivraison n--1 Facture
 - `app/login`, `app/verification/[jeton]` (public), `app/(app)/layout.tsx` (coque, menu par rôle, bandeau hors ligne).
 - Écrans : tableau de bord (direction, commercial, logistique, personnel), projets (liste, fiche à onglets : informations, dalles et suivi, commercial, courriers, dépenses, intervenants, documents...), devis, clients, livraisons, facturation, trésorerie, logistique (et fiche `logistique/[dalleId]`), répartition des ingénieurs et des dessinateurs, performance, paramétrage.
 - `[...slug]/page.tsx` affiche « Écran en cours de développement » pour toute route inconnue.
-- `lib/api.ts` (fetch `/api` avec cookie, `ApiError`), `lib/auth.tsx`, `lib/nav.ts`, `lib/utils.ts`. PWA : `public/sw.js`, `components/hors-ligne.tsx`.
+- Actualisation automatique : `IntercepteurChangements` (SharedKernel/Changements.cs), ajouté à chaque DbContext, publie après chaque enregistrement réussi les sujets touchés (`projet:{id}`, `dalle:{id}`, `devis:{id}`, `client:{id}`, `cible:{id}`, `type:{Classe}`) sur `BusChangements` (mémoire : à remplacer par Redis si l'API passe à plusieurs instances). `/api/evenements` les diffuse en SSE avec l'auteur et la fenêtre d'origine. Côté web, `lib/temps-reel.tsx` : `TempsReel` (connexion SSE dans la coque, relecture générale après reconnexion, contrôle de `/version`), `useActualisation(sujets, recharger, { retenir, forcer })` pour un écran, `useRelecture()` pour les tableaux de bord, `AvisActualisation` (bandeau quand une saisie est en cours, suivie par `lib/saisie.ts`). Le proxy de production doit laisser passer le flux sans le mettre en tampon (Caddy le fait par défaut pour `text/event-stream`).
+- `lib/api.ts` (fetch `/api` avec cookie, `ApiError`, en-tête `X-Progix-Fenetre`), `lib/auth.tsx`, `lib/nav.ts`, `lib/utils.ts`. PWA : `public/sw.js`, `components/hors-ligne.tsx`.
 
 ## 7. Environnement Docker
 

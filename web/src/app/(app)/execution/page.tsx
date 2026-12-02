@@ -14,6 +14,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 type Execution = {
@@ -104,6 +105,8 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
   }, [page, etat, q, dessinateur, onDessinateurs]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger, maj]);
 

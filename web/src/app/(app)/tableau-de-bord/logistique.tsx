@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { formatDate, formatNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { useRelecture } from "@/lib/temps-reel";
 
 type Commande = { dalleId: string; projetId: string; reference: string; projet: string; entite: string; demandee: string; etat: string; etatLabel: string };
 type Commandes = { compteurs: { etat: string; label: string; nb: number }[]; commandes: Commande[] };
@@ -12,12 +13,14 @@ type Stock = { entite: string; articles: { code: string; article: string; restan
 const TON: Record<string, "neutre" | "orange" | "vert"> = { attente: "neutre", validee: "orange", fabrication: "orange", livree: "orange", recue: "vert" };
 
 export function TableauLogistique() {
+  // Relu à chaque modification enregistrée dans l'application (au plus toutes les 3 s).
+  const relecture = useRelecture();
   const [c, setC] = useState<Commandes | null>(null);
   const [stock, setStock] = useState<Stock[]>([]);
   useEffect(() => {
     api<Commandes>("/logistique/commandes").then(setC).catch(() => setC(null));
     Promise.all(["APT", "BBR"].map((e) => api<Stock>(`/logistique/stock?entite=${e}`).catch(() => null))).then((r) => setStock(r.filter((x): x is Stock => !!x)));
-  }, []);
+  }, [relecture]);
   const bas = stock.flatMap((s) => s.articles.filter((a) => a.bas).map((a) => ({ ...a, entite: s.entite })));
   const aTraiter = (c?.commandes ?? []).filter((x) => x.etat !== "recue");
 

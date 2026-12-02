@@ -60,6 +60,9 @@ self.addEventListener("fetch", (e) => {
   // Les avis de notification ne se gardent pas : hors ligne, il n'y en a simplement pas de nouveaux.
   if (url.pathname.startsWith("/api/notifications")) return;
 
+  // Flux des modifications en direct et version déployée : toujours le réseau, jamais le cache.
+  if (url.pathname.startsWith("/api/evenements") || url.pathname === "/version") return;
+
   if (url.pathname.startsWith("/api/")) { e.respondWith(reseauPuisCache(requete, DONNEES)); return; }
 
   // Pages : le réseau d'abord, sinon la dernière version vue, sinon l'accueil en cache.

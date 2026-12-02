@@ -7,12 +7,15 @@ import { cn, formatDate, formatDH } from "@/lib/utils";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Carte } from "./carte";
 import { libellePeriode, periodes, type DevisTdb, type Finances, type ProjetsTdb } from "./donnees";
+import { useRelecture } from "@/lib/temps-reel";
 
 const POINT: Record<string, string> = { cree: "bg-attenue", etude: "bg-violet-texte", realisation: "bg-orange-texte", termine: "bg-vert-texte" };
 type Stock = { entite: string; articles: { article: string; bas: boolean }[] };
 
 export function TableauDirection() {
   const liste = useMemo(periodes, []);
+  // Relu à chaque modification enregistrée dans l'application (au plus toutes les 3 s).
+  const relecture = useRelecture();
   const [choix, setChoix] = useState("mois");
   const [debut, setDebut] = useState(liste[0].debut);
   const [fin, setFin] = useState(liste[0].fin);
@@ -27,14 +30,14 @@ export function TableauDirection() {
     if (!debut || !fin || fin < debut) return;
     const q = new URLSearchParams({ debut, fin }); if (entite) q.set("entite", entite);
     api<Finances>(`/tableau-de-bord/finances?${q}`).then(setF).catch(() => setF(null));
-  }, [debut, fin, entite]);
+  }, [debut, fin, entite, relecture]);
   useEffect(() => {
     const q = entite ? `?entite=${entite}` : "";
     api<ProjetsTdb>(`/tableau-de-bord/projets${q}`).then(setP).catch(() => setP(null));
     api<DevisTdb>(`/devis/tableau-de-bord${q}`).then(setD).catch(() => setD(null));
     Promise.all((entite ? [entite] : ["APT", "BBR"]).map((e) => api<Stock>(`/logistique/stock?entite=${e}`).catch(() => null)))
       .then((r) => setStock(r.filter((x): x is Stock => !!x)));
-  }, [entite]);
+  }, [entite, relecture]);
 
   const cur = f?.periode, prev = f?.precedente;
   const cartes = cur && prev ? ([

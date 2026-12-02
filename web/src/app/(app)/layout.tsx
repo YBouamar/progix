@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
+import { TempsReel, useActualisation } from "@/lib/temps-reel";
 
 const CLE_MENU = "progix-menu-replie";
 
@@ -38,6 +39,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => { setTiroir(false); }, [pathname]);
   // Chiffres du menu : ce qui reste à traiter, au nom de la personne ou au total selon sa fonction. Relus à chaque changement de page.
   const [aTraiter, setATraiter] = useState<Record<string, number>>({});
+  // Les chiffres du menu suivent aussi les modifications faites ailleurs (relus au plus toutes les 3 s).
+  const [relecture, setRelecture] = useState(0);
+  useActualisation(user ? () => true : null, () => setRelecture((n) => n + 1), { delai: 3000, forcer: true });
   const voitDevis = (user?.droits?.devis ?? 0) >= 1;
   const connecte = !!user;
   useEffect(() => {
@@ -48,7 +52,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       voitDevis ? api<{ nb: number }>("/devis/a-traiter").then((r) => ({ devis: r.nb })).catch(() => ({})) : Promise.resolve({}),
     ]).then(([a, b]) => { if (actuel) setATraiter({ ...a, ...b }); });
     return () => { actuel = false; };
-  }, [pathname, connecte, voitDevis]);
+  }, [pathname, connecte, voitDevis, relecture]);
 
   if (loading || !user) {
     return (
@@ -141,6 +145,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen" style={{ "--largeur-menu": replie ? "68px" : "248px" } as React.CSSProperties}>
+      <TempsReel />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-marine">
         Aller au contenu
       </a>

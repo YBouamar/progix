@@ -7,6 +7,7 @@ import { peutLire, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { TON_STATUT } from "../projets/types";
+import { useRelecture } from "@/lib/temps-reel";
 
 type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number };
 type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; etape: number; etapeLabel: string; faites: number; verrou: string | null; aFaire: boolean };
@@ -80,7 +81,8 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
   const liens = useLiens();
   const [v, setV] = useState<Vue | null>(null);
   const [erreur, setErreur] = useState(false);
-  useEffect(() => { api<Vue>("/tableau-de-bord/mes-projets").then(setV).catch(() => setErreur(true)); }, []);
+  const relecture = useRelecture();
+  useEffect(() => { api<Vue>("/tableau-de-bord/mes-projets").then(setV).catch(() => setErreur(true)); }, [relecture]);
   if (erreur) return <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">Chargement du tableau de bord impossible.</div>;
   if (!v) return null;
   const aFaire = v.dalles.filter((d) => d.aFaire);

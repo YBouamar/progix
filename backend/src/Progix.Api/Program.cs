@@ -37,6 +37,8 @@ builder.Services.AddSwaggerGen(o =>
     o.CustomSchemaIds(t => t.FullName!.Replace("Progix.Modules.", "").Replace("+", "."));
 });
 builder.Services.AddProblemDetails();
+// Modifications annoncées en direct aux écrans ouverts (flux /api/evenements).
+builder.Services.AddHttpContextAccessor().AddSingleton<BusChangements>().AddSingleton<IntercepteurChangements>();
 
 // Courriels aux directeurs : préparés pendant l'action, envoyés par la file des tâches.
 builder.Services.AddScoped<INotificationsDirection, Progix.Api.Notifications.NotificationsDirection>();
@@ -71,6 +73,7 @@ app.UseAuthorization();
 // Niveau d'accès de la fonction sur le module de la requête, réglé dans l'écran des habilitations.
 app.UseHabilitations();
 
+app.MapChangements();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", modules = modules.Select(m => m.Name) })).WithTags("Système");
 foreach (var m in modules) m.MapEndpoints(app);
 

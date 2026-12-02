@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutSupprimerProjet, peutEcrire, peutGererCommercial, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
+import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { AttenteFiche } from "@/components/ui/attente";
@@ -62,17 +63,21 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   // Devis validés dont le devis signé et cacheté par le client n'est pas encore déposé : une alerte reste sur l'onglet tant qu'il en manque.
   const [devisSansPdf, setDevisSansPdf] = useState(0);
   const voitDevis = voitMontants(user);
-  useEffect(() => {
+  const chargerDevisSansPdf = useCallback(() => {
     if (!voitDevis) return;
     api<{ items: { pdfSigne: boolean | null }[] }>(`/devis?projetId=${id}&etat=valide&pageSize=100`)
       .then((r) => setDevisSansPdf(r.items.filter((x) => x.pdfSigne === false).length)).catch(() => setDevisSansPdf(0));
   }, [id, voitDevis]);
+  useEffect(() => { chargerDevisSansPdf(); }, [chargerDevisSansPdf]);
+  // Dalles du projet : leurs modifications (suivi, études, plans, commande...) concernent aussi cette fiche.
+  const [dallesIds, setDallesIds] = useState<string[]>([]);
 
   const charger = useCallback(() => {
     api<ProjetDetail>(`/projets/${id}`).then(setP)
       .catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Projet introuvable." : "Chargement impossible."));
     // Avancement du chantier, relu après chaque action de suivi.
-    api<{ dalles: { surface: number; etapesFaites: number }[] }>(`/projets/${id}/dalles`)
+    api<{ dalles: { id: string; surface: number; etapesFaites: number }[] }>(`/projets/${id}/dalles`)
+      .then((r) => (setDallesIds(r.dalles.map((d) => d.id)), r))
       .then((r) => setAvancement({
         nb: r.dalles.length, surface: r.dalles.reduce((s, d) => s + d.surface, 0),
         realisees: r.dalles.filter((d) => d.etapesFaites >= NB_ETAPES).length,
@@ -82,6 +87,12 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   }, [id]);
 
   useEffect(() => { charger(); api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, [charger]);
+
+  // Mises à jour en direct : une modification du projet, de ses dalles ou de leurs fichiers recharge la fiche et ses onglets.
+  const { enAttente, actualiser } = useActualisation(
+    [`projet:${id}`, `cible:${id}`, ...dallesIds.flatMap((d) => [`dalle:${d}`, `cible:${d}`])],
+    // Sa propre action : seul l'en-tête se relit (les onglets sont déjà à jour, un panneau ouvert reste ouvert).
+    (dIci) => { charger(); chargerDevisSansPdf(); if (!dIci) setVersion((v) => v + 1); });
 
   async function executer(chemin: string, corps?: object) {
     setEnvoi(true); setErreur("");
@@ -118,6 +129,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   return (
     <div>
       <Retour />
+      <AvisActualisation visible={enAttente} onActualiser={actualiser} sujet="ce projet" />
       <div className="rounded-xl border border-bordure bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -231,13 +243,13 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "depenses" && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
       {onglet === "intervenants" && (
         <>
-          <EquipeProjet projetId={p.id} lectureSeule={p.supprime} />
-          <PartenairesProjet projetId={p.id} ecriture={ecriture && !p.supprime} />
+          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+          <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
         </>
       )}
       {onglet === "documents" && (
         <>
-          <Documents contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+          <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
           <RemarquesProjet key={`remarques-${version}`} projetId={p.id} lectureSeule={p.supprime} />
         </>
       )}

@@ -5,17 +5,20 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { cn, formatDate, formatDH } from "@/lib/utils";
 import { periodes, type DevisTdb, type Finances } from "./donnees";
+import { useRelecture } from "@/lib/temps-reel";
 
 type Ligne = { id: string; ref: string; client: string; info: string; montant: number; href: string };
 
 export function TableauCommercial() {
   const mois = useMemo(() => periodes()[0], []);
+  // Relu à chaque modification enregistrée dans l'application (au plus toutes les 3 s).
+  const relecture = useRelecture();
   const [f, setF] = useState<Finances | null>(null);
   const [d, setD] = useState<DevisTdb | null>(null);
   useEffect(() => {
     api<Finances>(`/tableau-de-bord/finances?${new URLSearchParams({ debut: mois.debut, fin: mois.fin })}`).then(setF).catch(() => setF(null));
     api<DevisTdb>("/devis/tableau-de-bord").then(setD).catch(() => setD(null));
-  }, [mois]);
+  }, [mois, relecture]);
 
   const cartes: [string, string, string][] = f && d ? [
     [`Chiffre d'affaires, ${mois.label}`, formatDH(f.periode.chiffreAffaires), "Factures émises, TTC après avoirs"],

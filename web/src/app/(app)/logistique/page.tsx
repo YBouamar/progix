@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SuiviDalle } from "../projets/[id]/suivi";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Commande = {
   commandeId: string | null; numero: number; modifiee: boolean;
@@ -56,6 +57,8 @@ function CommandesUsine() {
     api<Commandes>(`/logistique/commandes${etat ? `?etat=${etat}` : ""}`).then((r) => { setData(r); setErreur(""); })
       .catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [etat]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:CommandeUsine", "type:ArticleStock", "type:MouvementStock", "type:EtapeDalle", "type:Accessoire"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
 
   const commandesFiltrees = useMemo(

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SaisiePaiement } from "../projets/[id]/paiements";
+import { useActualisation } from "@/lib/temps-reel";
 
 type Kpi = { encaisse: number; depenses: number; solde: number };
 type Mouvement = { id: string; date: string; type: string; libelle: string; objet: string; entite: string; mode: string; modeLabel: string; montant: number; factureId: string | null; saisiPar: string; recu: string | null };
@@ -48,6 +49,8 @@ export default function TresoreriePage() {
     if (q) p.set("q", q);
     api<Journal>(`/tresorerie?${p}`).then((r) => { setData(r); setErreur(""); }).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [mois, entite, type, mode, q]);
+  // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
+  useActualisation(["type:Encaissement", "type:Depense", "type:Facture", "type:Avoir", "type:CategorieDepense"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
   const filtres = () => { const p = new URLSearchParams({ mois }); if (entite) p.set("entite", entite); if (type) p.set("type", type); if (mode) p.set("mode", mode); if (q) p.set("q", q); return p.toString(); };
 

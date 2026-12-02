@@ -2,9 +2,10 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, Upload } from "lucide-react";
+import { Gauge, Plus, Search, Upload } from "lucide-react";
+import Link from "next/link";
 import { api, ApiError, type Paged } from "@/lib/api";
-import { peutEcrire, useAuth } from "@/lib/auth";
+import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,6 +109,7 @@ function Clients() {
               <th className="px-5 py-3 font-semibold">Ville</th>
               <th className="px-5 py-3 font-semibold">Téléphone</th>
               <th className="px-5 py-3 text-right font-semibold">Contacts</th>
+              {voitMontants(user) && <th className="w-32" aria-label="Fiche 360°" />}
             </tr>
           </thead>
           <tbody>
@@ -128,6 +130,14 @@ function Clients() {
                 <td className="px-5 py-3 text-secondaire">{r.ville}</td>
                 <td className="px-5 py-3 font-display text-secondaire">{r.telephone}</td>
                 <td className="px-5 py-3 text-right font-display">{r.nbContacts}</td>
+                {voitMontants(user) && (
+                  <td className="px-3 py-3 text-right">
+                    <Link href={`/clients/${r.id}`} onClick={(e) => e.stopPropagation()} title="Situation du client : projets, paiements, impayés"
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[13px] font-semibold text-marine hover:bg-marine/5">
+                      <Gauge size={14} aria-hidden />Fiche 360°
+                    </Link>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

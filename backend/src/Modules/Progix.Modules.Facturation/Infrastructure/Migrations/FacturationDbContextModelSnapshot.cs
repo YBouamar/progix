@@ -636,6 +636,12 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                     b.Property<bool>("Remboursement")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("RetourneImpaye")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("RetourneLe")
+                        .HasColumnType("date");
+
                     b.Property<string>("SaisiPar")
                         .IsRequired()
                         .HasMaxLength(200)

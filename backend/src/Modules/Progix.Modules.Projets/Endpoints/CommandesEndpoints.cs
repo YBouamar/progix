@@ -151,6 +151,11 @@ public static class CommandesEndpoints
         if (await Doublon(db, dalleId, existante?.Id, tendons) is { } doublon) return (null, null, null, ProjetsEndpoints.Conflit(doublon));
         var saisis = input.Accessoires ?? [];
         if (saisis.Any(a => a.Quantite < 0)) return (null, null, null, ProjetsEndpoints.Conflit("La quantité d'un accessoire ne peut pas être négative."));
+        // Un accessoire hors catalogue se saisit librement (libellé, unité) ; un même libellé ne figure qu'une fois dans la commande.
+        if (saisis.Where(a => !string.IsNullOrWhiteSpace(a.Libelle) && a.Quantite != 0).GroupBy(a => a.Libelle!.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } double_)
+            return (null, null, null, ProjetsEndpoints.Conflit($"L'accessoire « {double_.Key} » figure deux fois dans la commande."));
+        if (saisis.Any(a => (a.Libelle?.Trim().Length ?? 0) > 120 || (a.Unite?.Trim().Length ?? 0) > 30))
+            return (null, null, null, ProjetsEndpoints.Conflit("Le libellé d'un accessoire compte au plus 120 caractères, son unité au plus 30."));
         if (input.Surface is <= 0) return (null, null, null, ProjetsEndpoints.Conflit("La surface d'une commande est supérieure à 0."));
         return (tendons, await Accessoires(db, saisis), input.Surface is null ? null : Math.Round(input.Surface.Value, 2), null);
     }

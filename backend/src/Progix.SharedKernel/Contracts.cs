@@ -109,6 +109,8 @@ public interface IProjetsLookup
 {
     Task<ProjetResume?> ProjetAsync(Guid id, bool avecDalles = false, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, ProjetResume>> ProjetsAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
+    /// <summary>Projets non supprimés d'un client, avec leurs dalles (fiche 360° du client).</summary>
+    Task<IReadOnlyList<ProjetResume>> ParClientAsync(Guid clientId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProjetResume>>([]);
     Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default);
     /// <summary>Projets non supprimés absents de la liste donnée (ceux qui ont déjà un devis), les plus récents d'abord : les devis à créer.</summary>
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);

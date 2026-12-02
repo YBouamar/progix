@@ -34,6 +34,8 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
   const [vue, setVue] = useState<Vue | null>(null);
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [accessoires, setAccessoires] = useState<Accessoire[]>([]);
+  // Accessoire hors catalogue en cours de saisie (libellé, unité, quantité).
+  const [libre, setLibre] = useState({ libelle: "", unite: "", quantite: "" });
   const [surface, setSurface] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [modifie, setModifie] = useState(false);
@@ -83,6 +85,15 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
   const touche = () => { setModifie(true); setMessage(null); };
   const majLigne = (i: number, patch: Partial<Ligne>) => { setLignes(lignes.map((l, j) => (j === i ? { ...l, ...patch } : l))); touche(); };
   const majAcc = (i: number, patch: Partial<Accessoire>) => { setAccessoires(accessoires.map((a, j) => (j === i ? { ...a, ...patch } : a))); touche(); };
+  const libelleLibre = libre.libelle.trim();
+  const libreEnDouble = libelleLibre.length > 0 && accessoires.some((a) => a.libelle.trim().toLowerCase() === libelleLibre.toLowerCase());
+  // Ajoute à la commande un accessoire qui n'est pas dans le catalogue paramétré : il ne vaut que pour cette commande.
+  function ajouterLibre() {
+    if (!libelleLibre || libreEnDouble || ent(libre.quantite) <= 0) return;
+    setAccessoires([...accessoires, { libelle: libelleLibre, unite: libre.unite.trim() || null, quantite: String(ent(libre.quantite)) }]);
+    setLibre({ libelle: "", unite: "", quantite: "" });
+    touche();
+  }
 
   async function enregistrer() {
     setMessage(null);
@@ -248,6 +259,16 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
       {!lecture && (
         <>
           <p className="mt-1.5 text-[12px] text-attenue">Saisissez la quantité des accessoires voulus. Un accessoire laissé à 0 ou retiré n&apos;entre pas dans la commande.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Accessoire hors catalogue">
+            <input className={cn(CELL, "w-20 text-right")} inputMode="numeric" aria-label="Quantité de l'accessoire hors catalogue" placeholder="Qté"
+              value={libre.quantite} onChange={(e) => setLibre({ ...libre, quantite: e.target.value.replace(/\D/g, "") })} />
+            <input className={cn(CELL, "w-24")} aria-label="Unité de l'accessoire hors catalogue" placeholder="Unité" maxLength={30}
+              value={libre.unite} onChange={(e) => setLibre({ ...libre, unite: e.target.value })} />
+            <input className={cn(CELL, "min-w-[200px] flex-1")} aria-label="Libellé de l'accessoire hors catalogue" placeholder="Autre accessoire, hors catalogue" maxLength={120}
+              value={libre.libelle} onChange={(e) => setLibre({ ...libre, libelle: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterLibre(); } }} />
+            <Button size="sm" variant="outline" disabled={!libelleLibre || libreEnDouble || ent(libre.quantite) <= 0} onClick={ajouterLibre}><Plus size={14} />Ajouter</Button>
+          </div>
+          {libreEnDouble && <p className="mt-1 text-[12px] text-rouge-texte">Cet accessoire est déjà dans la liste : saisissez sa quantité ci-dessus.</p>}
           <div className="mt-3 flex items-center gap-3 border-t border-bordure pt-3">
             <Button size="sm" disabled={!modifie} onClick={enregistrer}>Enregistrer la commande</Button>
             {message && <span role={message.ok ? "status" : "alert"} className={cn("text-[13px]", message.ok ? "text-vert-texte" : "text-rouge-texte")}>{message.texte}</span>}

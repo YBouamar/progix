@@ -62,6 +62,13 @@ public class Encaissement : Entity
     public string? MotifAnnulation { get; set; }
     public string? AnnulePar { get; set; }
     public DateTime? AnnuleLe { get; set; }
+
+    /// <summary>
+    /// Chèque ou effet retourné impayé par la banque (décidé le 2026-12-02) : le règlement est annulé (il ne compte plus dans le payé,
+    /// la dalle redevient due) et reste visible comme impayé, avec sa date de retour, sur la fiche 360° du client.
+    /// </summary>
+    public bool RetourneImpaye { get; set; }
+    public DateOnly? RetourneLe { get; set; }
 }
 
 /// <summary>Part d'un règlement affectée à une dalle.</summary>

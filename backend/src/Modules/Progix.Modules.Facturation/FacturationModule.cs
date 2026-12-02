@@ -34,6 +34,7 @@ public class FacturationModule : IModule
         ContratsEndpoints.Map(app);
         CourriersEndpoints.Map(app);
         FichesEndpoints.Map(app);
+        ClientSyntheseEndpoints.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

@@ -73,6 +73,11 @@ public static class CommandeEndpoints
             var c = await db.CommandesUsine.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == 1);
             if (ImportTendons.Refus(tendons, c?.Lignes.Select(l => l.Torons).ToHashSet()) is { } refus) return ProjetsEndpoints.Conflit(refus);
             if (accessoires.Any(a => a.Quantite < 0)) return ProjetsEndpoints.Conflit("La quantité d'un accessoire ne peut pas être négative.");
+            // Un accessoire hors catalogue se saisit librement (libellé, unité) ; un même libellé ne figure qu'une fois dans la commande.
+            if (accessoires.GroupBy(a => a.Libelle!.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } double_)
+                return ProjetsEndpoints.Conflit($"L'accessoire « {double_.Key} » figure deux fois dans la commande.");
+            if (accessoires.Any(a => a.Libelle!.Trim().Length > 120 || (a.Unite?.Trim().Length ?? 0) > 30))
+                return ProjetsEndpoints.Conflit("Le libellé d'un accessoire compte au plus 120 caractères, son unité au plus 30.");
             if (input.Surface is not > 0) return ProjetsEndpoints.Conflit("Saisissez la surface totale de la commande (m²) : elle est reprise sur le bon de livraison et la facture.");
 
             if (c is null) db.CommandesUsine.Add(c = new CommandeUsine { DalleId = did });

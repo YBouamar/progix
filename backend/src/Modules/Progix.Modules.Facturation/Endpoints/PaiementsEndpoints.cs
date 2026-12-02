@@ -171,7 +171,7 @@ public static class PaiementsEndpoints
             {
                 id = e.Id, datePaiement = e.DatePaiement, mode = e.Mode, modeLabel = ModesPaiement.Libelles.GetValueOrDefault(e.Mode, e.Mode), montant = e.Montant,
                 reference = e.Reference, banque = e.Banque, echeanceEffet = e.EcheanceEffet, enAttente = e.EnAttente(jour), remboursement = e.Remboursement,
-                numeroRecu = e.NumeroRecu, saisiPar = e.SaisiPar, annule = e.Annule, motifAnnulation = e.MotifAnnulation, annulePar = e.AnnulePar,
+                numeroRecu = e.NumeroRecu, saisiPar = e.SaisiPar, annule = e.Annule, motifAnnulation = e.MotifAnnulation, annulePar = e.AnnulePar, retourneImpaye = e.RetourneImpaye,
                 dalles = e.Dalles.Select(x => new { dalleId = x.DalleId, reference = x.Reference, montant = x.Montant }),
             }),
         };

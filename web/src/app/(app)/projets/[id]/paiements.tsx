@@ -18,7 +18,7 @@ export type DallePaiement = {
 type Paiement = {
   id: string; datePaiement: string; mode: string; modeLabel: string; montant: number; reference: string | null; banque: string | null;
   echeanceEffet: string | null; enAttente: boolean; remboursement: boolean; numeroRecu: string | null; saisiPar: string;
-  annule: boolean; motifAnnulation: string | null; annulePar: string | null; dalles: { dalleId: string; reference: string; montant: number }[];
+  annule: boolean; motifAnnulation: string | null; annulePar: string | null; retourneImpaye: boolean; dalles: { dalleId: string; reference: string; montant: number }[];
 };
 export type VuePaiements = {
   peutSaisir: boolean; peutAnnuler: boolean; plafondEspeces: number;
@@ -50,6 +50,8 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
   const [saisie, setSaisie] = useState(false);
   const [rembourser, setRembourser] = useState<DallePaiement | null>(null);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
+  // Règlement en cours de déclaration comme chèque ou effet retourné impayé.
+  const [retour, setRetour] = useState<{ id: string; date: string } | null>(null);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState("");
   // Règlement dont l'image (chèque ou effet) est affichée.
@@ -66,6 +68,16 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
       setAAnnuler(null); setMotif("");
       await charger(); onChange?.();
     } catch (e) { setErreur(e instanceof ApiError ? e.message : "Annulation impossible."); }
+  }
+
+  async function declarerRetour() {
+    if (!retour) return;
+    setErreur("");
+    try {
+      await api(`/encaissements/${retour.id}/retour-impaye`, { method: "POST", body: JSON.stringify({ date: retour.date, motif }) });
+      setRetour(null); setMotif("");
+      await charger(); onChange?.();
+    } catch (e) { setErreur(e instanceof ApiError ? e.message : "Déclaration impossible."); }
   }
 
   if (!vue) return null;
@@ -148,7 +160,11 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
                       <button type="button" className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-marine hover:underline" aria-expanded={image === e.id}
                         onClick={() => setImage(image === e.id ? null : e.id)}><ImageIcon size={13} aria-hidden />{e.mode === "cheque" ? "Image du chèque" : "Image de l'effet"}</button>
                     )}
-                    {!e.annule && vue.peutAnnuler && <button className="cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => { setAAnnuler(e.id); setMotif(""); }}>Annuler</button>}
+                    {e.retourneImpaye && <span className="rounded-full bg-rouge-fond px-2 py-0.5 text-[11px] font-bold text-rouge-texte">Retourné impayé</span>}
+                    {!e.annule && vue.peutAnnuler && (e.mode === "cheque" || e.mode === "effet") && !e.remboursement && (
+                      <button className="cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => { setAAnnuler(null); setRetour({ id: e.id, date: new Date().toISOString().slice(0, 10) }); setMotif(""); }}>Retourné impayé</button>
+                    )}
+                    {!e.annule && vue.peutAnnuler && <button className="cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => { setRetour(null); setAAnnuler(e.id); setMotif(""); }}>Annuler</button>}
                   </div>
                 </div>
                 <div className="mt-0.5 text-[12px] text-secondaire">
@@ -160,6 +176,17 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
                 {image === e.id && (
                   <Documents compact contexte="justificatif_paiement" cibleId={e.id} lectureSeule={e.annule}
                     titre={e.mode === "cheque" ? "Image du chèque" : "Image de l'effet"} aide="Photo du chèque ou de l'effet reçu." />
+                )}
+                {retour?.id === e.id && (
+                  <div className="mt-2">
+                    <p className="mb-2 text-[12px] text-secondaire">Le {e.mode === "cheque" ? "chèque" : "effet"} ne comptera plus dans le payé : les dalles concernées redeviennent dues. Il reste visible comme impayé sur la fiche du client.</p>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <Field label="Date du retour" required><Input type="date" value={retour.date} onChange={(ev) => setRetour({ ...retour, date: ev.target.value })} /></Field>
+                      <Field label="Motif" required className="min-w-[220px] flex-1"><Input autoFocus placeholder="Provision insuffisante, signature non conforme..." value={motif} onChange={(ev) => setMotif(ev.target.value)} /></Field>
+                      <Button variant="outline" onClick={() => setRetour(null)}>Fermer</Button>
+                      <Button variant="danger" disabled={!motif.trim() || !retour.date} onClick={declarerRetour}>Déclarer impayé</Button>
+                    </div>
+                  </div>
                 )}
                 {aAnnuler === e.id && (
                   <div className="mt-2 flex items-end gap-2">

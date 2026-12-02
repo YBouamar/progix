@@ -26,6 +26,8 @@ public static class FacturesEndpoints
         ["impayee"] = "Impayée", ["partielle"] = "Partielle", ["retard"] = "En retard", ["payee"] = "Payée", ["annulee"] = "Annulée",
     };
 
+    internal static string LibelleStatut(string statut) => Statuts.GetValueOrDefault(statut, statut);
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/factures").WithTags("Facturation").RequireAuthorization(Policies.Commercial);

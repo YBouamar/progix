@@ -114,8 +114,8 @@ public interface IProjetsLookup
     Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default);
     /// <summary>Projets non supprimés absents de la liste donnée (ceux qui ont déjà un devis), les plus récents d'abord : les devis à créer.</summary>
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
-    /// <summary>Vrai si la personne est aujourd'hui chef de chantier affecté au projet.</summary>
-    Task<bool> EstChefChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
+    /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>
+    Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
 }

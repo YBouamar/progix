@@ -40,6 +40,7 @@ public class ProjetsModule : IModule
         EtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         ChantierEndpoints.Map(app);
+        RegionsEndpoints.Map(app);
         FondPlanEndpoints.Map(app);
         ATraiterEndpoints.Map(app);
     }

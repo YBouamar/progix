@@ -60,7 +60,7 @@ public static class AutoControleEndpoints
 
     /// <summary>La fiche est remplie par le chantier ; le directeur et le chef de projet, qui contrôlent toutes les étapes, peuvent aussi la saisir.</summary>
     private static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.ChefChantier) || u.IsInRole(Roles.ResponsableChantier) || u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
+        u.IsInRole(Roles.ChefChantier) || u.IsInRole(Roles.ChefRegion) || u.IsInRole(Roles.ResponsableChantier) || u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
 
     private static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did) =>
         (await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id), await db.Dalles.AsNoTracking().FirstOrDefaultAsync(d => d.Id == did && d.ProjetId == id));

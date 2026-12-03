@@ -38,7 +38,7 @@ public static class ChantierEndpoints
                         join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
                         where !p.Supprime
                         select new { d, p, Chefs = chefs.Count(a => a.ProjetId == p.Id) };
-            if (!responsable) query = query.Where(x => chefs.Any(a => a.ProjetId == x.p.Id && a.UserId == moi));
+            if (!responsable) { var visibles = PerimetreChantier.Projets(db, moi); query = query.Where(x => visibles.Contains(x.p.Id)); }
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
@@ -141,7 +141,7 @@ public static class ChantierEndpoints
         if (projet is null) return Results.NotFound();
         var toutes = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.ChefChantier).OrderByDescending(a => a.CreatedAt).ToListAsync();
         var moi = user.UserId();
-        if (ChantierDalle.RefusAcces(Responsable(user), toutes.Any(a => a.UserId == moi && a.Fin == null)) is { } refus)
+        if (ChantierDalle.RefusAcces(Responsable(user), await PerimetreChantier.Projets(db, moi).AnyAsync(p => p == projetId)) is { } refus)
             return Results.Json(new { message = refus }, statusCode: StatusCodes.Status403Forbidden);
         return Results.Ok(new
         {

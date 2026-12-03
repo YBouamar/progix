@@ -2,7 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, Users, Wallet, X } from "lucide-react";
+import Link from "next/link";
+import { useAuth } from "@/lib/auth";
+import { MapPinned, Search, Users, Wallet, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +42,7 @@ export default function ChantierPage() {
 /** Menu Chantier : les dalles à suivre sur le terrain, leur étape en cours et les chefs de chantier de leur projet. */
 function Chantier() {
   const params = useSearchParams();
+  const { user } = useAuth();
   const [etat, setEtat] = useState("");
   const [chef, setChef] = useState("");
   const [saisie, setSaisie] = useState(params.get("q") ?? "");
@@ -104,7 +107,14 @@ function Chantier() {
             {data.chefs.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
           </Select>
         )}
-        {data && !data.peutAffecter && <span className="text-[13px] text-secondaire">Dalles des chantiers où vous êtes affecté.</span>}
+        {data && !data.peutAffecter && (
+          <span className="text-[13px] text-secondaire">{user?.role === "chef_region" ? "Dalles des chantiers des chefs de chantier de votre région." : "Dalles des chantiers où vous êtes affecté."}</span>
+        )}
+        {data?.peutAffecter && (
+          <Link href="/chantier/regions" className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-bordure bg-white px-3 py-2 text-[13px] font-semibold hover:bg-fond">
+            <MapPinned size={15} />Régions
+          </Link>
+        )}
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
@@ -163,7 +173,9 @@ function Chantier() {
           <div className="px-6 py-14 text-center">
             <div className="font-display font-bold">Aucune dalle ne correspond</div>
             <div className="text-secondaire">
-              {data.peutAffecter ? "Modifiez la recherche ou les filtres." : "Vous n'êtes affecté à aucun chantier pour l'instant : le responsable des chantiers affecte les chefs de chantier aux projets."}
+              {data.peutAffecter ? "Modifiez la recherche ou les filtres."
+                : user?.role === "chef_region" ? "Aucun chantier dans votre région pour l'instant : le responsable des chantiers rattache les chefs de chantier aux régions et les affecte aux projets."
+                : "Vous n'êtes affecté à aucun chantier pour l'instant : le responsable des chantiers affecte les chefs de chantier aux projets."}
             </div>
           </div>
         )}

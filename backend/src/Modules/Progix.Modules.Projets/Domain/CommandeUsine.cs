@@ -37,6 +37,9 @@ public class CommandeUsine : Entity
     /// <summary>Modifications faites après la soumission, y compris après l'envoi : ce que l'usine doit voir.</summary>
     public List<ModificationCommande> Modifications { get; set; } = [];
 
+    /// <summary>Vrai quand la commande a changé après sa soumission. La création d'un complément est tracée comme première entrée : elle ne compte pas.</summary>
+    public bool Modifiee => Modifications.Count > (Numero > 1 ? 1 : 0);
+
     public bool Annulee => AnnuleeLe != null;
 
     /// <summary>Le stock est consommé dès que la commande est envoyée au chantier, sauf si elle est annulée.</summary>
@@ -83,7 +86,8 @@ public class LigneCommande
     public string Prefixe { get; set; } = "X";
     public int Nombre { get; set; } = 1;
     public decimal Longueur { get; set; }
-    /// <summary>Ancrages du tendon, tels que donnés à l'import ou à la saisie. Absent sur une ancienne ligne : 2 par câble.</summary>
+    /// <summary>Ancrages du tendon, tels que donnés à l'import ou à la saisie (1 par tendon par défaut depuis le 2026-12-03).
+    /// Absent sur une ancienne ligne groupée : 2 par câble, la règle de l'époque, gardée pour ne pas changer une commande déjà passée ni le stock consommé.</summary>
     public int? AncragesSaisis { get; set; }
 
     /// <summary>Ligne changée après la soumission : date, et valeurs d'avant (« S2 · X · 7,00 m · 2 ancrages »). Une ligne ajoutée après est marquée telle quelle.</summary>

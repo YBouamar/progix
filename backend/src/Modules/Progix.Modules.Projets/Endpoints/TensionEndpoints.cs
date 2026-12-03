@@ -43,13 +43,13 @@ public static class TensionEndpoints
 
         var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/tension").WithTags("Suivi de chantier").RequireAuthorization();
 
-        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var (projet, dalle) = await Charger(db, id, did);
-            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user));
+            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, users, projet, dalle, user));
         });
 
-        g.MapPut("/", async (Guid id, Guid did, FicheTensionInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapPut("/", async (Guid id, Guid did, FicheTensionInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var (projet, dalle) = await Charger(db, id, did);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -68,7 +68,13 @@ public static class TensionEndpoints
             var entete = await db.FichesTension.FirstOrDefaultAsync(f => f.DalleId == did);
             if (entete is null) db.FichesTension.Add(entete = new FicheTension { DalleId = did });
             entete.ForceKn = input.ForceKn; entete.UpdatedAt = DateTime.UtcNow;
-            entete.Cr = string.IsNullOrWhiteSpace(input.Cr) ? null : input.Cr.Trim(); entete.Cmp = string.IsNullOrWhiteSpace(input.Cmp) ? null : input.Cmp.Trim();
+            // CR et CMP se choisissent dans les listes ; une valeur saisie à la main avant les listes reste acceptée tant qu'elle ne change pas.
+            var cr = string.IsNullOrWhiteSpace(input.Cr) ? null : input.Cr.Trim();
+            var cmp = string.IsNullOrWhiteSpace(input.Cmp) ? null : input.Cmp.Trim();
+            var choix = await ChoixSignatairesAsync(db, users, projet.Id);
+            if (cr is not null && cr != entete.Cr && !choix.ChefsRegion.Contains(cr)) return ProjetsEndpoints.Conflit("Choisissez le CR parmi les chefs de région.");
+            if (cmp is not null && cmp != entete.Cmp && !choix.Responsables.Contains(cmp)) return ProjetsEndpoints.Conflit("Choisissez le CMP parmi les responsables des chantiers.");
+            entete.Cr = cr; entete.Cmp = cmp;
             db.MesuresTension.RemoveRange(db.MesuresTension.Where(m => m.DalleId == did));
             db.MesuresTension.AddRange(cables.Select((c, i) => new MesureTension
             {
@@ -76,7 +82,7 @@ public static class TensionEndpoints
                 A25 = c.A25, A100 = c.A100, B25 = c.B25, B100 = c.B100,
             }));
             await db.SaveChangesAsync();
-            return Results.Ok(await Vue(db, projet, dalle, user));
+            return Results.Ok(await Vue(db, users, projet, dalle, user));
         });
     }
 
@@ -122,7 +128,24 @@ public static class TensionEndpoints
         return null;
     }
 
-    private static async Task<object> Vue(ProjetsDbContext db, Projet projet, Dalle dalle, ClaimsPrincipal user)
+    public sealed record Signataires(IReadOnlyList<string> ChefsRegion, IReadOnlyList<string> Responsables, string? CrPropose);
+
+    /// <summary>
+    /// Listes de la fiche (décidé le 2026-12-03) : CR parmi les chefs de région actifs, proposé d'après la région des chefs de chantier du projet ;
+    /// CMP parmi les responsables des chantiers actifs.
+    /// </summary>
+    internal static async Task<Signataires> ChoixSignatairesAsync(ProjetsDbContext db, IUtilisateursLookup users, Guid projetId)
+    {
+        var chefs = (await users.ParRolesAsync([Roles.ChefRegion])).Select(u => u.Nom).Distinct().ToList();
+        var responsables = (await users.ParRolesAsync([Roles.ResponsableChantier])).Select(u => u.Nom).Distinct().ToList();
+        var affectes = db.Affectations.Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.ChefChantier && a.Fin == null).Select(a => a.UserId);
+        var propose = await (from m in db.MembresRegion join r in db.Regions on m.RegionId equals r.Id
+                             where affectes.Contains(m.UserId) && r.Actif && r.ChefRegionNom != null
+                             orderby r.Ordre, r.Nom select r.ChefRegionNom).FirstOrDefaultAsync();
+        return new(chefs, responsables, propose is not null && chefs.Contains(propose) ? propose : null);
+    }
+
+    private static async Task<object> Vue(ProjetsDbContext db, IUtilisateursLookup users, Projet projet, Dalle dalle, ClaimsPrincipal user)
     {
         var mesures = await db.MesuresTension.AsNoTracking().Where(m => m.DalleId == dalle.Id).OrderBy(m => m.Ordre).ToListAsync();
         var parametres = await ParametresAsync(db);
@@ -141,6 +164,7 @@ public static class TensionEndpoints
         var verrou = await Verrou(db, projet, dalle);
         var entete = await db.FichesTension.AsNoTracking().FirstOrDefaultAsync(f => f.DalleId == dalle.Id);
         var s = Calculer(mesures);
+        var choix = await ChoixSignatairesAsync(db, users, projet.Id);
         return new
         {
             modifiable = verrou is null && PeutSaisir(user),
@@ -149,6 +173,7 @@ public static class TensionEndpoints
             borneBasse = MesureTension.BorneBasse, borneHaute = MesureTension.BorneHaute, groupeBas = MesureTension.GroupeBas, groupeHaut = MesureTension.GroupeHaut,
             // La force se saisit par fiche ; elle est proposée à la valeur du Paramétrage.
             forceKn = entete?.ForceKn ?? parametres.ForceKn, cr = entete?.Cr, cmp = entete?.Cmp,
+            chefsRegion = choix.ChefsRegion, responsablesChantier = choix.Responsables, crPropose = choix.CrPropose,
             cables = mesures.Select(m => new
             {
                 cable = m.Cable, systeme = reperes.GetValueOrDefault(m.Cable)?.Systeme, sens = reperes.GetValueOrDefault(m.Cable)?.Sens, longueur = m.Longueur, theorique = m.Theorique, a25 = m.A25, a100 = m.A100, b25 = m.B25, b100 = m.B100,

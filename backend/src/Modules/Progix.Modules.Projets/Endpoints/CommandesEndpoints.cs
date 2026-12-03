@@ -29,7 +29,7 @@ public static class CommandesEndpoints
 
     // Qui fait quoi : la préparation et l'envoi reviennent au magasin et à la logistique ; la réception au chantier aussi ; l'annulation aux responsables.
     private static readonly string[] RolesPreparation = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefProjet, Roles.Directeur];
-    private static readonly string[] RolesReception = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefChantier, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
+    private static readonly string[] RolesReception = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefChantier, Roles.ChefRegion, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
     private static readonly string[] RolesAnnulation = [Roles.ResponsableLogistique, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
 
     public static bool PeutPreparer(ClaimsPrincipal u) => RolesPreparation.Any(u.IsInRole);
@@ -51,7 +51,7 @@ public static class CommandesEndpoints
     internal static object Resume(CommandeUsine c, bool validee) => new
     {
         id = c.Id, numero = c.Numero, etat = c.Etat(validee), etatLabel = LabelEtat(c.Etat(validee)),
-        tendons = c.Lignes.Count, surface = c.Surface, modifiee = c.Modifications.Count > 0,
+        tendons = c.Lignes.Count, surface = c.Surface, modifiee = c.Modifiee,
         fabricationLe = c.FabricationLe, livreeLe = c.LivreeLe, recueLe = c.RecueLe, annuleeLe = c.AnnuleeLe,
     };
 

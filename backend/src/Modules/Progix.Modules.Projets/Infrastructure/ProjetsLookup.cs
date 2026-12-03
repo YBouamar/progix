@@ -58,8 +58,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
         return RolesPartenaire.All.SelectMany(r => rows.Where(x => x.Role == r.Code).Select(x => new Intervenant(r.Code, r.Label, x.PartenaireId))).ToList();
     }
 
-    public Task<bool> EstChefChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
-        db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.UserId == userId && a.Fonction == Fonctions.ChefChantier && a.Fin == null, ct);
+    public Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
+        PerimetreChantier.Projets(db, userId).AnyAsync(p => p == projetId, ct);
 
     public async Task<IReadOnlyList<ProjetResume>> ParClientAsync(Guid clientId, CancellationToken ct = default)
     {

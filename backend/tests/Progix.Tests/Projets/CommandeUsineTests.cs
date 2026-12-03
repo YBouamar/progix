@@ -74,6 +74,27 @@ public class CommandeUsineTests
     }
 
     [Fact]
+    public void Import_sans_colonne_ancrages_un_par_tendon()
+    {
+        // Décidé le 2026-12-03 : la règle des 2 ancrages par tendon est abandonnée partout, comme dans le devis.
+        var csv = System.Text.Encoding.UTF8.GetBytes("num;system;orientation;longueur;ancrages\r\n1;S4;x;12,5;\r\n2;S1;y;8;3\r\n");
+        var (t, erreurs, refus) = ImportTendons.Lire("tendons.csv", csv);
+        Assert.Null(refus);
+        Assert.Empty(erreurs);
+        Assert.Equal([1, 3], t.Select(x => x.Ancrages));
+    }
+
+    [Fact]
+    public void Complement_juste_cree_pas_marque_modifie()
+    {
+        var trace = new ModificationCommande { Le = DateTime.UtcNow, Par = "x", Etat = CommandeUsine.APreparer, Changements = ["Commande complémentaire n° 2 créée : 1 tendon(s)."] };
+        Assert.False(new CommandeUsine { Numero = 2, Modifications = [trace] }.Modifiee);
+        Assert.True(new CommandeUsine { Numero = 2, Modifications = [trace, trace] }.Modifiee);
+        Assert.True(new CommandeUsine { Numero = 1, Modifications = [trace] }.Modifiee);
+        Assert.False(new CommandeUsine { Numero = 1 }.Modifiee);
+    }
+
+    [Fact]
     public void Ancienne_ligne_groupee_depliee()
     {
         var c = new CommandeUsine { Lignes = [new LigneCommande { Prefixe = "X", Nombre = 3, Torons = 4, Longueur = 10 }] };

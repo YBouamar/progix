@@ -23,7 +23,7 @@ public static class ChantierDalle
     public static readonly string[] Etats = [AAffecter, Preparation, ARealiser, Commande, Terminee];
 
     /// <summary>Rôles qui voient le menu Chantier.</summary>
-    public static readonly string[] RolesVue = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableChantier, Roles.ChefChantier];
+    public static readonly string[] RolesVue = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableChantier, Roles.ChefChantier, Roles.ChefRegion];
 
     /// <summary>Rôles qui voient toutes les dalles et affectent les chefs de chantier aux projets.</summary>
     public static readonly string[] RolesAffectation = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableChantier];
@@ -51,7 +51,7 @@ public static class ChantierDalle
         : realisee && etape.DoubleValidation && !validee ? "Réalisée, en attente de validation."
         : null;
 
-    /// <summary>Motif de refus d'accès à un chantier, ou null : un chef de chantier n'accède qu'aux projets où il est affecté.</summary>
+    /// <summary>Motif de refus d'accès à un chantier, ou null : un chef de chantier n'accède qu'aux projets où il est affecté, un chef de région à ceux de sa région.</summary>
     public static string? RefusAcces(bool responsable, bool affecte) =>
         responsable || affecte ? null : "Vous n'êtes pas affecté à ce chantier.";
 }

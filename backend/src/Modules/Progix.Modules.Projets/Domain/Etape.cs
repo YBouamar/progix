@@ -13,7 +13,8 @@ public static class Etapes
     private static readonly string[] Dessin = [Roles.DessinateurChef, Roles.Dessinateur];
     private static readonly string[] Ingenierie = [Roles.IngenieurChef, Roles.Ingenieur];
     private static readonly string[] Administration = [Roles.ResponsableAdministratif, Roles.Administrateur];
-    private static readonly string[] Chantier = [Roles.ResponsableChantier, Roles.ChefChantier];
+    // Le chef de région a les mêmes étapes que le chef de chantier, sur les chantiers de sa région.
+    private static readonly string[] Chantier = [Roles.ResponsableChantier, Roles.ChefChantier, Roles.ChefRegion];
     private static readonly string[] Logistique = [Roles.ResponsableLogistique];
 
     public const int Total = 11;

@@ -616,6 +616,39 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("fiches_tension", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.MembreRegion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserNom")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RegionId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("regions_membres", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.MesureTension", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1076,6 +1109,44 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("rapports_ecrasement", "projets");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.Region", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ChefRegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChefRegionNom")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Nom")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Ordre")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nom")
+                        .IsUnique();
+
+                    b.ToTable("regions", "projets");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Remarque", b =>
@@ -1636,6 +1707,15 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         });
 
                     b.Navigation("Cables");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.MembreRegion", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Region", null)
+                        .WithMany()
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.MesureTension", b =>

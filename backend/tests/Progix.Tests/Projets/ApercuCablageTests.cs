@@ -15,13 +15,14 @@ public class ApercuCablageTests
     private static SystemeAdapt Sys(int torons, int cables, int actives) => new() { Torons = torons, Cables = cables, ExtremitesActives = actives };
 
     [Fact]
-    public void Surlongueur_par_extremite_active_et_ancrages_a_deux()
+    public void Surlongueur_par_extremite_active_et_un_ancrage_par_tendon()
     {
         var a = ApercuCablage.Composer([Plan("X", 100m, (1, 2, 10m), (2, 4, 8m)), Plan("Y", 100m, (3, 2, 5m))], [Sys(2, 2, 3), Sys(4, 1, 1)], 30, 100m);
         Assert.True(a.Importable);
         var l1 = a.Lignes.Single(l => l.Numero == "01");
         // S2 : 3 extrémités actives pour 2 câbles, soit 2 par câble en moyenne arrondie.
-        Assert.Equal((2, 0.60m, 10.60m, 2), (l1.Actives, l1.Surlongueur, l1.Longueur, l1.Ancrages));
+        // Un ancrage par tendon (décidé le 2026-12-03), quel que soit le nombre d'extrémités actives.
+        Assert.Equal((2, 0.60m, 10.60m, 1), (l1.Actives, l1.Surlongueur, l1.Longueur, l1.Ancrages));
         Assert.Equal((1, 8.30m), (a.Lignes.Single(l => l.Numero == "02").Actives, a.Lignes.Single(l => l.Numero == "02").Longueur));
         Assert.Empty(a.Avertissements);
         Assert.False(a.SurfaceDifferente);

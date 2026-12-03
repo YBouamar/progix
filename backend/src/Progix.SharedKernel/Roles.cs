@@ -15,6 +15,7 @@ public static class Roles
     public const string ResponsableLogistique = "responsable_logistique";
     public const string ResponsableChantier = "responsable_chantier";
     public const string ChefChantier = "chef_chantier";
+    public const string ChefRegion = "chef_region";
     public const string GestionnaireStock = "gestionnaire_stock";
 
     public sealed record Definition(string Code, string Label, bool VoitMontants);
@@ -33,6 +34,7 @@ public static class Roles
         new(ResponsableLogistique, "Responsable logistique", false),
         new(ResponsableChantier, "Responsable chantier", false),
         new(ChefChantier, "Chef de chantier", false),
+        new(ChefRegion, "Chef de région", false),
         new(GestionnaireStock, "Gestionnaire de stock", false),
     ];
 

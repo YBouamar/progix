@@ -68,7 +68,7 @@ public static class Habilitations
     private static readonly string[] Tous = Roles.All.Select(r => r.Code).Where(c => c != Roles.GestionnaireStock).ToArray();
     private static readonly string[] Direction = [Roles.Directeur, Roles.ChefProjet];
     // Les chantiers passent par leur menu : le menu Projets leur est fermé par défaut, et peut leur être rouvert.
-    private static readonly string[] Chantiers = [Roles.ResponsableChantier, Roles.ChefChantier];
+    private static readonly string[] Chantiers = [Roles.ResponsableChantier, Roles.ChefChantier, Roles.ChefRegion];
     private static readonly string[] Ingenieurs = [Roles.IngenieurChef, Roles.Ingenieur];
 
     /// <summary>Modules réglables, dans l'ordre du menu. Les niveaux par défaut reproduisent les droits d'avant les habilitations.</summary>
@@ -200,8 +200,8 @@ public static class Habilitations
             {
                 var niveauAutre = await habilitations.NiveauAsync(http.User, autre.Module, http.RequestAborted);
                 var refus = niveauAutre < r.Requis ? (niveauAutre > niveau ? Refus(autre.Module, niveauAutre) : null)
-                    : http.User.IsInRole(Roles.ChefChantier)
-                      && !await http.RequestServices.GetRequiredService<IProjetsLookup>().EstChefChantierAsync(autre.ProjetId, http.User.UserId(), http.RequestAborted)
+                    : (http.User.IsInRole(Roles.ChefChantier) || http.User.IsInRole(Roles.ChefRegion))
+                      && !await http.RequestServices.GetRequiredService<IProjetsLookup>().AccesChantierAsync(autre.ProjetId, http.User.UserId(), http.RequestAborted)
                         ? "Vous n'êtes pas affecté à ce chantier." : "";
                 if (refus == "")
                 {

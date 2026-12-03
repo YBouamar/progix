@@ -17,7 +17,7 @@ public static class DepensesDalleEndpoints
 {
     /// <summary>Saisie d'une dépense de dalle : bureau et chantier.</summary>
     public static readonly string[] RolesSaisie =
-        [Roles.Administrateur, Roles.ResponsableAdministratif, Roles.ChefChantier, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
+        [Roles.Administrateur, Roles.ResponsableAdministratif, Roles.ChefChantier, Roles.ChefRegion, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -105,9 +105,9 @@ public static class DepensesDalleEndpoints
         });
     }
 
-    /// <summary>Un chef de chantier ne saisit que sur les projets auxquels il est affecté.</summary>
+    /// <summary>Un chef de chantier ne saisit que sur les projets auxquels il est affecté ; un chef de région, sur ceux des chefs de chantier de sa région.</summary>
     private static async Task<bool> PeutSaisir(ClaimsPrincipal user, Guid projetId, IProjetsLookup projets) =>
-        RolesSaisie.Any(user.IsInRole) && (!user.IsInRole(Roles.ChefChantier) || await projets.EstChefChantierAsync(projetId, user.UserId()));
+        RolesSaisie.Any(user.IsInRole) && (!(user.IsInRole(Roles.ChefChantier) || user.IsInRole(Roles.ChefRegion)) || await projets.AccesChantierAsync(projetId, user.UserId()));
 
     private static async Task<object> Parametres(FacturationDbContext db, ClaimsPrincipal user) => new
     {

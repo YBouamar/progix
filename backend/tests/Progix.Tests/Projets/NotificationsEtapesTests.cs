@@ -83,6 +83,7 @@ public class NotificationsEtapesTests
     [Fact]
     public void Fonctions_limitees_a_leurs_affectations()
     {
-        Assert.Equal([Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier], NotificationsEtapes.RolesAffectes);
+        // Le chef de région est limité aux chantiers de sa région (décidé le 2026-12-03).
+        Assert.Equal([Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion], NotificationsEtapes.RolesAffectes);
     }
 }

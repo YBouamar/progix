@@ -16,7 +16,7 @@ public static class NotificationsEtapes
     public const string Affecte = "affecte";
 
     /// <summary>Fonctions qui ne suivent que les projets ou les dalles où elles sont affectées ; les autres suivent tous les projets.</summary>
-    public static readonly string[] RolesAffectes = [Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier];
+    public static readonly string[] RolesAffectes = [Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion];
 
     /// <param name="Le">Moment où l'étape est devenue l'affaire de la personne.</param>
     /// <param name="Par">Personne dont l'action a déclenché la notification, si elle est connue.</param>

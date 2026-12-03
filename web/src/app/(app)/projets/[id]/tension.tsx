@@ -6,10 +6,10 @@ import { api, ApiError } from "@/lib/api";
 import { cn, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 
 type Cable = { cable: string; systeme?: string | null; sens?: string | null; longueur: number | null; theorique: number; a25: number | null; a100: number | null; b25: number | null; b100: number | null };
-type Vue = { modifiable: boolean; verrou: string | null; proposes?: boolean; mmParMetre: number; borneBasse: number; borneHaute: number; groupeBas: number; groupeHaut: number; forceKn: number | null; cr: string | null; cmp: string | null; cables: Cable[] };
+type Vue = { modifiable: boolean; verrou: string | null; proposes?: boolean; mmParMetre: number; borneBasse: number; borneHaute: number; groupeBas: number; groupeHaut: number; forceKn: number | null; cr: string | null; cmp: string | null; chefsRegion?: string[]; responsablesChantier?: string[]; crPropose?: string | null; cables: Cable[] };
 type Ligne = { cable: string; lon: string; theo: string; a25: string; a100: string; b25: string; b100: string };
 
 const fr = (n: number | null) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
@@ -29,10 +29,11 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
 
   const charger = (r: Vue) => {
     setVue(r);
-    setEntete({ force: fr(r.forceKn), cr: r.cr ?? "", cmp: r.cmp ?? "" });
+    // CR proposé d'après la région des chefs de chantier du projet, tant qu'aucun n'est choisi.
+    setEntete({ force: fr(r.forceKn), cr: r.cr ?? (r.modifiable ? r.crPropose ?? "" : ""), cmp: r.cmp ?? "" });
     setLignes(r.cables.map((c) => ({ cable: c.cable, lon: fr(c.longueur), theo: fr(c.theorique), a25: fr(c.a25), a100: fr(c.a100), b25: fr(c.b25), b100: fr(c.b100) })));
     // Des câbles repris de la commande usine restent à enregistrer.
-    setModifie(!!r.proposes && r.modifiable);
+    setModifie((!!r.proposes || (!r.cr && !!r.crPropose)) && r.modifiable);
   };
   useEffect(() => { api<Vue>(base).then(charger).catch(() => undefined); }, [base]);
 
@@ -105,11 +106,21 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
       </p>
 
       <div className="mt-3 flex flex-wrap gap-3">
-        {([["force", "Force, kN", "decimal"], ["cr", "CR", "text"], ["cmp", "CMP", "text"]] as const).map(([k, label, mode]) => (
-          <label key={k} className="text-[12px] font-semibold text-secondaire">{label}
-            <input className={cn(CELL, "mt-1 block w-28 text-left")} disabled={lecture} inputMode={mode} value={entete[k]} onChange={(e) => { setEntete({ ...entete, [k]: e.target.value }); setModifie(true); setMessage(null); }} />
-          </label>
-        ))}
+        <label className="text-[12px] font-semibold text-secondaire">Force, kN
+          <input className={cn(CELL, "mt-1 block w-28 text-left")} disabled={lecture} inputMode="decimal" value={entete.force} onChange={(e) => { setEntete({ ...entete, force: e.target.value }); setModifie(true); setMessage(null); }} />
+        </label>
+        {([["cr", "CR (chef de région)", vue.chefsRegion ?? [], "Aucun chef de région"], ["cmp", "CMP (responsable des chantiers)", vue.responsablesChantier ?? [], "Aucun responsable des chantiers"]] as const).map(([k, label, noms, vide]) => {
+          // Une valeur saisie à la main avant les listes reste affichée tant qu'on ne la change pas.
+          const options = entete[k] && !noms.includes(entete[k]) ? [entete[k], ...noms] : noms;
+          return (
+            <label key={k} className="text-[12px] font-semibold text-secondaire">{label}
+              <Select className="mt-1 block w-56" disabled={lecture} value={entete[k]} onChange={(e) => { setEntete({ ...entete, [k]: e.target.value }); setModifie(true); setMessage(null); }}>
+                <option value="">{noms.length === 0 ? vide : "Choisir"}</option>
+                {options.map((n) => <option key={n} value={n}>{n}</option>)}
+              </Select>
+            </label>
+          );
+        })}
       </div>
       {vue.proposes && <div className="mt-2 rounded-md bg-fond px-3 py-1.5 text-[12px] text-secondaire">Câbles repris de la commande usine. Saisissez les lectures puis enregistrez.</div>}
       {lignes.length > 0 && (

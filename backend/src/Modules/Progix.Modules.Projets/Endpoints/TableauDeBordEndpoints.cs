@@ -68,6 +68,12 @@ public static class TableauDeBordEndpoints
                 projets = await actifs.Where(p => p.CommercialId == moi || ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets dont vous êtes le commercial";
             }
+            else if (user.IsInRole(Roles.ChefRegion))
+            {
+                var ids = await PerimetreChantier.Projets(db, moi).Distinct().ToListAsync();
+                projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
+                perimetre = "Projets des chefs de chantier de votre région";
+            }
             else if (user.IsInRole(Roles.Ingenieur) || user.IsInRole(Roles.ChefChantier))
             {
                 var fonction = user.IsInRole(Roles.Ingenieur) ? Fonctions.Ingenieur : Fonctions.ChefChantier;

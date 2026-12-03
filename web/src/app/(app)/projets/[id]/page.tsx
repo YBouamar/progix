@@ -42,7 +42,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     ["dalles", "Dalles et suivi", true],
     ["commercial", voitMontants(user) && peutLire(user, "contrats") ? "Devis et contrats" : "Devis", voitMontants(user) || peutLire(user, "contrats")],
     ["courriers", "Courriers", peutLire(user, "courriers")],
-    ["depenses", "Dépenses", peutEcrire(user, "depenses") || ["chef_chantier", "responsable_chantier"].includes(role)],
+    ["depenses", "Dépenses", peutEcrire(user, "depenses") || ["chef_chantier", "chef_region", "responsable_chantier"].includes(role)],
     ["intervenants", "Équipe et partenaires", true],
     ["documents", "Documents et remarques", true],
   ] as [string, string, boolean][]).filter((o) => o[2]);

@@ -28,7 +28,7 @@ public class ApercuCablage
 
     /// <summary>
     /// Compose l'aperçu. La surlongueur (cm) s'ajoute à chaque extrémité active du câble ; les extrémités actives par câble viennent du PTTotal
-    /// (colonne « Stressing ends », en moyenne par système), 1 à défaut de PTTotal. Les ancrages valent 2 par tendon, modifiables ensuite.
+    /// (colonne « Stressing ends », en moyenne par système), 1 à défaut de PTTotal. Les ancrages valent 1 par tendon, modifiables ensuite (décidé le 2026-12-03, comme le devis depuis le 2026-11-24).
     /// </summary>
     /// <summary>Écart de longueur toléré entre un câble du plan et son tendon du PTTotal, en mètres.</summary>
     public const decimal ToleranceLongueur = 0.05m;
@@ -92,7 +92,7 @@ public class ApercuCablage
             // Le PTTotal fait foi pour les longueurs : sa valeur est reprise dès que le tendon y figure.
             var longueur = pair?.Longueur ?? c.Longueur;
             var sur = Math.Round(act * surlongueurCm / 100m, 2);
-            a.Lignes.Add(new LigneApercu(c.Numero.ToString("00"), c.Torons, c.Orientation, Math.Round(longueur, 2), act, sur, Math.Round(longueur + sur, 2), 2, pair?.Etiquette));
+            a.Lignes.Add(new LigneApercu(c.Numero.ToString("00"), c.Torons, c.Orientation, Math.Round(longueur, 2), act, sur, Math.Round(longueur + sur, 2), 1, pair?.Etiquette));
         }
         foreach (var g in a.Lignes.GroupBy(l => (l.Sens, l.Torons)).OrderBy(g => g.Key.Sens).ThenBy(g => g.Key.Torons))
             a.Recap.Add(new RecapApercu(g.Key.Sens, g.Key.Torons, g.Count(), g.Sum(l => l.Longueur)));

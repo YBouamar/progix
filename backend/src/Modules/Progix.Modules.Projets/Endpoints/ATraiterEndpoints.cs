@@ -39,8 +39,10 @@ public static class ATraiterEndpoints
             {
                 var etudes = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
                 var executions = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
-                var projets = db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
-                dalles = dalles.Where(x => projets.Any(a => a.ProjetId == x.p.Id) || etudes.Any(a => a.DalleId == x.d.Id) || executions.Any(a => a.DalleId == x.d.Id));
+                var projets = db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.ProjetId);
+                // Chef de région : les projets des chefs de chantier de sa région.
+                var region = PerimetreChantier.Projets(db, moi);
+                dalles = dalles.Where(x => projets.Contains(x.p.Id) || region.Contains(x.p.Id) || etudes.Any(a => a.DalleId == x.d.Id) || executions.Any(a => a.DalleId == x.d.Id));
             }
             var liste = await dalles.ToListAsync();
             var ids = liste.Select(x => x.d.Id).ToList();
@@ -121,11 +123,11 @@ public static class ATraiterEndpoints
             // Chantier : dalles dont les étapes ne sont pas toutes faites ; pour un chef de chantier, celles de ses projets.
             if (ChantierDalle.RolesVue.Any(user.IsInRole))
             {
-                var chefs = db.Affectations.AsNoTracking().Where(a => a.Fonction == Fonctions.ChefChantier && a.Fin == null);
+                var visibles = PerimetreChantier.Projets(db, moi);
                 var ouvertes = dalles.Where(d => d.EtapesFaites < Etapes.Total);
                 r[Habilitations.Chantier] = ChantierDalle.RolesAffectation.Any(user.IsInRole)
                     ? await ouvertes.CountAsync()
-                    : await ouvertes.CountAsync(d => chefs.Any(a => a.ProjetId == d.ProjetId && a.UserId == moi));
+                    : await ouvertes.CountAsync(d => visibles.Contains(d.ProjetId));
             }
 
             // Logistique : commandes usine à créer.

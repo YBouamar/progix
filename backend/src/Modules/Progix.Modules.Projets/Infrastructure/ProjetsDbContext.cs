@@ -30,6 +30,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<EtapeDalle> Etapes => Set<EtapeDalle>();
     public DbSet<EtapeTrace> EtapeTraces => Set<EtapeTrace>();
     public DbSet<Affectation> Affectations => Set<Affectation>();
+    public DbSet<Region> Regions => Set<Region>();
+    public DbSet<MembreRegion> MembresRegion => Set<MembreRegion>();
     public DbSet<AffectationEtude> AffectationsEtude => Set<AffectationEtude>();
     public DbSet<AffectationExecution> AffectationsExecution => Set<AffectationExecution>();
     public DbSet<Remarque> Remarques => Set<Remarque>();
@@ -159,6 +161,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(c => c.Surface).HasPrecision(12, 2);
             b.Ignore(c => c.Consommee);
             b.Ignore(c => c.Annulee);
+            b.Ignore(c => c.Modifiee);
             b.Property(c => c.AnnuleePar).HasMaxLength(200);
             b.Property(c => c.MotifAnnulation).HasMaxLength(500);
             b.OwnsMany(c => c.Modifications, m => m.ToJson());
@@ -278,6 +281,21 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasIndex(a => new { a.ProjetId, a.Fonction });
             b.HasIndex(a => a.UserId);
             b.HasOne<Projet>().WithMany().HasForeignKey(a => a.ProjetId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Region>(b =>
+        {
+            b.ToTable("regions");
+            b.Property(r => r.Nom).HasMaxLength(100);
+            b.Property(r => r.ChefRegionNom).HasMaxLength(200);
+            b.HasIndex(r => r.Nom).IsUnique();
+        });
+        builder.Entity<MembreRegion>(b =>
+        {
+            b.ToTable("regions_membres");
+            b.Property(m => m.UserNom).HasMaxLength(200);
+            // Un chef de chantier n'appartient qu'à une région.
+            b.HasIndex(m => m.UserId).IsUnique();
+            b.HasOne<Region>().WithMany().HasForeignKey(m => m.RegionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<ProjetPartenaire>(b =>
         {

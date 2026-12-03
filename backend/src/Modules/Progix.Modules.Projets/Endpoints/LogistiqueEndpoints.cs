@@ -49,7 +49,7 @@ public static class LogistiqueEndpoints
                 select new { c, e, d, p }).ToListAsync();
             var liste = rows.Select(r => new
             {
-                commandeId = (Guid?)r.c.Id, numero = r.c.Numero, modifiee = r.c.Modifications.Count > 0,
+                commandeId = (Guid?)r.c.Id, numero = r.c.Numero, modifiee = r.c.Modifiee,
                 dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", projet = r.p.Libelle, entite = r.p.Entite, demandee = r.c.Numero > 1 ? (DateTime?)r.c.CreatedAt : r.e.FaitLe,
                 contenu = string.Join(" · ", r.c.Lignes.GroupBy(l => l.Torons).OrderBy(x => x.Key)
                     .Select(x => $"S{x.Key} · {x.Sum(l => l.Nombre)} câbles · {x.Sum(l => l.Gaine):0.##} m")),

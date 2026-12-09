@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
 import { HorsLigne } from "@/components/hors-ligne";
@@ -11,9 +11,24 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "PROGIX", statusBarStyle: "default" },
 };
 
-// Polices servies par l'application elle-même (téléchargées à la construction, aucun appel externe à l'usage).
-const policeTexte = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--police-texte", display: "swap" });
-const policeTitre = IBM_Plex_Sans_Condensed({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--police-titre", display: "swap" });
+// Polices IBM Plex (licence SIL OFL) gardées dans le dépôt : la construction ne dépend plus de Google Fonts, aucun appel externe à l'usage.
+const policeTexte = localFont({
+  src: [
+    { path: "./polices/ibm-plex-sans-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./polices/ibm-plex-sans-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./polices/ibm-plex-sans-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./polices/ibm-plex-sans-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--police-texte", display: "swap",
+});
+const policeTitre = localFont({
+  src: [
+    { path: "./polices/ibm-plex-sans-condensed-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./polices/ibm-plex-sans-condensed-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./polices/ibm-plex-sans-condensed-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--police-titre", display: "swap",
+});
 
 export const viewport: Viewport = { themeColor: "#1b2a6b" };
 

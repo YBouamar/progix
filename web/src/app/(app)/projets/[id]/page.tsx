@@ -130,7 +130,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     <div>
       <Retour />
       <AvisActualisation visible={enAttente} onActualiser={actualiser} sujet="ce projet" />
-      <div className="rounded-xl border border-bordure bg-white p-6">
+      <div className="rounded-xl border border-bordure bg-white p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -140,11 +140,11 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>
-            <h2 className="mt-2 text-2xl font-bold">{p.libelle}</h2>
+            <h2 className="mt-2 text-xl font-bold break-words md:text-2xl">{p.libelle}</h2>
             <div className="mt-1 text-secondaire">{[p.client, p.typeLabel, p.ville].filter(Boolean).join(" · ")}</div>
           </div>
           {!p.supprime && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
               {peutGererProjets(user) && <Button variant="outline" onClick={() => setEdition(true)}><Pencil size={15} />Modifier</Button>}
               {user?.role === "directeur" && !p.bloque && <Button variant="outline" onClick={() => setAction("bloquer")}><Lock size={15} />Bloquer</Button>}
               {user && ["directeur", "chef_projet", "responsable_administratif", "ingenieur_chef", "ingenieur"].includes(user.role) && <Button variant="outline" onClick={() => setReaffectation(true)}><ArrowLeftRight size={15} />Changer d&apos;entité</Button>}
@@ -158,14 +158,14 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         {avancement && avancement.nb > 0 && (() => {
           const part = avancement.etapes / (avancement.nb * NB_ETAPES) * 100;
           return (
-            <div className="mt-5 flex flex-wrap items-end gap-x-10 gap-y-4 border-t border-bordure pt-4">
+            <div className="mt-5 grid grid-cols-3 items-end gap-x-4 gap-y-4 border-t border-bordure pt-4 md:flex md:flex-wrap md:gap-x-10">
               {([["Dalles", String(avancement.nb)], ["Surface", formatSurface(avancement.surface)], ["Dalles réalisées", `${avancement.realisees} sur ${avancement.nb}`]] as [string, string][]).map(([k, v]) => (
                 <div key={k}>
                   <div className="text-[12px] font-semibold text-attenue">{k}</div>
                   <div className="font-display text-[17px] font-bold">{v}</div>
                 </div>
               ))}
-              <button type="button" onClick={() => ouvrir("dalles")} title="Ouvrir les dalles et le suivi" className="min-w-[220px] flex-1 cursor-pointer text-left">
+              <button type="button" onClick={() => ouvrir("dalles")} title="Ouvrir les dalles et le suivi" className="cursor-pointer text-left max-md:col-span-3 md:min-w-[220px] md:flex-1">
                 <div className="flex items-baseline justify-between gap-3 text-[12px] font-semibold text-attenue">
                   <span>Avancement du chantier</span>
                   <span className="font-display text-[13px] text-texte">{avancement.etapes} étape{avancement.etapes > 1 ? "s" : ""} sur {avancement.nb * NB_ETAPES}</span>
@@ -199,7 +199,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         )}
       </div>
 
-      <div role="tablist" className="sticky top-16 z-[5] -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-bordure bg-fond px-4 lg:-mx-8 lg:px-8">
+      <div role="tablist" className="sticky top-14 z-[5] -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-bordure bg-fond px-4 [scrollbar-width:none] md:top-16 lg:-mx-8 lg:px-8">
         {onglets.map(([code, label]) => (
           <button key={code} role="tab" type="button" aria-selected={onglet === code} onClick={() => ouvrir(code)}
             className={cn("-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-semibold transition-colors",
@@ -216,7 +216,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
 
       {onglet === "informations" && (
         <>
-        <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
+        <div className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
           <h3 className="mb-4 text-[15px] font-bold">Informations</h3>
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {infos.map(([k, v]) => (

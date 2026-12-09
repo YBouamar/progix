@@ -26,7 +26,7 @@ export function TableauLogistique() {
 
   return (
     <div>
-      <div className="mb-5 rounded-xl border border-bordure bg-white p-5">
+      <div className="mb-5 rounded-xl border border-bordure bg-white p-3 sm:p-5">
         <div className="flex items-center justify-between gap-3"><div className="font-display font-bold">Commandes usine</div><div className="text-[13px] text-secondaire">{c?.commandes.length ?? 0} commande(s)</div></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
           {c?.compteurs.map((e) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
@@ -82,34 +83,35 @@ function Projets() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="bande flex flex-wrap gap-2 max-md:w-[calc(100%+2rem)]">
           {onglets.map((o) => (
             <button key={o.statut} aria-pressed={statut === o.statut} onClick={() => filtre(o.statut, setStatut)}
-              className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
+              className={cn("flex min-h-9 cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
                 statut === o.statut ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
               {o.label}
               <span className={cn("font-display text-[12px]", statut === o.statut ? "text-white/80" : "text-attenue")}>{o.nb}</span>
             </button>
           ))}
         </div>
-        {ecriture && <Button className="ml-auto" onClick={() => setCreation(true)}><Plus size={16} />Nouveau projet</Button>}
+        {/* Téléphone : bouton flottant au-dessus de la barre du bas. */}
+        {ecriture && <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" onClick={() => setCreation(true)}><Plus size={16} />Nouveau projet</Button>}
       </div>
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Code, libellé, client ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+        <div className="relative w-full md:max-w-xs">
+          <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
+          <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé, client ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
-        <Select className="w-auto" value={annee} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
+        <Select className="w-auto max-md:flex-1" value={annee} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
           <option value={ANNEE}>Période : {ANNEE}</option>
           <option value={ANNEE - 1}>{ANNEE - 1}</option>
           <option value="">Toutes</option>
         </Select>
-        <Select className="w-auto" value={entite} onChange={(e) => filtre(e.target.value, setEntite)} aria-label="Entité">
+        <Select className="w-auto max-md:flex-1" value={entite} onChange={(e) => filtre(e.target.value, setEntite)} aria-label="Entité">
           <option value="">Entité : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
+        <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
             onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />
           Projets supprimés
@@ -118,8 +120,36 @@ function Projets() {
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
-      <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+      {/* Téléphone : une carte par projet. */}
+      <ul className="space-y-2 md:hidden">
+        {data?.items.map((p) => (
+          <li key={p.id} className={cn("relative rounded-xl border border-bordure bg-white", p.supprime && "bg-fond")}>
+            <Link href={`/projets/${p.id}`} className="block px-4 py-3">
+              <span className="flex items-center gap-2 pr-8">
+                <span className={cn("flex-1 font-display text-[13px] font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</span>
+                <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
+                {p.bloque && <Badge ton="rouge">Bloqué</Badge>}
+              </span>
+              <span className="mt-0.5 block font-semibold">{p.libelle}</span>
+              <span className="block text-[13px] text-secondaire">{[p.supprime ? p.suppressionInfo : p.client, p.ville].filter(Boolean).join(" · ")}</span>
+              <span className="mt-2 flex items-center gap-2 text-[12px] text-secondaire">
+                {p.nbDalles > 0 && (
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutre-fond" aria-hidden>
+                    <span className={cn("block h-full rounded-full", p.dallesRealisees >= p.nbDalles ? "bg-vert-texte" : "bg-marine")}
+                      style={{ width: `${Math.min(100, p.dallesRealisees / p.nbDalles * 100)}%` }} />
+                  </span>
+                )}
+                <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
+              </span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
+            </Link>
+            {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutDiriger(user)} onSupprime={charger} /></span>}
+          </li>
+        ))}
+      </ul>
+
+      <div className={cn("overflow-x-auto rounded-xl border border-bordure bg-white", data && data.items.length > 0 && "max-md:hidden")}>
+        <table className="w-full text-left max-md:hidden">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-3 py-3 font-semibold">Code</th>

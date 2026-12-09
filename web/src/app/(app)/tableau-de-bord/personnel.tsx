@@ -24,8 +24,8 @@ function Progression({ faites, verrou }: { faites: number; verrou?: boolean }) {
 
 function Tuiles({ items }: { items: [string, string | number][] }) {
   return (
-    <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {items.map(([l, v]) => <div key={l} className="rounded-xl border border-bordure bg-white p-5"><div className="text-[13px] text-secondaire">{l}</div><div className="mt-1 font-display text-2xl font-bold">{v}</div></div>)}
+    <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
+      {items.map(([l, v]) => <div key={l} className="rounded-xl border border-bordure bg-white p-3 sm:p-5"><div className="text-[13px] text-secondaire">{l}</div><div className="mt-1 font-display text-2xl font-bold">{v}</div></div>)}
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
       <p className="mb-5 rounded-lg bg-fond px-4 py-3 text-[13px] text-secondaire">Consultation seule. Vous voyez l&apos;avancement des projets que vous avez apportés, sans les montants.</p>
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         {([["Projets apportés", v.nbProjets], ["En réalisation", v.enRealisation], ["Dalles réalisées", `${v.dallesRealisees} sur ${v.nbDalles}`]] as [string, string | number][]).map(([l, x]) => (
-          <div key={l} className="rounded-xl border border-bordure bg-white p-5"><div className="text-[13px] text-secondaire">{l}</div><div className="mt-1 font-display text-2xl font-bold">{x}</div></div>
+          <div key={l} className="rounded-xl border border-bordure bg-white p-3 sm:p-5"><div className="text-[13px] text-secondaire">{l}</div><div className="mt-1 font-display text-2xl font-bold">{x}</div></div>
         ))}
       </div>
       <MesProjets v={v} client />

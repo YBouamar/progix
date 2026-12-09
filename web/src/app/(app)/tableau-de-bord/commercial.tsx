@@ -38,11 +38,11 @@ export function TableauCommercial() {
 
   return (
     <div>
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {cartes.map(([label, v, how]) => (
-          <div key={label} className="rounded-xl border border-bordure bg-white p-5">
+          <div key={label} className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
             <div className="text-[13px] text-secondaire first-letter:uppercase">{label}</div>
-            <div className="mt-1 font-display text-xl font-bold">{v}</div>
+            <div className="mt-1 font-display text-lg font-bold sm:text-xl">{v}</div>
             <div className="mt-1 text-[12px] text-attenue">{how}</div>
           </div>
         ))}

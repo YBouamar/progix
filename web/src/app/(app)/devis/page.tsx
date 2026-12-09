@@ -102,7 +102,7 @@ export default function DevisPage() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="bande mb-4 flex flex-wrap gap-2">
         {onglets.map((o) => (
           <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => { setEtat(o.etat); setPage(1); }}
             className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",

@@ -58,7 +58,7 @@ export function TableauDirection() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-end gap-3">
+      <div className="mb-5 flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2 max-md:[&_select]:w-full">
         <Field label="Période">
           <Select className="w-auto capitalize" value={choix} onChange={(e) => setChoix(e.target.value)}>
             {liste.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}<option value="perso">Période personnalisée</option>
@@ -71,21 +71,21 @@ export function TableauDirection() {
         <Field label="Entité">
           <Select className="w-auto" value={entite} onChange={(e) => setEntite(e.target.value)}><option value="">Toutes les entités</option><option value="APT">APT</option><option value="BBR">BBR</option></Select>
         </Field>
-        {prev && <span className="pb-2.5 text-[13px] text-secondaire">Comparaison avec {libellePeriode(prev)}</span>}
+        {prev && <span className="pb-2.5 text-[13px] text-secondaire max-md:col-span-2 max-md:pb-0">Comparaison avec {libellePeriode(prev)}</span>}
       </div>
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {cartes.map(([label, v, avant, how, hausseBonne]) => {
           // Un pourcentage d'évolution n'a de sens que par rapport à une base positive.
           const delta = avant > 0 ? (v - avant) / avant * 100 : null;
           const bon = delta === null || delta === 0 ? null : (delta > 0) === hausseBonne;
           return (
-            <div key={label} className="rounded-xl border border-bordure bg-white p-5">
+            <div key={label} className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
               <div className="flex items-start justify-between gap-2">
                 <div className="text-[13px] text-secondaire">{label}</div>
                 {delta !== null && <span className={cn("font-display text-[13px] font-bold", bon === null ? "text-secondaire" : bon ? "text-vert-texte" : "text-orange-texte")}>{delta > 0 ? "+" : ""}{delta.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>}
               </div>
-              <div className={cn("mt-1 font-display text-xl font-bold", v < 0 && "text-rouge-texte")}>{v < 0 ? "- " : ""}{formatDH(Math.abs(v))}</div>
+              <div className={cn("mt-1 font-display text-lg font-bold sm:text-xl", v < 0 && "text-rouge-texte")}>{v < 0 ? "- " : ""}{formatDH(Math.abs(v))}</div>
               <div className="mt-1 text-[12px] text-secondaire">{avant < 0 ? "- " : ""}{formatDH(Math.abs(avant))} sur la période précédente</div>
               <div className="mt-1 text-[12px] text-attenue">{how}</div>
             </div>
@@ -93,7 +93,7 @@ export function TableauDirection() {
         })}
       </div>
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <Carte label="Créances clients, post-tension" valeur={f ? formatDH(f.creances.total) : "-"} aide={f ? `${f.creances.nb} facture(s) non soldée(s), dont ${f.retards.nb} en retard` : undefined} ton={f && f.retards.nb > 0 ? "orange" : undefined} href="/facturation" />
         <Carte label="Devis en attente de réponse" valeur={d ? formatDH(d.montantEnAttente) : "-"} aide={d ? `${d.enAttente} devis envoyé(s), TTC` : undefined} href="/devis" />
         <Carte label="Taux de validation des devis" valeur={d && d.envoyesMois > 0 ? `${(d.validesMois / d.envoyesMois * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %` : "-"} aide={d ? `${d.validesMois} validé(s) pour ${d.envoyesMois} envoyé(s) ce mois` : undefined} href="/devis" />
@@ -101,7 +101,7 @@ export function TableauDirection() {
       </div>
 
       <div className="mb-5 grid gap-4 xl:grid-cols-2">
-        <div className="rounded-xl border border-bordure bg-white p-5">
+        <div className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
           <div className="font-display font-bold">Projets par statut</div>
           <div className="text-[13px] text-secondaire">{p ? `${p.total} projet(s), dont ${p.bloques.length} bloqué(s)` : ""}</div>
           <div className="mt-4 space-y-3">
@@ -115,7 +115,7 @@ export function TableauDirection() {
             ))}
           </div>
         </div>
-        <div className="rounded-xl border border-bordure bg-white p-5">
+        <div className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
           <div className="font-display font-bold">Alertes</div>
           {alertes.length === 0 ? <p className="mt-3 text-[13px] text-secondaire">Aucune alerte.</p> : (
             <ul className="mt-3 divide-y divide-bordure">
@@ -131,7 +131,7 @@ export function TableauDirection() {
         </div>
       </div>
 
-      <div className="mb-5 rounded-xl border border-bordure bg-white p-5">
+      <div className="mb-5 rounded-xl border border-bordure bg-white p-3 sm:p-5">
         <div className="font-display font-bold">Dalles par étape à faire</div>
         <div className="text-[13px] text-secondaire">Pour chaque étape du chantier, les dalles qui en sont là</div>
         <div className="mt-4 space-y-2.5">

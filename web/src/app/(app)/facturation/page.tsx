@@ -93,7 +93,7 @@ export default function FacturationPage() {
         ))}
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="bande mb-4 flex flex-wrap items-center gap-2">
         {onglets.map((o) => (
           <button key={o.statut} aria-pressed={statut === o.statut} onClick={() => { setStatut(o.statut); setPage(1); }}
             className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold", statut === o.statut ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
@@ -102,7 +102,7 @@ export default function FacturationPage() {
         ))}
         <button aria-pressed={vueAvoirs} onClick={() => { setStatut("avoirs"); setPage(1); }}
           className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-semibold", vueAvoirs ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>Avoirs</button>
-        <Button className="ml-auto" onClick={() => setCreation(true)}><Plus size={16} />Nouvelle facture</Button>
+        <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" onClick={() => setCreation(true)}><Plus size={16} />Nouvelle facture</Button>
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-xs">

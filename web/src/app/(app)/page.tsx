@@ -32,7 +32,7 @@ function TableauDuRole() {
   return (
     <div>
       <p className="text-secondaire">Le tableau de bord de votre rôle arrive bientôt. En attendant, voici vos modules.</p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-3">
         {modules.map((m) => (
           <Link key={m.id} href={m.href} className="rounded-xl border border-bordure bg-white p-5 transition-colors hover:border-marine">
             <div className="font-display text-[15px] font-bold">{m.label}</div>

@@ -80,7 +80,7 @@ export default function RepartitionIngenieurs() {
                     </div>
                     <div className="mt-1 text-[13px] font-semibold">{p.libelle}</div>
                     <div className="mt-0.5 text-[12px] text-secondaire">{p.dalles} dalle(s) · {p.realisees} réalisée(s){p.bloque ? " · projet bloqué" : ""}</div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <div className="bande mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="text-[12px] text-attenue">Ingénieurs</span>
                       {v.personnes.map((i) => {
                         const on = p.ingenieurs.some((x) => x.userId === i.id);

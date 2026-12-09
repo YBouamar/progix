@@ -71,3 +71,8 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.005em; }
   .bande::-webkit-scrollbar { display: none; }
   .bande > * { flex-shrink: 0; }
 }
+
+/* Téléphone : les tableaux qui restent (listes denses, défilement horizontal dans leur cadre) se resserrent. */
+@media (max-width: 767px) {
+  main table th, main table td { padding-left: 0.625rem; padding-right: 0.625rem; }
+}

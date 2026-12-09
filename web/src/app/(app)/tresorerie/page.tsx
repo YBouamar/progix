@@ -113,7 +113,7 @@ export default function TresoreriePage() {
         </div>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="bande mb-4 flex flex-wrap items-center gap-2">
         {onglets.map((o) => (
           <button key={o.type} aria-pressed={type === o.type} onClick={() => setType(o.type)}
             className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold", type === o.type ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>

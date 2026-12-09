@@ -192,10 +192,10 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
         setDessinateurs((l) => [...l, { id: p.id, nom: p.nom }].sort((a, b) => a.nom.localeCompare(b.nom)));
         await affecter(d, p.id);
       }} />}
-      <div className="flex items-center justify-between gap-3 px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-6">
         <h3 className="text-[15px] font-bold">Dalles <span className="font-display text-attenue">{dalles.length}</span></h3>
         {(ecriture || (extraction && peutExtraire(user?.role) && dalles.length > 0)) && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:h-11 max-md:[&>button]:flex-1">
             {extraction && peutExtraire(user?.role) && dalles.length > 0 && (
               <Button size="sm" variant="outline" onClick={() => setExtraire(true)}><ArrowRightLeft size={14} />Extraire vers un nouveau projet</Button>
             )}
@@ -215,7 +215,61 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
       {dalles.length === 0 ? (
         <div className="border-t border-bordure px-6 py-10 text-center text-secondaire">Aucune dalle pour ce projet.</div>
       ) : (
-        <div className="overflow-x-auto border-t border-bordure"><table className="w-full text-left">
+        <>
+        {/* Téléphone : une carte par dalle, groupées par bloc et immeuble ; le tableau reste pour les écrans larges. */}
+        <div className="border-t border-bordure md:hidden">
+          {groupes.map((g) => g.immeubles.map((i) => (
+            <Fragment key={`${g.bloc}|${i.immeuble}`}>
+              {groupe && <div className="bg-neutre-fond/60 px-4 py-2 text-[13px] font-bold">{[g.bloc, i.immeuble].filter(Boolean).join(" · ") || "Sans regroupement"}</div>}
+              <ul className="divide-y divide-bordure">
+                {i.dalles.map((d) => (
+                  <li key={d.id} className="px-4 py-3">
+                    <div className="flex items-baseline gap-2">
+                      <button type="button" onClick={() => setSuivi(d.id)} className="min-w-0 flex-1 cursor-pointer truncate text-left font-display font-bold text-marine">{d.reference}</button>
+                      <span className="shrink-0 font-display text-[13px]">{d.surface > 0 ? formatSurface(d.surface) : <span className="font-sans text-orange-texte">Surface à renseigner</span>}</span>
+                    </div>
+                    <div className="text-[13px] text-secondaire">{[d.niveauLabel, d.detail, d.produit].filter(Boolean).join(" · ")}</div>
+                    <button type="button" onClick={() => setSuivi(d.id)} className="mt-2 block w-full cursor-pointer text-left" aria-label={`Suivi de la dalle ${d.reference}`}>
+                      <span className="flex items-center gap-[3px]" aria-hidden>
+                        {Array.from({ length: 11 }, (_, k) => (
+                          <span key={k} className={`h-2 flex-1 rounded-sm ${k < d.etapesFaites ? "bg-[#1e9e58]" : k === d.etapesFaites && d.etapesFaites > 0 ? "bg-marine" : "bg-bordure"}`} />
+                        ))}
+                        <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{Math.min(d.etapesFaites, 11)}/11</span>
+                      </span>
+                      <span className={`mt-1 block text-[13px] ${d.etapesFaites >= 11 ? "font-semibold text-vert-texte" : "font-semibold"}`}>{d.etape}</span>
+                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button type="button" className="min-h-9" onClick={() => setAdapt(d.id)}>
+                        {d.adapt
+                          ? <Badge ton="vert">ADAPT {d.adapt.systemes.map((x) => `S${x.torons}`).join(" · ")}</Badge>
+                          : <Badge ton={peutAdapt ? "orange" : "neutre"}>{peutAdapt ? "ADAPT à importer" : "ADAPT non importé"}</Badge>}
+                      </button>
+                      {montants && taux && <TauxPaiement taux={taux[d.id] ?? null} />}
+                    </div>
+                    {peutDessin ? (
+                      <Select className="mt-2 h-11 w-full text-[16px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
+                        value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
+                        <option value="">Dessinateur : non assigné</option>
+                        {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
+                        {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
+                      </Select>
+                    ) : <div className="mt-1 text-[13px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</div>}
+                    <div className="mt-2 flex gap-2">
+                      <Button variant="outline" className="h-11 flex-1" onClick={() => setSuivi(d.id)}>Suivi</Button>
+                      <Button variant="outline" className="h-11 w-11 px-0" aria-label={`Fichiers de la dalle ${d.reference}`} onClick={() => setFichiers(d.id)}><Paperclip size={16} /></Button>
+                      {ecriture && <Button variant="outline" className="h-11" onClick={() => ouvrir(d)}>Modifier</Button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          )))}
+          <div className="flex items-center justify-between bg-marine/10 px-4 py-2.5 text-[13px] font-semibold">
+            <span>Total · {pluriel(dalles.length)} · {dalles.filter((d) => d.etapesFaites >= 11).length} réalisée(s)</span>
+            <span className="font-display font-bold">{formatSurface(somme(dalles))}</span>
+          </div>
+        </div>
+        <div className="overflow-x-auto border-t border-bordure max-md:hidden"><table className="w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Référence</th>
@@ -302,6 +356,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
             <SousTotal label="Total projet" liste={dalles} fond="bg-marine/10" />
           </tbody>
         </table></div>
+        </>
       )}
 
       {suivi && (

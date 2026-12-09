@@ -172,7 +172,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </Dialog.Portal>
       </Dialog.Root>
 
-      <div className="min-w-0 flex-1">
+      {/* Rien ne doit élargir la page au-delà de l'écran du téléphone (le suivi passerait alors en petite fenêtre). */}
+      <div className="min-w-0 flex-1 overflow-x-clip">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-bordure bg-white px-3 sm:gap-3 md:h-16 md:px-4 lg:px-8">
           {/* Téléphone : le menu complet s'ouvre par « Plus » dans la barre du bas. */}
           <Link href="/" aria-label="PROGIX, tableau de bord" className="shrink-0 md:hidden">

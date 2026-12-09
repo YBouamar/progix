@@ -85,10 +85,10 @@ function Chantier() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="bande mb-4 flex flex-wrap gap-2">
         {onglets.map((o) => (
           <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => filtre(o.etat, setEtat)}
-            className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
+            className={cn("flex min-h-9 cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
               etat === o.etat ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
             {o.label}
             <span className={cn("font-display text-[12px]", etat === o.etat ? "text-white/80" : "text-attenue")}>{o.nb}</span>
@@ -97,12 +97,12 @@ function Chantier() {
       </div>
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+        <div className="relative w-full md:max-w-xs">
+          <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
+          <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         {data?.chefs && (
-          <Select className="w-auto" value={chef} onChange={(e) => filtre(e.target.value, setChef)} aria-label="Chef de chantier">
+          <Select className="w-full md:w-auto" value={chef} onChange={(e) => filtre(e.target.value, setChef)} aria-label="Chef de chantier">
             <option value="">Chef de chantier : tous</option>
             {data.chefs.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
           </Select>
@@ -111,7 +111,7 @@ function Chantier() {
           <span className="text-[13px] text-secondaire">{user?.role === "chef_region" ? "Dalles des chantiers des chefs de chantier de votre région." : "Dalles des chantiers où vous êtes affecté."}</span>
         )}
         {data?.peutAffecter && (
-          <Link href="/chantier/regions" className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-bordure bg-white px-3 py-2 text-[13px] font-semibold hover:bg-fond">
+          <Link href="/chantier/regions" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-bordure bg-white px-3 py-2 text-[13px] font-semibold hover:bg-fond md:ml-auto">
             <MapPinned size={15} />Régions
           </Link>
         )}
@@ -119,7 +119,41 @@ function Chantier() {
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
-      <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
+      {/* Téléphone : une carte par dalle ; le tableau reste pour les écrans larges. */}
+      <ul className="space-y-2 md:hidden">
+        {data?.items.map((l) => (
+          <li key={l.dalleId}>
+            <div className="rounded-xl border border-bordure bg-white">
+              <button type="button" onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })}
+                className="block w-full cursor-pointer px-4 pt-3 pb-2 text-left">
+                <span className="flex items-center gap-2">
+                  <span className="flex-1 font-display font-bold text-marine">{l.reference}</span>
+                  <Badge ton={TON[l.etat]}>{l.etatLabel}</Badge>
+                </span>
+                <span className="mt-0.5 block font-semibold">{l.projetLibelle}</span>
+                <span className="block text-[13px] text-secondaire">{[l.niveauLabel, l.surface > 0 ? formatSurface(l.surface) : null, l.ville].filter(Boolean).join(" · ")}</span>
+                <span className="mt-2 flex items-center gap-2">
+                  <Avancement faites={l.etapesFaites} large />
+                  <span className="font-display text-[12px] font-bold text-secondaire">{l.etapesFaites}/11</span>
+                </span>
+                <span className="mt-1 block font-semibold">{l.etapesFaites >= 11 ? l.etapeLabel : `${l.etape}. ${l.etapeLabel}`}</span>
+                {l.attente && <span className={cn("block text-[12px]", l.bloque ? "text-rouge-texte" : "text-secondaire")}>{l.attente}</span>}
+              </button>
+              <div className="flex items-center gap-1 border-t border-bordure px-2 py-1">
+                <span className="min-w-0 flex-1 truncate px-2 text-[12px] text-secondaire">
+                  {l.chefs.length === 0 ? "Aucun chef de chantier" : l.chefs.map((c) => c.nom).join(", ")}
+                </span>
+                <button type="button" aria-label={`Chefs de chantier du projet ${l.projetCode}`} onClick={() => setEquipe(l.projetId)}
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-secondaire hover:bg-neutre-fond"><Users size={18} /></button>
+                <button type="button" aria-label={`Dépenses du chantier ${l.projetCode}`} onClick={() => setDepenses(l)}
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-secondaire hover:bg-neutre-fond"><Wallet size={18} /></button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="max-md:hidden overflow-x-auto rounded-xl border border-bordure bg-white">
         <table className="w-full text-left">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
@@ -169,8 +203,10 @@ function Chantier() {
             ))}
           </tbody>
         </table>
-        {data && data.items.length === 0 && (
-          <div className="px-6 py-14 text-center">
+        {!data && !erreur && <AttenteLignes />}
+      </div>
+      {data && data.items.length === 0 && (
+          <div className="mt-2 rounded-xl border border-bordure bg-white px-6 py-14 text-center md:mt-[-1px]">
             <div className="font-display font-bold">Aucune dalle ne correspond</div>
             <div className="text-secondaire">
               {data.peutAffecter ? "Modifiez la recherche ou les filtres."
@@ -179,11 +215,10 @@ function Chantier() {
             </div>
           </div>
         )}
-        {!data && !erreur && <AttenteLignes />}
-      </div>
+      {!data && !erreur && <div className="md:hidden"><AttenteLignes /></div>}
 
       {data && (
-        <div className="mt-4 flex items-center justify-between gap-3 text-[13px] text-secondaire">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-secondaire">
           <span>{data.total} dalle(s)</span>
           {data.total > data.pageSize && (
             <span className="flex items-center gap-3">
@@ -209,11 +244,11 @@ function Chantier() {
 }
 
 /** Onze traits, un par étape : pleins quand l'étape est faite. */
-function Avancement({ faites }: { faites: number }) {
+function Avancement({ faites, large }: { faites: number; large?: boolean }) {
   return (
-    <div className="flex items-center gap-0.5" aria-hidden>
-      {Array.from({ length: 11 }, (_, i) => <span key={i} className={cn("h-2 w-2.5 rounded-sm", i < faites ? "bg-[#1e9e58]" : "bg-bordure")} />)}
-    </div>
+    <span className={cn("flex items-center gap-0.5", large && "flex-1 gap-[3px]")} aria-hidden>
+      {Array.from({ length: 11 }, (_, i) => <span key={i} className={cn("h-2 rounded-sm", large ? "flex-1" : "w-2.5", i < faites ? "bg-[#1e9e58]" : "bg-bordure")} />)}
+    </span>
   );
 }
 

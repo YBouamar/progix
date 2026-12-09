@@ -64,3 +64,10 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.005em; }
 @media (prefers-reduced-motion: reduce) {
   .attente, .apparition, .glissement { animation: none; }
 }
+
+/* Téléphone : une rangée de filtres tient sur une bande qui défile au doigt au lieu de passer sur plusieurs lignes. */
+@media (max-width: 767px) {
+  .bande { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; scrollbar-width: none; }
+  .bande::-webkit-scrollbar { display: none; }
+  .bande > * { flex-shrink: 0; }
+}

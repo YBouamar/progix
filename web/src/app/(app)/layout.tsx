@@ -5,10 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu as IconeMenu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { accesPage, groupesPour, titrePour } from "@/lib/nav";
+import { accesPage, groupesPour, raccourcisPour, titrePour } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
@@ -173,23 +173,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </Dialog.Root>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-bordure bg-white px-4 lg:px-8">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-bordure bg-white px-3 sm:gap-3 md:h-16 md:px-4 lg:px-8">
+          {/* Téléphone : le menu complet s'ouvre par « Plus » dans la barre du bas. */}
+          <Link href="/" aria-label="PROGIX, tableau de bord" className="shrink-0 md:hidden">
+            <Image src="/marque/icone.png" alt="" width={32} height={32} className="h-8 w-8" />
+          </Link>
           <button type="button" onClick={() => setTiroir(true)} aria-label="Ouvrir le menu"
-            className="cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond lg:hidden"><Menu size={20} /></button>
+            className="hidden cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond md:block lg:hidden"><IconeMenu size={20} /></button>
           <button type="button" onClick={basculer} aria-label={replie ? "Déplier le menu" : "Replier le menu"} title={replie ? "Déplier le menu" : "Replier le menu"}
             className="-ml-2 hidden cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond hover:text-texte lg:block">
             {replie ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
-          <h1 className="min-w-0 truncate text-xl font-bold">{titrePour(pathname)}</h1>
+          <h1 className="min-w-0 truncate text-lg font-bold md:text-xl">{titrePour(pathname)}</h1>
           <span className="ml-auto"><Notifications userId={user.id} /></span>
           <button type="button" onClick={() => setRecherche(true)} aria-label="Rechercher"
-            className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-bordure-forte bg-fond px-3 text-[13px] text-secondaire hover:border-marine hover:text-texte sm:w-60">
+            className="flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-bordure-forte bg-fond px-3 text-[13px] text-secondaire hover:border-marine hover:text-texte sm:h-10 sm:w-60 sm:justify-start">
             <Search size={16} aria-hidden />
             <span className="flex-1 truncate text-left max-sm:hidden">Rechercher</span>
             <kbd className="rounded border border-bordure-forte bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold max-sm:hidden">Ctrl K</kbd>
           </button>
         </header>
-        <main id="contenu" className="p-4 lg:p-8">
+        <main id="contenu" className="p-4 pb-28 md:pb-4 lg:p-8">
           {acces && acces.niveau === 0 ? (
             <div role="alert" className="rounded-xl border border-bordure bg-white px-6 py-14 text-center">
               <div className="font-display font-bold">Votre fonction n&apos;a pas accès au module « {acces.label} »</div>
@@ -207,6 +211,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+
+      {/* Barre du bas sur téléphone : le tableau de bord, trois entrées de la fonction et « Plus » pour le menu complet. */}
+      <nav aria-label="Navigation rapide" style={{ gridTemplateColumns: `repeat(${raccourcisPour(user).length + 1}, minmax(0, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-bordure bg-white px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] md:hidden">
+        {raccourcisPour(user).map((m) => (
+          <Link key={m.id} href={m.href} aria-current={actif(m.href) ? "page" : undefined}
+            className={cn("relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] leading-tight",
+              actif(m.href) ? "font-bold text-marine" : "font-semibold text-secondaire")}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={actif(m.href) ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={m.icon} />
+            </svg>
+            <span className="max-w-full truncate px-0.5">{m.id === "tdb" ? "Accueil" : m.label}</span>
+            {aTraiter[m.id] > 0 && (
+              <span className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] rounded-full bg-gaine px-1 py-0.5 text-center font-display text-[10px] font-bold leading-none text-marine">
+                {aTraiter[m.id] > 99 ? "99+" : aTraiter[m.id]}<span className="sr-only"> à traiter</span>
+              </span>
+            )}
+          </Link>
+        ))}
+        <button type="button" onClick={() => setTiroir(true)} aria-label="Plus : menu complet"
+          className="flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight text-secondaire">
+          <IconeMenu size={22} strokeWidth={1.8} aria-hidden />Plus
+        </button>
+      </nav>
 
       <Recherche open={recherche} onOpenChange={setRecherche} />
     </div>

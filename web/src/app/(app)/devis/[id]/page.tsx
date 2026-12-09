@@ -682,7 +682,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       </Modal>
 
       {!lecture && (
-        <div className="fixed bottom-0 left-0 right-0 z-20 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-bordure bg-white px-4 py-3 lg:left-[var(--largeur-menu)] lg:px-8">
+        <div className="fixed bottom-[calc(64px+max(env(safe-area-inset-bottom),8px))] left-0 right-0 z-20 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-bordure bg-white px-4 py-3 md:bottom-0 lg:left-[var(--largeur-menu)] lg:px-8">
           {message && <span role={message.ok ? "status" : "alert"} className={cn("text-[13px]", message.ok ? "text-vert-texte" : "text-rouge-texte")}>{message.texte}</span>}
           {modifie && !message && <span className="text-[13px] text-secondaire">Modifications non enregistrées</span>}
           <span className="font-display font-bold">{formatDH(calcul.ttc)} TTC</span>

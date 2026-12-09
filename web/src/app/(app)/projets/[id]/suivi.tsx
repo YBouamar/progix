@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Lock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDateHeure } from "@/lib/utils";
@@ -65,18 +65,24 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   const resume = (x: Etape) => x.etat === "terminee" ? `Réalisée${x.faitLe ? ` le ${formatDateHeure(x.faitLe).split(" ")[0]}` : ""}`
     : x.etat === "validation" ? "En attente de validation" : x.etat === "courante" ? "En cours" : "À venir";
   const faites = vue?.etapes.filter((x) => x.etat === "terminee").length ?? 0;
+  // Téléphone : la bande des étapes défile jusqu'à l'étape affichée.
+  const bande = useRef<HTMLElement>(null);
+  const numeroAffiche = e?.numero;
+  useEffect(() => {
+    bande.current?.querySelector<HTMLElement>('[aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [numeroAffiche]);
   const aDesActions = !!e && (e.peutRealiser || e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier || e.peutDeverrouiller || (erreur && erreurEtape === e.numero));
 
   return (
     <Sheet large plein open onOpenChange={(o) => !o && onClose()} title={vue ? `Suivi · ${vue.dalle.reference}` : "Suivi de chantier"}
       description={vue ? `${vue.dalle.niveauLabel} · ${faites} étape${faites > 1 ? "s" : ""} sur ${vue.etapes.length} · ${vue.dalle.etape}` : "Onze étapes, dans l'ordre strict."}>
       <div className="flex h-full max-md:flex-col">
-        <nav aria-label="Étapes de la dalle" className="flex shrink-0 gap-0.5 border-bordure bg-fond p-2 max-md:overflow-x-auto max-md:border-b md:w-72 md:flex-col md:overflow-y-auto md:border-r">
+        <nav ref={bande} aria-label="Étapes de la dalle" className="flex shrink-0 gap-0.5 border-bordure bg-fond p-2 max-md:overflow-x-auto max-md:border-b max-md:[scrollbar-width:none] md:w-72 md:flex-col md:overflow-y-auto md:border-r">
           {vue?.etapes.map((x) => {
             const choisie = x.numero === e?.numero, active = x.etat === "courante" || x.etat === "validation";
             return (
               <button key={x.numero} type="button" aria-current={choisie ? "step" : undefined} onClick={() => { setSel(x.numero); setDeverrou(null); }}
-                className={cn("relative flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left max-md:shrink-0",
+                className={cn("relative flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left max-md:max-w-[190px] max-md:shrink-0",
                   choisie ? "border-marine bg-white" : "border-transparent hover:bg-white/70")}>
                 {x.numero < (vue?.etapes.length ?? 0) && (
                   <span aria-hidden className={cn("absolute left-[23px] top-[calc(50%+14px)] h-[calc(100%-24px)] w-0.5 max-md:hidden", x.etat === "terminee" ? "bg-[#1e9e58]" : "bg-bordure-forte")} />
@@ -95,7 +101,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
         </nav>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
             {erreur && erreurEtape === null && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
             {vue?.suspendu && <div className="mb-4 rounded-lg bg-orange-fond px-4 py-3 text-orange-texte">{vue.suspendu}</div>}
             {vue && e && (
@@ -174,13 +180,13 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
           </div>
 
           {vue && e && aDesActions && (
-            <div className="shrink-0 border-t border-bordure bg-white px-6 py-3">
+            <div className="shrink-0 border-t border-bordure bg-white px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] md:px-6 md:py-3">
               {erreur && erreurEtape === e.numero && <div role="alert" className="mb-2 rounded-lg bg-rouge-fond px-4 py-2.5 text-[13px] font-semibold text-rouge-texte">{erreur}</div>}
             {e.peutRealiser && (
               <div className="mt-2">
                 <textarea rows={1} className={ZONE} placeholder={e.numero === 9 ? "Remarque (obligatoire si des mesures sont hors tolérance)" : "Remarque (facultative)"} value={remarque} onChange={(ev) => setRemarque(ev.target.value)} />
                 {e.numero === 10 && <p className="mt-2 text-[12px] text-secondaire">Valider l&apos;étape signe la fiche d&apos;injection à votre nom.</p>}
-                <Button size="sm" className="mt-2" disabled={envoi} onClick={() => agir(`${e.numero}/realiser`, { remarque })}>
+                <Button size="sm" className="mt-2 max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/realiser`, { remarque })}>
                   {e.doubleValidation && !e.validationAvant ? "Soumettre la commande à validation" : "Valider l'étape"}
                 </Button>
               </div>
@@ -188,9 +194,9 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
             {e.etat === "courante" && !e.peutRealiser && !vue.suspendu && <div className="mt-1 text-[13px] text-secondaire">Étape en cours. Votre rôle ne permet pas de la valider.</div>}
             {(e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier) && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {e.peutValiderTechnique && <Button size="sm" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "technique" })}>Validation technique</Button>}
-                {e.peutValiderAdministratif && <Button size="sm" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "administrative" })}>Validation administrative</Button>}
-                {e.peutValiderChantier && <Button size="sm" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "chantier" })}>Validation du responsable des chantiers</Button>}
+                {e.peutValiderTechnique && <Button size="sm" className="max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "technique" })}>Validation technique</Button>}
+                {e.peutValiderAdministratif && <Button size="sm" className="max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "administrative" })}>Validation administrative</Button>}
+                {e.peutValiderChantier && <Button size="sm" className="max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "chantier" })}>Validation du responsable des chantiers</Button>}
               </div>
             )}
             {e.peutDeverrouiller && (deverrou?.n === e.numero ? (

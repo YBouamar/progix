@@ -53,6 +53,33 @@ export function groupesPour(u: Droits): { label: string; icon: string; plat: boo
   }).filter((g) => g.items.length > 0);
 }
 
+/** Entrées mises en avant dans la barre du bas sur téléphone, par fonction, après le tableau de bord. */
+const RACCOURCIS: Record<string, string[]> = {
+  chef_chantier: ["chantier", "projets", "logistique"],
+  chef_region: ["chantier", "projets", "logistique"],
+  responsable_chantier: ["chantier", "projets", "logistique"],
+  gestionnaire_stock: ["logistique", "chantier", "projets"],
+  responsable_logistique: ["logistique", "chantier", "projets"],
+  ingenieur: ["etude", "execution", "projets"],
+  ingenieur_chef: ["etude", "execution", "projets"],
+  dessinateur: ["execution", "etude", "projets"],
+  dessinateur_chef: ["execution", "etude", "projets"],
+  agent_commercial: ["projets", "devis", "clients"],
+  administrateur: ["projets", "devis", "facturation"],
+  responsable_administratif: ["projets", "devis", "facturation"],
+};
+const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "etude", "logistique"];
+
+/**
+ * Barre du bas sur téléphone : le tableau de bord puis trois entrées utiles à la fonction, parmi celles qu'elle voit ;
+ * le reste du menu s'ouvre par « Plus ».
+ */
+export function raccourcisPour(u: Droits & { role?: string }): NavItem[] {
+  const voulus = [...(RACCOURCIS[u.role ?? ""] ?? []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
+  const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && visible(u, i)).slice(0, 3);
+  return [ITEMS.tdb, ...ids.map((i) => ITEMS[i])];
+}
+
 export function menuPour(u: Droits): NavItem[] {
   return Object.keys(ITEMS).filter((i) => visible(u, i)).map((i) => ITEMS[i]);
 }

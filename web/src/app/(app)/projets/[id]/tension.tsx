@@ -16,6 +16,8 @@ const fr = (n: number | null) => (n === null || n === undefined ? "" : String(n)
 const mm = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mm`;
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
 const CELL = "h-8 w-full min-w-14 rounded-md border border-bordure-forte bg-white px-2 text-right font-display text-[13px] focus:border-marine focus:outline-none disabled:border-transparent disabled:bg-transparent";
+/** Case de saisie sur téléphone : grande cible, texte à 16 px pour que le téléphone ne zoome pas. */
+const CASE = "mt-0.5 block h-11 w-full min-w-0 rounded-md border border-bordure-forte bg-white px-2 text-right font-display text-[16px] focus:border-marine focus:outline-none disabled:border-transparent disabled:bg-fond";
 
 /** Fiche de mise en tension : lectures à 25 % et 100 % de chaque côté. Tolérance de la fiche de mise en tension : entre 0,95 et 1,10 fois Ao, par câble et pour le groupe. */
 export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId: string }) {
@@ -99,22 +101,28 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
   return (
     <div className="mt-3 rounded-lg border border-bordure bg-white p-3">
       <div className="text-[13px] font-bold">Fiche de mise en tension</div>
-      <p className="mt-0.5 text-[12px] text-secondaire">
+      <p className="mt-0.5 text-[12px] text-secondaire max-md:hidden">
         De chaque côté, Δ = lecture à 100 % moins lecture à 25 %. Allongement du câble = Δ côté A + Δ côté B ; le côté B reste vide si le câble est tendu d&apos;un seul côté.
         Tolérance de la fiche de mise en tension : chaque câble entre {fr(vue.borneBasse)} et {fr(vue.borneHaute)} fois l&apos;allongement théorique Ao, le groupe entre {fr(vue.groupeBas)} et {fr(vue.groupeHaut)} fois la somme des Ao. Hors de ces bornes, une investigation est à mener.
         Ao = longueur × {vue.mmParMetre.toLocaleString("fr-FR")} mm par mètre (réglé dans le Paramétrage), modifiable câble par câble.
       </p>
+      <details className="mt-1 text-[12px] text-secondaire md:hidden">
+        <summary className="cursor-pointer py-1 font-semibold text-marine">Mode de calcul et tolérance</summary>
+        Δ = lecture à 100 % moins lecture à 25 %, de chaque côté ; allongement = Δ A + Δ B (B vide si tendu d&apos;un seul côté).
+        Chaque câble entre {fr(vue.borneBasse)} et {fr(vue.borneHaute)} fois Ao, le groupe entre {fr(vue.groupeBas)} et {fr(vue.groupeHaut)} fois la somme des Ao.
+        Ao = longueur × {vue.mmParMetre.toLocaleString("fr-FR")} mm par mètre, modifiable câble par câble.
+      </details>
 
-      <div className="mt-3 flex flex-wrap gap-3">
+      <div className="mt-3 grid grid-cols-[88px_minmax(0,1fr)] gap-2 md:flex md:flex-wrap md:gap-3">
         <label className="text-[12px] font-semibold text-secondaire">Force, kN
-          <input className={cn(CELL, "mt-1 block w-28 text-left")} disabled={lecture} inputMode="decimal" value={entete.force} onChange={(e) => { setEntete({ ...entete, force: e.target.value }); setModifie(true); setMessage(null); }} />
+          <input className={cn(CELL, "mt-1 block text-left max-md:h-11 max-md:text-[16px] md:w-28")} disabled={lecture} inputMode="decimal" value={entete.force} onChange={(e) => { setEntete({ ...entete, force: e.target.value }); setModifie(true); setMessage(null); }} />
         </label>
         {([["cr", "CR (chef de région)", vue.chefsRegion ?? [], "Aucun chef de région"], ["cmp", "CMP (responsable des chantiers)", vue.responsablesChantier ?? [], "Aucun responsable des chantiers"]] as const).map(([k, label, noms, vide]) => {
           // Une valeur saisie à la main avant les listes reste affichée tant qu'on ne la change pas.
           const options = entete[k] && !noms.includes(entete[k]) ? [entete[k], ...noms] : noms;
           return (
-            <label key={k} className="text-[12px] font-semibold text-secondaire">{label}
-              <Select className="mt-1 block w-56" disabled={lecture} value={entete[k]} onChange={(e) => { setEntete({ ...entete, [k]: e.target.value }); setModifie(true); setMessage(null); }}>
+            <label key={k} className={cn("text-[12px] font-semibold text-secondaire", k === "cmp" && "max-md:col-span-2")}>{label}
+              <Select className="mt-1 block w-full max-md:h-11 max-md:text-[16px] md:w-56" disabled={lecture} value={entete[k]} onChange={(e) => { setEntete({ ...entete, [k]: e.target.value }); setModifie(true); setMessage(null); }}>
                 <option value="">{noms.length === 0 ? vide : "Choisir"}</option>
                 {options.map((n) => <option key={n} value={n}>{n}</option>)}
               </Select>
@@ -123,8 +131,56 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
         })}
       </div>
       {vue.proposes && <div className="mt-2 rounded-md bg-fond px-3 py-1.5 text-[12px] text-secondaire">Câbles repris de la commande usine. Saisissez les lectures puis enregistrez.</div>}
+      {/* Téléphone : une carte par câble, avec de grandes cases. */}
       {lignes.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 space-y-2 md:hidden">
+          {lignes.map((l, i) => {
+            const r = calcul.rows[i];
+            const nb = (x: number | null) => (x === null ? "" : x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }));
+            const lect = (k: "a25" | "a100" | "b25" | "b100", label: string, aria: string) => (
+              <label className="min-w-0 flex-1 text-[11px] text-secondaire">{label}
+                <input className={CASE} disabled={lecture} inputMode="decimal" aria-label={`${aria}, ${l.cable}`} value={l[k]} onChange={(e) => majLigne(i, { [k]: e.target.value })} />
+              </label>
+            );
+            return (
+              <section key={i} className="rounded-lg border border-bordure p-3" aria-label={`Câble ${l.cable}`}>
+                <div className="flex items-center gap-2">
+                  <input className={cn(CASE, "mt-0 w-16 shrink-0 text-left font-bold text-marine")} disabled={lecture} aria-label={`Tendon, ligne ${i + 1}`} value={l.cable} onChange={(e) => majLigne(i, { cable: e.target.value })} />
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-secondaire">{reperes[l.cable.trim().toUpperCase()] ?? ""}</span>
+                  {r.conforme === null ? <span className="text-[12px] text-attenue">À mesurer</span> : <Badge ton={r.conforme ? "vert" : "rouge"}>{r.conforme ? "Conforme" : "Hors tolérance"}</Badge>}
+                  {!lecture && <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`Retirer ${l.cable}`} onClick={() => maj(lignes.filter((_, j) => j !== i))}><Trash2 size={16} /></Button>}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  <fieldset className="min-w-0">
+                    <legend className="text-[12px] font-bold text-secondaire">Côté A{r.dA !== null && <span className="font-normal"> · Δ {nb(r.dA)}</span>}</legend>
+                    <div className="flex gap-1.5">{lect("a25", "25 %", "Côté A à 25 %")}{lect("a100", "100 %", "Côté A à 100 %")}</div>
+                  </fieldset>
+                  <fieldset className="min-w-0">
+                    <legend className="text-[12px] font-bold text-secondaire">Côté B{r.dB !== null && <span className="font-normal"> · Δ {nb(r.dB)}</span>}</legend>
+                    <div className="flex gap-1.5">{lect("b25", "25 %", "Côté B à 25 %")}{lect("b100", "100 %", "Côté B à 100 %")}</div>
+                  </fieldset>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  <label className="text-[11px] text-secondaire">Longueur, m
+                    <input className={CASE} disabled={lecture} inputMode="decimal" aria-label={`Longueur, ${l.cable}`} value={l.lon} onChange={(e) => majLigne(i, { lon: e.target.value, theo: theoPour(e.target.value) || l.theo })} />
+                  </label>
+                  <label className="text-[11px] text-secondaire">Ao, mm
+                    <input className={CASE} disabled={lecture} inputMode="decimal" aria-label={`Ao, ${l.cable}`} value={l.theo} onChange={(e) => majLigne(i, { theo: e.target.value })} />
+                  </label>
+                </div>
+                <dl className="mt-2 grid grid-cols-4 gap-1 rounded-md bg-fond px-2 py-1.5 text-center text-[11px]">
+                  <div><dt className="text-secondaire">Total</dt><dd className="font-display text-[14px] font-bold">{nb(r.m) || "·"}</dd></div>
+                  <div><dt className="text-secondaire">Moyenne</dt><dd className="font-display text-[14px] font-semibold">{nb(r.moy) || "·"}</dd></div>
+                  <div><dt className="text-secondaire">{fr(vue.borneBasse)} Ao</dt><dd className="font-display text-[14px] font-semibold">{nb(r.min)}</dd></div>
+                  <div><dt className="text-secondaire">{fr(vue.borneHaute)} Ao</dt><dd className="font-display text-[14px] font-semibold">{nb(r.max)}</dd></div>
+                </dl>
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {lignes.length > 0 && (
+        <div className="mt-3 overflow-x-auto max-md:hidden">
           <table className="w-full text-left text-[13px]">
             <thead className="text-[11px] text-secondaire">
               <tr>
@@ -202,14 +258,15 @@ export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId:
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-bordure pt-3">
             <span className="text-[12px] font-semibold text-secondaire">Ajouter des câbles</span>
-            <Input className="h-8 w-20" inputMode="numeric" aria-label="Nombre de câbles" placeholder="Nombre" value={serie.nombre} onChange={(e) => setSerie({ ...serie, nombre: e.target.value })} />
-            <Input className="h-8 w-32" inputMode="decimal" aria-label="Longueur des câbles" placeholder="Longueur m" value={serie.lon} onChange={(e) => setSerie({ ...serie, lon: e.target.value })} />
-            <Button size="sm" variant="outline" onClick={ajouterSerie}><Plus size={14} />Ajouter</Button>
+            <Input className="h-8 w-20 max-md:h-11 max-md:text-[16px]" inputMode="numeric" aria-label="Nombre de câbles" placeholder="Nombre" value={serie.nombre} onChange={(e) => setSerie({ ...serie, nombre: e.target.value })} />
+            <Input className="h-8 w-32 max-md:h-11 max-md:text-[16px]" inputMode="decimal" aria-label="Longueur des câbles" placeholder="Longueur m" value={serie.lon} onChange={(e) => setSerie({ ...serie, lon: e.target.value })} />
+            <Button size="sm" variant="outline" className="max-md:h-11" onClick={ajouterSerie}><Plus size={14} />Ajouter</Button>
           </div>
-          <div className="mt-3 flex items-center gap-3">
-            <Button size="sm" disabled={!modifie} onClick={enregistrer}>Enregistrer la fiche</Button>
+          {/* Téléphone : le bouton d'enregistrement reste visible en bas pendant la saisie. */}
+          <div className="mt-3 flex items-center gap-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-3 max-md:-mb-3 max-md:rounded-b-lg max-md:border-t max-md:border-bordure max-md:bg-white max-md:px-3 max-md:py-2">
+            <Button size="sm" className="max-md:h-11 max-md:flex-1 max-md:text-[15px]" disabled={!modifie} onClick={enregistrer}>Enregistrer la fiche</Button>
             {message && <span role={message.ok ? "status" : "alert"} className={cn("text-[13px]", message.ok ? "text-vert-texte" : "text-rouge-texte")}>{message.texte}</span>}
-            {modifie && !message && <span className="text-[13px] text-secondaire">Modifications non enregistrées</span>}
+            {modifie && !message && <span className="text-[13px] text-secondaire max-md:max-w-[110px] max-md:text-[12px] max-md:leading-tight">Modifications non enregistrées</span>}
           </div>
         </>
       )}

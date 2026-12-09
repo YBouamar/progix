@@ -15,7 +15,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
         <Dialog.Content className={large
           ? "apparition fixed left-1/2 top-1/2 z-50 flex h-[calc(100vh-48px)] w-[calc(100vw-48px)] max-w-[1280px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl focus:outline-none max-sm:h-screen max-sm:w-screen max-sm:rounded-none"
           : "glissement fixed inset-y-0 right-0 z-50 flex w-full max-w-[640px] flex-col bg-white shadow-2xl focus:outline-none"}>
-          <div className="flex items-start justify-between gap-4 border-b border-bordure px-6 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-bordure px-4 py-3 sm:px-6 sm:py-4">
             <div>
               <Dialog.Title className="font-display text-lg font-bold">{title}</Dialog.Title>
               <Dialog.Description className="text-[13px] text-secondaire">{description ?? ""}</Dialog.Description>
@@ -25,8 +25,8 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
             </Dialog.Close>
           </div>
           {/* « plein » : le contenu gère lui-même sa mise en page et son défilement. */}
-          <div className={plein ? "min-h-0 flex-1 overflow-hidden" : "flex-1 overflow-y-auto px-6 py-5"}>{children}</div>
-          {footer && <div className="flex justify-end gap-2 border-t border-bordure px-6 py-4">{footer}</div>}
+          <div className={plein ? "min-h-0 flex-1 overflow-hidden" : "flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"}>{children}</div>
+          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-bordure px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] sm:px-6 sm:py-4">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

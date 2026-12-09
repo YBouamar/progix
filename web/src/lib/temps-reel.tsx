@@ -140,7 +140,7 @@ export function TempsReel() {
 
   if (!nouvelleVersion) return null;
   return (
-    <div role="status" className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-3 rounded-xl bg-[#14213d] px-4 py-2.5 text-[13px] text-white shadow-lg">
+    <div role="status" className="fixed inset-x-0 bottom-24 z-50 mx-auto flex w-fit md:bottom-4 max-w-[calc(100%-2rem)] flex-wrap items-center gap-3 rounded-xl bg-[#14213d] px-4 py-2.5 text-[13px] text-white shadow-lg">
       <RefreshCw size={15} aria-hidden />
       <span>Une nouvelle version de PROGIX est installée.</span>
       <button type="button" onClick={() => window.location.reload()} className="cursor-pointer rounded-lg bg-white px-3 py-1 font-semibold text-[#14213d] hover:bg-white/90">Recharger</button>

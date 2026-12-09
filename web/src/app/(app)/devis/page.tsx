@@ -113,13 +113,13 @@ export default function DevisPage() {
         ))}
       </div>
       <div className="mb-3 flex items-center gap-3">
-        <div className="relative w-full max-w-xs">
+        <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Numéro, projet" aria-label="Recherche par numéro ou projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
-        <span className="ml-auto text-[13px] text-secondaire">Un devis se crée depuis la fiche du projet.</span>
+        <span className="ml-auto text-[13px] text-secondaire max-md:hidden">Un devis se crée depuis la fiche du projet.</span>
       </div>
-      <div className="mb-5 flex flex-wrap items-end gap-3">
+      <div className="mb-5 flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2 max-md:[&_select]:w-full max-md:[&_input]:w-full">
         <Field label="Ingénieur">
           <Select className="h-9 w-52" value={f.ingenieur} onChange={(e) => filtrer({ ingenieur: e.target.value, avecSans: e.target.value === user?.id && user?.role === "ingenieur" })}>
             <option value="">Tous</option>
@@ -156,7 +156,7 @@ export default function DevisPage() {
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Devis</th>

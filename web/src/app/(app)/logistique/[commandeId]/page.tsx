@@ -143,7 +143,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
           )}
         </div>
         <div className="overflow-x-auto rounded-md border border-bordure">
-          <table className="w-full text-left text-[13px]">
+          <table className="tableau-cartes w-full text-left text-[13px]">
             <thead className="bg-fond text-[11px] text-secondaire">
               <tr>
                 <th className="px-3 py-2 font-semibold">N° tendon</th>

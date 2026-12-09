@@ -64,7 +64,7 @@ export function Tableau({ titre, aide, lignes, moisCourant, colonneTotal, extra,
         <p className="mt-0.5 text-[13px] text-secondaire">{aide}</p>
       </div>
       <div className="overflow-x-auto border-t border-bordure">
-        <table className="w-full text-left text-[13px]">
+        <table className="tableau-cartes w-full text-left text-[13px]">
           <thead className="bg-fond text-[11px] text-secondaire">
             <tr>
               <th className="px-6 py-2.5 font-semibold">Nom</th>

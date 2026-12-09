@@ -78,7 +78,7 @@ function Clients() {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-bordure bg-white p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-bordure bg-white p-1 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&>*]:shrink-0">
           {onglets.map((o) => (
             <button key={o.type} onClick={() => { setType(o.type); setPage(1); }}
               className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-semibold",
@@ -88,7 +88,7 @@ function Clients() {
             </button>
           ))}
         </div>
-        <div className="relative ml-auto w-full max-w-xs">
+        <div className="relative ml-auto w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Nom, ICE, CIN, ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
@@ -103,7 +103,7 @@ function Clients() {
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Nom ou raison sociale</th>

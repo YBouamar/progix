@@ -172,7 +172,7 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
       )}
 
       <div className="mt-2 max-h-[420px] overflow-auto rounded-md border border-bordure">
-        <table className="w-full text-left text-[13px]">
+        <table className="tableau-cartes w-full text-left text-[13px]">
           <thead className="sticky top-0 z-10 bg-fond text-[11px] text-secondaire">
             <tr>
               <th className="px-2 py-1.5 font-semibold">N° tendon</th>

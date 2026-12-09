@@ -86,9 +86,9 @@ export default function TresoreriePage() {
         <Button variant="outline" onClick={() => setDepense(true)}><Plus size={16} />Dépense générale</Button>
       </div>
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {cartes.map(([label, v, c, how]) => (
-          <div key={label} className="rounded-xl border border-bordure bg-white p-5">
+          <div key={label} className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
             <div className="text-[13px] text-secondaire">{label}</div>
             <div className={cn("mt-1 font-display text-xl font-bold", c)}>{v}</div>
             <div className="mt-1 text-[12px] text-attenue">{how}</div>
@@ -131,7 +131,7 @@ export default function TresoreriePage() {
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Date</th><th className="px-5 py-3 font-semibold">Type</th><th className="px-5 py-3 font-semibold">Libellé</th>

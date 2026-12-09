@@ -51,7 +51,7 @@ export default function LivraisonsPage() {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
+        <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Numéro, projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
@@ -63,7 +63,7 @@ export default function LivraisonsPage() {
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Bon de livraison</th>
@@ -134,7 +134,7 @@ function Apercu({ entite, numero, date, client, projet, dalles }: {
         <div><dt className="inline text-secondaire">Client : </dt><dd className="inline font-semibold">{client}</dd></div>
         <div><dt className="inline text-secondaire">Projet : </dt><dd className="inline font-semibold">{projet}</dd></div>
       </dl>
-      <table className="mt-4 w-full text-left text-[13px]">
+      <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
         <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
           <tr><th className="py-1.5 font-semibold">Dalle</th><th className="py-1.5 text-right font-semibold">Surface</th></tr>
         </thead>

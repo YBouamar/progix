@@ -103,7 +103,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
           {Math.round(a.surfacePlancher * 100) !== Math.round(dalle.surface * 100) && (
             <p className="mt-2 text-[13px] text-orange-texte">La surface de la dalle ({formatSurface(dalle.surface)}) diffère de celle du plancher ADAPT.</p>
           )}
-          <table className="mt-4 w-full text-left text-[13px]">
+          <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
             <thead className="border-b border-bordure text-[12px] text-secondaire">
               <tr>
                 <th className="py-2 font-semibold">Type d&apos;ancrage</th>

@@ -121,7 +121,7 @@ function Table({ titre, aide, lignes, objectif, partis, vide }: { titre: string;
         {aide && <p className="text-[12px] text-secondaire">{aide}</p>}
       </div>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[1180px] text-left text-[13px]">
+        <table className="tableau-cartes w-full min-w-[1180px] text-left text-[13px]">
           <thead className="bg-fond text-[11px] text-secondaire">
             <tr>
               <th className="px-3 py-2 text-right font-semibold">Rang</th>

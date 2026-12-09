@@ -130,7 +130,7 @@ export function GenerationFondPlan({ dalleId, reference, onClose, onDepose }: { 
                 Le rôle est proposé d&apos;après le nom du calque. Corrigez-le si un élément manque ou est mal classé : l&apos;aperçu se met à jour.
               </p>
               <div className="mt-3 max-h-[46vh] overflow-auto rounded-lg border border-bordure">
-                <table className="w-full text-left text-[13px]">
+                <table className="tableau-cartes w-full text-left text-[13px]">
                   <thead className="sticky top-0 border-b border-bordure bg-fond text-[12px] text-secondaire">
                     <tr><th className="px-3 py-2 font-semibold">Calque</th><th className="px-3 py-2 text-right font-semibold">{choisi ? "Formes dans le niveau" : "Formes"}</th><th className="px-3 py-2 font-semibold">Rôle</th></tr>
                   </thead>

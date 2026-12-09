@@ -84,9 +84,9 @@ export default function FacturationPage() {
 
   return (
     <div>
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {([[`Facturé${annee ? ` en ${annee}` : ""}, TTC`, k?.facture, ""], ["Encaissé", k?.encaisse, "text-vert-texte"], ["Reste à encaisser", k?.reste, ""], ["Dont en retard", k?.retard, "text-rouge-texte"]] as [string, number | undefined, string][]).map(([label, v, c]) => (
-          <div key={label} className="rounded-xl border border-bordure bg-white p-5">
+          <div key={label} className="rounded-xl border border-bordure bg-white p-3 sm:p-5">
             <div className="text-[13px] text-secondaire">{label}</div>
             <div className={cn("mt-1 font-display text-xl font-bold", c)}>{v === undefined ? "" : formatDH(v)}</div>
           </div>
@@ -105,7 +105,7 @@ export default function FacturationPage() {
         <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" onClick={() => setCreation(true)}><Plus size={16} />Nouvelle facture</Button>
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
+        <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Numéro, projet ou client" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
@@ -117,7 +117,7 @@ export default function FacturationPage() {
 
       {vueAvoirs && (
         <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-          <table className="w-full text-left">
+          <table className="tableau-cartes w-full text-left">
             <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
               <tr><th className="px-5 py-3 font-semibold">Avoir</th><th className="px-5 py-3 font-semibold">Date</th><th className="px-5 py-3 font-semibold">Facture</th>
                 <th className="px-5 py-3 font-semibold">Projet et client</th><th className="px-5 py-3 font-semibold">Motif</th><th className="px-5 py-3 text-right font-semibold">Montant TTC</th></tr>
@@ -139,7 +139,7 @@ export default function FacturationPage() {
         </div>
       )}
       <div className={cn("overflow-x-auto rounded-xl border border-bordure bg-white", vueAvoirs && "hidden")}>
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Document</th>
@@ -219,7 +219,7 @@ function Apercu({ entite, numero, date, echeance, client, identifiants, projet, 
         <div><dt className="inline text-secondaire">Client : </dt><dd className="inline font-semibold">{client}{identifiants ? ` · ${identifiants}` : ""}</dd></div>
         <div><dt className="inline text-secondaire">Projet : </dt><dd className="inline font-semibold">{projet}</dd></div>
       </dl>
-      <table className="mt-4 w-full text-left text-[13px]">
+      <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
         <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
           <tr><th className="py-1.5 font-semibold">Désignation</th><th className="py-1.5 pl-4 text-right whitespace-nowrap font-semibold">m²</th><th className="py-1.5 text-right font-semibold">DH/m²</th><th className="py-1.5 text-right font-semibold">HT</th></tr>
         </thead>

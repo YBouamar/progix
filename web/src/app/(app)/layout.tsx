@@ -14,6 +14,7 @@ import { MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
 import { TempsReel, useActualisation } from "@/lib/temps-reel";
+import { EtiquettesTableaux } from "@/lib/tableaux-cartes";
 
 const CLE_MENU = "progix-menu-replie";
 
@@ -146,6 +147,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen" style={{ "--largeur-menu": replie ? "68px" : "248px" } as React.CSSProperties}>
       <TempsReel />
+      <EtiquettesTableaux />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-marine">
         Aller au contenu
       </a>

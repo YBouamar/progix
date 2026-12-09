@@ -200,7 +200,7 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
       )}
 
       <section className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full min-w-[980px] text-left">
+        <table className="tableau-cartes w-full min-w-[980px] text-left">
           <thead className="bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>

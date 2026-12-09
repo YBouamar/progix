@@ -76,3 +76,36 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.005em; }
 @media (max-width: 767px) {
   main table th, main table td { padding-left: 0.625rem; padding-right: 0.625rem; }
 }
+
+/*
+ * Téléphone : un tableau marqué « tableau-cartes » devient une liste de cartes. La première cellule sert de titre,
+ * les autres s'affichent « intitulé de la colonne : valeur » (intitulés posés par EtiquettesTableaux).
+ */
+@media (max-width: 767px) {
+  table.tableau-cartes, table.tableau-cartes > tbody, table.tableau-cartes > tfoot { display: block; width: 100%; }
+  table.tableau-cartes > thead { display: none; }
+  table.tableau-cartes > tbody > tr, table.tableau-cartes > tfoot > tr { display: block; padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--color-bordure); }
+  table.tableau-cartes > tbody > tr:last-child { border-bottom: 0; }
+  table.tableau-cartes > tbody > tr > td, table.tableau-cartes > tfoot > tr > td {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+    min-width: 0 !important; width: auto !important; max-width: none !important; white-space: normal !important;
+    padding: 0.125rem 0 !important; border: 0 !important; text-align: right;
+  }
+  table.tableau-cartes > tbody > tr > td::before, table.tableau-cartes > tfoot > tr > td::before {
+    content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+    font-size: 12px; font-weight: 600; color: var(--color-secondaire);
+  }
+  table.tableau-cartes > tbody > tr > td:first-child { display: block; text-align: left; font-size: 15px; padding-bottom: 0.25rem !important; }
+  table.tableau-cartes > tbody > tr > td:first-child::before,
+  table.tableau-cartes td[data-label=""]::before, table.tableau-cartes td[colspan]::before { display: none; }
+  table.tableau-cartes td[data-label=""] { justify-content: flex-end; }
+  table.tableau-cartes td[colspan] { display: block; text-align: left; }
+  table.tableau-cartes > tbody > tr > td:empty { display: none; }
+  /* Les cartes tiennent dans la largeur : plus de défilement horizontal pour ces tableaux. */
+  .overflow-x-auto:has(> table.tableau-cartes) { overflow-x: visible; }
+}
+
+/* Téléphone tactile : un champ en dessous de 16 px fait zoomer la page à la saisie (iPhone) ; on l'évite partout. */
+@media (max-width: 767px) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+}

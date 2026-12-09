@@ -98,7 +98,7 @@ function CommandesUsine() {
       </div>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Dalle</th>
@@ -235,7 +235,7 @@ function EtatStock() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="w-full text-left">
+        <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Article</th>
@@ -412,10 +412,10 @@ function SyntheseAnnuelle() {
       {s && (
         <>
           <div className="mb-5 overflow-x-auto rounded-xl border border-bordure bg-white">
-            <table className="w-full text-left text-[13px]">{entete("Entité")}<tbody>{s.entites.map((l) => ligne(l))}{ligne({ ...s.total, libelle: `Total ${s.annee}` }, true)}</tbody></table>
+            <table className="tableau-cartes w-full text-left text-[13px]">{entete("Entité")}<tbody>{s.entites.map((l) => ligne(l))}{ligne({ ...s.total, libelle: `Total ${s.annee}` }, true)}</tbody></table>
           </div>
           <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
-            <table className="w-full text-left text-[13px]">{entete("Mois")}<tbody>{s.mois.map((l) => ligne(l))}</tbody></table>
+            <table className="tableau-cartes w-full text-left text-[13px]">{entete("Mois")}<tbody>{s.mois.map((l) => ligne(l))}</tbody></table>
           </div>
         </>
       )}

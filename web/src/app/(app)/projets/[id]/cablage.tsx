@@ -86,7 +86,7 @@ export function ImportCablage({ open, onOpenChange, projetId, dalleId, dejaNumer
             )}
 
             {apercu.recap.length > 0 && (
-              <table className="w-full text-left">
+              <table className="tableau-cartes w-full text-left">
                 <thead className="text-[11px] text-secondaire"><tr><th className="py-1 font-semibold">Orientation</th><th className="font-semibold">Système</th><th className="text-right font-semibold">Tendons</th><th className="text-right font-semibold">Longueur commandée</th></tr></thead>
                 <tbody>{apercu.recap.map((r) => (
                   <tr key={`${r.sens}${r.torons}`} className="border-t border-bordure"><td className="py-1">{r.sens}</td><td>S{r.torons}</td><td className="text-right font-display">{r.cables}</td><td className="text-right font-display">{formatNombre(r.longueur)} m</td></tr>
@@ -98,7 +98,7 @@ export function ImportCablage({ open, onOpenChange, projetId, dalleId, dejaNumer
               <details>
                 <summary className="cursor-pointer font-semibold">Voir les {apercu.lignes.length} tendons</summary>
                 <div className="mt-2 max-h-56 overflow-auto rounded-md border border-bordure">
-                  <table className="w-full text-left"><thead className="sticky top-0 bg-fond text-[11px] text-secondaire"><tr>
+                  <table className="tableau-cartes w-full text-left"><thead className="sticky top-0 bg-fond text-[11px] text-secondaire"><tr>
                     <th className="px-2 py-1 font-semibold">N°</th><th className="font-semibold">Système</th><th className="font-semibold">Sens</th><th className="text-right font-semibold">Tracée</th>
                     <th className="text-right font-semibold">Surlongueur</th><th className="text-right font-semibold">Commandée</th><th className="px-2 text-right font-semibold">Ancrages</th></tr></thead>
                   <tbody>{apercu.lignes.map((l) => (

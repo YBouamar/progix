@@ -46,7 +46,7 @@ export function UtilisateursParam() {
         <input type="checkbox" className="h-4 w-4 accent-marine" checked={inactifs} onChange={(e) => setInactifs(e.target.checked)} />Afficher les comptes désactivés
       </label>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-left text-[13px]">
+        <table className="tableau-cartes w-full text-left text-[13px]">
           <thead className="border-b border-bordure text-[12px] text-secondaire">
             <tr><th className="py-2 pr-4 font-semibold">Nom</th><th className="py-2 pr-4 font-semibold">Identifiant</th><th className="py-2 pr-4 font-semibold">Email</th><th className="py-2 pr-4 font-semibold">Fonction</th><th className="py-2 pr-4 font-semibold">Dernière connexion</th><th className="py-2 font-semibold">État</th></tr>
           </thead>

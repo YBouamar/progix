@@ -164,7 +164,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
 
       <section className="mt-4 overflow-x-auto rounded-xl border border-bordure bg-white">
         {onglet === "projets" && (s.projets.length === 0 ? <Vide texte="Aucun projet pour ce client." /> : (
-          <table className="w-full text-sm">
+          <table className="tableau-cartes w-full text-sm">
             <thead><tr className="border-b border-bordure text-left text-[12px] text-secondaire">
               <th className="px-4 py-3 font-semibold">Projet</th><th className="px-4 py-3 font-semibold">Statut</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th><th className="px-4 py-3 font-semibold">Réalisation</th>
@@ -190,7 +190,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
         ))}
 
         {onglet === "dalles" && (s.dallesNonSoldees.length === 0 ? <Vide texte="Toutes les dalles coulées sont entièrement payées." /> : (
-          <table className="w-full text-sm">
+          <table className="tableau-cartes w-full text-sm">
             <thead><tr className="border-b border-bordure text-left text-[12px] text-secondaire">
               <th className="px-4 py-3 font-semibold">Dalle</th><th className="px-4 py-3 font-semibold">Étape</th>
               <th className="px-4 py-3 text-right font-semibold">Dû TTC</th><th className="px-4 py-3 text-right font-semibold">Payé</th>
@@ -215,7 +215,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
         ))}
 
         {onglet === "factures" && (s.factures.length === 0 ? <Vide texte="Aucune facture émise pour ce client." /> : (
-          <table className="w-full text-sm">
+          <table className="tableau-cartes w-full text-sm">
             <thead><tr className="border-b border-bordure text-left text-[12px] text-secondaire">
               <th className="px-4 py-3 font-semibold">Facture</th><th className="px-4 py-3 font-semibold">Date</th><th className="px-4 py-3 font-semibold">Échéance</th>
               <th className="px-4 py-3 text-right font-semibold">Montant TTC</th><th className="px-4 py-3 text-right font-semibold">Réglé</th>
@@ -238,7 +238,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
         ))}
 
         {onglet === "paiements" && (s.paiements.length === 0 ? <Vide texte="Aucun règlement reçu de ce client." /> : (
-          <table className="w-full text-sm">
+          <table className="tableau-cartes w-full text-sm">
             <thead><tr className="border-b border-bordure text-left text-[12px] text-secondaire">
               <th className="px-4 py-3 font-semibold">Date</th><th className="px-4 py-3 font-semibold">Mode</th><th className="px-4 py-3 font-semibold">Projet</th>
               <th className="px-4 py-3 text-right font-semibold">Montant</th><th className="px-4 py-3 font-semibold">État</th>
@@ -260,7 +260,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
         ))}
 
         {onglet === "impayes" && (s.impayes.length === 0 ? <Vide texte="Aucun chèque ni effet retourné impayé." /> : (
-          <table className="w-full text-sm">
+          <table className="tableau-cartes w-full text-sm">
             <thead><tr className="border-b border-bordure text-left text-[12px] text-secondaire">
               <th className="px-4 py-3 font-semibold">Retourné le</th><th className="px-4 py-3 font-semibold">Règlement</th><th className="px-4 py-3 font-semibold">Projet</th>
               <th className="px-4 py-3 text-right font-semibold">Montant</th><th className="px-4 py-3 font-semibold">Motif</th>

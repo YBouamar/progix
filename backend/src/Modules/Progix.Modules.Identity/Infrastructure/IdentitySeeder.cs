@@ -34,6 +34,8 @@ public static class IdentitySeeder
             }
         }
 
+        await DroitsFonctions.InitialiserAsync(db, ct);
+
         var config = sp.GetRequiredService<IConfiguration>();
         var userManager = sp.GetRequiredService<UserManager<AppUser>>();
         // Reprise des comptes créés quand l'adresse email servait d'identifiant : ils reçoivent un identifiant prénom.nom.

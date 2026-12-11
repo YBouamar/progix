@@ -6,7 +6,8 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Identity.Infrastructure;
 
 /// <summary>Fonction connue du contrôle des accès : sa fonction de référence et ses niveaux réglés.</summary>
-public sealed record FonctionReglee(string Code, string Label, string Reference, bool Origine, IReadOnlyDictionary<string, int> Regles)
+/// <param name="Profil">Droits de la fonction dans le système des fonctions dynamiques.</param>
+public sealed record FonctionReglee(string Code, string Label, string Reference, bool Origine, IReadOnlyDictionary<string, int> Regles, Droits.Profil Profil)
 {
     /// <summary>Niveau effectif sur un module.</summary>
     public int Niveau(string module) => Habilitations.Niveau(Reference, module, Regles.TryGetValue(module, out var n) ? n : null);
@@ -24,9 +25,11 @@ public class HabilitationsService(IdentityModuleDbContext db, IMemoryCache cache
         if (cache.TryGetValue(Cle, out IReadOnlyDictionary<string, FonctionReglee>? connues) && connues is not null) return connues;
         var roles = await db.Roles.AsNoTracking().ToListAsync(ct);
         var regles = await db.Habilitations.AsNoTracking().ToListAsync(ct);
+        var droits = await db.Droits.AsNoTracking().ToListAsync(ct);
         var lues = roles.Where(r => r.Name is not null).ToDictionary(r => r.Name!, r => new FonctionReglee(
             r.Name!, r.Label, r.Base ?? r.Name!, r.Base is null,
-            regles.Where(h => h.RoleId == r.Id).ToDictionary(h => h.Module, h => h.Niveau)));
+            regles.Where(h => h.RoleId == r.Id).ToDictionary(h => h.Module, h => h.Niveau),
+            DroitsFonctions.Profil(r, droits.Where(d => d.RoleId == r.Id))));
         cache.Set(Cle, (IReadOnlyDictionary<string, FonctionReglee>)lues, TimeSpan.FromMinutes(10));
         return lues;
     }

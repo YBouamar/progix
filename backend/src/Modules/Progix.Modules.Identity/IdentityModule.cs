@@ -86,6 +86,8 @@ public class IdentityModule : IModule
                         identite.AddClaim(new System.Security.Claims.Claim(Habilitations.ClaimFonction, role));
                         if (fonctions.TryGetValue(role, out var f) && !f.Origine)
                             identite.AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, f.Reference));
+                        // Fonctions dynamiques : les droits de la fonction voyagent avec la personne pour les contrôles par fonctionnalité.
+                        if (f is not null) identite.AddClaims(Droits.Revendications(f.Profil));
                     },
                 };
             });

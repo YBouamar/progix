@@ -1,0 +1,161 @@
+# Fonctions dynamiques
+
+Catalogue validé par Yassine le 2026-12-11, établi à partir du code actuel (environ 230 contrôles par rôle côté API, 290 côté écrans).
+Il est codé dans `backend/src/Progix.SharedKernel/Droits.cs`, qui fait foi en cas d'écart avec ce document.
+
+**Avancement** : socle en place (catalogue, table `identity.droits`, reprise des fonctions existantes, droits portés par le jeton et renvoyés par `/api/auth/me`). Les contrôles par rôle restent en service jusqu'à leur remplacement (étapes 2 et 3).
+
+## Ce qui change
+
+Aujourd'hui, une fonction créée reprend une **fonction de référence** parmi les quatorze d'origine (directeur, chef de projet...) et ne règle que des **modules** en lecture ou écriture. Les validations, signatures, affectations et listes de personnes restent liées aux codes de rôle écrits dans le code.
+
+Demain :
+
+1. **Une fonction est une liste de droits**, sans fonction de référence. Les quatorze fonctions d'origine deviennent des fonctions comme les autres, modifiables, avec exactement leurs droits d'aujourd'hui (migration).
+2. **Chaque fonctionnalité détaillée** reçoit un niveau parmi :
+   - **Aucun** : invisible ;
+   - **Consultation** : voir ;
+   - **Ajout et modification** : créer et modifier ;
+   - **Ajout, modification et suppression** : tout, y compris supprimer. Un document émis (facture, avoir, bon de livraison, contrat, courrier, encaissement) ne se supprime jamais : son **annulation avec motif** est une action à part.
+3. **Les actions ponctuelles** (valider, signer, déverrouiller, affecter...) sont des fonctionnalités à cocher : **autorisé** ou non.
+4. **Les qualités** disent dans quelles listes une personne apparaît (proposée comme ingénieur, dessinateur, chef de chantier...). Elles remplacent les listes construites aujourd'hui par code de rôle.
+5. **Le périmètre** : « Seulement ses affectations » limite la personne aux projets, dalles ou devis qui lui sont affectés (ce que vivent aujourd'hui l'ingénieur, le dessinateur, le chef de chantier et le chef de région).
+6. **La page d'arrivée** se choisit sur la fonction.
+7. **Accès complet** : une case réservée, qui donne tout. Elle remplace la protection actuelle du directeur : au moins une personne active doit toujours l'avoir, pour que personne ne s'enferme dehors.
+
+## Catalogue des fonctionnalités
+
+Abréviations des fonctions d'origine, utilisées pour la migration : DIR directeur, CP chef de projet, RA responsable administratif, ADM administrateur, COM agent commercial, IC ingénieur en chef, ING ingénieur, DC dessinateur en chef, DES dessinateur, RL responsable logistique, RC responsable chantier, CC chef de chantier, CR chef de région, GS gestionnaire de stock.
+
+Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modification et suppression, **✓** autorisé. DIR a l'accès complet et n'est pas répété.
+
+### Projets
+
+| Fonctionnalité | Niveaux d'aujourd'hui (migration) |
+|---|---|
+| Projets : liste et fiche | C : CP, RA, ADM, COM, IC, ING, DC, DES, RL |
+| Fiche du projet : création et modification | M : CP, RA, ADM, IC, ING |
+| Supprimer un projet non engagé | ✓ CP, IC, ING |
+| Supprimer un projet engagé, restaurer | ✓ CP |
+| Bloquer et débloquer un projet | (DIR seul) |
+| Changer d'entité (avant contrat signé et chantier commencé) | ✓ CP, RA, IC, ING |
+| Changer d'entité sans condition | ✓ CP, RA |
+| Dalles du projet | S : CP, RA, ADM, IC, ING |
+| Import des fichiers ADAPT | ✓ CP, RA, IC, ING |
+| Équipe et partenaires du projet | M : CP, RA, ADM |
+| Prix forfaitaires (projet et grille) | M : CP, RA, IC, ING |
+| Types de construction | S : CP, IC, ING |
+| Niveaux des dalles | S : CP, IC, ING |
+| Commerciaux proposés | S : CP, ADM, IC, ING |
+
+### Commercial
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Voir les montants | ✓ CP, RA, ADM, IC, ING |
+| Clients et partenaires (et leur import) | S : CP, RA, ADM, IC, ING |
+| Devis | S : CP, RA, IC, ING ; C : ADM |
+| Relecture interne d'un devis | ✓ CP |
+| Valider un devis (accord du client) et le signer | ✓ CP, RA |
+| Rejeter un devis | ✓ CP, RA |
+| Paramètres des devis (validité, modalités, échéances) | M : CP, RA |
+| Pré-exécution | M : CP, RA, IC, ING ; C : ADM |
+| Valider et rouvrir une pré-exécution | ✓ CP, RA, IC, ING |
+
+### Contrats, courriers et finances
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Contrats | M : CP, RA, ADM, IC, ING |
+| Annuler un contrat | ✓ CP, RA |
+| Courriers | M : CP, RA, ADM, IC, ING |
+| Annuler un courrier | ✓ CP, RA |
+| Établir les attestations | ✓ CP, RA |
+| Bons de livraison | M : CP, RA, ADM |
+| Factures et avoirs | M : CP, RA, ADM |
+| Annuler un avoir | ✓ CP, RA |
+| Paiements et encaissements | M : CP, RA, ADM ; C : IC, ING |
+| Annuler un paiement ou un encaissement | ✓ CP, RA |
+| Dépenses | M : CP, RA, ADM, RC, CC, CR ; C : COM, IC, ING, DC, DES, RL |
+| Annuler une dépense | ✓ CP, RA |
+| Trésorerie | C : CP, RA, ADM |
+| Entités (sociétés émettrices) | M : CP, RA |
+
+### Technique
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Études des dalles | M : CP, IC, ING |
+| Affecter les ingénieurs | ✓ CP, IC |
+| Charge des ingénieurs | C : CP, IC |
+| Avis de conformité | ✓ CP, RA |
+| Exécution des dalles (plans EXE et MODIF) | M : CP, DC, DES |
+| Affecter les dessinateurs | ✓ CP, DC |
+| Performance des dessinateurs | C : CP, DC |
+| Performance des ingénieurs | C : CP, IC |
+
+### Chantier
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Suivi des chantiers | M : CP, RC, CC, CR |
+| Affecter les chefs de chantier, régions | ✓ CP, RC |
+| Étape 1, plans d'exécution | ✓ CP, DC, DES |
+| Étape 2, validation BCT | ✓ CP, IC, ING, RA, ADM |
+| Étapes 3, 5, 6, 7 (coffrage, précontrainte, réception de dalle, coulage) | ✓ CP, RC, CC, CR |
+| Étape 4, commande usine | ✓ CP, RL |
+| Étape 8, rapport d'écrasement | ✓ CP, RC, CC, CR, IC, ING |
+| Étapes 9 et 10, mise en tension et injection | ✓ CP, RC, CC, CR |
+| Étape 11, réception finale | ✓ CP, RC, CC, CR, RA |
+| Validation technique des étapes | ✓ CP |
+| Validation administrative des étapes | ✓ RA |
+| Validation du responsable des chantiers | ✓ RC |
+| Déverrouiller une étape | ✓ CP |
+| Paramètres de mise en tension et d'injection | M : CP |
+| Auto-contrôle | M : CP, RC, CC, CR |
+
+Chaque étape se règle à part dans l'écran, même si le tableau les regroupe.
+
+### Logistique
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Commandes usine et stock | M : CP, RL, GS |
+| Saisir une commande | ✓ CP, RL |
+| Préparer une commande | ✓ CP, RL, GS |
+| Réceptionner une commande | ✓ CP, RL, GS, RC, CC, CR |
+| Annuler une commande | ✓ CP, RL, RC |
+
+### Administration
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Utilisateurs | S : CP |
+| Fonctions et droits | S : CP |
+| Personnel (ingénieurs et dessinateurs) | M : CP, ADM |
+| Paramétrage général | M : CP, RL |
+| Supprimer un fichier déposé par un autre | ✓ CP |
+| Recevoir les courriels de la direction | (DIR seul) |
+
+### Qualités et périmètre
+
+| Qualité | Fonctions d'origine |
+|---|---|
+| Proposé comme ingénieur | IC, ING |
+| Proposé comme dessinateur | DC, DES |
+| Proposé comme chef de chantier | CC |
+| Proposé comme chef de région | CR |
+| Proposé comme responsable des chantiers (fiches de tension) | RC |
+| Proposé comme commercial | COM |
+| Seulement ses affectations | ING, DES, CC, CR, COM |
+
+Pages d'arrivée reprises : chantier pour RC, CC, CR ; études pour IC, ING ; exécution pour DC, DES ; logistique pour RL, GS ; accueil pour les autres.
+
+## Déroulement proposé
+
+1. **Socle** : catalogue dans le code, table des droits par fonction, migration des quatorze fonctions d'origine et des fonctions déjà créées, service de contrôle. Un test vérifie, fonctionnalité par fonctionnalité, que chaque fonction d'origine garde exactement ses accès.
+2. **API** : remplacement des contrôles par rôle, module par module.
+3. **Écrans** : menus, boutons et sections suivent les droits ; plus aucun code de rôle dans les écrans.
+4. **Écran « Fonctions et droits »** : créer, renommer, dupliquer une fonction ; grille des fonctionnalités avec les quatre niveaux ; qualités, périmètre, page d'arrivée.
+
+Les nouvelles fonctions décidées (responsable de production, responsable qualité, magasinier) se créeront depuis cet écran ; leurs fonctionnalités arriveront avec les modules production, qualité et stock.

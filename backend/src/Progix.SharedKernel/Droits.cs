@@ -1,0 +1,279 @@
+using System.Security.Claims;
+
+namespace Progix.SharedKernel;
+
+/// <summary>
+/// Fonctions dynamiques : une fonction est une liste de droits sur des fonctionnalités détaillées, sans fonction de référence.
+/// Chaque fonctionnalité reçoit un niveau (aucun, consultation, ajout et modification, ajout modification et suppression),
+/// ou, pour une action ponctuelle (valider, signer, annuler, affecter...), une simple autorisation.
+/// Les qualités disent dans quelles listes de personnes la fonction apparaît ; le périmètre limite à ses affectations.
+/// </summary>
+public static class Droits
+{
+    public const int Aucun = 0;
+    public const int Consultation = 1;
+    public const int Modification = 2;
+    public const int Suppression = 3;
+    /// <summary>Niveau d'une action autorisée.</summary>
+    public const int Autorise = 1;
+
+    // Revendications ajoutées à la validation du jeton, d'après la fonction de la personne.
+    public const string ClaimDroit = "droit";
+    public const string ClaimQualite = "qualite";
+    public const string ClaimPerimetre = "perimetre_affectations";
+    public const string ClaimAccesComplet = "acces_complet";
+
+    public const string GroupeProjets = "Projets";
+    public const string GroupeCommercial = "Commercial";
+    public const string GroupeFinances = "Contrats, courriers et finances";
+    public const string GroupeTechnique = "Technique";
+    public const string GroupeChantier = "Chantier";
+    public const string GroupeLogistique = "Logistique";
+    public const string GroupeAdministration = "Administration";
+
+    /// <param name="Action">Action ponctuelle : autorisée ou non, sans niveaux.</param>
+    /// <param name="Maximum">Niveau le plus haut qui a un sens (consultation seule, jusqu'à la modification, ou jusqu'à la suppression).</param>
+    /// <param name="ModuleHerite">Module des anciennes habilitations dont la fonctionnalité dépendait : sert à reprendre les fonctions déjà créées.</param>
+    /// <param name="Origine">Niveau de chaque fonction d'origine, pour la migration (le directeur a l'accès complet).</param>
+    public sealed record Fonctionnalite(string Code, string Label, string Groupe, bool Action, int Maximum, string ModuleHerite, IReadOnlyDictionary<string, int> Origine)
+    {
+        public int NiveauOrigine(string role) => Origine.TryGetValue(role, out var n) ? n : Aucun;
+    }
+
+    public sealed record Qualite(string Code, string Label, string[] Origine);
+
+    private static Fonctionnalite N(string code, string label, string groupe, int maximum, string module, params (int Niveau, string[] Roles)[] origine) =>
+        new(code, label, groupe, false, maximum, module, Fusion(origine));
+
+    private static Fonctionnalite A(string code, string label, string groupe, string module, params string[] roles) =>
+        new(code, label, groupe, true, Autorise, module, roles.ToDictionary(r => r, _ => Autorise));
+
+    private static Dictionary<string, int> Fusion((int Niveau, string[] Roles)[] origine)
+    {
+        var d = new Dictionary<string, int>();
+        foreach (var (niveau, roles) in origine)
+            foreach (var r in roles) d[r] = Math.Max(d.GetValueOrDefault(r), niveau);
+        return d;
+    }
+
+    private static (int, string[]) C(params string[] r) => (Consultation, r);
+    private static (int, string[]) M(params string[] r) => (Modification, r);
+    private static (int, string[]) S(params string[] r) => (Suppression, r);
+
+    private const string CP = Roles.ChefProjet, RA = Roles.ResponsableAdministratif, ADM = Roles.Administrateur, COM = Roles.AgentCommercial,
+        IC = Roles.IngenieurChef, ING = Roles.Ingenieur, DC = Roles.DessinateurChef, DES = Roles.Dessinateur, RL = Roles.ResponsableLogistique,
+        RC = Roles.ResponsableChantier, CC = Roles.ChefChantier, CR = Roles.ChefRegion, GS = Roles.GestionnaireStock;
+
+    // Codes des fonctionnalités, utilisés par les contrôles.
+    public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
+        ProjetsBlocage = "projets_blocage", ProjetsEntite = "projets_entite", ProjetsEntiteLibre = "projets_entite_libre", Dalles = "dalles", Adapt = "adapt",
+        EquipeProjet = "equipe_projet", Forfaits = "forfaits", TypesConstruction = "types_construction", Niveaux = "niveaux", Commerciaux = "commerciaux";
+    public const string Montants = "montants", Clients = "clients", Devis = "devis", DevisRelecture = "devis_relecture", DevisValidation = "devis_validation",
+        DevisRejet = "devis_rejet", DevisParametres = "devis_parametres", PreExecution = "pre_execution", PreExecutionValidation = "pre_execution_validation";
+    public const string Contrats = "contrats", ContratsAnnulation = "contrats_annulation", Courriers = "courriers", CourriersAnnulation = "courriers_annulation",
+        Attestations = "attestations", Livraisons = "livraisons", Factures = "factures", AvoirsAnnulation = "avoirs_annulation", Paiements = "paiements",
+        EncaissementsAnnulation = "encaissements_annulation", Depenses = "depenses", DepensesAnnulation = "depenses_annulation", Tresorerie = "tresorerie", Entites = "entites";
+    public const string Etudes = "etudes", EtudesAffectation = "etudes_affectation", ChargeIngenieurs = "charge_ingenieurs", Conformite = "conformite",
+        Execution = "execution", ExecutionAffectation = "execution_affectation", PerformanceDessinateurs = "performance_dessinateurs", PerformanceIngenieurs = "performance_ingenieurs";
+    public const string Chantier = "chantier", ChantierAffectation = "chantier_affectation", ValidationTechnique = "validation_technique",
+        ValidationAdministrative = "validation_administrative", ValidationChantier = "validation_chantier", EtapeDeverrouillage = "etape_deverrouillage",
+        ParametresTension = "parametres_tension", AutoControle = "auto_controle";
+    public const string Logistique = "logistique", CommandeSaisie = "commande_saisie", CommandePreparation = "commande_preparation",
+        CommandeReception = "commande_reception", CommandeAnnulation = "commande_annulation";
+    public const string Utilisateurs = "utilisateurs", Fonctions = "fonctions", Personnel = "personnel", Parametrage = "parametrage",
+        FichiersSuppression = "fichiers_suppression", CourrielsDirection = "courriels_direction";
+
+    /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
+    public static string Etape(int numero) => $"etape_{numero}";
+
+    // Réalisation des étapes : reprend les fonctions de chaque étape du suivi, plus le chef de projet.
+    private static readonly string[] EtapeChantier = [CP, RC, CC, CR];
+    private static readonly (int Numero, string Label, string[] Roles)[] EtapesOrigine =
+    [
+        (1, "Plans d'exécution", [CP, DC, DES]),
+        (2, "Validation BCT", [CP, IC, ING, RA, ADM]),
+        (3, "Réception du coffrage", EtapeChantier),
+        (4, "Commande usine", [CP, RL]),
+        (5, "Pose de la précontrainte", EtapeChantier),
+        (6, "Réception de dalle", EtapeChantier),
+        (7, "Coulage du béton", EtapeChantier),
+        (8, "Rapport d'écrasement", [.. EtapeChantier, IC, ING]),
+        (9, "Mise en tension", EtapeChantier),
+        (10, "Injection", EtapeChantier),
+        (11, "Réception finale", [.. EtapeChantier, RA]),
+    ];
+
+    /// <summary>Catalogue des fonctionnalités, dans l'ordre de l'écran des droits.</summary>
+    public static readonly IReadOnlyList<Fonctionnalite> Catalogue =
+    [
+        N(Projets, "Projets : liste et fiche", GroupeProjets, Consultation, Habilitations.Projets, C(CP, RA, ADM, COM, IC, ING, DC, DES, RL)),
+        N(ProjetsFiche, "Fiche du projet : création et modification", GroupeProjets, Modification, Habilitations.GestionProjets, M(CP, RA, ADM, IC, ING)),
+        A(ProjetsSuppression, "Supprimer un projet non engagé", GroupeProjets, Habilitations.GestionProjets, CP, IC, ING),
+        A(ProjetsSuppressionEngage, "Supprimer un projet engagé, restaurer un projet", GroupeProjets, Habilitations.GestionProjets, CP),
+        A(ProjetsBlocage, "Bloquer et débloquer un projet", GroupeProjets, Habilitations.GestionProjets),
+        A(ProjetsEntite, "Changer d'entité (avant contrat signé et chantier commencé)", GroupeProjets, Habilitations.GestionProjets, CP, RA, IC, ING),
+        A(ProjetsEntiteLibre, "Changer d'entité sans condition", GroupeProjets, Habilitations.GestionProjets, CP, RA),
+        N(Dalles, "Dalles du projet", GroupeProjets, Suppression, Habilitations.Dalles, S(CP, RA, ADM, IC, ING)),
+        A(Adapt, "Importer les fichiers ADAPT", GroupeProjets, Habilitations.Dalles, CP, RA, IC, ING),
+        N(EquipeProjet, "Équipe et partenaires du projet", GroupeProjets, Modification, Habilitations.Projets, M(CP, RA, ADM)),
+        N(Forfaits, "Prix forfaitaires (projet et grille)", GroupeProjets, Modification, Habilitations.Forfaits, M(CP, RA, IC, ING)),
+        N(TypesConstruction, "Types de construction", GroupeProjets, Suppression, Habilitations.TypesConstruction, S(CP, IC, ING)),
+        N(Niveaux, "Niveaux des dalles", GroupeProjets, Suppression, Habilitations.Niveaux, S(CP, IC, ING)),
+        N(Commerciaux, "Commerciaux proposés", GroupeProjets, Suppression, Habilitations.Commerciaux, S(CP, ADM, IC, ING)),
+
+        A(Montants, "Voir les montants", GroupeCommercial, Habilitations.Devis, CP, RA, ADM, IC, ING),
+        N(Clients, "Clients et partenaires (et leur import)", GroupeCommercial, Suppression, Habilitations.Clients, S(CP, RA, ADM, IC, ING)),
+        N(Devis, "Devis", GroupeCommercial, Suppression, Habilitations.Devis, S(CP, RA, IC, ING), C(ADM)),
+        A(DevisRelecture, "Relecture interne d'un devis", GroupeCommercial, Habilitations.Devis, CP),
+        A(DevisValidation, "Valider un devis (accord du client) et le signer", GroupeCommercial, Habilitations.Devis, CP, RA),
+        A(DevisRejet, "Rejeter un devis", GroupeCommercial, Habilitations.Devis, CP, RA),
+        N(DevisParametres, "Paramètres des devis (validité, modalités, échéances)", GroupeCommercial, Modification, Habilitations.Devis, M(CP, RA)),
+        N(PreExecution, "Pré-exécution", GroupeCommercial, Modification, Habilitations.Devis, M(CP, RA, IC, ING), C(ADM)),
+        A(PreExecutionValidation, "Valider et rouvrir une pré-exécution", GroupeCommercial, Habilitations.Devis, CP, RA, IC, ING),
+
+        N(Contrats, "Contrats", GroupeFinances, Modification, Habilitations.Contrats, M(CP, RA, ADM, IC, ING)),
+        A(ContratsAnnulation, "Annuler un contrat", GroupeFinances, Habilitations.Contrats, CP, RA),
+        N(Courriers, "Courriers", GroupeFinances, Modification, Habilitations.Courriers, M(CP, RA, ADM, IC, ING)),
+        A(CourriersAnnulation, "Annuler un courrier", GroupeFinances, Habilitations.Courriers, CP, RA),
+        A(Attestations, "Établir les attestations", GroupeFinances, Habilitations.Courriers, CP, RA),
+        N(Livraisons, "Bons de livraison", GroupeFinances, Modification, Habilitations.Livraisons, M(CP, RA, ADM)),
+        N(Factures, "Factures et avoirs", GroupeFinances, Modification, Habilitations.Facturation, M(CP, RA, ADM)),
+        A(AvoirsAnnulation, "Annuler un avoir", GroupeFinances, Habilitations.Facturation, CP, RA),
+        N(Paiements, "Paiements et encaissements", GroupeFinances, Modification, Habilitations.Paiements, M(CP, RA, ADM), C(IC, ING)),
+        A(EncaissementsAnnulation, "Annuler un paiement ou un encaissement", GroupeFinances, Habilitations.Paiements, CP, RA),
+        N(Depenses, "Dépenses", GroupeFinances, Modification, Habilitations.Depenses, M(CP, RA, ADM, RC, CC, CR), C(COM, IC, ING, DC, DES, RL)),
+        A(DepensesAnnulation, "Annuler une dépense", GroupeFinances, Habilitations.Depenses, CP, RA),
+        N(Tresorerie, "Trésorerie", GroupeFinances, Consultation, Habilitations.Tresorerie, C(CP, RA, ADM)),
+        N(Entites, "Entités (sociétés émettrices)", GroupeFinances, Modification, Habilitations.Parametrage, M(CP, RA)),
+
+        N(Etudes, "Études des dalles", GroupeTechnique, Modification, Habilitations.Etude, M(CP, IC, ING)),
+        A(EtudesAffectation, "Affecter les ingénieurs", GroupeTechnique, Habilitations.Etude, CP, IC),
+        N(ChargeIngenieurs, "Charge des ingénieurs", GroupeTechnique, Consultation, Habilitations.RepartitionIngenieurs, C(CP, IC)),
+        A(Conformite, "Donner l'avis de conformité", GroupeTechnique, Habilitations.RepartitionIngenieurs, CP, RA),
+        N(Execution, "Exécution des dalles (plans EXE et MODIF)", GroupeTechnique, Modification, Habilitations.Execution, M(CP, DC, DES)),
+        A(ExecutionAffectation, "Affecter les dessinateurs", GroupeTechnique, Habilitations.Execution, CP, DC),
+        N(PerformanceDessinateurs, "Performance des dessinateurs", GroupeTechnique, Consultation, Habilitations.PerformanceDessinateurs, C(CP, DC)),
+        N(PerformanceIngenieurs, "Performance des ingénieurs", GroupeTechnique, Consultation, Habilitations.PerformanceIngenieurs, C(CP, IC)),
+
+        N(Chantier, "Suivi des chantiers", GroupeChantier, Modification, Habilitations.Chantier, M(CP, RC, CC, CR)),
+        A(ChantierAffectation, "Affecter les chefs de chantier et gérer les régions", GroupeChantier, Habilitations.Chantier, CP, RC),
+        .. EtapesOrigine.Select(e => A(Etape(e.Numero), $"Étape {e.Numero} : {e.Label}", GroupeChantier, Habilitations.Chantier, e.Roles)),
+        A(ValidationTechnique, "Validation technique des étapes", GroupeChantier, Habilitations.Chantier, CP),
+        A(ValidationAdministrative, "Validation administrative des étapes", GroupeChantier, Habilitations.Chantier, RA),
+        A(ValidationChantier, "Validation du responsable des chantiers", GroupeChantier, Habilitations.Chantier, RC),
+        A(EtapeDeverrouillage, "Déverrouiller une étape", GroupeChantier, Habilitations.Chantier, CP),
+        N(ParametresTension, "Paramètres de mise en tension et d'injection", GroupeChantier, Modification, Habilitations.Chantier, M(CP)),
+        N(AutoControle, "Auto-contrôle", GroupeChantier, Modification, Habilitations.Chantier, M(CP, RC, CC, CR)),
+
+        N(Logistique, "Commandes usine et stock", GroupeLogistique, Modification, Habilitations.Logistique, M(CP, RL, GS)),
+        A(CommandeSaisie, "Saisir une commande", GroupeLogistique, Habilitations.Logistique, CP, RL),
+        A(CommandePreparation, "Préparer une commande", GroupeLogistique, Habilitations.Logistique, CP, RL, GS),
+        A(CommandeReception, "Réceptionner une commande", GroupeLogistique, Habilitations.Logistique, CP, RL, GS, RC, CC, CR),
+        A(CommandeAnnulation, "Annuler une commande", GroupeLogistique, Habilitations.Logistique, CP, RL, RC),
+
+        N(Utilisateurs, "Utilisateurs", GroupeAdministration, Suppression, Habilitations.Parametrage, S(CP)),
+        N(Fonctions, "Fonctions et droits", GroupeAdministration, Suppression, Habilitations.Parametrage, S(CP)),
+        N(Personnel, "Personnel (ingénieurs et dessinateurs)", GroupeAdministration, Modification, Habilitations.Parametrage, M(CP, ADM)),
+        N(Parametrage, "Paramétrage général", GroupeAdministration, Modification, Habilitations.Parametrage, M(CP, RL)),
+        A(FichiersSuppression, "Supprimer un fichier déposé par un autre", GroupeAdministration, Habilitations.Parametrage, CP),
+        A(CourrielsDirection, "Recevoir les courriels de la direction", GroupeAdministration, Habilitations.Parametrage),
+    ];
+
+    public static Fonctionnalite? Trouver(string code) => Catalogue.FirstOrDefault(f => f.Code == code);
+
+    // Qualités : listes de personnes où la fonction apparaît.
+    public const string QualiteIngenieur = "ingenieur", QualiteDessinateur = "dessinateur", QualiteChefChantier = "chef_chantier",
+        QualiteChefRegion = "chef_region", QualiteResponsableChantier = "responsable_chantier", QualiteCommercial = "commercial";
+
+    public static readonly IReadOnlyList<Qualite> Qualites =
+    [
+        new(QualiteIngenieur, "Proposé comme ingénieur", [IC, ING]),
+        new(QualiteDessinateur, "Proposé comme dessinateur", [DC, DES]),
+        new(QualiteChefChantier, "Proposé comme chef de chantier", [CC]),
+        new(QualiteChefRegion, "Proposé comme chef de région", [CR]),
+        new(QualiteResponsableChantier, "Proposé comme responsable des chantiers", [RC]),
+        new(QualiteCommercial, "Proposé comme commercial", [COM]),
+    ];
+
+    /// <summary>Fonctions d'origine limitées à leurs affectations (projets, dalles ou devis qui leur sont affectés).</summary>
+    public static readonly IReadOnlyList<string> PerimetreOrigine = [ING, DES, CC, CR, COM];
+
+    /// <summary>Page d'arrivée des fonctions d'origine ; les autres arrivent sur l'accueil.</summary>
+    public static readonly IReadOnlyDictionary<string, string> PagesOrigine = new Dictionary<string, string>
+    {
+        [RC] = "/chantier", [CC] = "/chantier", [CR] = "/chantier", [IC] = "/etudes", [ING] = "/etudes",
+        [DC] = "/execution", [DES] = "/execution", [RL] = "/logistique", [GS] = "/logistique",
+    };
+
+    /// <summary>Droits d'une fonction.</summary>
+    public sealed record Profil(bool AccesComplet, IReadOnlyDictionary<string, int> Niveaux, IReadOnlyList<string> Qualites, bool SeulementAffectations, string? PageArrivee)
+    {
+        public int Niveau(string code) => AccesComplet ? Trouver(code)?.Maximum ?? Aucun : Niveaux.TryGetValue(code, out var n) ? n : Aucun;
+    }
+
+    /// <summary>Droits d'une fonction d'origine, tels qu'ils étaient codés avant les fonctions dynamiques.</summary>
+    public static Profil Origine(string role) => role == Roles.Directeur
+        ? new(true, Catalogue.ToDictionary(f => f.Code, f => f.Maximum), [], false, null)
+        : new(false, Catalogue.Where(f => f.NiveauOrigine(role) > Aucun).ToDictionary(f => f.Code, f => f.NiveauOrigine(role)),
+            Qualites.Where(q => q.Origine.Contains(role)).Select(q => q.Code).ToList(), PerimetreOrigine.Contains(role), PagesOrigine.GetValueOrDefault(role));
+
+    /// <summary>
+    /// Reprise d'une fonction créée avec l'ancien système : les droits de sa fonction de référence, ramenés ou portés au niveau
+    /// que ses habilitations donnaient sur le module dont dépend chaque fonctionnalité.
+    /// </summary>
+    /// <param name="regle">Niveau réglé dans les anciennes habilitations pour un module, ou null s'il suivait la fonction de référence.</param>
+    public static Profil Reprise(string reference, Func<string, int?> regle)
+    {
+        var o = Origine(reference);
+        if (o.AccesComplet) return o;
+        var niveaux = new Dictionary<string, int>();
+        foreach (var f in Catalogue)
+        {
+            var avant = o.Niveau(f.Code);
+            var module = Habilitations.Trouver(f.ModuleHerite)!;
+            var effectif = Habilitations.Niveau(reference, module.Code, regle(module.Code));
+            // Un module accordable ouvert au-delà de la fonction de référence donnait accès à ses écrans, pas à ses actions.
+            var accorde = module.Accordable && effectif > Habilitations.ParDefaut(reference, module.Code);
+            int apres;
+            if (effectif == Habilitations.Aucun) apres = Aucun;
+            else if (effectif == Habilitations.Lecture && module.Maximum == Habilitations.Ecriture)
+                apres = f.Action ? Aucun : accorde ? Consultation : Math.Min(avant, Consultation);
+            else apres = f.Action ? avant : accorde ? Math.Max(avant, Math.Min(f.Maximum, Modification)) : avant;
+            if (apres > Aucun) niveaux[f.Code] = apres;
+        }
+        return o with { Niveaux = niveaux };
+    }
+
+    /// <summary>Revendications portant les droits d'une fonction, ajoutées à la validation du jeton.</summary>
+    public static IEnumerable<Claim> Revendications(Profil p)
+    {
+        if (p.AccesComplet) yield return new Claim(ClaimAccesComplet, "1");
+        foreach (var (code, niveau) in p.Niveaux.Where(x => x.Value > Aucun)) yield return new Claim(ClaimDroit, $"{code}={niveau}");
+        foreach (var q in p.Qualites) yield return new Claim(ClaimQualite, q);
+        if (p.SeulementAffectations) yield return new Claim(ClaimPerimetre, "1");
+    }
+}
+
+/// <summary>Lecture des droits portés par la personne connectée.</summary>
+public static class DroitsUtilisateur
+{
+    public static bool AAccesComplet(this ClaimsPrincipal u) => u.HasClaim(Droits.ClaimAccesComplet, "1");
+
+    /// <summary>Niveau de la personne sur une fonctionnalité : l'accès complet donne le niveau le plus haut.</summary>
+    public static int Niveau(this ClaimsPrincipal u, string fonctionnalite)
+    {
+        if (u.AAccesComplet()) return Droits.Trouver(fonctionnalite)?.Maximum ?? Droits.Aucun;
+        var prefixe = fonctionnalite + "=";
+        foreach (var c in u.FindAll(Droits.ClaimDroit))
+            if (c.Value.StartsWith(prefixe, StringComparison.Ordinal) && int.TryParse(c.Value.AsSpan(prefixe.Length), out var n)) return n;
+        return Droits.Aucun;
+    }
+
+    /// <summary>Vrai si la personne atteint le niveau demandé ; sans niveau précisé, consultation ou action autorisée.</summary>
+    public static bool Peut(this ClaimsPrincipal u, string fonctionnalite, int niveau = Droits.Consultation) => u.Niveau(fonctionnalite) >= niveau;
+
+    public static bool AQualite(this ClaimsPrincipal u, string qualite) => u.HasClaim(Droits.ClaimQualite, qualite);
+
+    /// <summary>Vrai si la personne est limitée aux projets, dalles ou devis qui lui sont affectés.</summary>
+    public static bool SeulementAffectations(this ClaimsPrincipal u) => !u.AAccesComplet() && u.HasClaim(Droits.ClaimPerimetre, "1");
+}

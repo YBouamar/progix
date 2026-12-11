@@ -11,6 +11,7 @@ public class IdentityModuleDbContext(DbContextOptions<IdentityModuleDbContext> o
     public const string Schema = "identity";
 
     public DbSet<Habilitation> Habilitations => Set<Habilitation>();
+    public DbSet<DroitFonction> Droits => Set<DroitFonction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -26,6 +27,14 @@ public class IdentityModuleDbContext(DbContextOptions<IdentityModuleDbContext> o
             b.ToTable("roles");
             b.Property(r => r.Label).HasMaxLength(100);
             b.Property(r => r.Base).HasMaxLength(64);
+            b.Property(r => r.PageArrivee).HasMaxLength(100);
+        });
+        builder.Entity<DroitFonction>(b =>
+        {
+            b.ToTable("droits");
+            b.Property(d => d.Fonctionnalite).HasMaxLength(64);
+            b.HasIndex(d => new { d.RoleId, d.Fonctionnalite }).IsUnique();
+            b.HasOne<AppRole>().WithMany().HasForeignKey(d => d.RoleId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Habilitation>(b =>
         {

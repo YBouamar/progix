@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using Progix.Modules.Identity.Domain;
+using Progix.SharedKernel;
+
+namespace Progix.Modules.Identity.Infrastructure;
+
+/// <summary>Lecture, enregistrement et reprise des droits des fonctions dynamiques.</summary>
+public static class DroitsFonctions
+{
+    /// <summary>Droits d'une fonction d'après la table des droits et ses réglages.</summary>
+    public static Droits.Profil Profil(AppRole r, IEnumerable<DroitFonction> droits) =>
+        new(r.AccesComplet, droits.Where(d => d.Niveau > Droits.Aucun && Droits.Trouver(d.Fonctionnalite) is not null)
+                .ToDictionary(d => d.Fonctionnalite, d => Math.Min(d.Niveau, Droits.Trouver(d.Fonctionnalite)!.Maximum)),
+            r.Qualites, r.SeulementAffectations, r.PageArrivee);
+
+    /// <summary>Remplace les droits d'une fonction par ceux du profil.</summary>
+    public static async Task AppliquerAsync(IdentityModuleDbContext db, AppRole r, Droits.Profil p, CancellationToken ct = default)
+    {
+        db.Droits.RemoveRange(await db.Droits.Where(d => d.RoleId == r.Id).ToListAsync(ct));
+        foreach (var (code, niveau) in p.Niveaux.Where(x => x.Value > Droits.Aucun && Droits.Trouver(x.Key) is not null))
+            db.Droits.Add(new DroitFonction { RoleId = r.Id, Fonctionnalite = code, Niveau = Math.Min(niveau, Droits.Trouver(code)!.Maximum) });
+        r.AccesComplet = p.AccesComplet;
+        r.Qualites = [.. p.Qualites];
+        r.SeulementAffectations = p.SeulementAffectations;
+        r.PageArrivee = p.PageArrivee;
+        r.DroitsInitialises = true;
+    }
+
+    /// <summary>
+    /// Reprise unique des fonctions existantes : une fonction d'origine reçoit exactement ses droits codés d'avant,
+    /// une fonction créée ceux de sa fonction de référence ajustés par ses habilitations par module.
+    /// </summary>
+    public static async Task InitialiserAsync(IdentityModuleDbContext db, CancellationToken ct = default)
+    {
+        var aReprendre = await db.Roles.Where(r => !r.DroitsInitialises && r.Name != null).ToListAsync(ct);
+        if (aReprendre.Count == 0) return;
+        var regles = await db.Habilitations.AsNoTracking().ToListAsync(ct);
+        foreach (var r in aReprendre)
+        {
+            var profil = r.Base is null
+                ? Droits.Origine(r.Name!)
+                : Droits.Reprise(r.Base, m => regles.FirstOrDefault(h => h.RoleId == r.Id && h.Module == m)?.Niveau);
+            await AppliquerAsync(db, r, profil, ct);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+}

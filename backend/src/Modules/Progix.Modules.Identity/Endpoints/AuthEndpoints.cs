@@ -188,9 +188,13 @@ public static class AuthEndpoints
     private static async Task<UserDto> ToDtoAsync(AppUser user, string roleCode, RoleManager<AppRole> roles, HabilitationsService? habilitations = null)
     {
         var role = string.IsNullOrEmpty(roleCode) ? null : await roles.FindByNameAsync(roleCode);
-        var droits = habilitations is not null && (await habilitations.FonctionsAsync()).TryGetValue(roleCode, out var f) ? f.Droits() : null;
+        var f = habilitations is null ? null : (await habilitations.FonctionsAsync()).GetValueOrDefault(roleCode);
+        var droits = f?.Droits();
+        var profil = f?.Profil;
         return new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, role?.Base ?? roleCode, role?.Label ?? roleCode, role?.VoitMontants ?? false, user.IsActive, user.PhoneNumber, user.LastLoginAt, user.UserName ?? "",
-            roleCode, droits, user.DateArrivee, user.DateDepart);
+            roleCode, droits, user.DateArrivee, user.DateDepart,
+            profil is null ? null : Progix.SharedKernel.Droits.Catalogue.ToDictionary(x => x.Code, x => profil.Niveau(x.Code)),
+            profil?.Qualites, profil?.SeulementAffectations ?? false, profil?.AccesComplet ?? false, profil?.PageArrivee);
     }
 
     /// <summary>Fonction de référence d'un code de fonction : le directeur ne se crée et ne se modifie que par un directeur.</summary>

@@ -24,6 +24,31 @@ public class AppRole : IdentityRole<Guid>
     /// Null pour une fonction d'origine.
     /// </summary>
     public string? Base { get; set; }
+
+    // Fonctions dynamiques : la fonction porte elle-même ses droits (table « droits »), ses qualités, son périmètre et sa page d'arrivée.
+
+    /// <summary>Accès complet à tout : au moins une personne active doit toujours le garder.</summary>
+    public bool AccesComplet { get; set; }
+
+    /// <summary>Limitée aux projets, dalles ou devis affectés à la personne.</summary>
+    public bool SeulementAffectations { get; set; }
+
+    /// <summary>Qualités : listes de personnes où la fonction apparaît (ingénieur, dessinateur, chef de chantier...).</summary>
+    public List<string> Qualites { get; set; } = [];
+
+    public string? PageArrivee { get; set; }
+
+    /// <summary>Vrai une fois les droits repris de l'ancien système (fonction d'origine ou fonction créée).</summary>
+    public bool DroitsInitialises { get; set; }
+}
+
+/// <summary>Niveau d'une fonction sur une fonctionnalité du catalogue (absent : aucun accès).</summary>
+public class DroitFonction
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid RoleId { get; set; }
+    public string Fonctionnalite { get; set; } = string.Empty;
+    public int Niveau { get; set; }
 }
 
 /// <summary>Niveau réglé d'une fonction sur un module, quand il s'écarte de celui de sa fonction de référence.</summary>

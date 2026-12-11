@@ -209,7 +209,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     setEnvoi(true); setMessage(null);
     try {
       await api(`/devis/${id}`, { method: "DELETE" });
-      router.push(depuis === "projet" && d ? `/projets/${d.projetId}#commercial` : "/devis");
+      router.push(depuis === "projet" && d ? `/projets/${d.projetId}#devis` : "/devis");
     } catch (e) {
       setSuppression(false);
       setMessage({ ok: false, texte: e instanceof ApiError ? e.message : "Suppression impossible." });
@@ -696,7 +696,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
 /** Retour selon la provenance : la fiche du projet si on en vient, sinon la liste des devis, avec dans les deux cas un lien vers l'autre. */
 function Retour({ depuis, projetId }: { depuis: "projet" | "liste"; projetId?: string }) {
   const style = "inline-flex items-center gap-1.5 text-[13px] font-semibold text-secondaire hover:text-marine";
-  const fiche = projetId ? `/projets/${projetId}#commercial` : null;
+  const fiche = projetId ? `/projets/${projetId}#devis` : null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1">
       {depuis === "projet" && fiche

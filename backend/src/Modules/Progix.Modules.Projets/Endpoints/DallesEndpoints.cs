@@ -206,7 +206,8 @@ public static class DallesEndpoints
         // Dépôt groupé des exports ADAPT de plusieurs dalles (fiche du devis) : chaque fichier est reconnu (PTTotal ou RebarTotal),
         // lu, puis rattaché à la dalle désignée, ou à celle que sa surface désigne sans doute possible. Sinon il attend qu'on choisisse sa dalle.
         // Champs du formulaire : « fichiers » ; « dalles », un identifiant ou vide par fichier, dans le même ordre ;
-        // « candidates », les dalles entre lesquelles deviner (celles du devis), toutes celles du projet par défaut.
+        // « candidates », les dalles entre lesquelles deviner (celles du devis), toutes celles du projet par défaut ;
+        // « phase » = pre_execution : les exports vont dans la pré-exécution de la dalle, sans toucher à ceux du devis.
         g.MapPost("/adapt", async (Guid id, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
@@ -215,6 +216,8 @@ public static class DallesEndpoints
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
             if (!req.HasFormContentType) return ProjetsEndpoints.Conflit("Déposez les exports ADAPT : PTTotal et RebarTotal.");
             var form = await req.ReadFormAsync();
+            var preExecution = form["phase"] == AdaptDalle.PhasePreExecution;
+            AdaptDalle? Jeu(Dalle x) => preExecution ? x.AdaptPreExecution : x.Adapt;
             if (form.Files.Count is 0 or > MaxFichiersAdapt) return ProjetsEndpoints.Conflit($"Déposez entre 1 et {MaxFichiersAdapt} exports ADAPT à la fois.");
             var dalles = await db.Dalles.Where(x => x.ProjetId == id).OrderBy(x => x.Numero).ToListAsync();
             // Un même fichier peut être rattaché à plusieurs dalles (étages courants au même modèle) : identifiants séparés par des virgules.
@@ -241,12 +244,12 @@ public static class DallesEndpoints
                 etat, dalleId = d?.Id, reference = d is null ? null : $"{projet.Code}-{d.Suffixe}", message, surface = lu.Surface, ratio = lu.Ratio, proposee,
                 avertissements = avertissements ?? [],
             };
-            RapprochementAdapt.Candidat Candidat(Dalle x) => new(x.Id, x.Surface, x.Adapt?.SurfacePlancher, x.Adapt?.AvecPt == true, x.Adapt?.AvecRebar == true);
+            RapprochementAdapt.Candidat Candidat(Dalle x) => new(x.Id, x.Surface, Jeu(x)?.SurfacePlancher, Jeu(x)?.AvecPt == true, Jeu(x)?.AvecRebar == true);
 
             // Rattache un fichier lu à une dalle : surface, reprise des valeurs, dépôt du fichier. Refus : le message ; sinon les avertissements.
             async Task<(bool Ok, string? Refus, List<string> Avertissements)> Rattacher(Dalle d, byte[] octets, IFormFile f, LectureAdapt.Fichier lu)
             {
-                var avertissements = LectureAdapt.Avertissements(lu, d.Adapt, d.Surface);
+                var avertissements = LectureAdapt.Avertissements(lu, Jeu(d), d.Surface);
                 // Une dalle sans surface prend celle du plancher ADAPT ; sinon sa surface est conservée et l'écart signalé.
                 if (d.Surface == 0)
                 {
@@ -257,13 +260,14 @@ public static class DallesEndpoints
                     avertissements.Add("La surface de la dalle est reprise du plancher ADAPT.");
                 }
                 var nom = Nom(f.FileName);
-                var a = LectureAdapt.Reporter(d.Adapt, lu, nom);
+                var a = LectureAdapt.Reporter(Jeu(d), lu, nom);
                 var pt = lu.Genre == LectureAdapt.Genre.Precontrainte;
-                var garde = await depot.DeposerAsync(AdaptDalle.Contexte, d.Id, pt ? AdaptDalle.CategoriePt : AdaptDalle.CategorieRebar, nom, "application/rtf", new MemoryStream(octets), user, ct);
+                var categorie = preExecution ? (pt ? AdaptDalle.CategoriePtPreExecution : AdaptDalle.CategorieRebarPreExecution) : pt ? AdaptDalle.CategoriePt : AdaptDalle.CategorieRebar;
+                var garde = await depot.DeposerAsync(AdaptDalle.Contexte, d.Id, categorie, nom, "application/rtf", new MemoryStream(octets), user, ct);
                 if (pt) a.FichierPtId = garde.Id; else a.FichierRebarId = garde.Id;
                 a.ImporteLe = DateTime.UtcNow;
                 a.ImportePar = user.UserName();
-                d.Adapt = a;
+                if (preExecution) d.AdaptPreExecution = a; else d.Adapt = a;
                 d.UpdatedAt = DateTime.UtcNow;
                 recus.Add((d.Id, lu.Genre));
                 touchees.Add(d.Id);
@@ -383,6 +387,13 @@ public static class DallesEndpoints
         d.Surface = Math.Round(i.Surface, 2);
     }
 
+    private static object? AdaptDto(AdaptDalle? a) => a is null ? null : new
+    {
+        ratioActif = a.RatioActif, ratioPassif = a.RatioPassif, surfacePlancher = a.SurfacePlancher, plancher = a.Plancher,
+        fichierPt = a.FichierPt, fichierRebar = a.FichierRebar, fichierPtId = a.FichierPtId, fichierRebarId = a.FichierRebarId, importeLe = a.ImporteLe, importePar = a.ImportePar,
+        systemes = a.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, tendons = s.Cables, extremitesActives = s.ExtremitesActives, gaine = s.LongueurGaines, longueurTorons = s.LongueurTorons }),
+    };
+
     internal static object Dto(Dalle d, string codeProjet) => new
     {
         id = d.Id, reference = $"{codeProjet}-{d.Suffixe}", numero = d.Numero, version = d.Version.ToString(),
@@ -390,12 +401,7 @@ public static class DallesEndpoints
         niveau = d.Niveau, niveauLabel = Dalle.NiveauLabel(d.Niveau), detail = d.Detail, surface = d.Surface,
         dessinateurId = d.DessinateurId, dessinateur = d.DessinateurNom,
         etapesFaites = d.EtapesFaites,
-        adapt = d.Adapt is not { } a ? null : new
-        {
-            ratioActif = a.RatioActif, ratioPassif = a.RatioPassif, surfacePlancher = a.SurfacePlancher, plancher = a.Plancher,
-            fichierPt = a.FichierPt, fichierRebar = a.FichierRebar, fichierPtId = a.FichierPtId, fichierRebarId = a.FichierRebarId, importeLe = a.ImporteLe, importePar = a.ImportePar,
-            systemes = a.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, tendons = s.Cables, extremitesActives = s.ExtremitesActives, gaine = s.LongueurGaines, longueurTorons = s.LongueurTorons }),
-        },
+        adapt = AdaptDto(d.Adapt), adaptPreExecution = AdaptDto(d.AdaptPreExecution),
         etape = d.EtapesFaites >= Etapes.Total ? "Réalisée" : d.EtapesFaites == 0 ? "Non commencée" : $"{d.EtapesFaites + 1} · {Etapes.Get(d.EtapesFaites + 1).Label}",
     };
 }

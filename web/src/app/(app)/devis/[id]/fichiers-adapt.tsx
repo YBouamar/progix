@@ -3,13 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "@/lib/api";
+// Dépôt fait par cette fenêtre : la fiche du projet ne propose pas d'actualiser pour sa propre action.
+import { FENETRE } from "@/lib/saisie";
 import { cn, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Adapt } from "../../projets/[id]/adapt";
 import type { DevisDetail } from "../types";
 
-type Dalle = { id: string; reference: string; niveauLabel: string; surface: number; adapt: Adapt | null };
+type Dalle = { id: string; reference: string; niveauLabel: string; surface: number; adapt: Adapt | null; adaptPreExecution: Adapt | null };
+/** Chiffrage qui reprend les exports ADAPT : un devis, ou la pré-exécution du projet. */
+export type ChiffrageAdapt = {
+  projetId: string; typesAncrage: number[];
+  lignes: Pick<DevisDetail["lignes"][number], "id" | "dalleId" | "reference" | "emplacement" | "surface" | "ratioActif" | "ratioPassif" | "systemes">[];
+};
 type Resultat = {
   nom: string; genre: "pt" | "rebar" | null; etat: "rattache" | "attente" | "refuse"; dalleId: string | null; reference: string | null;
   message: string | null; surface: number; ratio: number; proposee: string | null; avertissements: string[];
@@ -24,7 +31,7 @@ const avecPt = (a: Adapt | null) => !!a?.fichierPt;
 const avecRebar = (a: Adapt | null) => !!a?.fichierRebar;
 
 /** Vrai si les fichiers lus pour la dalle ne sont pas ceux que le chiffrage du devis reprend. */
-export function aReprendre(ligne: DevisDetail["lignes"][number], a: Adapt | null) {
+export function aReprendre(ligne: ChiffrageAdapt["lignes"][number], a: Adapt | null) {
   if (!a) return false;
   const cables = (l: { torons: number; ancrages: number; gaine: number }[]) => [...l].sort((x, y) => x.torons - y.torons).map((s) => `${s.torons}:${s.ancrages}:${s.gaine}`).join("|");
   return (avecPt(a) && (ligne.ratioActif !== a.ratioActif || cables(ligne.systemes) !== cables(a.systemes))) || (avecRebar(a) && ligne.ratioPassif !== a.ratioPassif);
@@ -34,8 +41,10 @@ export function aReprendre(ligne: DevisDetail["lignes"][number], a: Adapt | null
  * Étape 1 de la fiche du devis : dépôt des exports ADAPT (PTTotal et RebarTotal) de toutes les dalles, d'un seul geste.
  * Chaque fichier est reconnu et lu par le serveur, puis rattaché à sa dalle par la surface du plancher ; dans le doute, on choisit la dalle ici.
  */
-export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, onSaisir, onImporte }: {
-  devis: DevisDetail; modifiable: boolean; occupe: boolean;
+export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, onGenerer, onSaisir, onImporte }: {
+  devis: ChiffrageAdapt; modifiable: boolean; occupe: boolean;
+  /** « pre_execution » : les exports de la pré-exécution, déposés et lus à part de ceux du devis. */
+  phase?: "pre_execution";
   /** Motif qui empêche de générer le chiffrage (brouillon non enregistré), ou null. */
   bloque: string | null;
   onGenerer: () => void; onSaisir: () => void;
@@ -74,8 +83,9 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
     const corps = new FormData();
     fichiers.forEach((f) => { corps.append("fichiers", f); corps.append("dalles", dalleId ?? ""); });
     ids.forEach((i) => corps.append("candidates", i));
+    if (phase) corps.append("phase", phase);
     try {
-      const res = await fetch(`/api/projets/${devis.projetId}/dalles/adapt`, { method: "POST", body: corps, credentials: "include" });
+      const res = await fetch(`/api/projets/${devis.projetId}/dalles/adapt`, { method: "POST", body: corps, credentials: "include", headers: { "X-Progix-Fenetre": FENETRE } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(res.status === 403 ? "Votre rôle ne permet pas d'importer les fichiers ADAPT." : data.message ?? "Lecture des fichiers impossible.");
       const lus = data.fichiers as Resultat[];
@@ -93,7 +103,7 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
       setErreur(e instanceof Error ? e.message : "Lecture des fichiers impossible.");
     } finally { setEnvoi(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devis.projetId, ids.join(",")]);
+  }, [devis.projetId, phase, ids.join(",")]);
 
   async function rattacher(a: Attente) {
     const lus = await envoyer([a.fichier], a.dalleIds.join(","));
@@ -114,10 +124,12 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
 
   if (!dalles) return <div className="mt-5 rounded-xl border border-bordure bg-white p-8 text-center text-secondaire" role={erreur ? "alert" : "status"}>{erreur || "Chargement des dalles..."}</div>;
 
+  // Exports lus pour la dalle dans la phase affichée.
+  const jeu = (d: Dalle | null) => (phase ? d?.adaptPreExecution : d?.adapt) ?? null;
   const lignes = devis.lignes.map((l) => ({ l, d: dalles.find((x) => x.id === l.dalleId) ?? null }));
-  const lusNb = lignes.reduce((n, { d }) => n + (avecPt(d?.adapt ?? null) ? 1 : 0) + (avecRebar(d?.adapt ?? null) ? 1 : 0), 0);
-  const sansPt = lignes.filter(({ d }) => !avecPt(d?.adapt ?? null)).length;
-  const reprise = lignes.some(({ l, d }) => aReprendre(l, d?.adapt ?? null));
+  const lusNb = lignes.reduce((n, { d }) => n + (avecPt(jeu(d)) ? 1 : 0) + (avecRebar(jeu(d)) ? 1 : 0), 0);
+  const sansPt = lignes.filter(({ d }) => !avecPt(jeu(d))).length;
+  const reprise = lignes.some(({ l, d }) => aReprendre(l, jeu(d)));
 
   return (
     <div className="mt-5 space-y-5">
@@ -215,7 +227,7 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
           </thead>
           <tbody>
             {lignes.map(({ l, d }) => {
-              const a = d?.adapt ?? null;
+              const a = jeu(d);
               const pt = avecPt(a), rebar = avecRebar(a);
               const surface = d?.surface ?? l.surface;
               const ecart = a ? Math.round((a.surfacePlancher - surface) * 100) / 100 : 0;

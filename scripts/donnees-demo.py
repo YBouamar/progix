@@ -343,7 +343,11 @@ class Demo:
                 ing.post(f"{base}/etapes/8/realiser", {"remarque": "Résistance atteinte à 4 jours : mise en tension autorisée."})
             elif n == 9:
                 valider(9)
-                cables = chantier.get(f"{base}/tension")["cables"]
+                fiche = chantier.get(f"{base}/tension")
+                cables = fiche["cables"]
+                # CR et CMP se choisissent dans les listes proposées (chefs de région, responsables des chantiers).
+                cr = fiche.get("crPropose") or (fiche.get("chefsRegion") or [None])[0]
+                cmp = (fiche.get("responsablesChantier") or [None])[0]
                 mesures = []
                 for k, c in enumerate(cables):
                     th = c["theorique"]; total = th * (0.98 + 0.01 * (k % 7))
@@ -353,7 +357,7 @@ class Demo:
                     m = {"cable": c["cable"], "longueur": c["longueur"], "theorique": th, "a25": a25, "a100": a25 + a, "b25": None, "b100": None}
                     if not un_cote: m["b25"] = 28 + (k % 4); m["b100"] = m["b25"] + round(total - a, 0)
                     mesures.append(m)
-                chantier.put(f"{base}/tension", {"cables": mesures, "forceKn": 195, "cr": "CR-0" + str(2 + j % 3), "cmp": "CMP-1" + str(4 + j % 4)})
+                chantier.put(f"{base}/tension", {"cables": mesures, "forceKn": 195, "cr": cr, "cmp": cmp})
                 chantier.post(f"{base}/etapes/9/realiser", {"remarque": "Mise en tension réalisée sans incident, allongements conformes."})
             elif n == 10:
                 valider(10)

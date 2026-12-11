@@ -16,6 +16,7 @@ import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { GenerationFondPlan } from "./fond-plan";
 import { useActualisation } from "@/lib/temps-reel";
+import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
 type Etude = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
@@ -45,6 +46,12 @@ export default function EtudesPage() {
   const [data, setData] = useState<Liste | null>(null);
   const [erreur, setErreur] = useState("");
   const [ouverte, setOuverte] = useState<string | null>(null);
+  // Vue en colonnes (par état) ou liste paginée ; un état choisi dans les filtres affiche toujours la liste.
+  const [vue, setVue] = useVue("etudes");
+  const [rev, setRev] = useState(0);
+  const enColonnes = vue === "colonnes" && !etat;
+  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(ingenieur ? { ingenieur } : {}) };
+  const tableau = useColonnesApi<Etude>("/etudes", ["a_affecter", "en_cours", "terminee"], filtres, rev, enColonnes);
 
   useEffect(() => {
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
@@ -64,7 +71,7 @@ export default function EtudesPage() {
     }
   }, [page, etat, q, ingenieur]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationEtude", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); }, { forcer: true });
+  useActualisation(["type:AffectationEtude", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -97,10 +104,36 @@ export default function EtudesPage() {
           {estIngenieur && user && <option value={user.id}>Mes études</option>}
           {data?.ingenieurs.filter((i) => i.id !== user?.id).map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
         </Select>
+        <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
+      {enColonnes && data && (
+        <>
+          {tableau.erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{tableau.erreur}</div>}
+          <Colonnes<Etude>
+            colonnes={[
+              { cle: "a_affecter", titre: "À affecter", aide: "Dalles sans ingénieur d'étude", couleur: "#f2913d" },
+              { cle: "en_cours", titre: "En étude", aide: "Modèle ADAPT et pièces en cours", couleur: "#4c3aa8" },
+              { cle: "terminee", titre: "Terminées", aide: "Étude déclarée terminée, prête pour le devis", couleur: "#136b3a" },
+            ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
+            onVoirTout={(cle) => filtre(cle, setEtat)}
+            carte={(e) => (
+              <Carte key={e.dalleId} onClick={() => setOuverte(e.dalleId)}>
+                <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
+                <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
+                <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null, e.ville].filter(Boolean).join(" · ")}</span>
+                <span className="mt-1 flex items-center justify-between gap-2">
+                  <Pieces pieces={data.pieces} deposees={e.pieces} />
+                  <span className="truncate text-[12px] text-secondaire">{e.ingenieurs.length ? e.ingenieurs.map((i) => i.nom).join(", ") : "Aucun ingénieur"}</span>
+                </span>
+              </Carte>
+            )} />
+        </>
+      )}
+
+      {!enColonnes && (<>
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
         <table className="tableau-cartes w-full text-left">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
@@ -117,8 +150,8 @@ export default function EtudesPage() {
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`)}
-                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`); }}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`)}
+                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
                 <td className="min-w-[220px] px-4 py-3">
@@ -162,10 +195,11 @@ export default function EtudesPage() {
           )}
         </div>
       )}
+      </>)}
 
       {ouverte && data && (
         <FicheEtude dalleId={ouverte} pieces={data.pieces} ingenieurs={data.ingenieurs}
-          onClose={() => { setOuverte(null); charger(); }} />
+          onClose={() => { setOuverte(null); charger(); setRev((r) => r + 1); }} />
       )}
     </div>
   );
@@ -227,8 +261,8 @@ function FicheEtude({ dalleId, pieces, ingenieurs, onClose }: { dalleId: string;
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
             {e.termineeLe && <span className="text-[13px] text-secondaire">Terminée par {e.termineePar} le {formatDateHeure(e.termineeLe)}. Les pièces sont figées.</span>}
-            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`}>Documents de la dalle</Link></Button>
-            <Link href={`/projets/${e.projetId}#dalles`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
+            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`}>Documents de la dalle</Link></Button>
+            <Link href={`/projets/${e.projetId}#execution`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
           </div>
 
           <section>

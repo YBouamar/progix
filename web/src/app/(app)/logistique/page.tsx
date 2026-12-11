@@ -11,6 +11,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { useActualisation } from "@/lib/temps-reel";
+import { ChoixVue, Colonnes, useVue } from "@/components/colonnes";
 
 type Commande = {
   commandeId: string | null; numero: number; modifiee: boolean;
@@ -79,6 +80,17 @@ function CommandesUsine() {
 
   const compteurs = data?.compteurs ?? [];
   const onglets = [{ etat: "", label: "Toutes", nb: compteurs.reduce((s, c) => s + c.nb, 0) }, ...compteurs];
+  // Vue en colonnes : une colonne par étape du cycle d'une commande ; un état choisi affiche la liste.
+  const [vue, setVue] = useVue("logistique");
+  const enColonnes = vue === "colonnes" && !etat;
+  const COLONNES: { cle: string; titre: string; aide: string; couleur: string; max?: number }[] = [
+    { cle: "a_commander", titre: "À créer", aide: "Commande usine à saisir", couleur: "#4c3aa8" },
+    { cle: "attente", titre: "En validation", aide: "Validations attendues avant préparation", couleur: "#d93636" },
+    { cle: "a_preparer", titre: "À préparer", aide: "À préparer à l'usine", couleur: "#f2913d" },
+    { cle: "preparee", titre: "Préparée", aide: "Prête à partir", couleur: "#8f9bd0" },
+    { cle: "envoyee", titre: "Envoyée", aide: "En route ou livrée, réception à déclarer", couleur: "#1b2a6b" },
+    { cle: "recue", titre: "Reçue", aide: "Réceptionnée au chantier (les plus récentes)", couleur: "#136b3a", max: 8 },
+  ];
 
   return (
     <div>
@@ -95,8 +107,34 @@ function CommandesUsine() {
         <Field label="Demandée du"><Input type="date" className="h-9 w-40" value={filtreDate.du} onChange={(e) => setFiltreDate({ ...filtreDate, du: e.target.value })} /></Field>
         <Field label="au"><Input type="date" className="h-9 w-40" value={filtreDate.au} onChange={(e) => setFiltreDate({ ...filtreDate, au: e.target.value })} /></Field>
         {dateFiltreActif && <Button size="sm" variant="ghost" onClick={() => setFiltreDate({ du: "", au: "" })}>Réinitialiser</Button>}
+        <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
       </div>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      {enColonnes && (
+        <Colonnes<Commande>
+          colonnes={COLONNES.map((c) => {
+            const items = data ? commandesFiltrees.filter((x) => x.etat === c.cle).sort((a, b) => (b.demandee ?? "").localeCompare(a.demandee ?? "")) : null;
+            return { ...c, items: items ? items.slice(0, c.max ?? 20) : null, total: items?.length ?? 0 };
+          })}
+          onVoirTout={(cle) => setEtat(cle)}
+          carte={(c) => (
+            <div key={c.commandeId ?? c.dalleId} className={cn("flex flex-col gap-1 rounded-[10px] border bg-white px-3 py-2.5", c.etat === "attente" ? "border-rouge-vif/40" : "border-bordure")}>
+              <button type="button" onClick={() => ouvrir(c)} className="flex cursor-pointer flex-col gap-1 text-left">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-display text-[15px] font-bold text-marine">{c.reference}</span>
+                  {c.modifiee && <span className="rounded-full bg-orange-fond px-2 py-0.5 text-[11px] font-semibold text-orange-texte">Modifiée</span>}
+                </span>
+                <span className="text-[13px] font-semibold leading-snug">{c.projet}</span>
+                <span className="text-[12px] text-secondaire">{c.etat !== "a_commander" && `n° ${c.numero} · `}{c.contenu}</span>
+                {c.demandee && <span className="text-[12px] text-secondaire">Demandée le {formatDate(c.demandee)} · {c.entite}</span>}
+                {c.etat === "attente" && <span className="text-[12px] font-semibold text-rouge-texte">{c.validations}</span>}
+              </button>
+              {c.etat === "a_commander" && <Button size="sm" className="mt-1" onClick={() => setSuivi(c)}>{c.contenu === "Commande à créer" ? "Créer la commande" : "Continuer la saisie"}</Button>}
+              {SUIVANT[c.etat] && <Button size="sm" variant="outline" className="mt-1" onClick={() => changer(c, SUIVANT[c.etat][0])}>{SUIVANT[c.etat][1]}</Button>}
+            </div>
+          )} />
+      )}
+      {!enColonnes && (<>
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
         <table className="tableau-cartes w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
@@ -145,6 +183,7 @@ function CommandesUsine() {
         )}
       </div>
       {data && <div className="mt-3 text-[13px] text-secondaire">{commandesFiltrees.length} commande(s){dateFiltreActif && ` sur ${data.commandes.length}`}</div>}
+      </>)}
       {suivi && <SuiviDalle projetId={suivi.projetId} dalleId={suivi.dalleId} onClose={() => { setSuivi(null); charger(); }} onChange={() => charger()} />}
     </div>
   );

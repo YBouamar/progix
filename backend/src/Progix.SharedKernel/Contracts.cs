@@ -213,8 +213,9 @@ public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, 
 
 /// <param name="Conforme">Avis de conformité d'une dalle réalisée : vrai, faux, ou null tant qu'il n'est pas donné.</param>
 /// <param name="SurfaceCommande">Surface totale saisie sur la commande usine : celle du bon de livraison et de la facture.</param>
+/// <param name="AdaptPreExecution">Exports ADAPT de la pré-exécution, distincts de ceux du devis.</param>
 public record DalleResume(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites = 0, bool? Conforme = null,
-    AdaptResume? Adapt = null, decimal? SurfaceCommande = null);
+    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, AdaptResume? AdaptPreExecution = null);
 
 /// <summary>Données ADAPT d'une dalle, telles qu'un devis les reprend.</summary>
 /// <param name="AvecPt">PTTotal lu : ratio actif et câbles connus. Les deux exports peuvent arriver séparément.</param>

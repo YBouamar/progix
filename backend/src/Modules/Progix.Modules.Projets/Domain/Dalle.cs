@@ -25,6 +25,12 @@ public class Dalle : Entity
     /// <summary>Dernier import des exports ADAPT : ratios et câbles repris par les devis.</summary>
     public AdaptDalle? Adapt { get; set; }
 
+    /// <summary>
+    /// Exports ADAPT de la pré-exécution (plans d'étude refaits après le devis validé), gardés à part :
+    /// ils ne remplacent pas ceux du devis, que la pré-exécution compare aux siens.
+    /// </summary>
+    public AdaptDalle? AdaptPreExecution { get; set; }
+
     /// <summary>Premier dessinateur affecté à l'exécution de la dalle, et les noms de tous (voir AffectationExecution).</summary>
     public Guid? DessinateurId { get; set; }
     public string? DessinateurNom { get; set; }

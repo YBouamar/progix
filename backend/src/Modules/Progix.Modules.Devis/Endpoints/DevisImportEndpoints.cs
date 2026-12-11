@@ -48,91 +48,100 @@ public static partial class DevisImportEndpoints
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return DevisEndpoints.Conflit("Seul un devis en brouillon peut recevoir un import.");
-            if (fichier.Length is 0 or > TailleMax) return DevisEndpoints.Conflit("Le fichier Excel pèse au plus 5 Mo.");
-            XLWorkbook wb;
-            try { wb = new XLWorkbook(fichier.OpenReadStream()); }
-            catch { return DevisEndpoints.Conflit("Fichier illisible : envoyez un classeur Excel au format .xlsx."); }
-            using var _ = wb;
-            var ws = wb.Worksheets.First();
-            var derniere = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
-            int colRef = 0, colSurface = 0, colActif = 0, colPassif = 0, colNiveau = 0;
-            var colSystemes = new List<(int Col, int Torons, bool Ancrages)>();
-            var inconnues = new List<string>();
-            for (var c = 1; c <= derniere; c++)
-            {
-                var brut = ws.Cell(1, c).GetString();
-                if (string.IsNullOrWhiteSpace(brut)) continue;
-                var t = Norme(brut);
-                if (t.StartsWith("reference")) colRef = c;
-                else if (t.StartsWith("niveau") || t.StartsWith("emplacement")) colNiveau = c;
-                else if (t.StartsWith("surface")) colSurface = c;
-                else if (t.StartsWith("ratio actif")) colActif = c;
-                else if (t.StartsWith("ratio passif")) colPassif = c;
-                else if (Systeme().Match(t) is { Success: true } m) colSystemes.Add((c, int.Parse(m.Groups[1].Value), m.Groups[2].Value.StartsWith('a')));
-                else if (t.StartsWith("prix") || t.StartsWith("montant")) continue; // colonnes calculées de la trame : PROGIX recalcule lui-même
-                else inconnues.Add(brut.Trim());
-            }
-            if (colRef == 0) return DevisEndpoints.Conflit("Colonne « Référence » introuvable sur la première ligne. Partez du modèle Excel.");
-            if (colActif == 0) return DevisEndpoints.Conflit("Colonne « Ratio actif » introuvable sur la première ligne. Partez du modèle Excel.");
-
-            decimal? Nombre(IXLCell cell, out bool invalide)
-            {
-                invalide = false;
-                if (cell.IsEmpty()) return null;
-                // Un nombre saisi comme texte (« 4,1 ») se lit avec la virgule décimale, pas comme 41.
-                if (cell.DataType == XLDataType.Number) return (decimal)cell.GetDouble();
-                var s = cell.GetString().Trim().Replace(' ', ' ').Replace(" ", "").Replace(',', '.');
-                if (s.Length == 0) return null;
-                if (decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) return x;
-                invalide = true; return null;
-            }
-
-            var vues = new HashSet<Guid>();
-            var dejaSaisis = d.Lignes.SelectMany(x => x.Systemes.Select(s => s.Torons)).ToHashSet();
-            var lignes = new List<object>();
-            foreach (var row in ws.RowsUsed().Where(r => r.RowNumber() > 1))
-            {
-                var reference = row.Cell(colRef).GetString().Trim();
-                if (reference.Length == 0 && row.CellsUsed().All(c => string.IsNullOrWhiteSpace(c.GetString()))) continue;
-                var erreurs = new List<string>();
-                var l = d.Lignes.FirstOrDefault(x => string.Equals(x.Reference, reference, StringComparison.OrdinalIgnoreCase));
-                if (l is null) erreurs.Add(reference.Length == 0 ? "Référence manquante." : "Aucune dalle du devis ne porte cette référence.");
-                else if (!vues.Add(l.Id)) erreurs.Add("Cette dalle figure déjà plus haut dans le fichier.");
-                var actif = Nombre(row.Cell(colActif), out var ko1);
-                if (ko1) erreurs.Add("Ratio actif illisible."); else if (actif is null) erreurs.Add("Ratio actif manquant."); else if (actif < 0) erreurs.Add("Ratio actif négatif.");
-                decimal? passif = null;
-                if (colPassif > 0) { passif = Nombre(row.Cell(colPassif), out var ko2); if (ko2) erreurs.Add("Ratio passif illisible."); else if (passif < 0) erreurs.Add("Ratio passif négatif."); }
-                if (colSurface > 0 && l is not null)
-                {
-                    var surface = Nombre(row.Cell(colSurface), out var ko3);
-                    if (ko3) erreurs.Add("Surface illisible.");
-                    else if (surface is decimal sf && Math.Abs(sf - l.Surface) > 0.005m) erreurs.Add($"Surface différente de celle de la dalle ({l.Surface.ToString("N2", CultureInfo.GetCultureInfo("fr-FR"))} m²) : elle se modifie sur la dalle, pas dans le devis.");
-                }
-                var systemes = new List<object>();
-                foreach (var grp in colSystemes.GroupBy(x => x.Torons).OrderBy(x => x.Key))
-                {
-                    decimal? a = null, gn = null;
-                    foreach (var col in grp)
-                    {
-                        var v = Nombre(row.Cell(col.Col), out var ko);
-                        if (ko) erreurs.Add($"S{grp.Key} : valeur illisible."); else if (v < 0) erreurs.Add($"S{grp.Key} : valeur négative.");
-                        if (col.Ancrages) a = v; else gn = v;
-                    }
-                    if ((a ?? 0) > 0 || (gn ?? 0) > 0)
-                    {
-                        // Types d'ancrage existants seulement, ou déjà présents sur ce devis.
-                        if (!SystemesAncrage.Existe(grp.Key) && !dejaSaisis.Contains(grp.Key)) erreurs.Add($"S{grp.Key} : type d'ancrage inconnu ({SystemesAncrage.Liste}).");
-                        else systemes.Add(new { torons = grp.Key, ancrages = a ?? 0, gaine = gn ?? 0 });
-                    }
-                }
-                lignes.Add(new
-                {
-                    ligne = row.RowNumber(), id = l?.Id, reference, niveau = l?.Emplacement ?? (colNiveau > 0 ? row.Cell(colNiveau).GetString() : ""), surface = l?.Surface,
-                    ratioActif = actif, ratioPassif = passif, systemes, valide = erreurs.Count == 0, message = string.Join(" ", erreurs),
-                });
-            }
-            return Results.Ok(new { fichier = fichier.FileName, colonnesIgnorees = inconnues, lignes });
+            return Analyser(fichier, d.Lignes);
         }).DisableAntiforgery();
+    }
+
+    /// <summary>
+    /// Lecture d'une trame Excel remplie : une ligne par dalle reconnue par sa référence parmi les lignes cibles (devis ou pré-exécution).
+    /// Rien n'est enregistré : l'aperçu revient à l'écran, qui reporte les lignes valides dans sa grille.
+    /// </summary>
+    internal static IResult Analyser(IFormFile fichier, IReadOnlyList<LigneDevis> cibles)
+    {
+        if (fichier.Length is 0 or > TailleMax) return DevisEndpoints.Conflit("Le fichier Excel pèse au plus 5 Mo.");
+        XLWorkbook wb;
+        try { wb = new XLWorkbook(fichier.OpenReadStream()); }
+        catch { return DevisEndpoints.Conflit("Fichier illisible : envoyez un classeur Excel au format .xlsx."); }
+        using var _ = wb;
+        var ws = wb.Worksheets.First();
+        var derniere = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+        int colRef = 0, colSurface = 0, colActif = 0, colPassif = 0, colNiveau = 0;
+        var colSystemes = new List<(int Col, int Torons, bool Ancrages)>();
+        var inconnues = new List<string>();
+        for (var c = 1; c <= derniere; c++)
+        {
+            var brut = ws.Cell(1, c).GetString();
+            if (string.IsNullOrWhiteSpace(brut)) continue;
+            var t = Norme(brut);
+            if (t.StartsWith("reference")) colRef = c;
+            else if (t.StartsWith("niveau") || t.StartsWith("emplacement")) colNiveau = c;
+            else if (t.StartsWith("surface")) colSurface = c;
+            else if (t.StartsWith("ratio actif")) colActif = c;
+            else if (t.StartsWith("ratio passif")) colPassif = c;
+            else if (Systeme().Match(t) is { Success: true } m) colSystemes.Add((c, int.Parse(m.Groups[1].Value), m.Groups[2].Value.StartsWith('a')));
+            else if (t.StartsWith("prix") || t.StartsWith("montant")) continue; // colonnes calculées de la trame : PROGIX recalcule lui-même
+            else inconnues.Add(brut.Trim());
+        }
+        if (colRef == 0) return DevisEndpoints.Conflit("Colonne « Référence » introuvable sur la première ligne. Partez du modèle Excel.");
+        if (colActif == 0) return DevisEndpoints.Conflit("Colonne « Ratio actif » introuvable sur la première ligne. Partez du modèle Excel.");
+
+        decimal? Nombre(IXLCell cell, out bool invalide)
+        {
+            invalide = false;
+            if (cell.IsEmpty()) return null;
+            // Un nombre saisi comme texte (« 4,1 ») se lit avec la virgule décimale, pas comme 41.
+            if (cell.DataType == XLDataType.Number) return (decimal)cell.GetDouble();
+            var s = cell.GetString().Trim().Replace(' ', ' ').Replace(" ", "").Replace(',', '.');
+            if (s.Length == 0) return null;
+            if (decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) return x;
+            invalide = true; return null;
+        }
+
+        var vues = new HashSet<Guid>();
+        var dejaSaisis = cibles.SelectMany(x => x.Systemes.Select(s => s.Torons)).ToHashSet();
+        var lignes = new List<object>();
+        foreach (var row in ws.RowsUsed().Where(r => r.RowNumber() > 1))
+        {
+            var reference = row.Cell(colRef).GetString().Trim();
+            if (reference.Length == 0 && row.CellsUsed().All(c => string.IsNullOrWhiteSpace(c.GetString()))) continue;
+            var erreurs = new List<string>();
+            var l = cibles.FirstOrDefault(x => string.Equals(x.Reference, reference, StringComparison.OrdinalIgnoreCase));
+            if (l is null) erreurs.Add(reference.Length == 0 ? "Référence manquante." : "Aucune dalle du devis ne porte cette référence.");
+            else if (!vues.Add(l.Id)) erreurs.Add("Cette dalle figure déjà plus haut dans le fichier.");
+            var actif = Nombre(row.Cell(colActif), out var ko1);
+            if (ko1) erreurs.Add("Ratio actif illisible."); else if (actif is null) erreurs.Add("Ratio actif manquant."); else if (actif < 0) erreurs.Add("Ratio actif négatif.");
+            decimal? passif = null;
+            if (colPassif > 0) { passif = Nombre(row.Cell(colPassif), out var ko2); if (ko2) erreurs.Add("Ratio passif illisible."); else if (passif < 0) erreurs.Add("Ratio passif négatif."); }
+            if (colSurface > 0 && l is not null)
+            {
+                var surface = Nombre(row.Cell(colSurface), out var ko3);
+                if (ko3) erreurs.Add("Surface illisible.");
+                else if (surface is decimal sf && Math.Abs(sf - l.Surface) > 0.005m) erreurs.Add($"Surface différente de celle de la dalle ({l.Surface.ToString("N2", CultureInfo.GetCultureInfo("fr-FR"))} m²) : elle se modifie sur la dalle, pas dans le devis.");
+            }
+            var systemes = new List<object>();
+            foreach (var grp in colSystemes.GroupBy(x => x.Torons).OrderBy(x => x.Key))
+            {
+                decimal? a = null, gn = null;
+                foreach (var col in grp)
+                {
+                    var v = Nombre(row.Cell(col.Col), out var ko);
+                    if (ko) erreurs.Add($"S{grp.Key} : valeur illisible."); else if (v < 0) erreurs.Add($"S{grp.Key} : valeur négative.");
+                    if (col.Ancrages) a = v; else gn = v;
+                }
+                if ((a ?? 0) > 0 || (gn ?? 0) > 0)
+                {
+                    // Types d'ancrage existants seulement, ou déjà présents sur ce devis.
+                    if (!SystemesAncrage.Existe(grp.Key) && !dejaSaisis.Contains(grp.Key)) erreurs.Add($"S{grp.Key} : type d'ancrage inconnu ({SystemesAncrage.Liste}).");
+                    else systemes.Add(new { torons = grp.Key, ancrages = a ?? 0, gaine = gn ?? 0 });
+                }
+            }
+            lignes.Add(new
+            {
+                ligne = row.RowNumber(), id = l?.Id, reference, niveau = l?.Emplacement ?? (colNiveau > 0 ? row.Cell(colNiveau).GetString() : ""), surface = l?.Surface,
+                ratioActif = actif, ratioPassif = passif, systemes, valide = erreurs.Count == 0, message = string.Join(" ", erreurs),
+            });
+        }
+        return Results.Ok(new { fichier = fichier.FileName, colonnesIgnorees = inconnues, lignes });
     }
 
     /// <summary>Types d'ancrage proposés dans la trame : tous les types existants, plus ceux déjà saisis sur le devis.</summary>
@@ -145,7 +154,8 @@ public static partial class DevisImportEndpoints
     /// onglet « Synthèse » (projet, surface totale, forfait de la grille, totaux), onglet « Forfaits » (grille en vigueur) et « Aide ».
     /// Les formules reprennent celles de PROGIX : prix au m² = ENT((Σ ancrages × 100 × torons + Σ gaines × 3 × torons) / surface + ratio actif × 12 × 1,05 + forfait) + 1.
     /// </summary>
-    internal static byte[] TrameCalcul(DevisEntete d, ProjetResume? projet, string? client, IReadOnlyList<TrancheForfait> grille)
+    /// <param name="forfaitFige">Forfait imposé à la trame (pré-exécution : celui du devis validé), à la place de la grille.</param>
+    internal static byte[] TrameCalcul(DevisEntete d, ProjetResume? projet, string? client, IReadOnlyList<TrancheForfait> grille, decimal? forfaitFige = null)
     {
         var lignes = d.Lignes.OrderBy(x => x.Ordre).ToList();
         var systemes = lignes.SelectMany(l => l.Systemes.Select(s => s.Torons)).Union(SystemesTrame).Distinct().Order().ToList();
@@ -211,7 +221,7 @@ public static partial class DevisImportEndpoints
             ("Ingénieur du devis", c => c.Value = d.IngenieurNom ?? ""),
             ("", _ => { }),
             ("Surface totale (m²)", c => c.FormulaA1 = $"SUM(Dalles!C2:C{derniere})"),
-            (projet?.ForfaitPropre is > 0 ? "Forfait (DH/m²), propre au projet" : projet?.ForfaitType is > 0 ? "Forfait (DH/m²), fixe pour ce type de construction" : "Forfait (DH/m²), selon la grille", c => { if (projet?.ForfaitImpose is { } fp) c.Value = fp; else c.FormulaA1 = $"VLOOKUP(MAX(B7,{tranches[0].APartirDe.ToString(CultureInfo.InvariantCulture)}),Forfaits!$A$2:$B${tranches.Count + 1},2,TRUE)"; }),
+            (forfaitFige is not null ? "Forfait (DH/m²), repris du devis validé" : projet?.ForfaitPropre is > 0 ? "Forfait (DH/m²), propre au projet" : projet?.ForfaitType is > 0 ? "Forfait (DH/m²), fixe pour ce type de construction" : "Forfait (DH/m²), selon la grille", c => { if ((forfaitFige ?? projet?.ForfaitImpose) is { } fp) c.Value = fp; else c.FormulaA1 = $"VLOOKUP(MAX(B7,{tranches[0].APartirDe.ToString(CultureInfo.InvariantCulture)}),Forfaits!$A$2:$B${tranches.Count + 1},2,TRUE)"; }),
             ("Total HT (DH)", c => c.FormulaA1 = $"SUM({montant})"),
             ("Remise au m² (DH)", c => c.Value = d.RemiseM2),
             ("Remise totale (DH)", c => c.FormulaA1 = "MIN(B9,ROUND(B10*B7,2))"),

@@ -2,10 +2,12 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowLeftRight, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronDown, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutSupprimerProjet, peutEcrire, peutGererCommercial, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
 import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
+import { sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
+import { Sheet } from "@/components/ui/sheet";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { AttenteFiche } from "@/components/ui/attente";
@@ -16,6 +18,7 @@ import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
 import { DevisProjet } from "./devis";
+import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
 import { CourriersProjet } from "./courriers";
@@ -23,33 +26,29 @@ import { PartenairesProjet } from "./partenaires";
 import { RemarquesProjet } from "./remarques";
 import { SituationProjet } from "./situation";
 import { PaiementsProjet } from "./paiements";
+import { LivraisonsFacturesProjet } from "./livraisons";
+import { ParcoursProjet, type PreExecutionResume, type DevisResume } from "./parcours";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
 
 type Action = "bloquer" | "supprimer";
 /** Une dalle est réalisée à la fin de ses 11 étapes. */
 const NB_ETAPES = 11;
-type Avancement = { nb: number; surface: number; realisees: number; etapes: number };
+/** Une dalle est coulée à la fin de l'étape 7 (coulage du béton). */
+const ETAPE_COULAGE = 7;
+type Avancement = { nb: number; surface: number; realisees: number; etapes: number; coulees: number };
 
 export default function ProjetFiche({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { user } = useAuth();
   const ecriture = peutGererCommercial(user);
   const direction = peutDiriger(user);
-  // Onglets de la fiche : seuls ceux que le rôle peut consulter sont proposés. L'onglet ouvert est gardé dans l'adresse.
+  // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
+  // le sommaire du panneau de navigation (écrans larges) ou le sélecteur (téléphone) la change.
   const role = user?.role ?? "";
-  const onglets = ([
-    ["informations", "Informations", true],
-    ["dalles", "Dalles et suivi", true],
-    ["commercial", voitMontants(user) && peutLire(user, "contrats") ? "Devis et contrats" : "Devis", voitMontants(user) || peutLire(user, "contrats")],
-    ["courriers", "Courriers", peutLire(user, "courriers")],
-    ["depenses", "Dépenses", peutEcrire(user, "depenses") || ["chef_chantier", "chef_region", "responsable_chantier"].includes(role)],
-    ["intervenants", "Équipe et partenaires", true],
-    ["documents", "Documents et remarques", true],
-  ] as [string, string, boolean][]).filter((o) => o[2]);
-  const [choix, setChoix] = useState("");
-  useEffect(() => { setChoix(window.location.hash.slice(1)); }, []);
-  const onglet = onglets.some((o) => o[0] === choix) ? choix : "informations";
-  const ouvrir = (code: string) => { setChoix(code); window.history.replaceState(null, "", `#${code}`); };
+  const sections = sectionsProjet(user);
+  const [onglet, ouvrir] = useSectionOuverte(sections);
+  const [choixSection, setChoixSection] = useState(false);
+  const { definir } = useProjetCourant();
   const [p, setP] = useState<ProjetDetail | null>(null);
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [erreur, setErreur] = useState("");
@@ -62,15 +61,33 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const [avancement, setAvancement] = useState<Avancement | null>(null);
   // Devis validés dont le devis signé et cacheté par le client n'est pas encore déposé : une alerte reste sur l'onglet tant qu'il en manque.
   const [devisSansPdf, setDevisSansPdf] = useState(0);
+  // Devis du projet, toutes versions : ils donnent la phase « Devis » du parcours.
+  const [devis, setDevis] = useState<DevisResume[] | null>(null);
+  // Pré-exécution du projet : la phase qui suit le devis validé dans le parcours.
+  const [preExecution, setPreExecution] = useState<PreExecutionResume | null>(null);
   const voitDevis = voitMontants(user);
   const chargerDevisSansPdf = useCallback(() => {
     if (!voitDevis) return;
-    api<{ items: { pdfSigne: boolean | null }[] }>(`/devis?projetId=${id}&etat=valide&pageSize=100`)
-      .then((r) => setDevisSansPdf(r.items.filter((x) => x.pdfSigne === false).length)).catch(() => setDevisSansPdf(0));
+    api<{ items: (DevisResume & { pdfSigne: boolean | null })[] }>(`/devis?projetId=${id}&pageSize=100`)
+      .then((r) => { setDevis(r.items); setDevisSansPdf(r.items.filter((x) => x.etat === "valide" && x.pdfSigne === false).length); })
+      .catch(() => setDevisSansPdf(0));
+    api<{ existe: boolean; etat?: string; ecartPct?: number | null }>(`/pre-execution/projet/${id}`)
+      .then((r) => setPreExecution(r.existe ? { etat: r.etat!, ecartPct: r.ecartPct ?? null } : null)).catch(() => setPreExecution(null));
   }, [id, voitDevis]);
   useEffect(() => { chargerDevisSansPdf(); }, [chargerDevisSansPdf]);
   // Dalles du projet : leurs modifications (suivi, études, plans, commande...) concernent aussi cette fiche.
   const [dallesIds, setDallesIds] = useState<string[]>([]);
+
+  // Le sommaire du panneau affiche le code et le libellé du projet, et les repères de ses sections.
+  useEffect(() => {
+    if (!p) return;
+    definir({
+      id: p.id, code: p.code, libelle: p.libelle,
+      alertes: devisSansPdf > 0 ? { devis: `${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client` } : {},
+      compteurs: avancement && avancement.nb > 0 ? { execution: `${avancement.realisees}/${avancement.nb}` } : {},
+    });
+  }, [p, devisSansPdf, avancement, definir]);
+  useEffect(() => () => definir(null), [definir]);
 
   const charger = useCallback(() => {
     api<ProjetDetail>(`/projets/${id}`).then(setP)
@@ -82,6 +99,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         nb: r.dalles.length, surface: r.dalles.reduce((s, d) => s + d.surface, 0),
         realisees: r.dalles.filter((d) => d.etapesFaites >= NB_ETAPES).length,
         etapes: r.dalles.reduce((s, d) => s + Math.min(d.etapesFaites, NB_ETAPES), 0),
+        coulees: r.dalles.filter((d) => d.etapesFaites >= ETAPE_COULAGE).length,
       }))
       .catch(() => setAvancement(null));
   }, [id]);
@@ -153,6 +171,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           )}
         </div>
 
+        <ParcoursProjet devis={devis} preExecution={preExecution} avancement={avancement} voitDevis={voitDevis} />
+
         {erreur && !action && <div role="alert" className="mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
         {avancement && avancement.nb > 0 && (() => {
@@ -165,7 +185,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
                   <div className="font-display text-[17px] font-bold">{v}</div>
                 </div>
               ))}
-              <button type="button" onClick={() => ouvrir("dalles")} title="Ouvrir les dalles et le suivi" className="cursor-pointer text-left max-md:col-span-3 md:min-w-[220px] md:flex-1">
+              <button type="button" onClick={() => ouvrir("execution")} title="Ouvrir l'exécution" className="cursor-pointer text-left max-md:col-span-3 md:min-w-[220px] md:flex-1">
                 <div className="flex items-baseline justify-between gap-3 text-[12px] font-semibold text-attenue">
                   <span>Avancement du chantier</span>
                   <span className="font-display text-[13px] text-texte">{avancement.etapes} étape{avancement.etapes > 1 ? "s" : ""} sur {avancement.nb * NB_ETAPES}</span>
@@ -199,20 +219,37 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         )}
       </div>
 
-      <div role="tablist" className="sticky top-14 z-[5] -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-bordure bg-fond px-4 [scrollbar-width:none] md:top-16 lg:-mx-8 lg:px-8">
-        {onglets.map(([code, label]) => (
-          <button key={code} role="tab" type="button" aria-selected={onglet === code} onClick={() => ouvrir(code)}
-            className={cn("-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-semibold transition-colors",
-              onglet === code ? "border-marine text-marine" : "border-transparent text-secondaire hover:text-marine")}>
-            {label}
-            {code === "commercial" && devisSansPdf > 0 && (
-              <span role="img" className="ml-2 inline-block h-2 w-2 rounded-full bg-orange-texte align-middle"
-                aria-label={`${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé du client`}
-                title={`${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client`} />
-            )}
-          </button>
-        ))}
+      {/* Titre de la section ouverte ; sous les écrans larges, il ouvre la liste des sections (le sommaire du panneau n'y est pas). */}
+      <div className="mt-6 flex items-center gap-3">
+        <h2 className="text-lg font-bold max-lg:hidden">{sections.find((s) => s.code === onglet)?.label}</h2>
+        <button type="button" onClick={() => setChoixSection(true)} aria-haspopup="dialog"
+          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-bordure-forte bg-white px-4 text-left font-display text-[16px] font-bold lg:hidden">
+          <span className="flex items-center gap-2">
+            {sections.find((s) => s.code === onglet)?.label}
+            {onglet === "execution" && avancement && avancement.nb > 0 && <span className="font-display text-[13px] text-attenue">{avancement.realisees}/{avancement.nb}</span>}
+          </span>
+          <ChevronDown size={18} aria-hidden className="text-secondaire" />
+        </button>
       </div>
+      <Sheet open={choixSection} onOpenChange={setChoixSection} title="Sections du projet" description={`${p.code} · ${p.libelle}`}>
+        <div className="space-y-4">
+          {[...new Set(sections.map((s) => s.groupe))].map((g) => (
+            <div key={g}>
+              <div className="pb-1.5 text-[12px] font-semibold text-attenue">{g}</div>
+              <div className="grid grid-cols-2 gap-2">
+                {sections.filter((s) => s.groupe === g).map((s) => (
+                  <button key={s.code} type="button" onClick={() => { ouvrir(s.code); setChoixSection(false); }}
+                    className={cn("flex min-h-[52px] cursor-pointer items-center rounded-xl px-3 text-left text-[14px] leading-snug",
+                      onglet === s.code ? "bg-[#eef0f8] font-semibold text-marine ring-2 ring-marine" : "bg-fond text-texte")}>
+                    {s.label}
+                    {s.code === "devis" && devisSansPdf > 0 && <span role="img" aria-label="Devis signé manquant" className="ml-2 h-2 w-2 shrink-0 rounded-full bg-orange-texte" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Sheet>
 
       {onglet === "informations" && (
         <>
@@ -229,30 +266,34 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </div>
         </>
       )}
-      {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
-        extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
-      {onglet === "commercial" && (
-        <>
-          {voitMontants(user) && <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
-          {peutGererCommercial(user) && voitMontants(user) && <SituationProjet key={`situation-${version}`} projetId={p.id} />}
-          {voitMontants(user) && <PaiementsProjet key={`paiements-${version}`} projetId={p.id} onChange={() => setVersion((v) => v + 1)} />}
-          {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
-        </>
-      )}
-      {onglet === "courriers" && <CourriersProjet key={`courriers-${version}`} projetId={p.id} />}
-      {onglet === "depenses" && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
-      {onglet === "intervenants" && (
+      {onglet === "equipes" && (
         <>
           <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} />
           <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
         </>
       )}
-      {onglet === "documents" && (
+      {onglet === "devis" && <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
+      {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime} onChange={chargerDevisSansPdf} />}
+      {onglet === "execution" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
+        extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
+      {onglet === "contrat" && (
         <>
-          <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
-          <RemarquesProjet key={`remarques-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+          {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
+          {peutLire(user, "courriers") && <CourriersProjet key={`courriers-${version}`} projetId={p.id} />}
         </>
       )}
+      {onglet === "livraisons" && <LivraisonsFacturesProjet key={`livraisons-${version}`} projetId={p.id} factures={voitMontants(user) && peutLire(user, "facturation")} livraisons={peutLire(user, "livraisons")} />}
+      {onglet === "paiements" && (
+        <>
+          {peutGererCommercial(user) && voitMontants(user) && <SituationProjet key={`situation-${version}`} projetId={p.id} />}
+          {voitMontants(user) && <PaiementsProjet key={`paiements-${version}`} projetId={p.id} onChange={() => setVersion((v) => v + 1)} />}
+          {(peutEcrire(user, "depenses") || ["chef_chantier", "chef_region", "responsable_chantier"].includes(role)) && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
+        </>
+      )}
+      {onglet === "documents" && (
+        <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+      )}
+      {onglet === "messagerie" && <RemarquesProjet key={`remarques-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
 
       {edition && ref && (
         <ProjetSheet projet={p} referentiel={ref} onReferentiel={setRef} onClose={() => setEdition(false)} onSaved={(n) => { setP(n); setEdition(false); }} />
@@ -306,7 +347,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
 
 function Retour() {
   return (
-    <Link href="/projets" className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-secondaire hover:text-marine">
+    <Link href="/projets" className="mb-4 inline-flex items-center gap-1.5 lg:hidden text-[13px] font-semibold text-secondaire hover:text-marine">
       <ArrowLeft size={15} />Tous les projets
     </Link>
   );

@@ -13,7 +13,7 @@ public class DevisModule : IModule
     public string Name => "Devis";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IDevisLookup, Infrastructure.DevisLookup>().AddScoped<IUsagesDalle, Infrastructure.UsagesDalleDevis>().AddScoped<IUsagesProjet, Infrastructure.UsagesProjetDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisSignes>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisTravail>().AddScoped<Infrastructure.DevisDocuments>()
+        services.AddScoped<IDevisLookup, Infrastructure.DevisLookup>().AddScoped<IUsagesDalle, Infrastructure.UsagesDalleDevis>().AddScoped<IUsagesProjet, Infrastructure.UsagesProjetDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisSignes>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisTravail>().AddScoped<IContexteFichiers, Infrastructure.FichiersPreExecution>().AddScoped<Infrastructure.DevisDocuments>()
             .AddScoped<IDevisDocuments>(sp => sp.GetRequiredService<Infrastructure.DevisDocuments>()).AddScoped<IVerificationDocuments>(sp => sp.GetRequiredService<Infrastructure.DevisDocuments>()).AddScoped<IReaffectationEntite, Infrastructure.NumerotationDevis>().AddDbContext<DevisDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", DevisDbContext.Schema)));
@@ -23,6 +23,7 @@ public class DevisModule : IModule
         DevisEndpoints.Map(app);
         DevisEtatsEndpoints.Map(app);
         DevisImportEndpoints.Map(app);
+        PreExecutionEndpoints.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

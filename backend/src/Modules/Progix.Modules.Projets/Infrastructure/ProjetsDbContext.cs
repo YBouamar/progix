@@ -75,6 +75,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(d => d.EtudeTermineePar).HasMaxLength(200);
             b.Property(d => d.Surface).HasPrecision(12, 2);
             b.OwnsOne(d => d.Adapt, a => { a.ToJson(); a.OwnsMany(x => x.Systemes); });
+            b.OwnsOne(d => d.AdaptPreExecution, a => { a.ToJson(); a.OwnsMany(x => x.Systemes); });
             b.HasIndex(d => new { d.ProjetId, d.Numero }).IsUnique();
             b.HasOne<Projet>().WithMany().HasForeignKey(d => d.ProjetId).OnDelete(DeleteBehavior.Cascade);
         });

@@ -15,6 +15,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { useActualisation } from "@/lib/temps-reel";
+import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
 type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 type Execution = {
@@ -86,6 +87,12 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Liste | null>(null);
   const [erreur, setErreur] = useState("");
+  // Vue en colonnes (du dessin au visa du BCT) ou liste paginée ; un état choisi dans les filtres affiche la liste.
+  const [vue, setVue] = useVue("execution");
+  const [rev, setRev] = useState(0);
+  const enColonnes = vue === "colonnes" && !etat;
+  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(dessinateur ? { dessinateur } : {}) };
+  const tableau = useColonnesApi<Execution>("/execution", ["a_affecter", "a_lancer", "en_cours", "attente_bct", "valide_bct"], filtres, `${rev}-${maj}`, enColonnes);
 
   useEffect(() => {
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
@@ -106,7 +113,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
     }
   }, [page, etat, q, dessinateur, onDessinateurs]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); }, { forcer: true });
+  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger, maj]);
 
@@ -139,10 +146,43 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
           {estDessinateur && user && <option value={user.id}>Mes dalles</option>}
           {data?.dessinateurs.filter((i) => i.id !== user?.id).map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
         </Select>
+        <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
+      {enColonnes && (
+        <>
+          {tableau.erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{tableau.erreur}</div>}
+          <Colonnes<Execution>
+            colonnes={[
+              { cle: "a_affecter", titre: "À affecter", aide: "Dalles sans dessinateur", couleur: "#cfd4e2" },
+              { cle: "a_lancer", titre: "À dessiner", aide: "Dessinateur affecté, dossier pas encore ouvert", couleur: "#f2913d" },
+              { cle: "en_cours", titre: "En dessin", aide: "Dossier EXE ou MODIF ouvert", couleur: "#4c3aa8" },
+              { cle: "attente_bct", titre: "Chez le BCT", aide: "Dossier terminé, en attente du visa", couleur: "#1b2a6b" },
+              { cle: "valide_bct", titre: "Validées BCT", aide: "Visa reçu, plans figés", couleur: "#136b3a" },
+            ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
+            onVoirTout={(cle) => filtre(cle === "attente_bct" || cle === "valide_bct" ? "termine" : cle, setEtat)}
+            carte={(e) => (
+              <Carte key={e.dalleId} onClick={() => onOuvrir(e.dalleId)} alerte={e.enRetard}>
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
+                  {e.dossier && <span className="shrink-0 text-[12px] font-semibold text-secondaire">{e.dossier.typeLabel} {e.dossier.lettre}</span>}
+                </span>
+                <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
+                <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null].filter(Boolean).join(" · ")}</span>
+                <span className={cn("text-[12px]", e.enRetard ? "font-semibold text-rouge-texte" : "text-secondaire")}>
+                  {e.etat === "termine" && e.dossier?.envoyeLe ? `Envoyé au BCT le ${formatDate(e.dossier.envoyeLe)}`
+                    : e.etat === "termine" ? `Terminé${e.dossier?.termineLe ? ` le ${formatDate(e.dossier.termineLe)}` : ""}`
+                    : e.prevue ? `Prévue le ${formatDate(e.prevue)}${e.enRetard ? ", en retard" : ""}` : "Non planifiée"}
+                </span>
+                {e.dessinateurs.length > 0 && <span className="truncate text-[12px] text-secondaire">{e.dessinateurs.map((i) => i.nom).join(" + ")}</span>}
+              </Carte>
+            )} />
+        </>
+      )}
+
+      {!enColonnes && (<>
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
         <table className="tableau-cartes w-full text-left">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
@@ -160,8 +200,8 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#dalles`)}
-                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#dalles`); }}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`)}
+                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
                 <td className="min-w-[220px] px-4 py-3">
@@ -208,6 +248,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
           )}
         </div>
       )}
+      </>)}
     </>
   );
 }
@@ -284,8 +325,8 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
               </thead>
               <tbody>
                 {j.lignes.map((l) => (
-                  <tr key={l.dossierId ?? l.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#dalles`)}
-                    onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#dalles`); }}
+                  <tr key={l.dossierId ?? l.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`)}
+                    onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`); }}
                     className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                     <td className="whitespace-nowrap px-4 py-2.5 font-display font-bold text-marine">{l.reference}</td>
                     <td className="min-w-[180px] px-4 py-2.5">
@@ -366,8 +407,8 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
             {e.fige && <span className="text-[13px] text-secondaire">Plans figés depuis la validation du BCT.</span>}
-            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?suivi=${e.dalleId}#dalles`}>Suivi et documents de la dalle</Link></Button>
-            <Link href={`/projets/${e.projetId}#dalles`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
+            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?suivi=${e.dalleId}#execution`}>Suivi et documents de la dalle</Link></Button>
+            <Link href={`/projets/${e.projetId}#execution`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
           </div>
 
           <section>
@@ -408,6 +449,12 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
               </div>
             )}
             {!e.peutAffecter && e.prevue && <p className="mt-2 text-[13px] text-secondaire">Jour prévu : {formatDate(e.prevue)}.</p>}
+          </section>
+
+          {/* Fichiers d'étude joints à la pré-exécution du projet : la base des plans d'exécution. */}
+          <section>
+            <Documents compact contexte="pre_execution" cibleId={e.projetId} lectureSeule titre="Fichiers d'étude de la pré-exécution" aideVisible
+              aide="Déposés par le bureau d'études pendant la pré-exécution du projet : ce sont les fichiers à reprendre pour les plans d'exécution." />
           </section>
 
           <section>

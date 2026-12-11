@@ -24,6 +24,9 @@ const A_CREER = "a_creer";
 type ACreer = { projetId: string; projetCode: string; projet: string; entite: string; client: string; commercial: string | null; dalles: number; surface: number };
 type Choix = { commerciaux: { id: string; nom: string }[]; projets: { id: string; code: string; libelle: string }[] };
 
+/** États mis en avant en grandes cases : les étapes du travail sur un devis. */
+const PRINCIPAUX = [A_CREER, "brouillon", "envoye", "valide"];
+
 export default function DevisPage() {
   const router = useRouter();
   const [etat, setEtat] = useState("");
@@ -102,8 +105,19 @@ export default function DevisPage() {
 
   return (
     <div>
+      {/* Les étapes du travail en grandes cases, les autres états en pastilles. */}
+      <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+        {onglets.filter((o) => PRINCIPAUX.includes(o.etat)).map((o) => (
+          <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => { setEtat(etat === o.etat ? "" : o.etat); setPage(1); }}
+            className={cn("flex cursor-pointer flex-col items-start gap-0.5 rounded-xl bg-white px-4 py-3 text-left",
+              etat === o.etat ? "border-2 border-marine" : "border border-bordure hover:border-bordure-forte")}>
+            <span className="text-[13px] text-secondaire">{o.label}</span>
+            <span className="font-display text-[26px] font-bold leading-tight">{o.nb}</span>
+          </button>
+        ))}
+      </div>
       <div className="bande mb-4 flex flex-wrap gap-2">
-        {onglets.map((o) => (
+        {onglets.filter((o) => !PRINCIPAUX.includes(o.etat)).map((o) => (
           <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => { setEtat(o.etat); setPage(1); }}
             className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
               etat === o.etat ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>

@@ -1601,7 +1601,91 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                             b1.Navigation("Systemes");
                         });
 
+                    b.OwnsOne("Progix.Modules.Projets.Domain.AdaptDalle", "AdaptPreExecution", b1 =>
+                        {
+                            b1.Property<Guid>("DalleId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("FichierPt")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<Guid?>("FichierPtId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("FichierRebar")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<Guid?>("FichierRebarId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTime>("ImporteLe")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("ImportePar")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<string>("Plancher")
+                                .HasColumnType("text");
+
+                            b1.Property<decimal>("RatioActif")
+                                .HasColumnType("numeric");
+
+                            b1.Property<decimal>("RatioPassif")
+                                .HasColumnType("numeric");
+
+                            b1.Property<decimal>("SurfacePlancher")
+                                .HasColumnType("numeric");
+
+                            b1.HasKey("DalleId");
+
+                            b1.ToTable("dalles", "projets");
+
+                            b1.ToJson("AdaptPreExecution");
+
+                            b1.WithOwner()
+                                .HasForeignKey("DalleId");
+
+                            b1.OwnsMany("Progix.Modules.Projets.Domain.SystemeAdapt", "Systemes", b2 =>
+                                {
+                                    b2.Property<Guid>("AdaptDalleDalleId")
+                                        .HasColumnType("uuid");
+
+                                    b2.Property<int>("Id")
+                                        .ValueGeneratedOnAdd()
+                                        .HasColumnType("integer");
+
+                                    b2.Property<int>("Cables")
+                                        .HasColumnType("integer");
+
+                                    b2.Property<int>("ExtremitesActives")
+                                        .HasColumnType("integer");
+
+                                    b2.Property<decimal>("LongueurGaines")
+                                        .HasColumnType("numeric");
+
+                                    b2.Property<decimal>("LongueurTorons")
+                                        .HasColumnType("numeric");
+
+                                    b2.Property<int>("Torons")
+                                        .HasColumnType("integer");
+
+                                    b2.HasKey("AdaptDalleDalleId", "Id");
+
+                                    b2.ToTable("dalles", "projets");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("AdaptDalleDalleId");
+                                });
+
+                            b1.Navigation("Systemes");
+                        });
+
                     b.Navigation("Adapt");
+
+                    b.Navigation("AdaptPreExecution");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeDalle", b =>

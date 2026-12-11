@@ -10,21 +10,21 @@ import { Field, Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 
 /** Bloc utilisateur de la barre latérale : ouvre la fenêtre de changement de mot de passe. */
-export function MonCompte() {
+export function MonCompte({ clair }: { clair?: boolean }) {
   const { user } = useAuth();
   const [ouvert, setOuvert] = useState(false);
   if (!user) return null;
 
   return (
     <>
-      <button type="button" onClick={() => setOuvert(true)}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-white/10">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 font-display text-[13px] font-bold">
+      <button type="button" onClick={() => setOuvert(true)} title="Changer mon mot de passe"
+        className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left", clair ? "hover:bg-neutre-fond" : "hover:bg-white/10")}>
+        <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold", clair ? "bg-neutre-fond text-marine" : "bg-white/15")}>
           {initiales(user.fullName)}
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold">{user.fullName}</div>
-          <div className="truncate text-[12px] text-white/65">{user.roleLabel}</div>
+          <div className={cn("truncate text-[12px]", clair ? "text-secondaire" : "text-white/65")}>{user.roleLabel}</div>
         </div>
       </button>
       {ouvert && <ChangerMotDePasse onClose={() => setOuvert(false)} />}

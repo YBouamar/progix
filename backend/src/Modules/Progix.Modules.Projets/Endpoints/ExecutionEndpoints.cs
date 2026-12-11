@@ -72,6 +72,9 @@ public static class ExecutionEndpoints
                 ExecutionDalle.AAffecter => query.Where(x => x.Dossier == null && x.Dessinateurs == 0),
                 ExecutionDalle.ALancer => query.Where(x => x.Dossier == null && x.Dessinateurs > 0),
                 ExecutionDalle.EnCours or ExecutionDalle.Termine or ExecutionDalle.Arrete => query.Where(x => x.Dossier == etat),
+                // Vue en colonnes des dessinateurs : le dossier terminé attend le visa du bureau de contrôle, ou l'a reçu (étape 2 faite).
+                "attente_bct" => query.Where(x => x.Dossier == ExecutionDalle.Termine && x.d.EtapesFaites < Etapes.ValidationBct),
+                "valide_bct" => query.Where(x => x.Dossier == ExecutionDalle.Termine && x.d.EtapesFaites >= Etapes.ValidationBct),
                 _ => query,
             };
             var n = Math.Max(1, page ?? 1);

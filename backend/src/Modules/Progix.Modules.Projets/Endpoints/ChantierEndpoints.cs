@@ -28,7 +28,7 @@ public static class ChantierEndpoints
         var g = app.MapGroup("/api/chantier").WithTags("Chantier").RequireAuthorization();
 
         // Liste des dalles : toutes pour les responsables, celles de ses chantiers pour un chef de chantier.
-        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, int? taille, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var responsable = Responsable(user);
@@ -59,10 +59,17 @@ public static class ChantierEndpoints
             foreach (var e in ChantierDalle.Etats) compteurs.Add(new { etat = e, label = ChantierDalle.Labels[e], nb = await parEtat[e].CountAsync() });
 
             var filtre = etat is not null && parEtat.TryGetValue(etat, out var ids) ? query.Where(x => ids.Contains(x.d.Id)) : query;
+            // Vue « Mes chantiers » : toutes les dalles des projets qui ont encore une dalle à réaliser, terminées comprises.
+            if (etat == "actifs")
+            {
+                var actifs = query.Where(x => x.d.EtapesFaites < Etapes.Total).Select(x => x.p.Id);
+                filtre = query.Where(x => actifs.Contains(x.p.Id));
+            }
+            var parPage = Math.Clamp(taille ?? TaillePage, 1, 400);
             var n = Math.Max(1, page ?? 1);
             var total = await filtre.CountAsync();
             var rows = await filtre.OrderByDescending(x => x.p.DateCreation).ThenBy(x => x.p.Code).ThenBy(x => x.d.Numero)
-                .Skip((n - 1) * TaillePage).Take(TaillePage).ToListAsync();
+                .Skip((n - 1) * parPage).Take(parPage).ToListAsync();
             var dalleIds = rows.Select(r => r.d.Id).ToList();
             var projetIds = rows.Select(r => r.p.Id).Distinct().ToList();
             var affectes = await chefs.Where(a => projetIds.Contains(a.ProjetId)).OrderBy(a => a.UserNom).ToListAsync();
@@ -88,7 +95,7 @@ public static class ChantierEndpoints
                         chefs = siens.Select(a => new { userId = a.UserId, nom = a.UserNom }),
                     };
                 }),
-                total, page = n, pageSize = TaillePage, compteurs,
+                total, page = n, pageSize = parPage, compteurs,
                 chefs = responsable ? (await users.ParRolesAsync(ChantierDalle.RolesChef)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }) : null,
                 peutAffecter = responsable,
             });

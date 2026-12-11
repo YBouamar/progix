@@ -45,12 +45,13 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
                 .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
-                    d.Adapt is null ? null : new AdaptResume(d.Adapt.RatioActif, d.Adapt.RatioPassif,
-                        d.Adapt.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages, s.LongueurGaines)).ToList(), d.Adapt.AvecPt, d.Adapt.AvecRebar),
-                    commandes.GetValueOrDefault(d.Id))).ToList()
+                    ResumeAdapt(d.Adapt), commandes.GetValueOrDefault(d.Id), ResumeAdapt(d.AdaptPreExecution))).ToList()
             : [];
         return Resume(p, dalles);
     }
+
+    private static AdaptResume? ResumeAdapt(AdaptDalle? a) => a is null ? null
+        : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar);
 
     public async Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default)
     {

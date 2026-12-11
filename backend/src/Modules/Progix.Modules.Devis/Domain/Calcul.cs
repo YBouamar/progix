@@ -19,12 +19,15 @@ public static class Calcul
         return (tranches.LastOrDefault(t => t.APartirDe <= surfaceTotale) ?? tranches[0]).Prix;
     }
 
-    public static int PrixM2(LigneDevis l, decimal forfait)
+    public static int PrixM2(LigneDevis l, decimal forfait) => PrixM2(l.Systemes, l.Surface, l.RatioActif, forfait);
+
+    /// <summary>Même formule pour toute ligne chiffrée (devis ou pré-exécution).</summary>
+    public static int PrixM2(IReadOnlyCollection<SystemeLigne> systemes, decimal surface, decimal ratioActif, decimal forfait)
     {
-        if (l.Surface <= 0) return 0;
-        var ancrages = l.Systemes.Sum(s => s.Ancrages * 100m * s.Torons);
-        var gaines = l.Systemes.Sum(s => s.Gaine * 3m * s.Torons);
-        var brut = (ancrages + gaines) / l.Surface + l.RatioActif * 12m * 1.05m + forfait;
+        if (surface <= 0) return 0;
+        var ancrages = systemes.Sum(s => s.Ancrages * 100m * s.Torons);
+        var gaines = systemes.Sum(s => s.Gaine * 3m * s.Torons);
+        var brut = (ancrages + gaines) / surface + ratioActif * 12m * 1.05m + forfait;
         return (int)Math.Floor(brut) + 1;
     }
 

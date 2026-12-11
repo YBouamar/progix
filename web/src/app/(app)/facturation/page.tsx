@@ -379,7 +379,7 @@ function Reglements({ facture }: { facture: Facture }) {
       {facture.effetsEnAttente > 0 && <p className="mb-4 text-[12px] text-orange-texte">Effets en attente d&apos;échéance : {formatDH(facture.effetsEnAttente)}. Ils seront comptés comme réglés à leur date d&apos;échéance.</p>}
       <p className="mb-3 text-[12px] text-secondaire">
         Les paiements se saisissent sur le projet, par dalle (onglet « Devis et contrats », Paiements par dalle) ; ils sont imputés aux factures de leurs dalles, les plus anciennes d&apos;abord.{" "}
-        <a href={`/projets/${facture.projetId}#commercial`} className="font-semibold text-marine hover:underline">Ouvrir les paiements du projet</a>
+        <a href={`/projets/${facture.projetId}#paiements`} className="font-semibold text-marine hover:underline">Ouvrir les paiements du projet</a>
       </p>
       {liste.length === 0 ? <p className="text-[13px] text-secondaire">Aucun paiement reçu sur les dalles de cette facture.</p> : (
         <ul className="divide-y divide-bordure rounded-lg border border-bordure">

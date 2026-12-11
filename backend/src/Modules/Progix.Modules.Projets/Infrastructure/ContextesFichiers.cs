@@ -158,7 +158,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 public class FichiersAdapt : IContexteFichiers
 {
     public string Contexte => AdaptDalle.Contexte;
-    public IReadOnlyList<string> Categories => [AdaptDalle.CategoriePt, AdaptDalle.CategorieRebar];
+    public IReadOnlyList<string> Categories => [AdaptDalle.CategoriePt, AdaptDalle.CategorieRebar, AdaptDalle.CategoriePtPreExecution, AdaptDalle.CategorieRebarPreExecution];
     public bool PeutDeposer(ClaimsPrincipal user) => false;
     public Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default) =>
         Task.FromResult<string?>("Les exports ADAPT se déposent par l'import, depuis le devis ou la fiche de la dalle.");

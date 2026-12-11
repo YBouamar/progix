@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "@/lib/auth";
+import { arriveePour } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -16,7 +17,8 @@ export default function LoginPage() {
   const [erreur, setErreur] = useState<{ titre: string; detail: string } | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
-  useEffect(() => { if (!loading && user) router.replace("/"); }, [loading, user, router]);
+  // Chaque fonction arrive sur sa page de travail.
+  useEffect(() => { if (!loading && user) router.replace(arriveePour(user)); }, [loading, user, router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,7 +26,6 @@ export default function LoginPage() {
     setEnvoi(true);
     try {
       await login(email.trim(), password);
-      router.replace("/");
     } catch (err) {
       const s = err instanceof ApiError ? err.status : 0;
       setErreur(

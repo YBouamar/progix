@@ -298,6 +298,63 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.ToTable("lignes", "devis");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.LignePreExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Emplacement")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("MontantHT")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<int>("Ordre")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PreExecutionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PrixM2")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("RatioActif")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
+
+                    b.Property<decimal>("RatioPassif")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("Surface")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PreExecutionId");
+
+                    b.ToTable("lignes_pre_execution", "devis");
+                });
+
             modelBuilder.Entity("Progix.Modules.Devis.Domain.ParametresDevis", b =>
                 {
                     b.Property<int>("Id")
@@ -320,6 +377,69 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("parametres", "devis");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.PreExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreePar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("DevisId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DevisNumero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("DevisVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Etat")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Forfait")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("ProjetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("SurfaceTotale")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("TotalHT")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ValideeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ValideePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjetId")
+                        .IsUnique();
+
+                    b.ToTable("pre_executions", "devis");
                 });
 
             modelBuilder.Entity("Progix.Modules.Devis.Domain.DevisEntete", b =>
@@ -404,6 +524,45 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Navigation("Systemes");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.LignePreExecution", b =>
+                {
+                    b.HasOne("Progix.Modules.Devis.Domain.PreExecution", null)
+                        .WithMany("Lignes")
+                        .HasForeignKey("PreExecutionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsMany("Progix.Modules.Devis.Domain.SystemeLigne", "Systemes", b1 =>
+                        {
+                            b1.Property<Guid>("LignePreExecutionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer");
+
+                            b1.Property<decimal>("Ancrages")
+                                .HasColumnType("numeric");
+
+                            b1.Property<decimal>("Gaine")
+                                .HasColumnType("numeric");
+
+                            b1.Property<int>("Torons")
+                                .HasColumnType("integer");
+
+                            b1.HasKey("LignePreExecutionId", "Id");
+
+                            b1.ToTable("lignes_pre_execution", "devis");
+
+                            b1.ToJson("Systemes");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LignePreExecutionId");
+                        });
+
+                    b.Navigation("Systemes");
+                });
+
             modelBuilder.Entity("Progix.Modules.Devis.Domain.ParametresDevis", b =>
                 {
                     b.OwnsMany("Progix.Modules.Devis.Domain.Echeance", "Echeances", b1 =>
@@ -469,6 +628,11 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                 {
                     b.Navigation("Evenements");
 
+                    b.Navigation("Lignes");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.PreExecution", b =>
+                {
                     b.Navigation("Lignes");
                 });
 #pragma warning restore 612, 618

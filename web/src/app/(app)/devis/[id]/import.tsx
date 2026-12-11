@@ -13,8 +13,12 @@ export type LigneImport = {
 };
 type Resultat = { fichier: string; colonnesIgnorees: string[]; lignes: LigneImport[] };
 
-/** Import Excel des dalles d'un devis : aperçu ligne par ligne, seules les lignes valides sont reportées dans le brouillon. */
-export function ImportDevis({ devisId, onClose, onImporter }: { devisId: string; onClose: () => void; onImporter: (lignes: LigneImport[]) => void }) {
+/**
+ * Import Excel des dalles d'un chiffrage (devis, ou pré-exécution avec `base`) : aperçu ligne par ligne,
+ * seules les lignes valides sont reportées dans la grille.
+ */
+export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: string; base?: string; onClose: () => void; onImporter: (lignes: LigneImport[]) => void }) {
+  const url = base ?? `/api/devis/${devisId}/import`;
   const [r, setR] = useState<Resultat | null>(null);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
@@ -24,7 +28,7 @@ export function ImportDevis({ devisId, onClose, onImporter }: { devisId: string;
     setEnvoi(true); setErreur(""); setR(null);
     const corps = new FormData(); corps.append("fichier", file);
     try {
-      const res = await fetch(`/api/devis/${devisId}/import`, { method: "POST", body: corps, credentials: "include" });
+      const res = await fetch(url, { method: "POST", body: corps, credentials: "include" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message ?? "Lecture du fichier impossible.");
       setR(data as Resultat);
@@ -38,11 +42,11 @@ export function ImportDevis({ devisId, onClose, onImporter }: { devisId: string;
     <Sheet open onOpenChange={(o) => !o && onClose()} title="Importer les dalles depuis Excel"
       description="Une ligne par dalle, reconnue par sa référence. Les colonnes des types d'ancrage sont reconnues par leur nom : S4 ancrages, S4 gaine (S1, S2, S3, S4, S7, S9, S12, S15).">
       <div className="flex flex-wrap items-center gap-2">
-        <a href={`/api/devis/${devisId}/import/modele`} className="inline-flex items-center gap-2 rounded-lg border border-bordure-forte bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-fond"><FileDown size={15} />Télécharger le modèle Excel</a>
+        <a href={`${url}/modele`} className="inline-flex items-center gap-2 rounded-lg border border-bordure-forte bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-fond"><FileDown size={15} />Télécharger le modèle Excel</a>
         <input ref={champ} type="file" accept=".xlsx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) lire(f); e.target.value = ""; }} />
         <Button variant="outline" disabled={envoi} onClick={() => champ.current?.click()}><Upload size={15} />{r ? "Changer de fichier" : "Choisir un fichier"}</Button>
       </div>
-      <p className="mt-2 text-[12px] text-attenue">Le modèle est prérempli avec les dalles de ce devis. La surface vient de la dalle et ne se modifie pas par l&apos;import.</p>
+      <p className="mt-2 text-[12px] text-attenue">Le modèle est prérempli avec les dalles de ce chiffrage. La surface vient de la dalle et ne se modifie pas par l&apos;import.</p>
       {erreur && <div role="alert" className="mt-3 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>}
       {r && (
         <>
@@ -67,7 +71,7 @@ export function ImportDevis({ devisId, onClose, onImporter }: { devisId: string;
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[12px] text-attenue">Les lignes en erreur ne sont pas importées. Corrigez le fichier puis rechargez-le, ou saisissez ces dalles à la main dans la grille. L&apos;import remplit le brouillon ; il reste à l&apos;enregistrer.</p>
+          <p className="mt-2 text-[12px] text-attenue">Les lignes en erreur ne sont pas importées. Corrigez le fichier puis rechargez-le, ou saisissez ces dalles à la main dans la grille. L&apos;import remplit la grille ; il reste à l&apos;enregistrer.</p>
         </>
       )}
       <div className="mt-4 flex justify-end gap-2">

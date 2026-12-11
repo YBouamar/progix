@@ -11,7 +11,7 @@ public static class SuppressionDalle
     public static string? Refus(Dalle d)
     {
         if (d.EtapesFaites > 0) return "des étapes du chantier sont déjà faites";
-        if (d.Adapt is not null) return "les fichiers ADAPT ont été importés";
+        if (d.Adapt is not null || d.AdaptPreExecution is not null) return "les fichiers ADAPT ont été importés";
         if (d.DessinateurId is not null) return "un dessinateur lui est affecté";
         if (d.EtudePlanifiee is not null || d.EtudeTermineeLe is not null) return "son étude est planifiée ou terminée";
         if (d.Conforme is not null) return "un avis de conformité a été donné";

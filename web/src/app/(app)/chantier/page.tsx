@@ -16,6 +16,8 @@ import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { DepensesProjet } from "../projets/[id]/depenses";
 import { useActualisation } from "@/lib/temps-reel";
+import { ChoixVue, useVue } from "@/components/colonnes";
+import { ParChantier } from "./par-chantier";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
@@ -55,6 +57,10 @@ function Chantier() {
     params.get("projet") && params.get("dalle") ? { projetId: params.get("projet")!, dalleId: params.get("dalle")! } : null);
   const [equipe, setEquipe] = useState<string | null>(null);
   const [depenses, setDepenses] = useState<Ligne | null>(null);
+  // Vue « par chantier » (un bloc par projet en cours) ou liste des dalles ; un état choisi affiche la liste.
+  const [vue, setVue] = useVue("chantier");
+  const [rev, setRev] = useState(0);
+  const parChantier = vue === "colonnes" && !etat;
 
   useEffect(() => {
     const t = setTimeout(() => { setQ((ancien) => { if (ancien !== saisie.trim()) setPage(1); return saisie.trim(); }); }, 300);
@@ -74,7 +80,7 @@ function Chantier() {
     }
   }, [page, etat, q, chef]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:EtapeDalle", "type:Affectation", "type:Dalle", "type:FicheTension", "type:FicheInjection", "type:FicheAutoControle", "type:Projet"], () => { charger(); }, { forcer: true });
+  useActualisation(["type:EtapeDalle", "type:Affectation", "type:Dalle", "type:FicheTension", "type:FicheInjection", "type:FicheAutoControle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -115,10 +121,14 @@ function Chantier() {
             <MapPinned size={15} />Régions
           </Link>
         )}
+        <span className={cn(!data?.peutAffecter && "md:ml-auto")}><ChoixVue vue={vue} onChange={setVue} libelles={["Par chantier", "Par dalle"]} /></span>
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
+      {parChantier && <ParChantier q={q} chef={chef} rev={rev} onSuivi={setSuivi} />}
+
+      {!parChantier && (<>
       {/* Téléphone : une carte par dalle ; le tableau reste pour les écrans larges. */}
       <ul className="space-y-2 md:hidden">
         {data?.items.map((l) => (
@@ -230,7 +240,9 @@ function Chantier() {
         </div>
       )}
 
-      {suivi && <SuiviDalle projetId={suivi.projetId} dalleId={suivi.dalleId} onClose={() => { setSuivi(null); charger(); }} onChange={() => charger()} />}
+      </>)}
+
+      {suivi && <SuiviDalle projetId={suivi.projetId} dalleId={suivi.dalleId} onClose={() => { setSuivi(null); charger(); setRev((r) => r + 1); }} onChange={() => charger()} />}
 
       {equipe && <ChefsDuProjet projetId={equipe} personnes={data?.chefs ?? []} onClose={() => { setEquipe(null); charger(); }} />}
 

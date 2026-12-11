@@ -24,12 +24,16 @@ public class SmtpOptions
 }
 
 /// <summary>Prépare le courriel et le confie à la file des tâches : il part même si l'action est déjà terminée, avec reprise en cas d'échec.</summary>
-public class NotificationsDirection(UserManager<AppUser> users, IBackgroundJobClient jobs, IConfiguration config) : INotificationsDirection
+public class NotificationsDirection(UserManager<AppUser> users, Progix.Modules.Identity.Infrastructure.HabilitationsService fonctions, IBackgroundJobClient jobs, IConfiguration config) : INotificationsDirection
 {
     public async Task SignalerAsync(string sujet, string titre, IReadOnlyList<KeyValuePair<string, string>> lignes, string? lien, CancellationToken ct = default)
     {
-        var directeurs = (await users.GetUsersInRoleAsync(Roles.Directeur))
-            .Where(u => u.IsActive && !string.IsNullOrWhiteSpace(u.Email)).Select(u => u.Email!).Distinct().ToList();
+        // Destinataires : les fonctions qui reçoivent les courriels de la direction.
+        var codes = (await fonctions.FonctionsAsync(ct)).Values.Where(f => f.Profil.Niveau(Droits.CourrielsDirection) > Droits.Aucun).Select(f => f.Code);
+        var directeurs = new List<string>();
+        foreach (var code in codes)
+            directeurs.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive && !string.IsNullOrWhiteSpace(u.Email)).Select(u => u.Email!));
+        directeurs = directeurs.Distinct().ToList();
         if (directeurs.Count == 0) return;
         var url = string.IsNullOrWhiteSpace(lien) ? null : (config["App:PublicUrl"] ?? "").TrimEnd('/') + lien;
         jobs.Enqueue<EnvoiCourriel>(e => e.EnvoyerAsync(directeurs, "PROGIX · " + sujet, Html(titre, lignes, url), Texte(titre, lignes, url)));

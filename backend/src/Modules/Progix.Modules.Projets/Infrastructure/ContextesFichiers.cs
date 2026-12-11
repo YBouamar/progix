@@ -39,11 +39,12 @@ public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
 /// <summary>Plans d'exécution : réservés aux dessinateurs et à leur chef, sur la dernière version de la dalle.</summary>
 public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
 {
-    public static readonly string[] Roles = [SharedKernel.Roles.Dessinateur, SharedKernel.Roles.DessinateurChef, SharedKernel.Roles.Directeur, SharedKernel.Roles.ChefProjet];
+    /// <summary>Dépôt des plans : ceux qui modifient l'exécution des dalles.</summary>
+    public static bool PeutDeposerPlans(ClaimsPrincipal user) => user.Peut(Droits.Execution, Droits.Modification);
 
     public string Contexte => VersionPlan.Contexte;
     public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY];
-    public bool PeutDeposer(ClaimsPrincipal user) => Roles.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => PeutDeposerPlans(user);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -69,8 +70,7 @@ public abstract class FichiersEtape(ProjetsDbContext db) : IContexteFichiers
     protected abstract int Etape(string? categorie);
 
     public bool PeutDeposer(ClaimsPrincipal user) =>
-        user.IsInRole(SharedKernel.Roles.Directeur) || user.IsInRole(SharedKernel.Roles.ChefProjet)
-        || EtapesConcernees.SelectMany(n => Etapes.Get(n).Roles).Any(user.IsInRole);
+        EtapesConcernees.Any(n => user.Peut(Droits.Etape(n)));
 
     protected abstract int[] EtapesConcernees { get; }
 
@@ -109,7 +109,7 @@ public class FichiersRapport(ProjetsDbContext db) : IContexteFichiers
     public string Contexte => Nom;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) =>
-        user.IsInRole(SharedKernel.Roles.Directeur) || user.IsInRole(SharedKernel.Roles.ChefProjet) || Etapes.Get(NumeroEtape).Roles.Any(user.IsInRole);
+        user.Peut(Droits.Etape(NumeroEtape));
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -130,7 +130,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => EtudeDalle.Contexte;
     public IReadOnlyList<string> Categories => EtudeDalle.Pieces.Select(p => p.Code).ToArray();
-    public bool PeutDeposer(ClaimsPrincipal user) => EtudeDalle.RolesVue.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.Etudes);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -147,7 +147,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
         if (await RefusAsync(cibleId, categorie, ct) is { } refus) return refus;
         var id = user.UserId();
         var affecte = await db.AffectationsEtude.AsNoTracking().AnyAsync(a => a.DalleId == cibleId && a.UserId == id && a.Fin == null, ct);
-        return EtudeDalle.RefusDeposer(EtudeDalle.RolesAffectation.Any(user.IsInRole), affecte);
+        return EtudeDalle.RefusDeposer(user.Peut(Droits.EtudesAffectation), affecte);
     }
 }
 

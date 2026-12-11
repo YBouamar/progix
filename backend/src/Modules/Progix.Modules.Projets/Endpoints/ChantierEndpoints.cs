@@ -20,8 +20,8 @@ public static class ChantierEndpoints
 
     public record AffecterInput(Guid UserId);
 
-    private static bool Voit(ClaimsPrincipal u) => ChantierDalle.RolesVue.Any(u.IsInRole);
-    private static bool Responsable(ClaimsPrincipal u) => ChantierDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Voit(ClaimsPrincipal u) => u.Peut(Droits.Chantier);
+    private static bool Responsable(ClaimsPrincipal u) => u.Peut(Droits.ChantierAffectation);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -96,7 +96,7 @@ public static class ChantierEndpoints
                     };
                 }),
                 total, page = n, pageSize = parPage, compteurs,
-                chefs = responsable ? (await users.ParRolesAsync(ChantierDalle.RolesChef)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }) : null,
+                chefs = responsable ? (await users.ParQualiteAsync(Droits.QualiteChefChantier)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }) : null,
                 peutAffecter = responsable,
             });
         });
@@ -112,7 +112,7 @@ public static class ChantierEndpoints
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projetId);
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
-            var personne = (await users.ParRolesAsync(ChantierDalle.RolesChef)).FirstOrDefault(x => x.Id == input.UserId);
+            var personne = (await users.ParQualiteAsync(Droits.QualiteChefChantier)).FirstOrDefault(x => x.Id == input.UserId);
             if (personne is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas un chef de chantier actif.");
             if (!await db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.Fonction == Fonctions.ChefChantier && a.UserId == input.UserId && a.Fin == null))
             {

@@ -30,7 +30,7 @@ public static class FacturesEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/factures").WithTags("Facturation").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api/factures").WithTags("Facturation").RequireAuthorization().Exige(Droits.Factures);
 
         g.MapGet("/", async (FacturationDbContext db, string? statut, Guid? projetId, int? annee, string? q, int page = 1, int pageSize = 20) =>
         {

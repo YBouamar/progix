@@ -22,11 +22,14 @@ public record PartenaireIdentite(Guid Id, string Nom, string Nature, string? Adr
 /// <summary>Accès en lecture aux utilisateurs pour les autres modules.</summary>
 public interface IUtilisateursLookup
 {
-    /// <summary>Utilisateurs actifs ayant l'un des rôles demandés, triés par nom.</summary>
-    Task<IReadOnlyList<UtilisateurFiche>> ParRolesAsync(IEnumerable<string> roles, CancellationToken ct = default);
+    /// <summary>Utilisateurs actifs dont la fonction a la qualité demandée (ingénieur, dessinateur, chef de chantier...), triés par nom.</summary>
+    Task<IReadOnlyList<UtilisateurFiche>> ParQualiteAsync(string qualite, CancellationToken ct = default);
 
-    /// <summary>Personnes ayant l'un des rôles demandés, comptes désactivés compris, avec leurs dates d'arrivée et de départ.</summary>
-    Task<IReadOnlyList<Presence>> PresencesAsync(IEnumerable<string> roles, CancellationToken ct = default);
+    /// <summary>Personnes dont la fonction a la qualité demandée, comptes désactivés compris, avec leurs dates d'arrivée et de départ.</summary>
+    Task<IReadOnlyList<Presence>> PresencesParQualiteAsync(string qualite, CancellationToken ct = default);
+
+    /// <summary>Utilisateurs actifs dont la fonction a la fonctionnalité au niveau demandé (l'accès complet compris).</summary>
+    Task<IReadOnlyList<UtilisateurFiche>> AvecDroitAsync(string fonctionnalite, int niveau = Droits.Consultation, CancellationToken ct = default);
 
     /// <summary>Vérifie le mot de passe d'un utilisateur, pour les signatures.</summary>
     Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse);
@@ -292,7 +295,7 @@ public interface IFichesChantier
 /// <param name="Lignes">Lignes du tableau ; une ligne d'une seule cellule est un titre de section.</param>
 public record FicheChantier(string Type, string Titre, Guid DalleId, Guid ProjetId, string Reference, string Emplacement, int Etape, bool Figee, string? FaitPar, DateTime? FaitLe,
     string? Remarque, IReadOnlyList<KeyValuePair<string, string>> Entete, IReadOnlyList<string> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes,
-    IReadOnlyList<KeyValuePair<string, string>> Synthese, string? ClientNom, string? ClientSignature, IReadOnlyList<string> RolesSignature);
+    IReadOnlyList<KeyValuePair<string, string>> Synthese, string? ClientNom, string? ClientSignature, string DroitSignature);
 
 /// <summary>Factures non soldées d'un projet, pour le rappel de paiement avant l'injection.</summary>
 public interface IEncoursProjet

@@ -41,7 +41,7 @@ public static class ProjetPartenairesEndpoints
             }
             await db.SaveChangesAsync();
             return Results.Ok(await Liste(id, db, partenaires));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.EquipeProjet, Droits.Modification);
     }
 
     private static async Task<object> Liste(Guid id, ProjetsDbContext db, IPartenairesLookup partenaires)

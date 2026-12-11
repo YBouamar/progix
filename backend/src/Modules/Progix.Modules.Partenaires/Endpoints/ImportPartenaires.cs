@@ -35,7 +35,7 @@ public static class ImportPartenaires
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/partenaires/import").WithTags("Clients et partenaires").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api/partenaires/import").WithTags("Clients et partenaires").RequireAuthorization().Exige(Droits.Clients, Droits.Modification);
 
         g.MapGet("/trame.xlsx", () => Results.File(Trame(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "trame-clients-partenaires.xlsx"));
 

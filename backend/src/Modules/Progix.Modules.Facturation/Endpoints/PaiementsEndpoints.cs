@@ -26,7 +26,7 @@ public static class PaiementsEndpoints
         {
             var projet = await projets.ProjetAsync(id, avecDalles: true);
             return projet is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, devis, user));
-        }).RequireAuthorization(Policies.Devis);
+        }).Exige(Droits.Paiements);
 
         g.MapGet("/especes", async (Guid id, DateOnly date, FacturationDbContext db, IProjetsLookup projets) =>
         {
@@ -34,7 +34,7 @@ public static class PaiementsEndpoints
             if (projet is null) return Results.NotFound();
             var deja = await EncaissementsEndpoints.EspecesDuMois(db, projet.ClientId, date);
             return Results.Ok(new { plafond = EncaissementsEndpoints.PlafondEspeces, deja, disponible = Math.Max(0, EncaissementsEndpoints.PlafondEspeces - deja) });
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Paiements, Droits.Modification);
 
         g.MapPost("/paiements", async (Guid id, PaiementInput input, FacturationDbContext db, IProjetsLookup projets, IDevisLookup devis, IPartenairesLookup partenaires,
             IUtilisateursLookup users, ClaimsPrincipal user, INotificationsDirection notifications, ILoggerFactory logs) =>
@@ -101,7 +101,7 @@ public static class PaiementsEndpoints
             }
             catch (Exception ex) { logs.CreateLogger("Notifications").LogWarning(ex, "Courriel de paiement non préparé pour le reçu {Recu}", e.NumeroRecu); }
             return Results.Ok(new { recuId = e.Id, vue = await Vue(db, projet, devis, user) });
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Paiements, Droits.Modification);
 
         // Remboursement d'un trop-perçu sur une dalle : payée au-delà de son montant TTC, après un avoir par exemple.
         g.MapPost("/remboursements", async (Guid id, RemboursementInput input, FacturationDbContext db, IProjetsLookup projets, IDevisLookup devis, IPartenairesLookup partenaires,
@@ -137,7 +137,7 @@ public static class PaiementsEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Ok(new { recuId = e.Id, vue = await Vue(db, projet, devis, user) });
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Paiements, Droits.Modification);
     }
 
     private static Encaissement Nouveau(ProjetResume projet, PartenaireLegal client, DateOnly date, string mode, decimal montant, string? reference, string? banque, ClaimsPrincipal user) => new()
@@ -156,8 +156,8 @@ public static class PaiementsEndpoints
         var paye = dalles.Sum(d => d.Paye);
         return new
         {
-            peutSaisir = !projet.Supprime && Policies.RolesCommercial.Any(user.IsInRole),
-            peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole),
+            peutSaisir = !projet.Supprime && user.Peut(Droits.Paiements, Droits.Modification),
+            peutAnnuler = user.Peut(Droits.EncaissementsAnnulation),
             plafondEspeces = EncaissementsEndpoints.PlafondEspeces,
             totaux = new { montantTTC = du, avoirs = dalles.Sum(d => d.Avoirs), paye, effetsEnAttente = dalles.Sum(d => d.EffetsEnAttente), reste = dalles.Sum(d => d.Reste), taux = du > 0 ? Math.Round(paye / du * 100m, 1) : (decimal?)null },
             dalles = dalles.Select(d => new

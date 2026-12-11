@@ -1,8 +1,4 @@
 using System.Security.Claims;
-using Progix.Modules.Devis.Endpoints;
-using Progix.Modules.Facturation.Endpoints;
-using Progix.Modules.Projets.Domain;
-using Progix.Modules.Projets.Endpoints;
 using Progix.SharedKernel;
 
 namespace Progix.Tests.Noyau;
@@ -55,34 +51,55 @@ public class DroitsTests
     [Fact]
     public void Les_actions_reprennent_les_anciennes_listes_de_roles()
     {
-        Equivalent(Droits.DevisRelecture, DevisEtatsEndpoints.PeutRevoir);
-        Equivalent(Droits.DevisValidation, DevisEtatsEndpoints.PeutSigner);
-        Equivalent(Droits.CommandePreparation, CommandesEndpoints.PeutPreparer);
-        Equivalent(Droits.CommandeReception, CommandesEndpoints.PeutRecevoir);
-        Equivalent(Droits.CommandeAnnulation, CommandesEndpoints.PeutAnnuler);
-        Equivalent(Droits.EncaissementsAnnulation, Parmi(EncaissementsEndpoints.RolesAnnulation));
-        Equivalent(Droits.AvoirsAnnulation, Parmi(AvoirsEndpoints.RolesAnnulation));
-        Equivalent(Droits.ContratsAnnulation, Parmi(EncaissementsEndpoints.RolesAnnulation));
-        Equivalent(Droits.Attestations, Parmi(CourriersEndpoints.RolesAttestation));
-        Equivalent(Droits.Conformite, Parmi(RepartitionEndpoints.RolesConformite));
-        Equivalent(Droits.EtudesAffectation, Parmi(EtudeDalle.RolesAffectation));
-        Equivalent(Droits.ExecutionAffectation, Parmi(ExecutionDalle.RolesAffectation));
-        Equivalent(Droits.ChantierAffectation, Parmi(ChantierDalle.RolesAffectation));
-        Equivalent(Droits.Adapt, Parmi(DallesEndpoints.RolesAdapt));
-        Equivalent(Droits.ProjetsSuppression, Parmi(Policies.RolesSuppressionProjet));
-        Equivalent(Droits.ProjetsEntite, Parmi(Policies.RolesChangementEntite));
-        Equivalent(Droits.Montants, Parmi(Policies.RolesDevis));
-        // Dépenses : la saisie couvre le bureau et le chantier (le chantier passait par son propre menu) ; la consultation, les autres fonctions du module.
-        Equivalent(Droits.Depenses, p => Parmi(DepensesDalleEndpoints.RolesSaisie)(p) || Habilitations.ParDefaut(p.FindFirstValue(ClaimTypes.Role)!, Habilitations.Depenses) > 0);
-        foreach (var role in Tous.Where(r => r != Roles.Directeur))
-            Assert.Equal(DepensesDalleEndpoints.RolesSaisie.Contains(role), Droits.Origine(role).Niveau(Droits.Depenses) >= Droits.Modification);
+        Equivalent(Droits.DevisRelecture, Parmi(AnciennesRegles.DevisRelecture));
+        Equivalent(Droits.DevisValidation, Parmi(AnciennesRegles.DevisValidation));
+        Equivalent(Droits.DevisRejet, Parmi(AnciennesRegles.DevisRejet));
+        Equivalent(Droits.CommandeSaisie, Parmi(AnciennesRegles.CommandeSaisie));
+        Equivalent(Droits.CommandePreparation, Parmi(AnciennesRegles.CommandePreparation));
+        Equivalent(Droits.CommandeReception, Parmi(AnciennesRegles.CommandeReception));
+        Equivalent(Droits.CommandeAnnulation, Parmi(AnciennesRegles.CommandeAnnulation));
+        foreach (var f in new[] { Droits.EncaissementsAnnulation, Droits.AvoirsAnnulation, Droits.ContratsAnnulation, Droits.CourriersAnnulation, Droits.DepensesAnnulation })
+            Equivalent(f, Parmi(AnciennesRegles.Annulation));
+        Equivalent(Droits.Attestations, Parmi(AnciennesRegles.Attestation));
+        Equivalent(Droits.Conformite, Parmi(AnciennesRegles.Conformite));
+        Equivalent(Droits.EtudesAffectation, Parmi(AnciennesRegles.EtudesAffectation));
+        Equivalent(Droits.ExecutionAffectation, Parmi(AnciennesRegles.ExecutionAffectation));
+        Equivalent(Droits.ChantierAffectation, Parmi(AnciennesRegles.ChantierAffectation));
+        Equivalent(Droits.Adapt, Parmi(AnciennesRegles.Adapt));
+        Equivalent(Droits.ProjetsSuppression, Parmi(AnciennesRegles.SuppressionProjet));
+        Equivalent(Droits.ProjetsEntite, Parmi(AnciennesRegles.ChangementEntite));
+        Equivalent(Droits.Montants, Parmi(AnciennesRegles.VoitMontants));
+        Equivalent(Droits.ValidationTechnique, Parmi(AnciennesRegles.ValidationTechnique));
+        Equivalent(Droits.ValidationAdministrative, Parmi(AnciennesRegles.ValidationAdministrative));
+        Equivalent(Droits.ValidationChantier, Parmi(AnciennesRegles.ValidationChantier));
+        Equivalent(Droits.FichiersSuppression, Parmi(AnciennesRegles.FichiersSuppression));
+        Equivalent(Droits.EtapeDeverrouillage, Parmi(AnciennesRegles.Direction));
+        Equivalent(Droits.ParametresTension, Parmi(AnciennesRegles.Direction));
+        // Écrans et saisies réservés à une liste de fonctions.
+        Equivalent(Droits.Etudes, Parmi(AnciennesRegles.EtudesVue));
+        Equivalent(Droits.Execution, Parmi(AnciennesRegles.ExecutionVue));
+        Equivalent(Droits.Chantier, Parmi(AnciennesRegles.ChantierVue));
+        Equivalent(Droits.AutoControle, Parmi(AnciennesRegles.AutoControle));
+        Equivalent(Droits.Logistique, Parmi(AnciennesRegles.LogistiqueModule));
+        Equivalent(Droits.Personnel, Parmi(AnciennesRegles.Personnel));
+        Equivalent(Droits.Courriers, Parmi(AnciennesRegles.Courriers));
+        foreach (var f in new[] { Droits.Tresorerie, Droits.Factures, Droits.Livraisons, Droits.TableauDirection })
+            Equivalent(f, Parmi(AnciennesRegles.Commercial));
+        foreach (var role in Tous)
+        {
+            var p = Personne(role);
+            Assert.Equal(AnciennesRegles.DevisEcriture.Contains(role), p.Peut(Droits.Devis, Droits.Modification));
+            Assert.Equal(AnciennesRegles.Plans.Contains(role), p.Peut(Droits.Execution, Droits.Modification));
+            Assert.Equal(AnciennesRegles.SaisieDepenses.Contains(role), p.Peut(Droits.Depenses, Droits.Modification));
+            Assert.Equal(AnciennesRegles.Commercial.Contains(role), p.Peut(Droits.Paiements, Droits.Modification));
+        }
     }
 
     [Fact]
     public void Chaque_etape_du_chantier_reprend_ses_fonctions_plus_la_direction()
     {
-        foreach (var e in Etapes.All)
-            Equivalent(Droits.Etape(e.Numero), Parmi([.. e.Roles, .. Policies.RolesDirection]));
+        for (var n = 1; n <= 11; n++)
+            Equivalent(Droits.Etape(n), Parmi([.. AnciennesRegles.Etapes[n - 1], .. AnciennesRegles.Direction]));
     }
 
     [Fact]
@@ -111,6 +128,13 @@ public class DroitsTests
         Assert.True(Personne(Roles.IngenieurChef).AQualite(Droits.QualiteIngenieur));
         Assert.False(Personne(Roles.ChefProjet).AQualite(Droits.QualiteIngenieur));
         Assert.True(Personne(Roles.ChefChantier).SeulementAffectations());
+        foreach (var role in Tous)
+        {
+            var p = Personne(role);
+            Assert.Equal(AnciennesRegles.Ingenieurs.Contains(role), p.AQualite(Droits.QualiteIngenieur));
+            Assert.Equal(AnciennesRegles.Dessinateurs.Contains(role), p.AQualite(Droits.QualiteDessinateur));
+            Assert.Equal(AnciennesRegles.Affectes.Contains(role) || role == Roles.AgentCommercial, p.SeulementAffectations());
+        }
         Assert.False(Personne(Roles.ResponsableChantier).SeulementAffectations());
         Assert.Equal("/chantier", Droits.Origine(Roles.ChefRegion).PageArrivee);
         Assert.Null(Droits.Origine(Roles.ResponsableAdministratif).PageArrivee);

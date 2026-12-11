@@ -15,9 +15,6 @@ public record CategoriesInput(List<CategorieInput>? Categories);
 
 public static class DepensesDalleEndpoints
 {
-    /// <summary>Saisie d'une dépense de dalle : bureau et chantier.</summary>
-    public static readonly string[] RolesSaisie =
-        [Roles.Administrateur, Roles.ResponsableAdministratif, Roles.ChefChantier, Roles.ChefRegion, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -25,7 +22,7 @@ public static class DepensesDalleEndpoints
         param.MapGet("/", async (FacturationDbContext db, ClaimsPrincipal user) => Results.Ok(await Parametres(db, user)));
         param.MapPut("/", async (CategoriesInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!Policies.RolesCommercial.Any(user.IsInRole)) return Results.Forbid();
+            if (!PeutParametrer(user)) return Results.Forbid();
             var liste = (input.Categories ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Libelle)).ToList();
             if (liste.GroupBy(c => c.Libelle!.Trim().ToUpperInvariant()).Any(x => x.Count() > 1)) return Conflit("Une catégorie figure deux fois dans la liste.");
             var existantes = await db.CategoriesDepense.ToListAsync();
@@ -45,7 +42,8 @@ public static class DepensesDalleEndpoints
 
         g.MapGet("/", async (Guid id, FacturationDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
-            var commercial = Policies.RolesCommercial.Any(user.IsInRole);
+            // Le facturé et l'encaissé accompagnent la liste pour qui voit les factures.
+            var commercial = user.Peut(Droits.Factures);
             var saisie = await PeutSaisir(user, id, projets);
             if (!commercial && !saisie) return Results.Forbid();
             var projet = await projets.ProjetAsync(id, true);
@@ -65,7 +63,7 @@ public static class DepensesDalleEndpoints
             }
             return Results.Ok(new
             {
-                peutSaisir = saisie && !projet.Supprime, peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole), total, synthese,
+                peutSaisir = saisie && !projet.Supprime, peutAnnuler = user.Peut(Droits.DepensesAnnulation), total, synthese,
                 categories = await db.CategoriesDepense.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Ordre).Select(c => c.Libelle).ToListAsync(),
                 dalles = projet.Dalles.Select(d => new
                 {
@@ -105,13 +103,16 @@ public static class DepensesDalleEndpoints
         });
     }
 
-    /// <summary>Un chef de chantier ne saisit que sur les projets auxquels il est affecté ; un chef de région, sur ceux des chefs de chantier de sa région.</summary>
+    /// <summary>Saisie : une personne limitée à ses affectations (chef de chantier, chef de région) ne saisit que sur les chantiers qu'elle suit.</summary>
     private static async Task<bool> PeutSaisir(ClaimsPrincipal user, Guid projetId, IProjetsLookup projets) =>
-        RolesSaisie.Any(user.IsInRole) && (!(user.IsInRole(Roles.ChefChantier) || user.IsInRole(Roles.ChefRegion)) || await projets.AccesChantierAsync(projetId, user.UserId()));
+        user.Peut(Droits.Depenses, Droits.Modification) && (!user.SeulementAffectations() || await projets.AccesChantierAsync(projetId, user.UserId()));
+
+    /// <summary>Catégories de dépense : paramétrage général, pour qui gère aussi les dépenses.</summary>
+    private static bool PeutParametrer(ClaimsPrincipal user) => user.Peut(Droits.Parametrage, Droits.Modification) && user.Peut(Droits.Depenses, Droits.Modification);
 
     private static async Task<object> Parametres(FacturationDbContext db, ClaimsPrincipal user) => new
     {
-        modifiable = Policies.RolesCommercial.Any(user.IsInRole),
+        modifiable = PeutParametrer(user),
         categories = await db.CategoriesDepense.AsNoTracking().OrderBy(c => c.Ordre).Select(c => new { id = c.Id, libelle = c.Libelle, actif = c.Actif }).ToListAsync(),
     };
 

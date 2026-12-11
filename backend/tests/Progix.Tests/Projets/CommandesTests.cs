@@ -20,7 +20,7 @@ public class CommandesTests
 
     private static TendonInput T(string n, int torons, string sens, decimal l, int a = 2) => new(n, torons, sens, l, a);
 
-    private static ClaimsPrincipal Role(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
+    private static ClaimsPrincipal Role(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role), .. Droits.Revendications(Droits.Origine(role))], "test"));
 
     [Fact]
     public void Etats_de_la_commande_initiale_et_des_complements()
@@ -106,8 +106,8 @@ public class CommandesTests
     [Fact]
     public void Le_menu_chantier_peut_declarer_la_reception_d_une_commande()
     {
-        var (module, projet) = Habilitations.Alternative($"/api/projets/{Guid.NewGuid()}/dalles/{Guid.NewGuid()}/commandes/{Guid.NewGuid()}/etat")!.Value;
-        Assert.Equal(Habilitations.Chantier, module);
-        Assert.NotEqual(Guid.Empty, projet);
+        var chemin = $"/api/projets/{Guid.NewGuid()}/dalles/{Guid.NewGuid()}/commandes/{Guid.NewGuid()}/etat";
+        Assert.True(ControleDroits.EstSuiviDeChantier(chemin));
+        Assert.NotNull(ControleDroits.ProjetVise(chemin));
     }
 }

@@ -10,6 +10,13 @@ namespace Progix.SharedKernel;
 /// </summary>
 public static class Droits
 {
+    /// <summary>
+    /// Version du catalogue : une fonction reprise avec une version antérieure est reprise de nouveau au démarrage,
+    /// tant que l'écran des fonctions n'existe pas (aucun réglage fait à la main ne peut être perdu).
+    /// 2 : catalogue ajusté à l'accès réellement en vigueur lors du remplacement des contrôles par rôle.
+    /// </summary>
+    public const int VersionCatalogue = 2;
+
     public const int Aucun = 0;
     public const int Consultation = 1;
     public const int Modification = 2;
@@ -66,11 +73,11 @@ public static class Droits
 
     // Codes des fonctionnalités, utilisés par les contrôles.
     public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
-        ProjetsBlocage = "projets_blocage", ProjetsEntite = "projets_entite", ProjetsEntiteLibre = "projets_entite_libre", Dalles = "dalles", Adapt = "adapt",
+        ProjetsBlocage = "projets_blocage", TableauDirection = "tableau_direction", ProjetsEntite = "projets_entite", ProjetsEntiteLibre = "projets_entite_libre", Dalles = "dalles", Adapt = "adapt",
         EquipeProjet = "equipe_projet", Forfaits = "forfaits", TypesConstruction = "types_construction", Niveaux = "niveaux", Commerciaux = "commerciaux";
     public const string Montants = "montants", Clients = "clients", Devis = "devis", DevisRelecture = "devis_relecture", DevisValidation = "devis_validation",
         DevisRejet = "devis_rejet", DevisParametres = "devis_parametres", PreExecution = "pre_execution", PreExecutionValidation = "pre_execution_validation";
-    public const string Contrats = "contrats", ContratsAnnulation = "contrats_annulation", Courriers = "courriers", CourriersAnnulation = "courriers_annulation",
+    public const string Contrats = "contrats", ContratsSignes = "contrats_signes", ContratsAnnulation = "contrats_annulation", Courriers = "courriers", CourriersAnnulation = "courriers_annulation",
         Attestations = "attestations", Livraisons = "livraisons", Factures = "factures", AvoirsAnnulation = "avoirs_annulation", Paiements = "paiements",
         EncaissementsAnnulation = "encaissements_annulation", Depenses = "depenses", DepensesAnnulation = "depenses_annulation", Tresorerie = "tresorerie", Entites = "entites";
     public const string Etudes = "etudes", EtudesAffectation = "etudes_affectation", ChargeIngenieurs = "charge_ingenieurs", Conformite = "conformite",
@@ -106,11 +113,13 @@ public static class Droits
     /// <summary>Catalogue des fonctionnalités, dans l'ordre de l'écran des droits.</summary>
     public static readonly IReadOnlyList<Fonctionnalite> Catalogue =
     [
-        N(Projets, "Projets : liste et fiche", GroupeProjets, Consultation, Habilitations.Projets, C(CP, RA, ADM, COM, IC, ING, DC, DES, RL)),
+        // Projets : la consultation ouvre la liste et les fiches ; la modification, les éléments du projet qui n'ont pas leur propre fonctionnalité.
+        N(Projets, "Projets : liste, fiches et éléments du projet", GroupeProjets, Modification, Habilitations.Projets, M(CP, RA, ADM, COM, IC, ING, DC, DES, RL)),
         N(ProjetsFiche, "Fiche du projet : création et modification", GroupeProjets, Modification, Habilitations.GestionProjets, M(CP, RA, ADM, IC, ING)),
         A(ProjetsSuppression, "Supprimer un projet non engagé", GroupeProjets, Habilitations.GestionProjets, CP, IC, ING),
         A(ProjetsSuppressionEngage, "Supprimer un projet engagé, restaurer un projet", GroupeProjets, Habilitations.GestionProjets, CP),
         A(ProjetsBlocage, "Bloquer et débloquer un projet", GroupeProjets, Habilitations.GestionProjets),
+        N(TableauDirection, "Tableau de bord de la direction (statuts, blocages, validations attendues)", GroupeProjets, Consultation, Habilitations.Tresorerie, C(CP, RA, ADM)),
         A(ProjetsEntite, "Changer d'entité (avant contrat signé et chantier commencé)", GroupeProjets, Habilitations.GestionProjets, CP, RA, IC, ING),
         A(ProjetsEntiteLibre, "Changer d'entité sans condition", GroupeProjets, Habilitations.GestionProjets, CP, RA),
         N(Dalles, "Dalles du projet", GroupeProjets, Suppression, Habilitations.Dalles, S(CP, RA, ADM, IC, ING)),
@@ -127,11 +136,13 @@ public static class Droits
         A(DevisRelecture, "Relecture interne d'un devis", GroupeCommercial, Habilitations.Devis, CP),
         A(DevisValidation, "Valider un devis (accord du client) et le signer", GroupeCommercial, Habilitations.Devis, CP, RA),
         A(DevisRejet, "Rejeter un devis", GroupeCommercial, Habilitations.Devis, CP, RA),
-        N(DevisParametres, "Paramètres des devis (validité, modalités, échéances)", GroupeCommercial, Modification, Habilitations.Devis, M(CP, RA)),
+        // Le responsable administratif était prévu dans le code, mais le paramétrage général le bloquait : il ne l'avait pas en pratique.
+        N(DevisParametres, "Paramètres des devis (validité, modalités, échéances)", GroupeCommercial, Modification, Habilitations.Parametrage, M(CP)),
         N(PreExecution, "Pré-exécution", GroupeCommercial, Modification, Habilitations.Devis, M(CP, RA, IC, ING), C(ADM)),
         A(PreExecutionValidation, "Valider et rouvrir une pré-exécution", GroupeCommercial, Habilitations.Devis, CP, RA, IC, ING),
 
         N(Contrats, "Contrats", GroupeFinances, Modification, Habilitations.Contrats, M(CP, RA, ADM, IC, ING)),
+        A(ContratsSignes, "Déposer le contrat signé du client", GroupeFinances, Habilitations.Contrats, CP, RA, ADM),
         A(ContratsAnnulation, "Annuler un contrat", GroupeFinances, Habilitations.Contrats, CP, RA),
         N(Courriers, "Courriers", GroupeFinances, Modification, Habilitations.Courriers, M(CP, RA, ADM, IC, ING)),
         A(CourriersAnnulation, "Annuler un courrier", GroupeFinances, Habilitations.Courriers, CP, RA),
@@ -141,10 +152,12 @@ public static class Droits
         A(AvoirsAnnulation, "Annuler un avoir", GroupeFinances, Habilitations.Facturation, CP, RA),
         N(Paiements, "Paiements et encaissements", GroupeFinances, Modification, Habilitations.Paiements, M(CP, RA, ADM), C(IC, ING)),
         A(EncaissementsAnnulation, "Annuler un paiement ou un encaissement", GroupeFinances, Habilitations.Paiements, CP, RA),
-        N(Depenses, "Dépenses", GroupeFinances, Modification, Habilitations.Depenses, M(CP, RA, ADM, RC, CC, CR), C(COM, IC, ING, DC, DES, RL)),
+        // Dépenses de dalle : la liste n'était ouverte qu'à ceux qui saisissent ou voient la facturation.
+        N(Depenses, "Dépenses de dalle", GroupeFinances, Modification, Habilitations.Depenses, M(CP, RA, ADM, RC, CC, CR)),
         A(DepensesAnnulation, "Annuler une dépense", GroupeFinances, Habilitations.Depenses, CP, RA),
-        N(Tresorerie, "Trésorerie", GroupeFinances, Consultation, Habilitations.Tresorerie, C(CP, RA, ADM)),
-        N(Entites, "Entités (sociétés émettrices)", GroupeFinances, Modification, Habilitations.Parametrage, M(CP, RA)),
+        N(Tresorerie, "Trésorerie et dépenses générales", GroupeFinances, Modification, Habilitations.Tresorerie, M(CP, RA, ADM)),
+        // Même cas que les paramètres des devis : le responsable administratif ne les modifiait pas en pratique.
+        N(Entites, "Entités (sociétés émettrices)", GroupeFinances, Modification, Habilitations.Parametrage, M(CP)),
 
         N(Etudes, "Études des dalles", GroupeTechnique, Modification, Habilitations.Etude, M(CP, IC, ING)),
         A(EtudesAffectation, "Affecter les ingénieurs", GroupeTechnique, Habilitations.Etude, CP, IC),
@@ -152,7 +165,8 @@ public static class Droits
         A(Conformite, "Donner l'avis de conformité", GroupeTechnique, Habilitations.RepartitionIngenieurs, CP, RA),
         N(Execution, "Exécution des dalles (plans EXE et MODIF)", GroupeTechnique, Modification, Habilitations.Execution, M(CP, DC, DES)),
         A(ExecutionAffectation, "Affecter les dessinateurs", GroupeTechnique, Habilitations.Execution, CP, DC),
-        N(PerformanceDessinateurs, "Performance des dessinateurs", GroupeTechnique, Consultation, Habilitations.PerformanceDessinateurs, C(CP, DC)),
+        // La modification règle les paramètres de l'évaluation des dessinateurs.
+        N(PerformanceDessinateurs, "Performance des dessinateurs", GroupeTechnique, Modification, Habilitations.PerformanceDessinateurs, M(CP), C(DC)),
         N(PerformanceIngenieurs, "Performance des ingénieurs", GroupeTechnique, Consultation, Habilitations.PerformanceIngenieurs, C(CP, IC)),
 
         N(Chantier, "Suivi des chantiers", GroupeChantier, Modification, Habilitations.Chantier, M(CP, RC, CC, CR)),

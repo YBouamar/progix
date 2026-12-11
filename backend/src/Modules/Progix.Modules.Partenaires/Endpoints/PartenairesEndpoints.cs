@@ -94,7 +94,7 @@ public static class PartenairesEndpoints
             db.Partenaires.Add(p);
             await db.SaveChangesAsync();
             return Results.Created($"/api/partenaires/{p.Id}", ToDetail(p));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Clients, Droits.Modification);
 
         g.MapPut("/{id:guid}", async (Guid id, PartenaireInput input, PartenairesDbContext db) =>
         {
@@ -113,7 +113,7 @@ public static class PartenairesEndpoints
             await db.SaveChangesAsync();
             var frais = await db.Partenaires.AsNoTracking().Include(x => x.Contacts).FirstAsync(x => x.Id == id);
             return Results.Ok(ToDetail(frais));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Clients, Droits.Modification);
 
         g.MapPost("/{id:guid}/archive", async (Guid id, bool archive, PartenairesDbContext db) =>
         {
@@ -123,7 +123,7 @@ public static class PartenairesEndpoints
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.NoContent();
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Clients, Droits.Modification);
     }
 
     internal static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

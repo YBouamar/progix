@@ -18,7 +18,7 @@ public static class LivraisonsEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/livraisons").WithTags("Livraisons").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api/livraisons").WithTags("Livraisons").RequireAuthorization().Exige(Droits.Livraisons);
 
         g.MapGet("/", async (FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires,
             Guid? projetId, int? annee, string? q, int page = 1, int pageSize = 20) =>

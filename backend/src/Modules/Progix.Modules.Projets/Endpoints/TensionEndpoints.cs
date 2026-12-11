@@ -22,7 +22,7 @@ public static class TensionEndpoints
     private static object Dto(ParametresTension p, ClaimsPrincipal user) => new
     {
         forceKn = p.ForceKn, sectionMm2 = p.SectionMm2, moduleMpa = p.ModuleMpa, pertesPct = p.PertesPct, mmParMetre = p.MmParMetre,
-        modifiePar = p.ModifiePar, modifieLe = p.ModifieLe, modifiable = user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet),
+        modifiePar = p.ModifiePar, modifieLe = p.ModifieLe, modifiable = user.Peut(Droits.ParametresTension, Droits.Modification),
     };
 
     public static void Map(IEndpointRouteBuilder app)
@@ -39,7 +39,7 @@ public static class TensionEndpoints
             p.ModifiePar = user.UserName(); p.ModifieLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(Dto(p, user));
-        }).RequireAuthorization(Policies.Direction);
+        }).Exige(Droits.ParametresTension, Droits.Modification);
 
         var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/tension").WithTags("Suivi de chantier").RequireAuthorization();
 
@@ -87,7 +87,7 @@ public static class TensionEndpoints
     }
 
     private static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || Etapes.Get(Etapes.MiseEnTension).Roles.Any(u.IsInRole);
+        u.Peut(Droits.Etape(Etapes.MiseEnTension));
 
     private static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did) =>
         (await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id),
@@ -136,8 +136,8 @@ public static class TensionEndpoints
     /// </summary>
     internal static async Task<Signataires> ChoixSignatairesAsync(ProjetsDbContext db, IUtilisateursLookup users, Guid projetId)
     {
-        var chefs = (await users.ParRolesAsync([Roles.ChefRegion])).Select(u => u.Nom).Distinct().ToList();
-        var responsables = (await users.ParRolesAsync([Roles.ResponsableChantier])).Select(u => u.Nom).Distinct().ToList();
+        var chefs = (await users.ParQualiteAsync(Droits.QualiteChefRegion)).Select(u => u.Nom).Distinct().ToList();
+        var responsables = (await users.ParQualiteAsync(Droits.QualiteResponsableChantier)).Select(u => u.Nom).Distinct().ToList();
         var affectes = db.Affectations.Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.ChefChantier && a.Fin == null).Select(a => a.UserId);
         var propose = await (from m in db.MembresRegion join r in db.Regions on m.RegionId equals r.Id
                              where affectes.Contains(m.UserId) && r.Actif && r.ChefRegionNom != null

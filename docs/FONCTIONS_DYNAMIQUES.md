@@ -3,7 +3,7 @@
 Catalogue validé par Yassine le 2026-12-11, établi à partir du code actuel (environ 230 contrôles par rôle côté API, 290 côté écrans).
 Il est codé dans `backend/src/Progix.SharedKernel/Droits.cs`, qui fait foi en cas d'écart avec ce document.
 
-**Avancement** : socle en place (catalogue, table `identity.droits`, reprise des fonctions existantes, droits portés par le jeton et renvoyés par `/api/auth/me`). Les contrôles par rôle restent en service jusqu'à leur remplacement (étapes 2 et 3).
+**Avancement** : étape 1 (socle) et étape 2 (API) faites : l'API ne contrôle plus que les fonctionnalités, les qualités et le périmètre. Restent les écrans (étape 3) et l'écran « Fonctions et droits » (étape 4).
 
 ## Ce qui change
 
@@ -33,11 +33,12 @@ Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modifica
 
 | Fonctionnalité | Niveaux d'aujourd'hui (migration) |
 |---|---|
-| Projets : liste et fiche | C : CP, RA, ADM, COM, IC, ING, DC, DES, RL |
+| Projets : liste, fiches et éléments du projet | M : CP, RA, ADM, COM, IC, ING, DC, DES, RL |
 | Fiche du projet : création et modification | M : CP, RA, ADM, IC, ING |
 | Supprimer un projet non engagé | ✓ CP, IC, ING |
 | Supprimer un projet engagé, restaurer | ✓ CP |
 | Bloquer et débloquer un projet | (DIR seul) |
+| Tableau de bord de la direction | C : CP, RA, ADM |
 | Changer d'entité (avant contrat signé et chantier commencé) | ✓ CP, RA, IC, ING |
 | Changer d'entité sans condition | ✓ CP, RA |
 | Dalles du projet | S : CP, RA, ADM, IC, ING |
@@ -58,7 +59,7 @@ Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modifica
 | Relecture interne d'un devis | ✓ CP |
 | Valider un devis (accord du client) et le signer | ✓ CP, RA |
 | Rejeter un devis | ✓ CP, RA |
-| Paramètres des devis (validité, modalités, échéances) | M : CP, RA |
+| Paramètres des devis (validité, modalités, échéances) | M : CP (le responsable administratif était bloqué par le paramétrage général) |
 | Pré-exécution | M : CP, RA, IC, ING ; C : ADM |
 | Valider et rouvrir une pré-exécution | ✓ CP, RA, IC, ING |
 
@@ -67,6 +68,7 @@ Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modifica
 | Fonctionnalité | Niveaux d'aujourd'hui |
 |---|---|
 | Contrats | M : CP, RA, ADM, IC, ING |
+| Déposer le contrat signé du client | ✓ CP, RA, ADM |
 | Annuler un contrat | ✓ CP, RA |
 | Courriers | M : CP, RA, ADM, IC, ING |
 | Annuler un courrier | ✓ CP, RA |
@@ -76,10 +78,10 @@ Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modifica
 | Annuler un avoir | ✓ CP, RA |
 | Paiements et encaissements | M : CP, RA, ADM ; C : IC, ING |
 | Annuler un paiement ou un encaissement | ✓ CP, RA |
-| Dépenses | M : CP, RA, ADM, RC, CC, CR ; C : COM, IC, ING, DC, DES, RL |
+| Dépenses de dalle | M : CP, RA, ADM, RC, CC, CR (la consultation n'était ouverte à personne d'autre) |
 | Annuler une dépense | ✓ CP, RA |
-| Trésorerie | C : CP, RA, ADM |
-| Entités (sociétés émettrices) | M : CP, RA |
+| Trésorerie et dépenses générales | M : CP, RA, ADM |
+| Entités (sociétés émettrices) | M : CP (même cas) |
 
 ### Technique
 
@@ -91,7 +93,7 @@ Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modifica
 | Avis de conformité | ✓ CP, RA |
 | Exécution des dalles (plans EXE et MODIF) | M : CP, DC, DES |
 | Affecter les dessinateurs | ✓ CP, DC |
-| Performance des dessinateurs | C : CP, DC |
+| Performance des dessinateurs (modification : paramètres de l'évaluation) | M : CP ; C : DC |
 | Performance des ingénieurs | C : CP, IC |
 
 ### Chantier

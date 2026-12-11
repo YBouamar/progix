@@ -26,7 +26,6 @@ public static class PersonnelEndpoints
         [Roles.Ingenieur] = "ingénieur", [Roles.Dessinateur] = "dessinateur",
     };
 
-    public static readonly string[] RolesAutorises = [Roles.Administrateur, .. Policies.RolesDirection];
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -48,6 +47,6 @@ public static class PersonnelEndpoints
             if (!cree.Succeeded) return Results.Conflict(new { message = "Création impossible : " + string.Join(" ", cree.Errors.Select(x => x.Description)) });
             await users.AddToRoleAsync(u, fonction);
             return Results.Ok(new { id = u.Id, nom = u.FullName, login, fonction });
-        }).WithTags("Personnel").RequireAuthorization(p => p.RequireRole(RolesAutorises));
+        }).WithTags("Personnel").RequireAuthorization().Exige(Droits.Personnel, Droits.Modification);
     }
 }

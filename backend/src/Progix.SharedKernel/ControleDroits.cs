@@ -1,0 +1,146 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Progix.SharedKernel;
+
+/// <summary>
+/// Contrôle des accès par fonctionnalité : chaque requête de l'API relève d'une fonctionnalité du catalogue,
+/// d'après son chemin et sa méthode, et la fonction de la personne doit y avoir le niveau requis.
+/// Les actions ponctuelles (valider, annuler, affecter...) sont en plus contrôlées par leur propre point d'accès.
+/// </summary>
+public static class ControleDroits
+{
+    private const string Guid36 = "[0-9a-fA-F-]{36}";
+
+    /// <param name="EcrituresSeulement">En lecture, la règle est ignorée : la liste se lit partout (formulaires), seule sa modification dépend de la fonctionnalité.</param>
+    private sealed record Regle(Regex Chemin, string Fonctionnalite, bool EcrituresSeulement = false);
+
+    private static Regle R(string motif, string fonctionnalite, bool ecrituresSeulement = false) =>
+        new(new Regex(motif, RegexOptions.Compiled), fonctionnalite, ecrituresSeulement);
+
+    // Du plus précis au plus général. Les familles absentes (authentification, fichiers, tableaux de bord, documents signés par
+    // identifiant) ne dépendent pas d'une fonctionnalité : leurs propres règles s'appliquent.
+    private static readonly Regle[] Regles =
+    [
+        R($@"^/api/projets(/{Guid36})?/?$", Droits.ProjetsFiche, true),
+        R($@"^/api/projets/{Guid36}/dalles(/{Guid36}|/niveaux)?/?$", Droits.Dalles, true),
+        R($@"^/api/(projets/{Guid36}/contrats|contrats)(/|$)", Droits.Contrats),
+        R($@"^/api/(projets/{Guid36}/courriers|courriers)(/|$)", Droits.Courriers),
+        R($@"^/api/projets/{Guid36}/(paiements|remboursements|especes)(/|$)", Droits.Paiements),
+        R($@"^/api/projets/{Guid36}/depenses(/|$)", Droits.Depenses),
+        R(@"^/api/parametres/types-construction(/|$)", Droits.TypesConstruction, true),
+        R($@"^/api/(parametres/forfaits|projets/{Guid36}/forfait)(/|$)", Droits.Forfaits, true),
+        R(@"^/api/commerciaux(/|$)", Droits.Commerciaux, true),
+        R(@"^/api/pre-execution(/|$)", Droits.PreExecution),
+        R(@"^/api/devis(/|$)", Droits.Devis),
+        R(@"^/api/partenaires(/|$)", Droits.Clients),
+        R(@"^/api/livraisons(/|$)", Droits.Livraisons),
+        R(@"^/api/(factures|avoirs)(/|$)", Droits.Factures),
+        R(@"^/api/encaissements(/|$)", Droits.Paiements),
+        R(@"^/api/tresorerie(/|$)", Droits.Tresorerie),
+        R(@"^/api/etudes(/|$)", Droits.Etudes),
+        R(@"^/api/execution(/|$)", Droits.Execution),
+        R(@"^/api/chantier(/|$)", Droits.Chantier),
+        R(@"^/api/logistique(/|$)", Droits.Logistique),
+        R(@"^/api/repartition/ingenieurs(/|$)", Droits.ChargeIngenieurs),
+        R(@"^/api/statistiques/performance/dessinateurs(/|$)", Droits.PerformanceDessinateurs),
+        R(@"^/api/statistiques/performance/ingenieurs(/|$)", Droits.PerformanceIngenieurs),
+        R(@"^/api/parametres/niveaux(/|$)", Droits.Niveaux, true),
+        R(@"^/api/parametres/tension(/|$)", Droits.ParametresTension, true),
+        R(@"^/api/parametres/entites(/|$)", Droits.Entites, true),
+        R(@"^/api/parametres/devis(/|$)", Droits.DevisParametres, true),
+        R(@"^/api/parametres(/|$)", Droits.Parametrage, true),
+        R(@"^/api/projets(/|$)", Droits.Projets),
+    ];
+
+    /// <summary>Niveau qu'exige une méthode HTTP, ramené au plus haut niveau de la fonctionnalité.</summary>
+    public static int Requis(string methode, string fonctionnalite)
+    {
+        var demande = HttpMethods.IsGet(methode) || HttpMethods.IsHead(methode) || HttpMethods.IsOptions(methode) ? Droits.Consultation
+            : HttpMethods.IsDelete(methode) ? Droits.Suppression : Droits.Modification;
+        return Math.Min(demande, Droits.Trouver(fonctionnalite)?.Maximum ?? Droits.Consultation);
+    }
+
+    /// <summary>Fonctionnalité et niveau exigés par une requête, ou null si la requête ne dépend d'aucune fonctionnalité.</summary>
+    public static (string Fonctionnalite, int Requis)? Resoudre(string methode, string chemin)
+    {
+        var lecture = HttpMethods.IsGet(methode) || HttpMethods.IsHead(methode) || HttpMethods.IsOptions(methode);
+        foreach (var r in Regles)
+        {
+            if (!r.Chemin.IsMatch(chemin)) continue;
+            if (lecture && r.EcrituresSeulement) continue;
+            return (r.Fonctionnalite, Requis(methode, r.Fonctionnalite));
+        }
+        return null;
+    }
+
+    // Suivi d'une dalle : ces points d'accès du projet servent aussi le suivi des chantiers.
+    private static readonly Regex SuiviDeChantier = new(
+        @"^/api/projets/[0-9a-fA-F-]{36}/dalles/[0-9a-fA-F-]{36}/(etapes|tension|commandes?|injection|auto-controle|rapports-ecrasement|versions)(/|$)", RegexOptions.Compiled);
+
+    private static readonly Regex DansUnProjet = new(@"^/api/projets/(?<projet>[0-9a-fA-F-]{36})(/|$)", RegexOptions.Compiled);
+
+    /// <summary>Vrai si le suivi des chantiers ouvre cette requête du projet à qui n'a pas les projets.</summary>
+    public static bool EstSuiviDeChantier(string chemin) => SuiviDeChantier.IsMatch(chemin);
+
+    /// <summary>Projet visé par une requête de l'API, s'il y en a un dans le chemin.</summary>
+    public static Guid? ProjetVise(string chemin) =>
+        DansUnProjet.Match(chemin) is { Success: true } m && Guid.TryParse(m.Groups["projet"].Value, out var id) ? id : null;
+
+    /// <summary>Message du refus, prêt à afficher.</summary>
+    public static string Refus(string fonctionnalite, int niveau, int requis)
+    {
+        var label = Droits.Trouver(fonctionnalite)?.Label ?? fonctionnalite;
+        return niveau == Droits.Aucun ? $"Votre fonction n'a pas accès à « {label} »."
+            : requis >= Droits.Suppression ? $"Votre fonction ne permet pas de supprimer dans « {label} »."
+            : $"Votre fonction permet seulement de consulter « {label} ».";
+    }
+
+    private static Task Refuser(HttpContext http, string message)
+    {
+        http.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return http.Response.WriteAsJsonAsync(new { message }, http.RequestAborted);
+    }
+
+    /// <summary>Contrôle chaque requête authentifiée de l'API.</summary>
+    public static IApplicationBuilder UseControleDroits(this IApplicationBuilder app) => app.Use(async (http, suite) =>
+    {
+        var user = http.User;
+        var chemin = http.Request.Path.Value ?? "";
+        if (user.Identity?.IsAuthenticated == true && Resoudre(http.Request.Method, chemin) is { } r && !user.Peut(r.Fonctionnalite, r.Requis))
+        {
+            // Le suivi des chantiers ouvre le suivi des dalles à qui n'a pas les projets.
+            var requisChantier = Requis(http.Request.Method, Droits.Chantier);
+            if (!(r.Fonctionnalite == Droits.Projets && EstSuiviDeChantier(chemin) && user.Peut(Droits.Chantier, requisChantier)))
+            {
+                await Refuser(http, Refus(r.Fonctionnalite, user.Niveau(r.Fonctionnalite), r.Requis));
+                return;
+            }
+        }
+        // Sans les projets, une personne limitée à ses affectations n'entre dans un projet que si elle y suit le chantier.
+        if (user.Identity?.IsAuthenticated == true && !user.Peut(Droits.Projets) && user.SeulementAffectations() && ProjetVise(chemin) is { } projet
+            && !await http.RequestServices.GetRequiredService<IProjetsLookup>().AccesChantierAsync(projet, user.UserId(), http.RequestAborted))
+        {
+            await Refuser(http, "Vous n'êtes pas affecté à ce chantier.");
+            return;
+        }
+        await suite();
+    });
+
+    /// <summary>Point d'accès réservé à un niveau sur une fonctionnalité (en plus du contrôle par chemin).</summary>
+    public static TBuilder Exige<TBuilder>(this TBuilder b, string fonctionnalite, int niveau = Droits.Consultation) where TBuilder : IEndpointConventionBuilder =>
+        b.AddEndpointFilter(async (ctx, suite) =>
+        {
+            var u = ctx.HttpContext.User;
+            return u.Peut(fonctionnalite, niveau) ? await suite(ctx)
+                : Results.Json(new { message = Refus(fonctionnalite, u.Niveau(fonctionnalite), niveau) }, statusCode: StatusCodes.Status403Forbidden);
+        });
+
+    /// <summary>Point d'accès ouvert à qui remplit la condition (plusieurs fonctionnalités possibles).</summary>
+    public static TBuilder Exige<TBuilder>(this TBuilder b, Func<ClaimsPrincipal, bool> condition, string message) where TBuilder : IEndpointConventionBuilder =>
+        b.AddEndpointFilter(async (ctx, suite) => condition(ctx.HttpContext.User) ? await suite(ctx)
+            : Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden));
+}

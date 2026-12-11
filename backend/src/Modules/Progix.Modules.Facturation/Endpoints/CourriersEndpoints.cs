@@ -16,11 +16,7 @@ public record CourrierInput(string Type, DateOnly DateCourrier, string? Lieu, st
 
 public static class CourriersEndpoints
 {
-    /// <summary>Bordereaux et attestations : bureau, direction et ingénieurs.</summary>
-    public static readonly string[] RolesCourriers = [.. Policies.RolesCommercial, Roles.IngenieurChef, Roles.Ingenieur];
-
-    /// <summary>Attestation de conformité, et avis de conformité des dalles : directeur, chef de projet, responsable administratif.</summary>
-    public static readonly string[] RolesAttestation = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
+    // Accès : fonctionnalités « Courriers », « Établir les attestations » et « Annuler un courrier ».
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -28,35 +24,35 @@ public static class CourriersEndpoints
 
         g.MapGet("/projets/{id:guid}/courriers", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
-            if (!RolesCourriers.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var p = await projets.ProjetAsync(id, true);
             if (p is null) return Results.NotFound();
             var (bct, bet, client, _, _) = await Acteurs(p, projets, partenaires);
             var courriers = await db.Courriers.AsNoTracking().Where(c => c.ProjetId == id).OrderByDescending(c => c.CreatedAt).ToListAsync();
             return Results.Ok(new
             {
-                lectureSeule = p.Supprime, peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole),
-                peutConformite = RolesAttestation.Any(user.IsInRole),
+                lectureSeule = p.Supprime, peutAnnuler = user.Peut(Droits.CourriersAnnulation),
+                peutConformite = user.Peut(Droits.Attestations),
                 preparation = new
                 {
                     objet = p.Libelle, entreprise = client, bct, bet, ville = p.Ville,
                     dalles = p.Dalles.Select(d => new { id = d.Id, reference = d.Reference, emplacement = d.Emplacement, surface = d.Surface, realisee = d.EtapesFaites >= 11, conforme = d.Conforme }),
                 },
-                types = TypesCourrier.Labels.Where(t => t.Key != TypesCourrier.Attestation || RolesAttestation.Any(user.IsInRole)).Select(t => new { code = t.Key, label = t.Value }),
+                types = TypesCourrier.Labels.Where(t => t.Key != TypesCourrier.Attestation || user.Peut(Droits.Attestations)).Select(t => new { code = t.Key, label = t.Value }),
                 courriers = courriers.Select(Dto),
             });
         });
 
         g.MapPost("/projets/{id:guid}/courriers", async (Guid id, CourrierInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
-            if (!RolesCourriers.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var p = await projets.ProjetAsync(id, true);
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (!TypesCourrier.Labels.ContainsKey(input.Type)) return Conflit("Type de courrier inconnu.");
             var (bct, bet, client, bctId, betId) = await Acteurs(p, projets, partenaires);
             var attestation = input.Type == TypesCourrier.Attestation;
-            if (attestation && !RolesAttestation.Any(user.IsInRole)) return Results.Forbid();
+            if (attestation && !user.Peut(Droits.Attestations)) return Results.Forbid();
             if (input.Type != TypesCourrier.BordereauBet && bct is null) return Conflit("Aucun bureau de contrôle n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
             if (input.Type == TypesCourrier.BordereauBet && bet is null) return Conflit("Aucun bureau d'études n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
             var lignes = input.Lignes ?? [];
@@ -99,11 +95,11 @@ public static class CourriersEndpoints
 
         g.MapPost("/courriers/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            if (!RolesCourriers.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var c = await db.Courriers.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Ce courrier est annulé.");
-            if (c.Type == TypesCourrier.Attestation && !RolesAttestation.Any(user.IsInRole)) return Results.Forbid();
+            if (c.Type == TypesCourrier.Attestation && !user.Peut(Droits.Attestations)) return Results.Forbid();
             if (c.Jeton is not null) return Conflit("Ce courrier est déjà signé.");
             c.SignePar = user.UserName(); c.SigneLe = DateTime.UtcNow; c.Jeton = PdfEndpoints.NouveauJeton();
             await db.SaveChangesAsync();
@@ -112,7 +108,7 @@ public static class CourriersEndpoints
 
         g.MapPost("/courriers/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.CourriersAnnulation)) return Results.Forbid();
             var c = await db.Courriers.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Ce courrier est déjà annulé.");
@@ -124,7 +120,7 @@ public static class CourriersEndpoints
 
         g.MapGet("/courriers/{id:guid}/pdf", async (Guid id, FacturationDbContext db, IConfiguration config, ClaimsPrincipal user) =>
         {
-            if (!RolesCourriers.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var c = await db.Courriers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
             if (c.Jeton is null) return Conflit("Ce document n'est pas encore signé : signez-le avant de l'imprimer ou de l'envoyer.");

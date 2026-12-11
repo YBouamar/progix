@@ -66,69 +66,6 @@ public class HabilitationsTests
         Assert.All(Habilitations.Modules, m => Assert.Equal(m.Maximum, Habilitations.Niveau(Roles.Directeur, m.Code, Habilitations.Aucun)));
     }
 
-    [Theory]
-    [InlineData("GET", "/api/devis", Habilitations.Devis, Habilitations.Lecture)]
-    [InlineData("POST", "/api/devis/3f2a/valider", Habilitations.Devis, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/partenaires/compteurs", Habilitations.Clients, Habilitations.Lecture)]
-    [InlineData("PUT", "/api/partenaires/3f2a", Habilitations.Clients, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/factures/3f2a/pdf", Habilitations.Facturation, Habilitations.Lecture)]
-    [InlineData("POST", "/api/encaissements/3f2a/annuler", Habilitations.Facturation, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/tresorerie/export.xlsx", Habilitations.Tresorerie, Habilitations.Lecture)]
-    [InlineData("POST", "/api/etudes/3f2a/fond-plan/deposer", Habilitations.Etude, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/execution/jours", Habilitations.Execution, Habilitations.Lecture)]
-    [InlineData("POST", "/api/chantier/projets/3f2a/chefs", Habilitations.Chantier, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/execution/dossiers/3f2a/terminer", Habilitations.Execution, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/repartition/ingenieurs", Habilitations.RepartitionIngenieurs, Habilitations.Lecture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles", Habilitations.Dalles, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", Habilitations.Dalles, Habilitations.Ecriture)]
-    [InlineData("DELETE", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/4a2b6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d", Habilitations.Dalles, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/projets", Habilitations.GestionProjets, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d", Habilitations.GestionProjets, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d", Habilitations.Projets, Habilitations.Lecture)]
-    [InlineData("PUT", "/api/parametres/niveaux", Habilitations.Niveaux, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/niveaux", Habilitations.Dalles, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles", Habilitations.Projets, Habilitations.Lecture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/adapt", Habilitations.Projets, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/contrats", Habilitations.Contrats, Habilitations.Lecture)]
-    [InlineData("POST", "/api/contrats/3f2a/signer", Habilitations.Contrats, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/courriers", Habilitations.Courriers, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/paiements", Habilitations.Paiements, Habilitations.Lecture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/remboursements", Habilitations.Paiements, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/depenses", Habilitations.Depenses, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/parametres/types-construction", Habilitations.TypesConstruction, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/parametres/forfaits", Habilitations.Forfaits, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/forfait", Habilitations.Forfaits, Habilitations.Ecriture)]
-    [InlineData("POST", "/api/commerciaux", Habilitations.Commerciaux, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/statistiques/performance/dessinateurs", Habilitations.PerformanceDessinateurs, Habilitations.Lecture)]
-    [InlineData("GET", "/api/statistiques/performance/ingenieurs", Habilitations.PerformanceIngenieurs, Habilitations.Lecture)]
-    [InlineData("PUT", "/api/parametres/niveaux", Habilitations.Niveaux, Habilitations.Ecriture)]
-    [InlineData("PUT", "/api/parametres/tension", Habilitations.Parametrage, Habilitations.Ecriture)]
-    [InlineData("GET", "/api/projets/3f2a/dalles", Habilitations.Projets, Habilitations.Lecture)]
-    [InlineData("POST", "/api/projets/3f2a/dalles/9b1c/etapes/4/realiser", Habilitations.Projets, Habilitations.Ecriture)]
-    public void Chaque_requete_releve_de_son_module(string methode, string chemin, string module, int requis) =>
-        Assert.Equal((module, requis), Habilitations.Resoudre(methode, chemin));
-
-    [Theory]
-    [InlineData("GET", "/api/parametres/niveaux")]
-    [InlineData("GET", "/api/parametres/tension")]
-    [InlineData("GET", "/api/auth/me")]
-    [InlineData("POST", "/api/fichiers/envois")]
-    [InlineData("GET", "/api/tableau-de-bord/projets")]
-    [InlineData("GET", "/api/statistiques/paiements")]
-    [InlineData("GET", "/api/parametres/types-construction")]
-    [InlineData("GET", "/api/parametres/forfaits")]
-    [InlineData("GET", "/api/commerciaux")]
-    [InlineData("GET", "/api/devisement")]
-    public void Les_listes_de_parametres_et_les_familles_hors_module_ne_dependent_d_aucun_niveau(string methode, string chemin) =>
-        Assert.Null(Habilitations.Resoudre(methode, chemin));
-
-    [Fact]
-    public void Le_refus_dit_s_il_manque_l_acces_ou_seulement_l_ecriture()
-    {
-        Assert.Contains("n'a pas accès", Habilitations.Refus(Habilitations.Devis, Habilitations.Aucun));
-        Assert.Contains("lecture seule", Habilitations.Refus(Habilitations.Devis, Habilitations.Lecture));
-    }
-
     [Fact]
     public void Le_menu_Projets_est_ferme_aux_chantiers_par_defaut_et_peut_leur_etre_rouvert()
     {
@@ -141,25 +78,6 @@ public class HabilitationsTests
         }
         // Le menu Chantier reste lié aux fonctions de chantier : il ne s'ouvre pas à un dessinateur.
         Assert.Equal(Habilitations.Aucun, Habilitations.Plafond(Roles.Dessinateur, Habilitations.Chantier));
-    }
-
-    [Theory]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/etapes/3/realiser", true)]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/tension", true)]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/depenses", true)]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d", false)]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles", false)]
-    [InlineData("/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/equipe", false)]
-    [InlineData("/api/projets", false)]
-    public void Le_menu_Chantier_ouvre_le_suivi_d_une_dalle_et_les_depenses_pas_le_reste_du_projet(string chemin, bool ouvert)
-    {
-        var autre = Habilitations.Alternative(chemin);
-        Assert.Equal(ouvert, autre is not null);
-        if (autre is { } a)
-        {
-            Assert.Equal(Habilitations.Chantier, a.Module);
-            Assert.Equal(Guid.Parse("3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d"), a.ProjetId);
-        }
     }
 
     [Fact]
@@ -219,7 +137,5 @@ public class HabilitationsTests
         var elements = Habilitations.Modules.Where(m => m.Groupe == Habilitations.GroupeProjet).Select(m => m.Code).ToArray();
         Assert.Equal(new[] { Habilitations.Dalles, Habilitations.Contrats, Habilitations.Courriers, Habilitations.Paiements, Habilitations.Depenses,
             Habilitations.TypesConstruction, Habilitations.Forfaits, Habilitations.Commerciaux, Habilitations.GestionProjets }.Order(), elements.Order());
-        // Un module écriture-seule laisse la lecture à la règle suivante (ici, le module Projets).
-        Assert.Equal((Habilitations.Projets, Habilitations.Lecture), Habilitations.Resoudre("GET", "/api/projets/3f2a6c1e-0b7d-4a55-9c2e-1d2f3a4b5c6d/dalles"));
     }
 }

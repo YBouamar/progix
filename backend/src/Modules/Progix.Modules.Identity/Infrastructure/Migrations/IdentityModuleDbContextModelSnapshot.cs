@@ -171,6 +171,9 @@ namespace Progix.Modules.Identity.Infrastructure.Migrations
                     b.Property<bool>("SeulementAffectations")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("VersionDroits")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("VoitMontants")
                         .HasColumnType("boolean");
 

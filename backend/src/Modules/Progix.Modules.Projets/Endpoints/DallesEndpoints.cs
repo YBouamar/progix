@@ -21,10 +21,10 @@ public static class DallesEndpoints
     {
         // Niveaux des dalles : liste ordonnée et libellés, réglés dans le Paramétrage, et à la création d'une dalle, par qui a l'écriture sur le module « Niveaux des dalles ».
         var param = app.MapGroup("/api/parametres/niveaux").WithTags("Paramétrage").RequireAuthorization();
-        param.MapGet("/", async (ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user) => Results.Ok(await NiveauxParam(db, habilitations, user)));
-        param.MapPut("/", async (NiveauxParamInput input, ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user) =>
+        param.MapGet("/", async (ProjetsDbContext db, ClaimsPrincipal user) => Results.Ok(await NiveauxParam(db, user)));
+        param.MapPut("/", async (NiveauxParamInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            if (await habilitations.NiveauAsync(user, Habilitations.Niveaux) < Habilitations.Ecriture) return Results.Forbid();
+            if (!user.Peut(Droits.Niveaux, Droits.Modification)) return Results.Forbid();
             var liste = (input.Niveaux ?? []).Select(n => n with { Libelle = n.Libelle?.Trim() }).ToList();
             if (liste.Any(n => string.IsNullOrEmpty(n.Libelle))) return ProjetsEndpoints.Conflit("Chaque niveau a un libellé.");
             if (liste.Any(n => n.Libelle!.Length > 60)) return ProjetsEndpoints.Conflit("Un libellé de niveau compte au plus 60 caractères.");
@@ -53,7 +53,7 @@ public static class DallesEndpoints
             }
             await db.SaveChangesAsync();
             NiveauxDalle.Charger(await db.Niveaux.AsNoTracking().ToListAsync());
-            return Results.Ok(await NiveauxParam(db, habilitations, user));
+            return Results.Ok(await NiveauxParam(db, user));
         });
 
         var g = app.MapGroup("/api/projets/{id:guid}/dalles").WithTags("Dalles").RequireAuthorization();
@@ -70,7 +70,7 @@ public static class DallesEndpoints
                 niveaux = niveaux.Where(n => n.Actif || dalles.Any(d => d.Niveau == n.Valeur))
                     .Select(n => new { valeur = n.Valeur, label = n.Actif ? n.Libelle : $"{n.Libelle} (n'est plus proposé)", actif = n.Actif }),
                 dalles = dalles.Select(d => Dto(d, projet.Code)),
-                peutImporterAdapt = !projet.Supprime && RolesAdapt.Any(user.IsInRole),
+                peutImporterAdapt = !projet.Supprime && user.Peut(Droits.Adapt),
             });
         });
 
@@ -89,7 +89,7 @@ public static class DallesEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Ok(Dto(d, projet.Code));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Dalles, Droits.Modification);
 
         g.MapPut("/{did:guid}", async (Guid id, Guid did, DalleInput input, ProjetsDbContext db, IDevisLookup devis) =>
         {
@@ -107,7 +107,7 @@ public static class DallesEndpoints
             d.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(Dto(d, projet.Code));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Dalles, Droits.Modification);
 
         // Suppression d'une dalle créée par erreur : seulement si rien n'en dépend (chantier, étude, devis, facturation).
         // La numérotation du projet ne revient pas en arrière : le numéro supprimé n'est pas réattribué.
@@ -129,7 +129,7 @@ public static class DallesEndpoints
             await db.SaveChangesAsync(ct);
             logs.CreateLogger("Dalles").LogInformation("Dalle {Reference} supprimée par {Utilisateur}", ref_, user.Identity?.Name);
             return Results.NoContent();
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Dalles, Droits.Suppression);
 
         // Création des dalles d'un coup : une dalle par niveau coché, dans l'ordre de la liste des niveaux, surface à renseigner.
         g.MapPost("/niveaux", async (Guid id, DallesParNiveauxInput input, ProjetsDbContext db) =>
@@ -154,12 +154,12 @@ public static class DallesEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Ok(crees.Select(d => Dto(d, projet.Code)));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.Dalles, Droits.Modification);
 
         // Import des deux exports ADAPT de la dalle (PTTotal et RebarTotal) : ratios, types d'ancrage, ancrages et gaines.
         g.MapPost("/{did:guid}/adapt", async (Guid id, Guid did, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Adapt)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
             if (projet is null || d is null) return Results.NotFound();
@@ -210,7 +210,7 @@ public static class DallesEndpoints
         // « phase » = pre_execution : les exports vont dans la pré-exécution de la dalle, sans toucher à ceux du devis.
         g.MapPost("/adapt", async (Guid id, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Adapt)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
@@ -335,9 +335,6 @@ public static class DallesEndpoints
 
     private const long TailleMaxAdapt = 5 * 1024 * 1024;
 
-    /// <summary>Import ADAPT : rôles qui chiffrent les dalles, sans l'administrateur (données techniques).</summary>
-    internal static readonly string[] RolesAdapt =
-        [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 
     private static string Nom(string f) { var n = Path.GetFileName(f); return n.Length > 200 ? n[..200] : n; }
 
@@ -365,13 +362,13 @@ public static class DallesEndpoints
         return null;
     }
 
-    private static async Task<object> NiveauxParam(ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user)
+    private static async Task<object> NiveauxParam(ProjetsDbContext db, ClaimsPrincipal user)
     {
         var niveaux = await db.Niveaux.AsNoTracking().OrderBy(n => n.Ordre).ToListAsync();
         var parNiveau = await db.Dalles.GroupBy(d => d.Niveau).Select(x => new { x.Key, Nb = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Nb);
         return new
         {
-            modifiable = await habilitations.NiveauAsync(user, Habilitations.Niveaux) >= Habilitations.Ecriture,
+            modifiable = user.Peut(Droits.Niveaux, Droits.Modification),
             niveaux = niveaux.Select(n => new { valeur = n.Valeur, libelle = n.Libelle, actif = n.Actif, dalles = parNiveau.GetValueOrDefault(n.Valeur) }),
         };
     }

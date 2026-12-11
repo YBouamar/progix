@@ -29,7 +29,7 @@ public static class PerformanceEndpoints
 
         app.MapPut("/api/statistiques/performance/dessinateurs/evaluation/parametres", async (ParametresEvaluationInput input, int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            if (!Direction(user)) return Results.Forbid();
+            if (!user.Peut(Droits.PerformanceDessinateurs, Droits.Modification)) return Results.Forbid();
             var p = await db.ParametresEvaluation.FirstOrDefaultAsync();
             if (p is null) db.ParametresEvaluation.Add(p = new ParametresEvaluation());
             p.JoursParMois = input.JoursParMois; p.JoursReference = input.JoursReference;
@@ -45,8 +45,7 @@ public static class PerformanceEndpoints
     public record ParametresEvaluationInput(decimal JoursParMois, decimal JoursReference, decimal SeuilExcellent, decimal SeuilBon, decimal SeuilMoyen, decimal MoisMinimum,
         decimal PoidsSurface, decimal PoidsDossiers, decimal ObjectifSurface, decimal ObjectifDossiers);
 
-    private static bool Direction(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
-    private static bool VoitDessinateurs(ClaimsPrincipal u) => Direction(u) || u.IsInRole(Roles.DessinateurChef);
+    private static bool VoitDessinateurs(ClaimsPrincipal u) => u.Peut(Droits.PerformanceDessinateurs);
 
     private static async Task<object> EvaluationAsync(int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
     {
@@ -78,8 +77,10 @@ public static class PerformanceEndpoints
         }
 
         // Personnes évaluées : les dessinateurs, plus toute personne qui a terminé un dossier dans l'année (dessinateur en chef compris).
-        var presences = (await users.PresencesAsync([Roles.Dessinateur, Roles.DessinateurChef])).GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First());
-        var personnes = presences.Values.Where(x => x.Role == Roles.Dessinateur || parts.ContainsKey(x.Id))
+        // Ceux qui affectent les dessinateurs (dessinateur en chef) ne figurent que s'ils ont eux-mêmes terminé un dossier.
+        var presences = (await users.PresencesParQualiteAsync(Droits.QualiteDessinateur)).GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First());
+        var chefs = (await users.AvecDroitAsync(Droits.ExecutionAffectation)).Select(u => u.Id).ToHashSet();
+        var personnes = presences.Values.Where(x => !chefs.Contains(x.Id) || parts.ContainsKey(x.Id))
             // Une personne partie avant l'année, ou arrivée après, n'y figure pas.
             .Where(x => parts.ContainsKey(x.Id) || ((x.Depart is not DateOnly d || d.Year >= an) && (x.Arrivee is not DateOnly a || a.Year <= an) && (x.Actif || x.Depart is not null)))
             .Select(x =>
@@ -103,7 +104,7 @@ public static class PerformanceEndpoints
         };
         return new
         {
-            annee = an, modifiable = Direction(user),
+            annee = an, modifiable = user.Peut(Droits.PerformanceDessinateurs, Droits.Modification),
             parametres = new
             {
                 joursParMois = p.JoursParMois, joursReference = p.JoursReference, seuilExcellent = p.SeuilExcellent, seuilBon = p.SeuilBon, seuilMoyen = p.SeuilMoyen, moisMinimum = p.MoisMinimum,
@@ -118,9 +119,8 @@ public static class PerformanceEndpoints
     private static async Task<IResult> VueAsync(int? annee, bool dessinateurs, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
     {
         {
-            var direction = user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet);
-            var voitIngenieurs = !dessinateurs && (direction || user.IsInRole(Roles.IngenieurChef));
-            var voitDessinateurs = dessinateurs && (direction || user.IsInRole(Roles.DessinateurChef));
+            var voitIngenieurs = !dessinateurs && user.Peut(Droits.PerformanceIngenieurs);
+            var voitDessinateurs = dessinateurs && user.Peut(Droits.PerformanceDessinateurs);
             if (!voitIngenieurs && !voitDessinateurs) return Results.Forbid();
 
             var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
@@ -141,7 +141,7 @@ public static class PerformanceEndpoints
                                     select new { d.DessinateurId, d.DessinateurNom, e.FaitLe, d.Surface }).ToListAsync();
                 var lignes = faites.Select(x => new { Id = x.DessinateurId!.Value, Nom = x.DessinateurNom ?? "", Le = x.FaitLe!.Value.AddHours(1), x.Surface }).ToList();
                 if (lignes.Count > 0) premiere = Math.Min(premiere, lignes.Min(x => x.Le.Year));
-                var noms = (await users.ParRolesAsync([Roles.Dessinateur, Roles.DessinateurChef])).ToDictionary(u => u.Id, u => u.Nom);
+                var noms = (await users.ParQualiteAsync(Droits.QualiteDessinateur)).ToDictionary(u => u.Id, u => u.Nom);
                 foreach (var l in lignes) noms.TryAdd(l.Id, l.Nom);
                 parDessinateur = noms.Select(n =>
                 {
@@ -161,7 +161,7 @@ public static class PerformanceEndpoints
                 // Un projet compte pour un ingénieur chaque mois où il y est affecté, ne serait-ce qu'un jour.
                 var aff = (await db.Affectations.AsNoTracking().Where(a => a.Fonction == Fonctions.Ingenieur).ToListAsync()).Where(a => vivants.Contains(a.ProjetId)).ToList();
                 if (aff.Count > 0) premiere = Math.Min(premiere, aff.Min(a => a.Debut.Year));
-                var noms = (await users.ParRolesAsync([Roles.Ingenieur, Roles.IngenieurChef])).ToDictionary(u => u.Id, u => u.Nom);
+                var noms = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).ToDictionary(u => u.Id, u => u.Nom);
                 foreach (var a in aff) noms.TryAdd(a.UserId, a.UserNom);
                 // Surface suivie : celle des dalles des projets de l'ingénieur sur l'année, le même ensemble que la colonne « Projets ».
                 var dalles = await db.Dalles.AsNoTracking().Where(d => vivants.Contains(d.ProjetId)).Select(d => new { d.ProjetId, d.Surface }).ToListAsync();

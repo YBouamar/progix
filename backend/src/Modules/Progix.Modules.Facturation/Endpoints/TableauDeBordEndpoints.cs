@@ -43,7 +43,7 @@ public static class TableauDeBordEndpoints
                     factures = retards.Take(10).Select(f => new { id = f.Id, numero = f.Numero, client = f.ClientNom, echeance = f.Echeance, jours = jour.DayNumber - f.Echeance.DayNumber, reste = f.Reste }),
                 },
             });
-        }).WithTags("Tableau de bord").RequireAuthorization(Policies.Commercial);
+        }).WithTags("Tableau de bord").RequireAuthorization().Exige(Droits.Tresorerie);
     }
 
     /// <summary>Période précédente : le même nombre de mois entiers quand la période en couvre, sinon le même nombre de jours.</summary>

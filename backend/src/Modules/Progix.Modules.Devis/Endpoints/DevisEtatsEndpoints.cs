@@ -20,23 +20,20 @@ public static class DevisEtatsEndpoints
 {
     public const int JoursAvantRelance = 7;
 
-    private static readonly string[] RolesValidation = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
+    /// <summary>Relecture interne d'un brouillon, avant l'envoi : validation ou refus motivé.</summary>
+    public static bool PeutRevoir(ClaimsPrincipal user) => user.Peut(Droits.DevisRelecture);
 
-    /// <summary>Rejet d'un devis, quel que soit son état : responsable administratif, chef de projet, directeur.</summary>
-    private static readonly string[] RolesRejet = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
+    /// <summary>Validation (accord du client), signature et dépôt du devis signé.</summary>
+    public static bool PeutSigner(ClaimsPrincipal user) => user.Peut(Droits.DevisValidation);
 
-    /// <summary>Relecture interne d'un brouillon, avant l'envoi : validation ou refus motivé par le chef de projet ou le directeur.</summary>
-    private static readonly string[] RolesRevue = [Roles.Directeur, Roles.ChefProjet];
-
-    public static bool PeutRevoir(ClaimsPrincipal user) => RolesRevue.Any(user.IsInRole);
-
-    public static bool PeutSigner(ClaimsPrincipal user) => RolesValidation.Any(user.IsInRole);
+    /// <summary>Rejet d'un devis, quel que soit son état.</summary>
+    public static bool PeutRejeter(ClaimsPrincipal user) => user.Peut(Droits.DevisRejet);
 
     /// <summary>
     /// Création et modification d'un devis (contenu, envoi, nouvelle version, import Excel) : tous les rôles du devis sauf l'administrateur,
     /// qui consulte seulement les devis et leur PDF.
     /// </summary>
-    public static bool PeutEcrire(ClaimsPrincipal user) => !user.IsInRole(Roles.Administrateur);
+    public static bool PeutEcrire(ClaimsPrincipal user) => user.Peut(Droits.Devis, Droits.Modification);
 
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -78,15 +75,15 @@ public static class DevisEtatsEndpoints
         supprimer = SuppressionDevis.Supprimable(d) && PeutEcrire(user),
         // Dépôt du devis signé et cacheté par le client : après la validation.
         deposerSigne = d.Etat == EtatsDevis.Valide && PeutSigner(user),
-        valider = d.Etat == EtatsDevis.Envoye && RolesValidation.Any(user.IsInRole),
+        valider = d.Etat == EtatsDevis.Envoye && PeutSigner(user),
         dupliquer = PeutEcrire(user),
-        rejeter = d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && RolesRejet.Any(user.IsInRole),
+        rejeter = d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && PeutRejeter(user),
         nouvelleVersion = derniereVersion && d.Etat is EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && PeutEcrire(user),
     };
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/devis/{id:guid}").WithTags("Devis").RequireAuthorization(Policies.Devis);
+        var g = app.MapGroup("/api/devis/{id:guid}").WithTags("Devis").RequireAuthorization().Exige(Droits.Devis);
 
         // Signature électronique : exigée avant d'imprimer ou d'envoyer le devis. Un brouillon, encore modifiable, ne se signe pas.
         g.MapPost("/signer", async (Guid id, SignatureDevisInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -136,7 +133,7 @@ public static class DevisEtatsEndpoints
             var lance = projetId is Guid pid && (await projets.ProjetAsync(pid))?.Lance == true;
             return await Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
-                if (!RolesValidation.Any(user.IsInRole)) return "Vous n'avez pas le droit de valider un devis.";
+                if (!PeutSigner(user)) return "Vous n'avez pas le droit de valider un devis.";
                 if (d.Etat == EtatsDevis.Expire) return "Ce devis est expiré : créez une nouvelle version.";
                 if (d.Etat != EtatsDevis.Envoye) return "Seul un devis envoyé peut être validé.";
                 // Un seul devis validé par projet ; les autres devis ouverts du projet sont annulés avec lui.
@@ -164,7 +161,7 @@ public static class DevisEtatsEndpoints
         g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
-                if (!RolesRejet.Any(user.IsInRole)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
+                if (!PeutRejeter(user)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
                 if (d.Etat is not (EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide)) return "Ce devis ne peut plus être rejeté.";
                 if (string.IsNullOrWhiteSpace(input.Motif)) return "Le motif est obligatoire.";
                 d.Etat = EtatsDevis.Annule;

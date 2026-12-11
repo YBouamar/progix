@@ -22,7 +22,7 @@ public static class HabilitationsEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/habilitations").WithTags("Habilitations").RequireAuthorization(Policies.GestionUtilisateurs);
+        var g = app.MapGroup("/api/habilitations").WithTags("Habilitations").RequireAuthorization().Exige(Droits.Fonctions);
 
         g.MapGet("/", async (IdentityModuleDbContext db, HabilitationsService service, ClaimsPrincipal user) => Results.Ok(await VueAsync(db, service, user)));
 

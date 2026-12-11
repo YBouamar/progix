@@ -18,11 +18,14 @@ public record PreExecutionInput(List<LigneInput>? Lignes);
 public static class PreExecutionEndpoints
 {
     /// <summary>Saisie de la pré-exécution : les fonctions qui modifient les devis (pas l'administrateur, en consultation).</summary>
-    internal static bool PeutModifier(ClaimsPrincipal user) => Policies.RolesDevis.Any(user.IsInRole) && DevisEtatsEndpoints.PeutEcrire(user);
+    internal static bool PeutModifier(ClaimsPrincipal user) => user.Peut(Droits.PreExecution, Droits.Modification);
+
+    /// <summary>Validation et réouverture.</summary>
+    internal static bool PeutValider(ClaimsPrincipal user) => user.Peut(Droits.PreExecutionValidation);
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/pre-execution/projet/{projetId:guid}").WithTags("Pré-exécution").RequireAuthorization(Policies.Devis);
+        var g = app.MapGroup("/api/pre-execution/projet/{projetId:guid}").WithTags("Pré-exécution").RequireAuthorization().Exige(Droits.PreExecution);
 
         g.MapGet("/", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
@@ -108,7 +111,7 @@ public static class PreExecutionEndpoints
         // Validation : la pré-exécution est figée, ses fichiers d'étude aussi. Elle se rouvre au besoin.
         g.MapPost("/valider", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
-            if (!PeutModifier(user)) return Results.Forbid();
+            if (!PeutValider(user)) return Results.Forbid();
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat == EtatsPreExecution.Validee) return DevisEndpoints.Conflit("Cette pré-exécution est déjà validée.");
@@ -122,7 +125,7 @@ public static class PreExecutionEndpoints
 
         g.MapPost("/rouvrir", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
-            if (!PeutModifier(user)) return Results.Forbid();
+            if (!PeutValider(user)) return Results.Forbid();
             var (p, _, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.Validee) return DevisEndpoints.Conflit("Cette pré-exécution est déjà en cours.");
@@ -191,7 +194,7 @@ public static class PreExecutionEndpoints
             // Écart = devis moins pré-exécution : positif quand le devis dépasse la pré-exécution.
             ecartHT = totalDevis - p.TotalHT, ecartPct = totalDevis > 0 ? Math.Round((totalDevis - p.TotalHT) / totalDevis * 100, 1) : (decimal?)null,
             creePar = p.CreePar, creeLe = p.CreatedAt, valideeLe = p.ValideeLe, valideePar = p.ValideePar,
-            peutModifier = PeutModifier(user) && !supprime, typesAncrage = SystemesAncrage.Torons,
+            peutModifier = PeutModifier(user) && !supprime, peutValider = PeutValider(user) && !supprime, typesAncrage = SystemesAncrage.Torons,
             devis = devis is null ? null : new { id = devis.Id, numero = devis.Numero, version = devis.Version, totalHT = devis.TotalHT, surfaceTotale = devis.SurfaceTotale },
             lignes = p.Lignes.OrderBy(l => l.Ordre).Select(l =>
             {

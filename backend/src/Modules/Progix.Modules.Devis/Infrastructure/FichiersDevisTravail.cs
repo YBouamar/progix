@@ -12,7 +12,7 @@ public class FichiersDevisTravail(DevisDbContext db) : IContexteFichiers
 {
     public string Contexte => IDevisDocuments.ContexteTravail;
     public IReadOnlyList<string> Categories => [];
-    public bool PeutDeposer(ClaimsPrincipal user) => Policies.RolesDevis.Any(user.IsInRole) && Endpoints.DevisEtatsEndpoints.PeutEcrire(user);
+    public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.DevisEtatsEndpoints.PeutEcrire(user);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default) =>
         await db.Devis.AnyAsync(x => x.Id == cibleId, ct) ? null : "Devis introuvable.";

@@ -22,7 +22,7 @@ type DevisRef = { id: string; numero: string; version: number; totalHT: number; 
 type Absente = { existe: false; peutDemarrer: boolean; devis: DevisRef | null };
 type PreExec = {
   existe: true; id: string; etat: "en_cours" | "validee"; forfait: number; surfaceTotale: number; totalHT: number; ecartHT: number; ecartPct: number | null;
-  creePar: string; creeLe: string; valideeLe: string | null; valideePar: string | null; peutModifier: boolean; typesAncrage: number[];
+  creePar: string; creeLe: string; valideeLe: string | null; valideePar: string | null; peutModifier: boolean; peutValider: boolean; typesAncrage: number[];
   devis: DevisRef | null; lignes: Ligne[];
 };
 type LigneForm = { dalleId: string; ra: string; rp: string; sys: Record<number, { a: string; g: string }> };
@@ -156,12 +156,12 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
           <Badge ton={valide ? "vert" : "orange"}>{valide ? "Validée" : "En cours"}</Badge>
           {valide ? <span>Validée le {formatDate(p.valideeLe!)} par {p.valideePar}</span> : <span>Commencée le {formatDate(p.creeLe)} par {p.creePar}</span>}
         </div>
-        {p.peutModifier && !lectureSeule && (
+        {(p.peutModifier || p.peutValider) && !lectureSeule && (
           <div className="flex flex-wrap gap-2">
-            {!valide && <Button variant="outline" disabled={envoi} onClick={() => setImportOuvert(true)}><FileSpreadsheet size={15} />Importer depuis Excel</Button>}
-            {!valide && <Button variant="outline" disabled={envoi || !modifie} onClick={enregistrer}>Enregistrer</Button>}
-            {!valide && <Button disabled={envoi || modifie} title={modifie ? "Enregistrez d'abord vos modifications" : undefined} onClick={() => action("POST", "/valider", {}, "Pré-exécution validée.")}><Check size={15} />Valider</Button>}
-            {valide && <Button variant="outline" disabled={envoi} onClick={() => action("POST", "/rouvrir", {}, "Pré-exécution rouverte.")}><LockOpen size={15} />Rouvrir</Button>}
+            {!valide && p.peutModifier && <Button variant="outline" disabled={envoi} onClick={() => setImportOuvert(true)}><FileSpreadsheet size={15} />Importer depuis Excel</Button>}
+            {!valide && p.peutModifier && <Button variant="outline" disabled={envoi || !modifie} onClick={enregistrer}>Enregistrer</Button>}
+            {!valide && p.peutValider && <Button disabled={envoi || modifie} title={modifie ? "Enregistrez d'abord vos modifications" : undefined} onClick={() => action("POST", "/valider", {}, "Pré-exécution validée.")}><Check size={15} />Valider</Button>}
+            {valide && p.peutValider && <Button variant="outline" disabled={envoi} onClick={() => action("POST", "/rouvrir", {}, "Pré-exécution rouverte.")}><LockOpen size={15} />Rouvrir</Button>}
           </div>
         )}
       </div>

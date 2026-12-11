@@ -17,7 +17,7 @@ public static class PdfEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api").WithTags("Documents PDF").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api").WithTags("Documents PDF").RequireAuthorization();
 
         g.MapGet("/factures/{id:guid}/pdf", async (Guid id, FacturationDbContext db, IConfiguration config) =>
         {
@@ -43,7 +43,7 @@ public static class PdfEndpoints
             // Règlement d'avant le suivi par dalle : le reçu rappelle la facture réglée.
             var facture = x.FactureId is Guid fid ? await db.Factures.AsNoTracking().FirstOrDefaultAsync(v => v.Id == fid) : null;
             return Results.File(DocumentsPdf.Recu(x, facture, e, Lien(config, x.Jeton)), "application/pdf", $"{x.NumeroRecu}.pdf");
-        }).WithTags("Documents PDF").RequireAuthorization(Policies.Devis);
+        }).WithTags("Documents PDF").RequireAuthorization().Exige(Droits.Paiements);
 
         // Signature électronique par la personne connectée, exigée avant toute impression ou tout envoi. Le mot de passe n'est plus demandé.
         g.MapPost("/factures/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -105,7 +105,7 @@ public static class PdfEndpoints
             if (e is null || p is null || client is null) return Results.Conflict(new { message = "Projet, client ou entité introuvable pour ce devis." });
             return Results.File(DocumentsPdf.Devis(d, p, client, e, d.Jeton is null ? "" : Lien(config, d.Jeton)), "application/pdf",
                 apercu == true ? null : d.Jeton is null ? $"{d.Numero}-v{d.Version}-brouillon.pdf" : $"{d.Numero}-v{d.Version}.pdf");
-        }).WithTags("Documents PDF").RequireAuthorization(Policies.Devis);
+        }).WithTags("Documents PDF").RequireAuthorization().Exige(Droits.Devis);
 
         // Dossier du devis à remettre au client : le devis, ses conditions d'offre et les documents joints, dans un fichier ZIP.
         // Mêmes règles que le PDF : brouillon (document de travail) ou devis signé.
@@ -145,7 +145,7 @@ public static class PdfEndpoints
                 }
             }
             return Results.File(tampon.ToArray(), "application/zip", NomDossierDevis(d.Numero, p.Libelle) + ".zip");
-        }).WithTags("Documents PDF").RequireAuthorization(Policies.Devis);
+        }).WithTags("Documents PDF").RequireAuthorization().Exige(Droits.Devis);
 
         // Vérification publique d'un document signé, atteinte par son QR code : aucun compte n'est nécessaire, seul le jeton du document donne accès.
         app.MapGet("/api/verification/{jeton}", async (string jeton, IEnumerable<IVerificationDocuments> sources) =>

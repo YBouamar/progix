@@ -9,9 +9,6 @@ namespace Progix.Modules.Projets.Infrastructure;
 /// </summary>
 public static class PerimetreChantier
 {
-    /// <summary>Rôles limités à leur périmètre de chantiers.</summary>
-    public static readonly string[] RolesLimites = [Roles.ChefChantier, Roles.ChefRegion];
-
     public static IQueryable<Guid> Projets(ProjetsDbContext db, Guid userId)
     {
         var regions = db.Regions.Where(r => r.Actif && r.ChefRegionId == userId).Select(r => r.Id);

@@ -12,7 +12,7 @@ public class FichiersDevis(DevisDbContext db) : IContexteFichiers
     public string Contexte => Nom;
     public IReadOnlyList<string> Categories => [];
     // L'administrateur consulte les plans de principe sans en déposer.
-    public bool PeutDeposer(ClaimsPrincipal user) => Policies.RolesDevis.Any(user.IsInRole) && Endpoints.DevisEtatsEndpoints.PeutEcrire(user);
+    public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.DevisEtatsEndpoints.PeutEcrire(user);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {

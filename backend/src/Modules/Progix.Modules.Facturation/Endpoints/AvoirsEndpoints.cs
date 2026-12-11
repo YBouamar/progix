@@ -15,11 +15,10 @@ public record AvoirInput(bool Total, decimal? MontantHT, DateOnly DateAvoir, str
 public static class AvoirsEndpoints
 {
     /// <summary>Annulation d'un avoir : directeur et responsable administratif.</summary>
-    public static readonly string[] RolesAnnulation = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api").WithTags("Avoirs").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api").WithTags("Avoirs").RequireAuthorization().Exige(Droits.Factures);
 
         g.MapGet("/avoirs", async (FacturationDbContext db, int? annee, string? q) =>
         {
@@ -89,7 +88,7 @@ public static class AvoirsEndpoints
 
         g.MapPost("/avoirs/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.AvoirsAnnulation)) return Results.Forbid();
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var a = await db.Avoirs.FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();

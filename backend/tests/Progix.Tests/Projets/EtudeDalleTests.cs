@@ -40,10 +40,12 @@ public class EtudeDalleTests
     [Fact]
     public void L_affectation_revient_a_l_ingenieur_en_chef_au_chef_de_projet_et_au_directeur()
     {
-        Assert.Equal([Roles.Directeur, Roles.ChefProjet, Roles.IngenieurChef], EtudeDalle.RolesAffectation);
-        Assert.Contains(Roles.Ingenieur, EtudeDalle.RolesVue);
-        Assert.DoesNotContain(Roles.Dessinateur, EtudeDalle.RolesVue);
-        Assert.Equal([Roles.Ingenieur, Roles.IngenieurChef], EtudeDalle.RolesIngenieur);
+        Assert.True(Droits.Origine(Roles.ChefProjet).Niveau(Droits.EtudesAffectation) > 0);
+        Assert.True(Droits.Origine(Roles.IngenieurChef).Niveau(Droits.EtudesAffectation) > 0);
+        Assert.Equal(0, Droits.Origine(Roles.Ingenieur).Niveau(Droits.EtudesAffectation));
+        Assert.True(Droits.Origine(Roles.Ingenieur).Niveau(Droits.Etudes) > 0);
+        Assert.Equal(0, Droits.Origine(Roles.Dessinateur).Niveau(Droits.Etudes));
+        Assert.Contains(Droits.QualiteIngenieur, Droits.Origine(Roles.IngenieurChef).Qualites);
     }
 
     [Fact]

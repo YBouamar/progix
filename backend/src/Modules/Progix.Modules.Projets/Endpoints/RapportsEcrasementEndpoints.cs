@@ -17,7 +17,7 @@ public static class RapportsEcrasementEndpoints
     public const int Etape = FichiersRapport.NumeroEtape;
 
     private static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || Etapes.Get(Etape).Roles.Any(u.IsInRole);
+        u.Peut(Droits.Etape(Etape));
 
     public static void Map(IEndpointRouteBuilder app)
     {

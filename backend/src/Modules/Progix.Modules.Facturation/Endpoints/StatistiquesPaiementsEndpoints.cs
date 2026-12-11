@@ -45,6 +45,6 @@ public static class StatistiquesPaiementsEndpoints
                     parMode = ModesPaiement.Libelles.Keys.ToDictionary(k => k, k => encaisses.Where(e => e.Mode == k && DateEffective(e).Month == mo).Sum(e => e.Montant)),
                 }),
             });
-        }).WithTags("Statistiques").RequireAuthorization(Policies.Devis);
+        }).WithTags("Statistiques").RequireAuthorization().Exige(Droits.Montants);
     }
 }

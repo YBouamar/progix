@@ -12,10 +12,7 @@ namespace Progix.Modules.Projets.Endpoints;
 /// <summary>Tableau de répartition des projets par ingénieur, et avis de conformité d'une dalle. La charge des dessinateurs se suit dans le menu Exécution.</summary>
 public static class RepartitionEndpoints
 {
-    private static bool Voit(ClaimsPrincipal u, string chef) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(chef);
 
-    /// <summary>Avis de conformité d'une dalle : directeur, chef de projet, responsable administratif.</summary>
-    public static readonly string[] RolesConformite = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 
     public record ConformiteInput(bool? Conforme, string? Remarque);
 
@@ -24,7 +21,7 @@ public static class RepartitionEndpoints
         // Avis de conformité d'une dalle réalisée. Non conforme : la remarque est obligatoire.
         app.MapPut("/api/projets/{id:guid}/dalles/{did:guid}/conformite", async (Guid id, Guid did, ConformiteInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            if (!RolesConformite.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.Conformite)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
             if (projet is null || d is null) return Results.NotFound();
@@ -45,14 +42,14 @@ public static class RepartitionEndpoints
         // Projets en cours et leurs ingénieurs.
         g.MapGet("/ingenieurs", async (ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            if (!Voit(user, Roles.IngenieurChef)) return Results.Forbid();
+            if (!user.Peut(Droits.ChargeIngenieurs)) return Results.Forbid();
             var projets = await db.Projets.AsNoTracking().Where(p => !p.Supprime && p.Statut != StatutsProjet.Termine).OrderByDescending(p => p.DateCreation).ToListAsync();
             var ids = projets.Select(p => p.Id).ToList();
             var affectations = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync();
             var dalles = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => new { d.ProjetId, d.EtapesFaites }).ToListAsync();
             return Results.Ok(new
             {
-                personnes = (await users.ParRolesAsync([Roles.Ingenieur, Roles.IngenieurChef])).OrderBy(u => u.Nom).Select(u => new { id = u.Id, nom = u.Nom }),
+                personnes = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).OrderBy(u => u.Nom).Select(u => new { id = u.Id, nom = u.Nom }),
                 projets = projets.Select(p => new
                 {
                     id = p.Id, code = p.Code, libelle = p.Libelle, statut = p.Statut, statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque,

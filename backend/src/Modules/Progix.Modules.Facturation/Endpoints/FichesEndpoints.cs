@@ -23,14 +23,14 @@ public static class FichesEndpoints
             var f = await fiches.FicheAsync(did, type);
             if (f is null) return Results.NotFound();
             var s = await db.SignaturesFiches.AsNoTracking().FirstOrDefaultAsync(x => x.DalleId == did && x.Type == type);
-            return Results.Ok(new { figee = f.Figee, signePar = s?.SignePar, signeLe = s?.SigneLe, peutSigner = f.Figee && s is null && f.RolesSignature.Any(user.IsInRole) });
+            return Results.Ok(new { figee = f.Figee, signePar = s?.SignePar, signeLe = s?.SigneLe, peutSigner = f.Figee && s is null && user.Peut(f.DroitSignature) });
         });
 
         g.MapPost("/signer", async (Guid did, string type, SignatureInput input, FacturationDbContext db, IFichesChantier fiches, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var f = await fiches.FicheAsync(did, type);
             if (f is null) return Results.NotFound();
-            if (!f.RolesSignature.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(f.DroitSignature)) return Results.Forbid();
             if (!f.Figee) return Conflit("La fiche se signe une fois l'étape validée : elle peut encore changer.");
             if (await db.SignaturesFiches.AnyAsync(x => x.DalleId == did && x.Type == type)) return Conflit("Cette fiche est déjà signée.");
             var s = new SignatureFiche { DalleId = did, Type = type, ProjetId = f.ProjetId, Reference = f.Reference, Titre = f.Titre, SignePar = user.UserName(), SigneLe = DateTime.UtcNow, Jeton = PdfEndpoints.NouveauJeton() };

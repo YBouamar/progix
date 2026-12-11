@@ -28,13 +28,10 @@ public static class CommandesEndpoints
     public static string LabelEtat(string code) => Etats.FirstOrDefault(e => e.Code == code).Label ?? code;
 
     // Qui fait quoi : la préparation et l'envoi reviennent au magasin et à la logistique ; la réception au chantier aussi ; l'annulation aux responsables.
-    private static readonly string[] RolesPreparation = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefProjet, Roles.Directeur];
-    private static readonly string[] RolesReception = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefChantier, Roles.ChefRegion, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
-    private static readonly string[] RolesAnnulation = [Roles.ResponsableLogistique, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
 
-    public static bool PeutPreparer(ClaimsPrincipal u) => RolesPreparation.Any(u.IsInRole);
-    public static bool PeutRecevoir(ClaimsPrincipal u) => RolesReception.Any(u.IsInRole);
-    public static bool PeutAnnuler(ClaimsPrincipal u) => RolesAnnulation.Any(u.IsInRole);
+    public static bool PeutPreparer(ClaimsPrincipal u) => u.Peut(Droits.CommandePreparation);
+    public static bool PeutRecevoir(ClaimsPrincipal u) => u.Peut(Droits.CommandeReception);
+    public static bool PeutAnnuler(ClaimsPrincipal u) => u.Peut(Droits.CommandeAnnulation);
 
     private static string Libelle(int torons, string sens, decimal longueur, int ancrages) =>
         $"S{torons} · {sens} · {longueur.ToString("0.00", Fr)} m · {ancrages} ancrage{(ancrages > 1 ? "s" : "")}";

@@ -4,32 +4,40 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Identity.Infrastructure;
 
-public class UtilisateursLookup(UserManager<AppUser> users, RoleManager<AppRole> fonctions) : IUtilisateursLookup
+public class UtilisateursLookup(UserManager<AppUser> users, HabilitationsService droits) : IUtilisateursLookup
 {
+    /// <summary>Fonctions qui remplissent la condition sur leurs droits.</summary>
+    private async Task<IEnumerable<string>> FonctionsAsync(Func<Droits.Profil, bool> condition, CancellationToken ct) =>
+        (await droits.FonctionsAsync(ct)).Values.Where(f => condition(f.Profil)).Select(f => f.Code);
+
+    // Le rôle renvoyé est le code de la fonction de la personne.
+    public async Task<IReadOnlyList<UtilisateurFiche>> ParQualiteAsync(string qualite, CancellationToken ct = default)
+    {
+        var liste = new List<UtilisateurFiche>();
+        foreach (var code in await FonctionsAsync(p => p.Qualites.Contains(qualite), ct))
+            liste.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive).Select(u => new UtilisateurFiche(u.Id, u.FullName, code)));
+        return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
+    }
+
+    public async Task<IReadOnlyList<Presence>> PresencesParQualiteAsync(string qualite, CancellationToken ct = default)
+    {
+        var liste = new List<Presence>();
+        foreach (var code in await FonctionsAsync(p => p.Qualites.Contains(qualite), ct))
+            liste.AddRange((await users.GetUsersInRoleAsync(code)).Select(u => new Presence(u.Id, u.FullName, code, u.IsActive, u.DateArrivee, u.DateDepart)));
+        return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
+    }
+
+    public async Task<IReadOnlyList<UtilisateurFiche>> AvecDroitAsync(string fonctionnalite, int niveau = Droits.Consultation, CancellationToken ct = default)
+    {
+        var liste = new List<UtilisateurFiche>();
+        foreach (var code in await FonctionsAsync(p => p.Niveau(fonctionnalite) >= niveau, ct))
+            liste.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive).Select(u => new UtilisateurFiche(u.Id, u.FullName, code)));
+        return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
+    }
+
     public async Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse)
     {
         var u = await users.FindByIdAsync(userId.ToString());
         return u is { IsActive: true } && await users.CheckPasswordAsync(u, motDePasse);
-    }
-
-    public async Task<IReadOnlyList<UtilisateurFiche>> ParRolesAsync(IEnumerable<string> roles, CancellationToken ct = default)
-    {
-        var liste = new List<UtilisateurFiche>();
-        // Une fonction créée compte pour sa fonction de référence : un « ingénieur stagiaire » reste un ingénieur.
-        var creees = fonctions.Roles.Where(f => f.Base != null).Select(f => new { f.Name, f.Base }).ToList();
-        foreach (var role in roles.Distinct())
-            foreach (var code in creees.Where(f => f.Base == role).Select(f => f.Name!).Prepend(role))
-                liste.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive).Select(u => new UtilisateurFiche(u.Id, u.FullName, role)));
-        return liste.OrderBy(u => u.Nom).ToList();
-    }
-
-    public async Task<IReadOnlyList<Presence>> PresencesAsync(IEnumerable<string> roles, CancellationToken ct = default)
-    {
-        var liste = new List<Presence>();
-        var creees = fonctions.Roles.Where(f => f.Base != null).Select(f => new { f.Name, f.Base }).ToList();
-        foreach (var role in roles.Distinct())
-            foreach (var code in creees.Where(f => f.Base == role).Select(f => f.Name!).Prepend(role))
-                liste.AddRange((await users.GetUsersInRoleAsync(code)).Select(u => new Presence(u.Id, u.FullName, role, u.IsActive, u.DateArrivee, u.DateDepart)));
-        return liste.OrderBy(u => u.Nom).ToList();
     }
 }

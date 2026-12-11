@@ -18,7 +18,7 @@ public static class RegionsEndpoints
     public record RegionInput(string? Nom, bool? Actif, Guid? ChefRegionId);
     public record MembresInput(List<Guid>? UserIds);
 
-    private static bool Gere(ClaimsPrincipal u) => ChantierDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Gere(ClaimsPrincipal u) => u.Peut(Droits.ChantierAffectation);
 
     /// <summary>Contrôle du nom d'une région, ou null s'il convient.</summary>
     internal static string? RefusNom(string? nom) =>
@@ -58,7 +58,7 @@ public static class RegionsEndpoints
                 return ProjetsEndpoints.Conflit($"La région « {existante} » existe déjà.");
             if (input.ChefRegionId is { } chefId && chefId != region.ChefRegionId)
             {
-                var chef = (await users.ParRolesAsync([Roles.ChefRegion])).FirstOrDefault(u => u.Id == chefId);
+                var chef = (await users.ParQualiteAsync(Droits.QualiteChefRegion)).FirstOrDefault(u => u.Id == chefId);
                 if (chef is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas un chef de région actif.");
                 region.ChefRegionId = chef.Id; region.ChefRegionNom = chef.Nom;
             }
@@ -76,7 +76,7 @@ public static class RegionsEndpoints
             if (!Gere(user)) return Results.Forbid();
             if (!await db.Regions.AnyAsync(r => r.Id == rid)) return Results.NotFound();
             var voulus = (input.UserIds ?? []).Distinct().ToList();
-            var chefs = (await users.ParRolesAsync(ChantierDalle.RolesChef)).ToDictionary(u => u.Id);
+            var chefs = (await users.ParQualiteAsync(Droits.QualiteChefChantier)).ToDictionary(u => u.Id);
             if (voulus.Any(id => !chefs.ContainsKey(id)))
                 return ProjetsEndpoints.Conflit("Seuls des chefs de chantier actifs peuvent être rattachés à une région.");
             var existants = await db.MembresRegion.Where(m => m.RegionId == rid || voulus.Contains(m.UserId)).ToListAsync();
@@ -109,8 +109,8 @@ public static class RegionsEndpoints
     {
         var regions = await db.Regions.AsNoTracking().OrderBy(r => r.Ordre).ThenBy(r => r.Nom).ToListAsync();
         var membres = await db.MembresRegion.AsNoTracking().OrderBy(m => m.UserNom).ToListAsync();
-        var chefsChantier = await users.ParRolesAsync(ChantierDalle.RolesChef);
-        var chefsRegion = await users.ParRolesAsync([Roles.ChefRegion]);
+        var chefsChantier = await users.ParQualiteAsync(Droits.QualiteChefChantier);
+        var chefsRegion = await users.ParQualiteAsync(Droits.QualiteChefRegion);
         return new
         {
             regions = regions.Select(r => new

@@ -19,7 +19,7 @@ public record CommandeInput(List<TendonInput>? Tendons, List<AccessoireInput>? A
 public static class CommandeEndpoints
 {
     private static bool PeutParametrer(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(Roles.ResponsableLogistique);
+        u.Peut(Droits.Parametrage, Droits.Modification);
 
     private static async Task<object> Parametres(ProjetsDbContext db, ClaimsPrincipal user) => new
     {
@@ -130,7 +130,7 @@ public static class CommandeEndpoints
     }
 
     internal static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || Etapes.Get(Etapes.CommandeUsine).Roles.Any(u.IsInRole);
+        u.Peut(Droits.Etape(Etapes.CommandeUsine));
 
     internal static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did) =>
         (await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id),

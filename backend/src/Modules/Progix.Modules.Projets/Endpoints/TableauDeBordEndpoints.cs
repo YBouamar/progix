@@ -51,7 +51,7 @@ public static class TableauDeBordEndpoints
                 bloques = projets.Where(p => p.Bloque).OrderByDescending(p => p.BlocageLe).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle, motif = p.BlocageMotif, par = p.BlocagePar, le = p.BlocageLe }),
                 validationsEnAttente = validations,
             });
-        }).WithTags("Tableau de bord").RequireAuthorization(Policies.Commercial);
+        }).WithTags("Tableau de bord").RequireAuthorization().Exige(Droits.TableauDirection);
 
         // Tableau de bord personnel, sans aucun montant : les projets et les dalles de la personne connectée, selon son rôle.
         app.MapGet("/api/tableau-de-bord/mes-projets", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, ClaimsPrincipal user) =>
@@ -61,27 +61,29 @@ public static class TableauDeBordEndpoints
             List<Projet> projets;
             HashSet<Guid>? mesDalles = null;
             string perimetre;
-            if (user.IsInRole(Roles.AgentCommercial))
+            // Une fonction limitée à ses affectations voit ses projets ; les autres supervisent l'ensemble.
+            var limite = user.SeulementAffectations();
+            if (limite && user.AQualite(Droits.QualiteCommercial))
             {
                 // Projets dont il est le commercial, plus ceux qu'un ancien devis lui attribue.
                 var ids = await devis.ProjetsDuCommercialAsync(moi);
                 projets = await actifs.Where(p => p.CommercialId == moi || ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets dont vous êtes le commercial";
             }
-            else if (user.IsInRole(Roles.ChefRegion))
+            else if (limite && user.AQualite(Droits.QualiteChefRegion))
             {
                 var ids = await PerimetreChantier.Projets(db, moi).Distinct().ToListAsync();
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets des chefs de chantier de votre région";
             }
-            else if (user.IsInRole(Roles.Ingenieur) || user.IsInRole(Roles.ChefChantier))
+            else if (limite && (user.AQualite(Droits.QualiteIngenieur) || user.AQualite(Droits.QualiteChefChantier)))
             {
-                var fonction = user.IsInRole(Roles.Ingenieur) ? Fonctions.Ingenieur : Fonctions.ChefChantier;
+                var fonction = user.AQualite(Droits.QualiteIngenieur) ? Fonctions.Ingenieur : Fonctions.ChefChantier;
                 var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && a.Fonction == fonction && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets auxquels vous êtes affecté";
             }
-            else if (user.IsInRole(Roles.Dessinateur))
+            else if (limite && user.AQualite(Droits.QualiteDessinateur))
             {
                 var miennes = await db.Dalles.AsNoTracking().Where(d => d.DessinateurId == moi).Select(d => new { d.Id, d.ProjetId }).ToListAsync();
                 mesDalles = miennes.Select(d => d.Id).ToHashSet();
@@ -125,7 +127,7 @@ public static class TableauDeBordEndpoints
                     id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle,
                     emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x))),
                     etape = def.Numero, etapeLabel = def.Label, faites = d.EtapesFaites, verrou,
-                    aFaire = verrou is null && def.Roles.Any(user.IsInRole),
+                    aFaire = verrou is null && user.Peut(Droits.Etape(def.Numero)) && !user.Peut(Droits.EtapeDeverrouillage),
                 };
             }).OrderByDescending(x => x.aFaire).ThenByDescending(x => x.faites).ToList();
 

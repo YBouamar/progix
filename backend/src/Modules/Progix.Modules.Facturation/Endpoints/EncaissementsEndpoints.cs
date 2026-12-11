@@ -21,17 +21,16 @@ public static class EncaissementsEndpoints
     public const decimal PlafondEspeces = 5000m;
 
     /// <summary>Annulation d'un règlement : responsable administratif, chef de projet, directeur.</summary>
-    public static readonly string[] RolesAnnulation = [Roles.ResponsableAdministratif, Roles.ChefProjet, Roles.Directeur];
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api").WithTags("Encaissements").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api").WithTags("Encaissements").RequireAuthorization().Exige(Droits.Paiements);
 
         g.MapPost("/encaissements/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
             var e = await db.Encaissements.FirstOrDefaultAsync(x => x.Id == id);
             if (e is null) return Results.NotFound();
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.EncaissementsAnnulation)) return Results.Forbid();
             if (e.Annule) return Conflit("Cet encaissement est déjà annulé.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
             e.Annule = true; e.MotifAnnulation = input.Motif.Trim(); e.AnnulePar = user.UserName(); e.AnnuleLe = DateTime.UtcNow;
@@ -44,7 +43,7 @@ public static class EncaissementsEndpoints
         {
             var e = await db.Encaissements.FirstOrDefaultAsync(x => x.Id == id);
             if (e is null) return Results.NotFound();
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.EncaissementsAnnulation)) return Results.Forbid();
             if (e.Annule) return Conflit(e.RetourneImpaye ? "Ce règlement est déjà marqué retourné impayé." : "Ce règlement est annulé.");
             if (e.Remboursement || e.Mode is not (ModesPaiement.Cheque or ModesPaiement.Effet)) return Conflit("Seul un chèque ou un effet reçu du client peut être retourné impayé.");
             if (input.Date is not { } date) return Conflit("La date du retour par la banque est obligatoire.");

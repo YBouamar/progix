@@ -22,7 +22,7 @@ public static class ProjetsEndpoints
             // Types proposés, dans l'ordre du Paramétrage ; un type désactivé reste affiché sur les projets qui le portent.
             types = (await db.TypesConstruction.AsNoTracking().OrderBy(t => t.Ordre).ToListAsync()).Select(t => new { code = t.Code, label = t.Libelle, actif = t.Actif }),
             statuts = StatutsProjet.Labels.Select(s => new { code = s.Key, label = s.Value }),
-            commerciaux = (await users.ParRolesAsync(RolesCommerciaux)).Select(u => new { id = u.Id, nom = u.Nom }),
+            commerciaux = (await users.ParQualiteAsync(Droits.QualiteCommercial)).Select(u => new { id = u.Id, nom = u.Nom }),
         }));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, string? statut, string? entite,
@@ -105,7 +105,7 @@ public static class ProjetsEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.ProjetsFiche, Droits.Modification);
 
         g.MapPut("/{id:guid}", async (Guid id, ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users) =>
         {
@@ -122,7 +122,7 @@ public static class ProjetsEndpoints
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(Policies.Commercial);
+        }).Exige(Droits.ProjetsFiche, Droits.Modification);
 
         // Forfait propre au projet (DH/m²) : remplace la grille pour ses devis ; vide, la grille s'applique.
         // Réservé par les habilitations (module « Prix forfaitaires »). Les brouillons le reprennent à leur prochain enregistrement.
@@ -148,7 +148,7 @@ public static class ProjetsEndpoints
             if (!Entites.Labels.ContainsKey(input.Entite)) return Conflit("Entité inconnue.");
             if (input.Entite == p.Entite) return Conflit("Le projet appartient déjà à cette entité.");
             // Un ingénieur change l'entité tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.
-            if (!user.IsInRole(Roles.Directeur) && !user.IsInRole(Roles.ChefProjet) && !user.IsInRole(Roles.ResponsableAdministratif)
+            if (!user.Peut(Droits.ProjetsEntiteLibre)
                 && await VerrouEntiteAsync(p, db, verrous) is { } refus)
                 return Conflit($"L'entité de ce projet ne peut plus être changée par un ingénieur : {refus}. Demandez au directeur, au chef de projet ou au responsable administratif.");
             var ancienne = p.Entite;
@@ -166,7 +166,7 @@ public static class ProjetsEndpoints
             var resume = (await lookup.ProjetAsync(p.Id, avecDalles: true))!;
             foreach (var m in modules) await m.ReaffecterAsync(resume, ancienne, user.UserName());
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(p => p.RequireRole(Policies.RolesChangementEntite));
+        }).Exige(Droits.ProjetsEntite);
 
         // Extraction de dalles vers un nouveau projet (décidé le 2026-12-01) : dalles dont le chantier n'a pas commencé,
         // avec toutes leurs informations (suivi, études, plans, fichiers, dépenses). Le nouveau projet reprend la fiche de l'ancien,
@@ -225,7 +225,7 @@ public static class ProjetsEndpoints
                 foreach (var m in deplacements) await m.DeplacerAsync(d.Id, resume, user.UserName(), ct);
             }
             return Results.Ok(new { id = n.Id, code = n.Code });
-        }).RequireAuthorization(p => p.RequireRole(Policies.RolesChangementEntite));
+        }).Exige(Droits.ProjetsEntite);
 
         g.MapPost("/{id:guid}/bloquer", async (Guid id, MotifInput input, ProjetsDbContext db, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
@@ -239,7 +239,7 @@ public static class ProjetsEndpoints
             p.BlocageLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(p => p.RequireRole(Roles.Directeur)); // le blocage est propre au directeur
+        }).Exige(Droits.ProjetsBlocage);
 
         g.MapPost("/{id:guid}/debloquer", async (Guid id, ProjetsDbContext db, IPartenairesLookup partenaires) =>
         {
@@ -250,7 +250,7 @@ public static class ProjetsEndpoints
             p.BlocageLe = null;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(p => p.RequireRole(Roles.Directeur));
+        }).Exige(Droits.ProjetsBlocage);
 
         g.MapPost("/{id:guid}/supprimer", async (Guid id, MotifInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IEnumerable<IUsagesProjet> usages, ClaimsPrincipal user, CancellationToken ct) =>
         {
@@ -259,7 +259,7 @@ public static class ProjetsEndpoints
             if (p.Supprime) return Conflit("Ce projet est déjà supprimé.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return MotifRequis();
             // Un ingénieur ne supprime qu'un projet pas encore avancé ; la direction supprime sans condition.
-            if (!Policies.RolesDirection.Any(user.IsInRole))
+            if (!user.Peut(Droits.ProjetsSuppressionEngage))
             {
                 if (await EngagementAsync(id, db, usages, ct) is { } motif)
                     return Conflit($"Ce projet ne peut pas être supprimé par un ingénieur : {motif}. Demandez au directeur ou au chef de projet.");
@@ -270,7 +270,7 @@ public static class ProjetsEndpoints
             p.SuppressionLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(p => p.RequireRole(Policies.RolesSuppressionProjet));
+        }).Exige(Droits.ProjetsSuppression);
 
         g.MapPost("/{id:guid}/restaurer", async (Guid id, ProjetsDbContext db, IPartenairesLookup partenaires) =>
         {
@@ -281,7 +281,7 @@ public static class ProjetsEndpoints
             p.SuppressionLe = null;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
-        }).RequireAuthorization(Policies.Direction);
+        }).Exige(Droits.ProjetsSuppressionEngage);
     }
 
     internal static IResult Conflit(string message) => Results.Conflict(new { message });
@@ -310,14 +310,13 @@ public static class ProjetsEndpoints
         Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
 
     /// <summary>Agents commerciaux proposés comme commercial du projet.</summary>
-    private static readonly string[] RolesCommerciaux = [Roles.AgentCommercial];
 
     /// <summary>Commercial choisi, vérifié parmi les agents commerciaux actifs ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
     private static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
     {
         if (i.CommercialId is not Guid cid) return null;
         if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.AgentCommercial);
-        var c = (await users.ParRolesAsync(RolesCommerciaux)).FirstOrDefault(u => u.Id == cid);
+        var c = (await users.ParQualiteAsync(Droits.QualiteCommercial)).FirstOrDefault(u => u.Id == cid);
         if (c is null) erreurs["commercialId"] = ["Commercial introuvable ou inactif."];
         return c;
     }

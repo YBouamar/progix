@@ -22,10 +22,11 @@ public class FichesChantier(ProjetsDbContext db) : IFichesChantier
         var e = await db.Etapes.AsNoTracking().FirstOrDefaultAsync(x => x.DalleId == dalleId && x.Numero == numero, ct);
         var reference = $"{p.Code}-{d.Suffixe}";
         var emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        var roles = Etapes.Get(numero).Roles.Concat([Roles.Directeur, Roles.ChefProjet]).Distinct().ToList();
+        // Signent la fiche ceux qui réalisent l'étape.
+        var signature = Droits.Etape(numero);
         FicheChantier Fiche(string titre, List<KeyValuePair<string, string>> entete, string[] colonnes, List<IReadOnlyList<string>> lignes, List<KeyValuePair<string, string>> synthese,
             string? clientNom = null, string? clientSignature = null) =>
-            new(type, titre, d.Id, p.Id, reference, emplacement, numero, d.EtapesFaites >= numero, e?.FaitPar, e?.FaitLe, e?.Remarque, entete, colonnes, lignes, synthese, clientNom, clientSignature, roles);
+            new(type, titre, d.Id, p.Id, reference, emplacement, numero, d.EtapesFaites >= numero, e?.FaitPar, e?.FaitLe, e?.Remarque, entete, colonnes, lignes, synthese, clientNom, clientSignature, signature);
 
         if (type == "auto-controle")
         {

@@ -34,7 +34,7 @@ public static class LogistiqueEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/logistique").WithTags("Logistique").RequireAuthorization(Policies.Logistique);
+        var g = app.MapGroup("/api/logistique").WithTags("Logistique").RequireAuthorization().Exige(Droits.Logistique);
 
         // Une commande apparaît ici dès qu'elle est soumise à validation ; avant, sa dalle figure dans « À commander » pour y créer la commande.
         g.MapGet("/commandes", async (ProjetsDbContext db, string? etat) =>

@@ -74,8 +74,8 @@ public static class EntitesEndpoints
         });
     }
 
-    /// <summary>Identité des entités : responsable administratif, chef de projet, directeur.</summary>
-    private static bool Peut(ClaimsPrincipal u) => u.IsInRole(Roles.ResponsableAdministratif) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(Roles.Directeur);
+    /// <summary>Identité des entités : fonctionnalité « Entités ».</summary>
+    private static bool Peut(ClaimsPrincipal u) => u.Peut(Droits.Entites, Droits.Modification);
     private static string? Net(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 

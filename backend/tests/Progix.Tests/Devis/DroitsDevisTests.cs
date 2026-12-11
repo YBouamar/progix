@@ -10,7 +10,7 @@ namespace Progix.Tests.Devis;
 /// <summary>Droits sur le devis (administrateur en consultation, rejet réservé), libellé « Rejeté », trame de calcul Excel.</summary>
 public class DroitsDevisTests
 {
-    private static ClaimsPrincipal Role(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
+    private static ClaimsPrincipal Role(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role), .. Droits.Revendications(Droits.Origine(role))], "test"));
 
     /// <summary>Actions proposées pour un devis dans cet état, lues comme le fait l'écran.</summary>
     private static JsonElement Actions(string etat, string role) =>

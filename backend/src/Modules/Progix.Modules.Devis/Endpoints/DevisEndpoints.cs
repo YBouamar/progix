@@ -23,21 +23,21 @@ public record DevisInput(DateOnly DateDevis, int DureeValidite, Guid? IngenieurI
 public static class DevisEndpoints
 {
     /// <summary>Ingénieurs proposés comme ingénieur du devis.</summary>
-    internal static readonly string[] RolesIngenieurs = [Roles.IngenieurChef, Roles.Ingenieur];
+    // Ingénieurs proposés comme ingénieur du devis : les personnes de qualité « ingénieur ».
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/devis").WithTags("Devis").RequireAuthorization(Policies.Devis);
+        var g = app.MapGroup("/api/devis").WithTags("Devis").RequireAuthorization().Exige(Droits.Devis);
 
         g.MapGet("/ingenieurs", async (IUtilisateursLookup users) =>
-            Results.Ok((await users.ParRolesAsync(RolesIngenieurs)).Select(u => new { id = u.Id, nom = u.Nom })));
+            Results.Ok((await users.ParQualiteAsync(Droits.QualiteIngenieur)).Select(u => new { id = u.Id, nom = u.Nom })));
 
         // Grille unique des forfaits, par tranche de surface totale du devis.
-        app.MapGet("/api/parametres/forfaits", async (DevisDbContext db, IHabilitations habilitations, ClaimsPrincipal user) => Results.Ok(ForfaitsDto(await db.ParametresAsync(), await PeutForfaitsAsync(habilitations, user))))
+        app.MapGet("/api/parametres/forfaits", async (DevisDbContext db, ClaimsPrincipal user) => Results.Ok(ForfaitsDto(await db.ParametresAsync(), PeutForfaits(user))))
             .WithTags("Paramétrage").RequireAuthorization();
-        app.MapPut("/api/parametres/forfaits", async (ForfaitsInput input, DevisDbContext db, IHabilitations habilitations, ClaimsPrincipal user) =>
+        app.MapPut("/api/parametres/forfaits", async (ForfaitsInput input, DevisDbContext db, ClaimsPrincipal user) =>
         {
-            if (!await PeutForfaitsAsync(habilitations, user)) return Results.Forbid();
+            if (!PeutForfaits(user)) return Results.Forbid();
             var tranches = (input.Tranches ?? []).OrderBy(t => t.APartirDe).ToList();
             if (tranches.Count == 0) return Conflit("La grille compte au moins une tranche.");
             if (tranches[0].APartirDe != 0) return Conflit("La première tranche commence à 0 m² : toute surface doit trouver son forfait.");
@@ -115,7 +115,7 @@ public static class DevisEndpoints
         {
             var brouillons = db.Devis.AsNoTracking().Where(d => d.Etat == EtatsDevis.Brouillon);
             var moi = user.UserId();
-            if (user.IsInRole(Roles.Ingenieur)) return Results.Ok(new { nb = await brouillons.CountAsync(d => d.IngenieurId == moi) });
+            if (user.SeulementAffectations()) return Results.Ok(new { nb = await brouillons.CountAsync(d => d.IngenieurId == moi) });
             return Results.Ok(new { nb = await brouillons.CountAsync() + (await ACreer(db, projets)).Count });
         });
 
@@ -219,7 +219,7 @@ public static class DevisEndpoints
             await using var tx = await db.Database.BeginTransactionAsync();
             var prm = await db.ParametresAsync();
             // Un ingénieur qui crée le devis en devient l'ingénieur ; sinon il se choisit sur le devis.
-            var ingenieur = RolesIngenieurs.Any(user.IsInRole) ? (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == user.UserId()) : null;
+            var ingenieur = user.AQualite(Droits.QualiteIngenieur) ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == user.UserId()) : null;
             var d = new DevisEntete
             {
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
@@ -295,7 +295,7 @@ public static class DevisEndpoints
             d.Variante = string.IsNullOrWhiteSpace(input.Variante) ? null : input.Variante.Trim();
             if (input.IngenieurId is Guid iid)
             {
-                var ing = (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == iid);
+                var ing = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == iid);
                 if (ing is null) return Conflit("Ingénieur introuvable ou inactif.");
                 d.IngenieurId = ing.Id; d.IngenieurNom = ing.Nom;
             }
@@ -414,16 +414,15 @@ public static class DevisEndpoints
     private static async Task<IReadOnlyList<ProjetSansDevis>> ACreer(DevisDbContext db, IProjetsLookup projets) =>
         await projets.SansDevisAsync(await db.Devis.AsNoTracking().Select(d => d.ProjetId).Distinct().ToListAsync());
 
-    internal static bool PeutParametrer(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(Roles.ResponsableAdministratif);
+    internal static bool PeutParametrer(ClaimsPrincipal u) => u.Peut(Droits.DevisParametres, Droits.Modification);
     private static object ParametresDto(ParametresDevis p, ClaimsPrincipal user) => new
     {
         dureeValidite = p.DureeValidite, modalites = p.Modalites, modifiable = PeutParametrer(user), modifiePar = p.ModifiePar, modifieLe = p.ModifieLe,
         echeances = p.Echeances.Select(x => new { label = x.Label, pourcentage = x.Pourcentage, retenue = x.Retenue }),
     };
 
-    /// <summary>Grille des forfaits : niveau « écriture » du module Prix forfaitaires.</summary>
-    internal static async Task<bool> PeutForfaitsAsync(IHabilitations habilitations, ClaimsPrincipal u) =>
-        await habilitations.NiveauAsync(u, Habilitations.Forfaits) >= Habilitations.Ecriture;
+    /// <summary>Grille des forfaits : fonctionnalité « Prix forfaitaires » en modification.</summary>
+    internal static bool PeutForfaits(ClaimsPrincipal u) => u.Peut(Droits.Forfaits, Droits.Modification);
 
     private static object ForfaitsDto(ParametresDevis p, bool modifiable) => new
     {

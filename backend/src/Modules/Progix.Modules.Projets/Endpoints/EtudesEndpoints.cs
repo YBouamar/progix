@@ -19,8 +19,8 @@ public static class EtudesEndpoints
 
     public record AffecterInput(Guid UserId);
 
-    private static bool Voit(ClaimsPrincipal u) => EtudeDalle.RolesVue.Any(u.IsInRole);
-    private static bool Affecte(ClaimsPrincipal u) => EtudeDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Voit(ClaimsPrincipal u) => u.Peut(Droits.Etudes);
+    private static bool Affecte(ClaimsPrincipal u) => u.Peut(Droits.EtudesAffectation);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -78,7 +78,7 @@ public static class EtudesEndpoints
                     new { etat = EtudeDalle.Terminee, label = EtudeDalle.Labels[EtudeDalle.Terminee], nb = terminees },
                 },
                 pieces = EtudeDalle.Pieces.Select(p => new { code = p.Code, label = p.Label }),
-                ingenieurs = (await users.ParRolesAsync(EtudeDalle.RolesIngenieur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
+                ingenieurs = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
                 peutAffecter = Affecte(user),
             });
         });
@@ -94,7 +94,7 @@ public static class EtudesEndpoints
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
             if (EtudeDalle.RefusAffecter(dalle.EtudeTermineeLe is not null) is { } motif) return ProjetsEndpoints.Conflit(motif);
-            var personne = (await users.ParRolesAsync(EtudeDalle.RolesIngenieur)).FirstOrDefault(x => x.Id == input.UserId);
+            var personne = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(x => x.Id == input.UserId);
             if (personne is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas un ingénieur actif.");
             if (!await db.AffectationsEtude.AnyAsync(a => a.DalleId == dalleId && a.UserId == input.UserId && a.Fin == null))
             {

@@ -27,7 +27,7 @@ public static class VersionsEndpoints
 
         g.MapPost("/", async (Guid id, Guid did, VersionInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
-            if (!FichiersPlans.Roles.Any(user.IsInRole)) return Results.Forbid();
+            if (!FichiersPlans.PeutDeposerPlans(user)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var dalle = await db.Dalles.FirstOrDefaultAsync(d => d.Id == did && d.ProjetId == id);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -85,7 +85,7 @@ public static class VersionsEndpoints
         return new
         {
             dalle = DallesEndpoints.Dto(dalle, projet.Code),
-            peutCreer = !projet.Supprime && dalle.EtapesFaites < Etapes.ValidationBct && FichiersPlans.Roles.Any(user.IsInRole),
+            peutCreer = !projet.Supprime && dalle.EtapesFaites < Etapes.ValidationBct && FichiersPlans.PeutDeposerPlans(user),
             fige = dalle.EtapesFaites >= Etapes.ValidationBct,
             versions = versions.Select((v, i) => new
             {

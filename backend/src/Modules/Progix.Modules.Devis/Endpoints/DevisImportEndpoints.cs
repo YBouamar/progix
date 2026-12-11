@@ -28,8 +28,8 @@ public static partial class DevisImportEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         // Trame et import : réservés aux rôles qui modifient les devis (pas l'administrateur).
-        var g = app.MapGroup("/api/devis/{id:guid}/import").WithTags("Devis").RequireAuthorization(Policies.Devis)
-            .RequireAuthorization(p => p.RequireAssertion(c => DevisEtatsEndpoints.PeutEcrire(c.User)));
+        var g = app.MapGroup("/api/devis/{id:guid}/import").WithTags("Devis").RequireAuthorization().Exige(Droits.Devis)
+            .Exige(Droits.Devis, Droits.Modification);
 
         // Trame de calcul : dalles et projet préremplis, formules de PROGIX (prix au m², montants, forfait par tranche, totaux), à réimporter ensuite.
         g.MapGet("/modele", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires) =>

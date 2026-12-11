@@ -16,7 +16,7 @@ public sealed record FonctionReglee(string Code, string Label, string Reference,
 }
 
 /// <summary>Lecture des habilitations, gardées en mémoire et relues dès qu'un réglage change.</summary>
-public class HabilitationsService(IdentityModuleDbContext db, IMemoryCache cache) : IHabilitations
+public class HabilitationsService(IdentityModuleDbContext db, IMemoryCache cache)
 {
     private const string Cle = "habilitations";
 
@@ -38,10 +38,4 @@ public class HabilitationsService(IdentityModuleDbContext db, IMemoryCache cache
 
     /// <summary>Code de la fonction d'une personne : la revendication « fonction », sinon son rôle.</summary>
     public static string? Code(ClaimsPrincipal user) => user.FindFirst(Habilitations.ClaimFonction)?.Value ?? user.FindFirst(ClaimTypes.Role)?.Value;
-
-    public async Task<int> NiveauAsync(ClaimsPrincipal user, string module, CancellationToken ct = default)
-    {
-        var code = Code(user);
-        return code is not null && (await FonctionsAsync(ct)).TryGetValue(code, out var f) ? f.Niveau(module) : Habilitations.Aucun;
-    }
 }

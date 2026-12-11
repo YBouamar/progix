@@ -30,7 +30,7 @@ public static partial class InjectionEndpoints
             Results.Ok(CoulisDto(await db.ParametresCoulis.AsNoTracking().FirstOrDefaultAsync() ?? new ParametresCoulis(), user))).WithTags("Paramétrage").RequireAuthorization();
         app.MapPut("/api/parametres/coulis", async (CoulisInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            if (!(user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet))) return Results.Forbid();
+            if (!user.Peut(Droits.ParametresTension, Droits.Modification)) return Results.Forbid();
             if (input.CimentKg < 0 || input.EauLitres < 0 || input.AdjuvantGrammes < 0) return ProjetsEndpoints.Conflit("Les quantités ne peuvent pas être négatives.");
             var c = await db.ParametresCoulis.FirstOrDefaultAsync();
             if (c is null) db.ParametresCoulis.Add(c = new ParametresCoulis());
@@ -94,11 +94,11 @@ public static partial class InjectionEndpoints
     private static object CoulisDto(ParametresCoulis c, ClaimsPrincipal user) => new
     {
         cimentType = c.CimentType, cimentKg = c.CimentKg, cimentTemperature = c.CimentTemperature, eau = c.Eau, eauLitres = c.EauLitres, adjuvantType = c.AdjuvantType, adjuvantGrammes = c.AdjuvantGrammes,
-        modifiable = user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet), modifiePar = c.ModifiePar, modifieLe = c.ModifieLe,
+        modifiable = user.Peut(Droits.ParametresTension, Droits.Modification), modifiePar = c.ModifiePar, modifieLe = c.ModifieLe,
     };
 
     private static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || Etapes.Get(Etapes.Injection).Roles.Any(u.IsInRole);
+        u.Peut(Droits.Etape(Etapes.Injection));
 
     private static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did) =>
         (await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id),

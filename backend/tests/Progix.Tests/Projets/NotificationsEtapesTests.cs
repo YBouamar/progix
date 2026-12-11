@@ -7,7 +7,8 @@ namespace Progix.Tests.Projets;
 public class NotificationsEtapesTests
 {
     private static readonly DateTime T = new(2026, 11, 12, 10, 0, 0, DateTimeKind.Utc);
-    private static Func<string, bool> Role(params string[] roles) => roles.Contains;
+    /// <summary>Droits d'une fonction d'origine, tels que les reçoit la personne.</summary>
+    private static Func<string, bool> Role(string role) => f => Droits.Origine(role).Niveau(f) > Droits.Aucun;
     private static List<NotificationsEtapes.Avis> Avis(int n, EtapeDalle? e, string role, bool rouverte = false) =>
         NotificationsEtapes.Pour(n, e, (T, "Autre personne"), rouverte, Role(role)).ToList();
 
@@ -84,6 +85,8 @@ public class NotificationsEtapesTests
     public void Fonctions_limitees_a_leurs_affectations()
     {
         // Le chef de région est limité aux chantiers de sa région (décidé le 2026-12-03).
-        Assert.Equal([Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion], NotificationsEtapes.RolesAffectes);
+        foreach (var r in new[] { Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion })
+            Assert.True(Droits.Origine(r).SeulementAffectations);
+        Assert.False(Droits.Origine(Roles.ResponsableChantier).SeulementAffectations);
     }
 }

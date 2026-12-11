@@ -31,14 +31,8 @@ public static class ExecutionDalle
     /// <summary>Ordre des états dans les filtres de la liste.</summary>
     public static readonly string[] Etats = [AAffecter, ALancer, EnCours, Termine, Arrete];
 
-    /// <summary>Rôles qui voient le menu Exécution.</summary>
-    public static readonly string[] RolesVue = [Roles.Directeur, Roles.ChefProjet, Roles.DessinateurChef, Roles.Dessinateur];
-
-    /// <summary>Rôles qui affectent les dessinateurs, planifient, arrêtent et rouvrent un dossier.</summary>
-    public static readonly string[] RolesAffectation = [Roles.Directeur, Roles.ChefProjet, Roles.DessinateurChef];
-
-    /// <summary>Rôles que l'on peut affecter à l'exécution d'une dalle.</summary>
-    public static readonly string[] RolesDessinateur = [Roles.Dessinateur, Roles.DessinateurChef];
+    // Accès : fonctionnalités « Exécution des dalles » (voir, déposer les plans) et « Affecter les dessinateurs »
+    // (affecter, planifier, arrêter, rouvrir) ; on affecte les personnes de qualité « dessinateur ».
 
     /// <summary>Le premier dossier d'une dalle est un EXE, chaque nouvelle version des plans une MODIF.</summary>
     public static string Type(bool premier) => premier ? Exe : Modif;

@@ -17,7 +17,7 @@ public static class TresorerieEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api").WithTags("Trésorerie").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api").WithTags("Trésorerie").RequireAuthorization().Exige(Droits.Tresorerie);
 
         // Journal du mois : encaissements, remboursements et dépenses. Un effet entre au journal à sa date d'échéance.
         g.MapGet("/tresorerie", async (FacturationDbContext db, string? mois, string? entite, string? type, string? mode, string? q) =>
@@ -53,6 +53,7 @@ public static class TresorerieEndpoints
 
         g.MapPost("/depenses", async (DepenseInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
+            if (!user.Peut(Droits.Tresorerie, Droits.Modification)) return Results.Forbid();
             if (input.Entite is not (Entites.Apt or Entites.Bbr)) return Conflit("Choisissez l'entité qui porte la dépense.");
             if (string.IsNullOrWhiteSpace(input.Libelle)) return Conflit("Le libellé est obligatoire.");
             if (input.Montant <= 0) return Conflit("Le montant doit être supérieur à zéro.");
@@ -70,7 +71,7 @@ public static class TresorerieEndpoints
 
         g.MapPost("/depenses/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.DepensesAnnulation)) return Results.Forbid();
             var x = await db.Depenses.FirstOrDefaultAsync(v => v.Id == id);
             if (x is null) return Results.NotFound();
             if (x.Annule) return Conflit("Cette dépense est déjà annulée.");

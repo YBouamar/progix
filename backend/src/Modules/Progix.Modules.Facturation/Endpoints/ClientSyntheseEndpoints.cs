@@ -133,6 +133,6 @@ public static class ClientSyntheseEndpoints
                     parCategorie = depenses.GroupBy(x => string.IsNullOrWhiteSpace(x.Categorie) ? "Sans catégorie" : x.Categorie!).Select(g => new { categorie = g.Key, montant = g.Sum(x => x.Montant) }).OrderByDescending(x => x.montant),
                 },
             });
-        }).WithTags("Clients").RequireAuthorization(Policies.Devis);
+        }).WithTags("Clients").RequireAuthorization().Exige(Droits.Montants);
     }
 }

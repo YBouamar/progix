@@ -29,11 +29,12 @@ public class EtapesTests
     }
 
     [Fact]
-    public void Roles_par_etape()
+    public void Fonctions_par_etape()
     {
-        Assert.Equal([Roles.ResponsableLogistique], Etapes.Get(Etapes.CommandeUsine).Roles);
-        Assert.Contains(Roles.Dessinateur, Etapes.Get(1).Roles);
-        Assert.Contains(Roles.ResponsableAdministratif, Etapes.Get(11).Roles);
+        Assert.True(Droits.Origine(Roles.ResponsableLogistique).Niveau(Droits.Etape(Etapes.CommandeUsine)) > 0);
+        Assert.Equal(0, Droits.Origine(Roles.ChefChantier).Niveau(Droits.Etape(Etapes.CommandeUsine)));
+        Assert.True(Droits.Origine(Roles.Dessinateur).Niveau(Droits.Etape(1)) > 0);
+        Assert.True(Droits.Origine(Roles.ResponsableAdministratif).Niveau(Droits.Etape(11)) > 0);
     }
 
     private static EtapeDalle Etape(int n, bool fait = true, bool technique = false, bool administrative = false, bool chantier = false)

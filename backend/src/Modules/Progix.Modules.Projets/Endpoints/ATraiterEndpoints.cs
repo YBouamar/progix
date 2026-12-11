@@ -28,14 +28,14 @@ public static class ATraiterEndpoints
             var apres = depuis is DateTime dt && dt.ToUniversalTime() > plancher ? dt.ToUniversalTime() : plancher;
             var moi = user.UserId();
             var nom = user.UserName();
-            Func<string, bool> aRole = user.IsInRole;
+            Func<string, bool> peut = f => user.Peut(f);
 
             var dalles = from d in db.Dalles.AsNoTracking()
                          join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
                          where !p.Supprime && !p.Bloque && d.EtapesFaites < Etapes.Total
                          select new { d, p };
             // Ingénieur, dessinateur et chef de chantier : seulement les projets ou les dalles où ils sont affectés.
-            if (NotificationsEtapes.RolesAffectes.Any(user.IsInRole) && !Policies.RolesDirection.Any(user.IsInRole))
+            if (user.SeulementAffectations())
             {
                 var etudes = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
                 var executions = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
@@ -59,7 +59,7 @@ public static class ATraiterEndpoints
                 var trace = traces.Where(t => t.DalleId == x.d.Id && t.Numero == n).OrderByDescending(t => t.CreatedAt).FirstOrDefault();
                 var rouverte = trace is not null && trace.CreatedAt > debut.Item1;
                 if (rouverte) debut = (trace!.CreatedAt, trace.Par);
-                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, aRole))
+                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, peut))
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;
@@ -99,46 +99,46 @@ public static class ATraiterEndpoints
             var r = new Dictionary<string, int>();
 
             // Étude : études non terminées ; pour un ingénieur, celles où il est affecté.
-            if (EtudeDalle.RolesVue.Any(user.IsInRole))
+            if (user.Peut(Droits.Etudes))
             {
                 var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
                 var ouvertes = dalles.Where(d => d.EtudeTermineeLe == null);
-                r[Habilitations.Etude] = user.IsInRole(Roles.Ingenieur)
+                r[Habilitations.Etude] = user.SeulementAffectations()
                     ? await ouvertes.CountAsync(d => actives.Any(a => a.DalleId == d.Id && a.UserId == moi))
                     : await ouvertes.CountAsync();
             }
 
             // Exécution : dalles sans dossier ou au dossier en cours ; pour un dessinateur, celles où il est affecté.
-            if (ExecutionDalle.RolesVue.Any(user.IsInRole))
+            if (user.Peut(Droits.Execution))
             {
                 var actives = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null);
                 var derniers = db.VersionsPlans.AsNoTracking().Where(v => !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre > v.Lettre));
                 var ouvertes = dalles.Select(d => new { d.Id, Dossier = derniers.Where(v => v.DalleId == d.Id).Select(v => v.Etat).FirstOrDefault() })
                     .Where(x => x.Dossier == null || x.Dossier == ExecutionDalle.EnCours);
-                r[Habilitations.Execution] = user.IsInRole(Roles.Dessinateur)
+                r[Habilitations.Execution] = user.SeulementAffectations()
                     ? await ouvertes.CountAsync(x => actives.Any(a => a.DalleId == x.Id && a.UserId == moi))
                     : await ouvertes.CountAsync();
             }
 
             // Chantier : dalles dont les étapes ne sont pas toutes faites ; pour un chef de chantier, celles de ses projets.
-            if (ChantierDalle.RolesVue.Any(user.IsInRole))
+            if (user.Peut(Droits.Chantier))
             {
                 var visibles = PerimetreChantier.Projets(db, moi);
                 var ouvertes = dalles.Where(d => d.EtapesFaites < Etapes.Total);
-                r[Habilitations.Chantier] = ChantierDalle.RolesAffectation.Any(user.IsInRole)
+                r[Habilitations.Chantier] = user.Peut(Droits.ChantierAffectation)
                     ? await ouvertes.CountAsync()
                     : await ouvertes.CountAsync(d => visibles.Contains(d.ProjetId));
             }
 
             // Logistique : commandes usine à créer.
             // Le gestionnaire de stock voit les commandes à préparer ; les autres, les commandes usine à créer.
-            if (user.IsInRole(Roles.GestionnaireStock))
+            if (user.Peut(Droits.CommandePreparation) && !user.Peut(Droits.CommandeSaisie))
                 r[Habilitations.Logistique] = await (from c in db.CommandesUsine.AsNoTracking()
                     join e in db.Etapes.AsNoTracking() on new { c.DalleId, Numero = Etapes.CommandeUsine } equals new { e.DalleId, e.Numero }
                     where e.FaitLe != null && c.AnnuleeLe == null && c.FabricationLe == null
                         && (c.Numero > 1 || (e.ValidationTechniqueLe != null && e.ValidationAdministrativeLe != null))
                     select c.Id).CountAsync();
-            else if (Policies.RolesLogistique.Any(user.IsInRole))
+            else if (user.Peut(Droits.Logistique))
                 r[Habilitations.Logistique] = await LogistiqueEndpoints.DallesACommander(db).CountAsync();
 
             return Results.Ok(r);

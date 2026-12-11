@@ -17,13 +17,13 @@ public record DeverrouillageInput(string? Motif);
 /// <summary>Suivi de chantier : les 11 étapes d'une dalle, dans l'ordre strict et sans exception.</summary>
 public static class SuiviEndpoints
 {
-    private static bool Direction(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
-    private static bool PeutRealiser(ClaimsPrincipal u, Etapes.Definition e) => Direction(u) || e.Roles.Any(u.IsInRole);
+    private static bool Direction(ClaimsPrincipal u) => u.Peut(Droits.EtapeDeverrouillage);
+    private static bool PeutRealiser(ClaimsPrincipal u, Etapes.Definition e) => u.Peut(Droits.Etape(e.Numero));
     // Chaque validation a son rôle : technique = chef de projet, administrative = responsable administratif, chantier = responsable des chantiers.
     // Le directeur peut donner toutes les validations.
-    private static bool PeutValiderTechnique(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
-    private static bool PeutValiderChantier(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ResponsableChantier);
-    private static bool PeutValiderAdministratif(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ResponsableAdministratif);
+    private static bool PeutValiderTechnique(ClaimsPrincipal u) => u.Peut(Droits.ValidationTechnique);
+    private static bool PeutValiderChantier(ClaimsPrincipal u) => u.Peut(Droits.ValidationChantier);
+    private static bool PeutValiderAdministratif(ClaimsPrincipal u) => u.Peut(Droits.ValidationAdministrative);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -209,7 +209,7 @@ public static class SuiviEndpoints
         object? rappelPaiement = null;
         if (dalle.EtapesFaites is >= 8 and < 10 && await encours.EncoursAsync(projet.Id) is { Factures: > 0 } du)
         {
-            var montants = Roles.All.Any(r => r.VoitMontants && user.IsInRole(r.Code));
+            var montants = user.Peut(Droits.Montants);
             rappelPaiement = new { factures = du.Factures, echues = du.Echues, reste = montants ? du.Reste : (decimal?)null, resteEchu = montants ? du.ResteEchu : (decimal?)null };
         }
         return new

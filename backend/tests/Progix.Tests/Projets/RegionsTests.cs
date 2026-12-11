@@ -13,7 +13,7 @@ public class RegionsTests
     public void Chef_de_region_realise_les_memes_etapes_que_le_chef_de_chantier()
     {
         foreach (var e in Etapes.All)
-            Assert.Equal(e.Roles.Contains(Roles.ChefChantier), e.Roles.Contains(Roles.ChefRegion));
+            Assert.Equal(Droits.Origine(Roles.ChefChantier).Niveau(Droits.Etape(e.Numero)), Droits.Origine(Roles.ChefRegion).Niveau(Droits.Etape(e.Numero)));
     }
 
     [Fact]
@@ -21,8 +21,8 @@ public class RegionsTests
     {
         foreach (var m in Habilitations.Modules)
             Assert.Equal(Habilitations.ParDefaut(Roles.ChefChantier, m.Code), Habilitations.ParDefaut(Roles.ChefRegion, m.Code));
-        Assert.Contains(Roles.ChefRegion, ChantierDalle.RolesVue);
-        Assert.DoesNotContain(Roles.ChefRegion, ChantierDalle.RolesAffectation);
+        Assert.True(Droits.Origine(Roles.ChefRegion).Niveau(Droits.Chantier) > 0);
+        Assert.Equal(0, Droits.Origine(Roles.ChefRegion).Niveau(Droits.ChantierAffectation));
     }
 
     [Fact]

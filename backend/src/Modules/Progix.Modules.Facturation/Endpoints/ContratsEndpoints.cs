@@ -18,7 +18,7 @@ public static class ContratsEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api").WithTags("Contrats").RequireAuthorization(Policies.Commercial);
+        var g = app.MapGroup("/api").WithTags("Contrats").RequireAuthorization().Exige(Droits.Contrats);
 
         g.MapGet("/projets/{id:guid}/contrats", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IDevisLookup devis, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
@@ -32,7 +32,7 @@ public static class ContratsEndpoints
             return Results.Ok(new
             {
                 refus = await Refus(p, valides, partenaires),
-                peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole),
+                peutAnnuler = user.Peut(Droits.ContratsAnnulation),
                 devis = valides.Select(d => new { id = d.Id, numero = d.Numero, version = d.Version, netHT = d.NetHT }),
                 contrats = dtos,
             });
@@ -72,7 +72,7 @@ public static class ContratsEndpoints
 
         g.MapPost("/contrats/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.Peut(Droits.ContratsAnnulation)) return Results.Forbid();
             var c = await db.Contrats.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Ce contrat est déjà annulé.");
@@ -87,7 +87,7 @@ public static class ContratsEndpoints
         {
             var c = await db.Contrats.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
-            if (StatutsContrat.Passer(c, input.Statut ?? "", EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole), user.UserName(), DateTime.UtcNow) is { } refus) return Conflit(refus);
+            if (StatutsContrat.Passer(c, input.Statut ?? "", user.Peut(Droits.ContratsAnnulation), user.UserName(), DateTime.UtcNow) is { } refus) return Conflit(refus);
             await db.SaveChangesAsync();
             return Results.Ok(Dto(c, await fichiers.NombreAsync(FichiersContratSigne.Nom, c.Id) > 0));
         });

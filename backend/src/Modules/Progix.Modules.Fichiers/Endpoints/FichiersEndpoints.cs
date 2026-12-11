@@ -120,7 +120,7 @@ public static class FichiersEndpoints
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
     private static bool PeutSupprimer(Fichier f, ClaimsPrincipal user) =>
-        f.AjouteParId == user.UserId() || user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet);
+        f.AjouteParId == user.UserId() || user.Peut(Droits.FichiersSuppression);
 
     private static object Dto(Fichier f, ClaimsPrincipal user, bool ouvert) => new
     {

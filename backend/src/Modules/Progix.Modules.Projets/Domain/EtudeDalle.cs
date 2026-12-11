@@ -34,14 +34,8 @@ public static class EtudeDalle
         [AAffecter] = "À affecter", [EnCours] = "En cours", [Terminee] = "Terminée",
     };
 
-    /// <summary>Rôles qui voient le menu Étude.</summary>
-    public static readonly string[] RolesVue = [Roles.Directeur, Roles.ChefProjet, Roles.IngenieurChef, Roles.Ingenieur];
-
-    /// <summary>Rôles qui affectent les ingénieurs aux études et rouvrent une étude terminée.</summary>
-    public static readonly string[] RolesAffectation = [Roles.Directeur, Roles.ChefProjet, Roles.IngenieurChef];
-
-    /// <summary>Rôles que l'on peut affecter à une étude.</summary>
-    public static readonly string[] RolesIngenieur = [Roles.Ingenieur, Roles.IngenieurChef];
+    // Accès : fonctionnalités « Études des dalles » et « Affecter les ingénieurs » (affecter, rouvrir une étude terminée) ;
+    // on affecte les personnes de qualité « ingénieur ».
 
     public static string Etat(bool terminee, int ingenieurs) => terminee ? Terminee : ingenieurs > 0 ? EnCours : AAffecter;
 

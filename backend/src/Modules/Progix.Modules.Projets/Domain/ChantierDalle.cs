@@ -22,14 +22,8 @@ public static class ChantierDalle
     /// <summary>Ordre des états dans les filtres de la liste.</summary>
     public static readonly string[] Etats = [AAffecter, Preparation, ARealiser, Commande, Terminee];
 
-    /// <summary>Rôles qui voient le menu Chantier.</summary>
-    public static readonly string[] RolesVue = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableChantier, Roles.ChefChantier, Roles.ChefRegion];
-
-    /// <summary>Rôles qui voient toutes les dalles et affectent les chefs de chantier aux projets.</summary>
-    public static readonly string[] RolesAffectation = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableChantier];
-
-    /// <summary>Rôles que l'on peut affecter à un chantier.</summary>
-    public static readonly string[] RolesChef = [Roles.ChefChantier];
+    // Accès : fonctionnalités « Suivi des chantiers » et « Affecter les chefs de chantier » (voir toutes les dalles, affecter) ;
+    // on affecte les personnes de qualité « chef de chantier ».
 
     /// <summary>
     /// État d'une dalle pour le chantier, d'après ses étapes faites et les chefs de chantier de son projet :

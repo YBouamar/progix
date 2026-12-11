@@ -20,9 +20,9 @@ public static class TypesConstructionEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/parametres/types-construction").WithTags("Paramétrage").RequireAuthorization();
-        g.MapGet("/", async (ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user) => Results.Ok(await Vue(db, await Modifiable(habilitations, user))));
-        // L'écriture est réservée par les habilitations (module « Types de construction »), pour toute la route.
-        g.MapPut("/", async (TypesConstructionInput input, ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user) =>
+        g.MapGet("/", async (ProjetsDbContext db, ClaimsPrincipal user) => Results.Ok(await Vue(db, Modifiable(user))));
+        // L'écriture est réservée par la fonctionnalité « Types de construction », pour toute la route.
+        g.MapPut("/", async (TypesConstructionInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
             var liste = (input.Types ?? []).Select(t => t with { Libelle = t.Libelle?.Trim() }).ToList();
             if (liste.Any(t => string.IsNullOrEmpty(t.Libelle))) return ProjetsEndpoints.Conflit("Chaque type a un libellé.");
@@ -74,8 +74,7 @@ public static class TypesConstructionEndpoints
         return code;
     }
 
-    private static async Task<bool> Modifiable(IHabilitations habilitations, ClaimsPrincipal user) =>
-        await habilitations.NiveauAsync(user, Habilitations.TypesConstruction) >= Habilitations.Ecriture;
+    private static bool Modifiable(ClaimsPrincipal user) => user.Peut(Droits.TypesConstruction, Droits.Modification);
 
     private static async Task<object> Vue(ProjetsDbContext db, bool modifiable)
     {

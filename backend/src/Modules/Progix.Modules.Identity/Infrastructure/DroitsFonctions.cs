@@ -24,6 +24,7 @@ public static class DroitsFonctions
         r.SeulementAffectations = p.SeulementAffectations;
         r.PageArrivee = p.PageArrivee;
         r.DroitsInitialises = true;
+        r.VersionDroits = Droits.VersionCatalogue;
     }
 
     /// <summary>
@@ -32,7 +33,7 @@ public static class DroitsFonctions
     /// </summary>
     public static async Task InitialiserAsync(IdentityModuleDbContext db, CancellationToken ct = default)
     {
-        var aReprendre = await db.Roles.Where(r => !r.DroitsInitialises && r.Name != null).ToListAsync(ct);
+        var aReprendre = await db.Roles.Where(r => (!r.DroitsInitialises || r.VersionDroits < Droits.VersionCatalogue) && r.Name != null).ToListAsync(ct);
         if (aReprendre.Count == 0) return;
         var regles = await db.Habilitations.AsNoTracking().ToListAsync(ct);
         foreach (var r in aReprendre)

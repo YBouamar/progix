@@ -12,7 +12,7 @@ public class FichiersJustificatifPaiement(FacturationDbContext db) : IContexteFi
     public string Contexte => Nom;
     public IReadOnlyList<string> Categories => [];
     public bool ImagesSeulement => true;
-    public bool PeutDeposer(ClaimsPrincipal user) => Policies.RolesCommercial.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.Paiements, Droits.Modification);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {

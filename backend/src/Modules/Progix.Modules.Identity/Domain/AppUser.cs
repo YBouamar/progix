@@ -40,6 +40,9 @@ public class AppRole : IdentityRole<Guid>
 
     /// <summary>Vrai une fois les droits repris de l'ancien système (fonction d'origine ou fonction créée).</summary>
     public bool DroitsInitialises { get; set; }
+
+    /// <summary>Version du catalogue avec laquelle les droits ont été repris (voir Droits.VersionCatalogue).</summary>
+    public int VersionDroits { get; set; }
 }
 
 /// <summary>Niveau d'une fonction sur une fonctionnalité du catalogue (absent : aucun accès).</summary>

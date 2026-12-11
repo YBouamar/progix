@@ -15,41 +15,35 @@ public record DessinateurInput(Guid? UserId);
 public static class EquipeEndpoints
 {
     // Qui peut être affecté, et qui peut affecter.
-    private static readonly string[] RolesIngenieurs = [Roles.Ingenieur, Roles.IngenieurChef];
-    private static readonly string[] RolesDessinateurs = [Roles.Dessinateur, Roles.DessinateurChef];
-    private static readonly string[] RolesChefsChantier = [Roles.ChefChantier];
 
-    private static bool PeutAffecter(ClaimsPrincipal u, string cible) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(cible);
 
     /// <summary>Affecter un ingénieur : niveau « écriture » sur le module Répartition des ingénieurs (directeur, chef de projet et ingénieur en chef d'origine).</summary>
-    private static async Task<bool> PeutIngenieursAsync(IHabilitations habilitations, ClaimsPrincipal u) =>
-        await habilitations.NiveauAsync(u, Habilitations.RepartitionIngenieurs) >= Habilitations.Ecriture;
-    private static bool PeutDessinateurs(ClaimsPrincipal u) => PeutAffecter(u, Roles.DessinateurChef);
-    private static bool PeutChefsChantier(ClaimsPrincipal u) => PeutAffecter(u, Roles.ResponsableChantier);
+    private static bool PeutIngenieurs(ClaimsPrincipal u) => u.Peut(Droits.EtudesAffectation);
+    private static bool PeutDessinateurs(ClaimsPrincipal u) => u.Peut(Droits.ExecutionAffectation);
+    private static bool PeutChefsChantier(ClaimsPrincipal u) => u.Peut(Droits.ChantierAffectation);
 
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/projets/{id:guid}").WithTags("Équipe").RequireAuthorization();
 
-        g.MapGet("/equipe", async (Guid id, ProjetsDbContext db, IUtilisateursLookup users, IHabilitations habilitations, ClaimsPrincipal user) =>
-            Results.Ok(await Equipe(id, db, users, user, await PeutIngenieursAsync(habilitations, user))));
+        g.MapGet("/equipe", async (Guid id, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            Results.Ok(await Equipe(id, db, users, user, PeutIngenieurs(user))));
 
-        g.MapPost("/equipe", async (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, IHabilitations habilitations, ClaimsPrincipal user) =>
+        g.MapPost("/equipe", async (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var peutIngenieurs = await PeutIngenieursAsync(habilitations, user);
-            var (roles, droit) = input.Fonction switch
+            var peutIngenieurs = PeutIngenieurs(user);
+            var (qualite, droit) = input.Fonction switch
             {
-                Fonctions.Ingenieur => (RolesIngenieurs, peutIngenieurs),
-                Fonctions.ChefChantier => (RolesChefsChantier, PeutChefsChantier(user)),
-                _ => ([], false),
+                Fonctions.Ingenieur => (Droits.QualiteIngenieur, peutIngenieurs),
+                Fonctions.ChefChantier => (Droits.QualiteChefChantier, PeutChefsChantier(user)),
+                _ => ("", false),
             };
-            if (roles.Length == 0) return Results.NotFound();
+            if (qualite.Length == 0) return Results.NotFound();
             if (!droit) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
-            var personne = (await users.ParRolesAsync(roles)).FirstOrDefault(u => u.Id == input.UserId);
+            var personne = (await users.ParQualiteAsync(qualite)).FirstOrDefault(u => u.Id == input.UserId);
             if (personne is null) return ProjetsEndpoints.Conflit("Cette personne ne peut pas être affectée à cette fonction.");
             if (await db.Affectations.AnyAsync(a => a.ProjetId == id && a.Fonction == input.Fonction && a.UserId == input.UserId && a.Fin == null))
                 return ProjetsEndpoints.Conflit($"{personne.Nom} est déjà sur ce projet.");
@@ -68,9 +62,9 @@ public static class EquipeEndpoints
             return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
         });
 
-        g.MapPost("/equipe/{aid:guid}/retirer", async (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, IHabilitations habilitations, ClaimsPrincipal user) =>
+        g.MapPost("/equipe/{aid:guid}/retirer", async (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var peutIngenieurs = await PeutIngenieursAsync(habilitations, user);
+            var peutIngenieurs = PeutIngenieurs(user);
             var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
             if (a is null) return Results.NotFound();
             if (!(a.Fonction == Fonctions.Ingenieur ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
@@ -91,7 +85,7 @@ public static class EquipeEndpoints
             UtilisateurFiche? personne = null;
             if (input.UserId is Guid uid)
             {
-                personne = (await users.ParRolesAsync(RolesDessinateurs)).FirstOrDefault(u => u.Id == uid);
+                personne = (await users.ParQualiteAsync(Droits.QualiteDessinateur)).FirstOrDefault(u => u.Id == uid);
                 if (personne is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas dessinateur.");
             }
             await ExecutionEndpoints.DefinirSeulAsync(db, d, personne, user);
@@ -105,17 +99,17 @@ public static class EquipeEndpoints
         object Liste(string fonction) => rows.Where(a => a.Fonction == fonction)
             .OrderBy(a => a.Fin != null).ThenByDescending(a => a.Debut).ThenByDescending(a => a.CreatedAt)
             .Select(a => new { id = a.Id, userId = a.UserId, nom = a.UserNom, debut = a.Debut, fin = a.Fin });
-        async Task<object> Candidats(string[] roles) =>
-            (await users.ParRolesAsync(roles)).Select(u => new { id = u.Id, nom = u.Nom });
+        async Task<object> Candidats(string qualite) =>
+            (await users.ParQualiteAsync(qualite)).Select(u => new { id = u.Id, nom = u.Nom });
         return new
         {
             ingenieurs = Liste(Fonctions.Ingenieur),
             chefsChantier = Liste(Fonctions.ChefChantier),
             candidats = new
             {
-                ingenieurs = await Candidats(RolesIngenieurs),
-                chefsChantier = await Candidats(RolesChefsChantier),
-                dessinateurs = await Candidats(RolesDessinateurs),
+                ingenieurs = await Candidats(Droits.QualiteIngenieur),
+                chefsChantier = await Candidats(Droits.QualiteChefChantier),
+                dessinateurs = await Candidats(Droits.QualiteDessinateur),
             },
             droits = new { ingenieurs = peutIngenieurs, chefsChantier = PeutChefsChantier(user), dessinateurs = PeutDessinateurs(user) },
         };

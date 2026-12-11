@@ -23,8 +23,8 @@ public static class ExecutionEndpoints
     public record ArretInput(string? Motif);
     public record EnvoiInput(DateOnly? Date);
 
-    private static bool Voit(ClaimsPrincipal u) => ExecutionDalle.RolesVue.Any(u.IsInRole);
-    private static bool Responsable(ClaimsPrincipal u) => ExecutionDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Voit(ClaimsPrincipal u) => u.Peut(Droits.Execution);
+    private static bool Responsable(ClaimsPrincipal u) => u.Peut(Droits.ExecutionAffectation);
 
     /// <summary>Jour au Maroc (UTC+1 toute l'année).</summary>
     private static DateOnly Jour(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(1));
@@ -92,7 +92,7 @@ public static class ExecutionEndpoints
             {
                 items = rows.Select(r => Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), versions.Where(v => v.DalleId == r.d.Id).ToList(), moi, Responsable(user))),
                 total, page = n, pageSize = TaillePage, compteurs,
-                dessinateurs = (await users.ParRolesAsync(ExecutionDalle.RolesDessinateur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
+                dessinateurs = (await users.ParQualiteAsync(Droits.QualiteDessinateur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
                 peutAffecter = Responsable(user),
             });
         });
@@ -172,7 +172,7 @@ public static class ExecutionEndpoints
             if (!Responsable(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
-            var personne = (await users.ParRolesAsync(ExecutionDalle.RolesDessinateur)).FirstOrDefault(x => x.Id == input.UserId);
+            var personne = (await users.ParQualiteAsync(Droits.QualiteDessinateur)).FirstOrDefault(x => x.Id == input.UserId);
             if (personne is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas un dessinateur actif.");
             if (!await db.AffectationsExecution.AnyAsync(a => a.DalleId == dalleId && a.UserId == input.UserId && a.Fin == null))
             {
@@ -405,7 +405,7 @@ public static class ExecutionEndpoints
                 surface = v.Surface, dessinateurs = v.DessinateursNoms, arretMotif = v.ArretMotif, envoyeLe = v.EnvoyeLe,
                 pieces = await fichiers.CategoriesAsync(VersionPlan.Contexte, v.Id),
                 dernier,
-                peutDeposer = !p.Supprime && dernier && !fige && v.Etat == ExecutionDalle.EnCours && FichiersPlans.Roles.Any(user.IsInRole),
+                peutDeposer = !p.Supprime && dernier && !fige && v.Etat == ExecutionDalle.EnCours && FichiersPlans.PeutDeposerPlans(user),
                 peutTerminer = !p.Supprime && v.Etat == ExecutionDalle.EnCours && agit,
                 peutRouvrir = !p.Supprime && responsable && dernier && !fige && v.Etat == ExecutionDalle.Termine,
                 peutArreter = !p.Supprime && responsable && v.Etat == ExecutionDalle.EnCours,

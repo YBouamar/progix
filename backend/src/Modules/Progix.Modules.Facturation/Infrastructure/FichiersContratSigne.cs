@@ -11,7 +11,7 @@ public class FichiersContratSigne(FacturationDbContext db) : IContexteFichiers
     public const string Nom = "contrat_signe";
     public string Contexte => Nom;
     public IReadOnlyList<string> Categories => [];
-    public bool PeutDeposer(ClaimsPrincipal user) => Policies.RolesCommercial.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.ContratsSignes);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {

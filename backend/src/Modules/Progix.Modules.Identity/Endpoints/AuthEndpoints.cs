@@ -95,7 +95,7 @@ public static class AuthEndpoints
                 .Select(r => new RoleDto(r.Name ?? "", r.Label, r.VoitMontants, r.Base ?? r.Name ?? "", r.Base is null));
         }).WithTags("Utilisateurs").RequireAuthorization();
 
-        var admin = app.MapGroup("/api/users").WithTags("Utilisateurs").RequireAuthorization(Policies.GestionUtilisateurs);
+        var admin = app.MapGroup("/api/users").WithTags("Utilisateurs").RequireAuthorization().Exige(Droits.Utilisateurs);
 
         admin.MapGet("", async (UserManager<AppUser> users, RoleManager<AppRole> roles) =>
         {
@@ -115,7 +115,7 @@ public static class AuthEndpoints
 
         admin.MapPost("", async (CreateUserRequest request, UserManager<AppUser> users, RoleManager<AppRole> roles, ClaimsPrincipal principal) =>
         {
-            if (await ReferenceAsync(roles, request.Role) == Roles.Directeur && !principal.IsInRole(Roles.Directeur)) return Results.Problem("Seul un directeur crée ou modifie un compte de directeur.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
+            if (await AccesCompletAsync(roles, request.Role) && !principal.AAccesComplet()) return Results.Problem("Seule une personne à accès complet crée ou modifie un compte à accès complet.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
             if (await ReferenceAsync(roles, request.Role) is null)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["role"] = ["Fonction inconnue."] });
             if (Logins.Partie(request.Prenom).Length == 0 || Logins.Partie(request.Nom).Length == 0)
@@ -140,7 +140,7 @@ public static class AuthEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["role"] = ["Fonction inconnue."] });
             var self = users.GetUserId(principal) == user.Id.ToString();
             var actuel = (await users.GetRolesAsync(user)).FirstOrDefault();
-            if (!principal.IsInRole(Roles.Directeur) && (await ReferenceAsync(roles, actuel) == Roles.Directeur || await ReferenceAsync(roles, request.Role) == Roles.Directeur)) return Results.Problem("Seul un directeur crée ou modifie un compte de directeur.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
+            if (!principal.AAccesComplet() && (await AccesCompletAsync(roles, actuel) || await AccesCompletAsync(roles, request.Role))) return Results.Problem("Seule une personne à accès complet crée ou modifie un compte à accès complet.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
             if (self && (!request.IsActive || request.Role != actuel))
                 return Results.Problem("Vous ne pouvez pas désactiver votre propre compte ni changer votre propre rôle.", statusCode: StatusCodes.Status409Conflict, title: "action_interdite");
             if (string.IsNullOrWhiteSpace(request.FullName)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Le nom est obligatoire."] });
@@ -166,11 +166,11 @@ public static class AuthEndpoints
         });
 
         // Le directeur redonne un mot de passe à un compte : l'ancien n'est pas demandé.
-        admin.MapPost("/{id:guid}/reset-password", async (Guid id, ResetPasswordRequest request, UserManager<AppUser> users, ClaimsPrincipal principal) =>
+        admin.MapPost("/{id:guid}/reset-password", async (Guid id, ResetPasswordRequest request, UserManager<AppUser> users, RoleManager<AppRole> roles, ClaimsPrincipal principal) =>
         {
             var user = await users.FindByIdAsync(id.ToString());
             if (user is null) return Results.NotFound();
-            if (!principal.IsInRole(Roles.Directeur) && await users.IsInRoleAsync(user, Roles.Directeur)) return Results.Problem("Seul un directeur crée ou modifie un compte de directeur.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
+            if (!principal.AAccesComplet() && await AccesCompletAsync(roles, (await users.GetRolesAsync(user)).FirstOrDefault())) return Results.Problem("Seule une personne à accès complet crée ou modifie un compte à accès complet.", statusCode: StatusCodes.Status403Forbidden, title: "action_interdite");
             // Mêmes règles de mot de passe qu'à la création du compte.
             var erreurs = new List<string>();
             foreach (var v in users.PasswordValidators)
@@ -197,7 +197,11 @@ public static class AuthEndpoints
             profil?.Qualites, profil?.SeulementAffectations ?? false, profil?.AccesComplet ?? false, profil?.PageArrivee);
     }
 
-    /// <summary>Fonction de référence d'un code de fonction : le directeur ne se crée et ne se modifie que par un directeur.</summary>
+    /// <summary>Vrai si la fonction a l'accès complet : un tel compte ne se crée et ne se modifie que par une personne qui l'a aussi.</summary>
+    private static async Task<bool> AccesCompletAsync(RoleManager<AppRole> roles, string? code) =>
+        !string.IsNullOrEmpty(code) && await roles.FindByNameAsync(code) is { AccesComplet: true };
+
+    /// <summary>Fonction de référence d'un code de fonction (son propre code pour une fonction d'origine), ou null si elle n'existe pas.</summary>
     private static async Task<string?> ReferenceAsync(RoleManager<AppRole> roles, string? code) =>
         string.IsNullOrEmpty(code) ? null : await roles.FindByNameAsync(code) is { } r ? r.Base ?? r.Name : null;
 }

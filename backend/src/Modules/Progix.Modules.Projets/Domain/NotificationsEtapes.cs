@@ -5,7 +5,7 @@ namespace Progix.Modules.Projets.Domain;
 /// <summary>
 /// Notifications de changement d'étape : chacun est prévenu quand c'est son tour.
 /// Une fonction est concernée par l'étape en cours d'une dalle si elle la réalise, ou si l'étape attend sa validation.
-/// Le directeur et le chef de projet, qui peuvent tout réaliser, ne sont prévenus que des validations qui leur reviennent.
+/// Qui peut déverrouiller les étapes (directeur, chef de projet) les supervise toutes : il n'est prévenu que des validations qui lui reviennent.
 /// </summary>
 public static class NotificationsEtapes
 {
@@ -14,9 +14,6 @@ public static class NotificationsEtapes
 
     /// <summary>Avis d'affectation : la personne vient d'être affectée à une dalle (étude, exécution) ou à un projet.</summary>
     public const string Affecte = "affecte";
-
-    /// <summary>Fonctions qui ne suivent que les projets ou les dalles où elles sont affectées ; les autres suivent tous les projets.</summary>
-    public static readonly string[] RolesAffectes = [Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion];
 
     /// <param name="Le">Moment où l'étape est devenue l'affaire de la personne.</param>
     /// <param name="Par">Personne dont l'action a déclenché la notification, si elle est connue.</param>
@@ -36,14 +33,14 @@ public static class NotificationsEtapes
     }
 
     /// <summary>Validations de l'étape qui reviennent à la personne et ne sont pas encore données.</summary>
-    public static IReadOnlyList<string> ValidationsAttendues(Etapes.Definition def, EtapeDalle? e, Func<string, bool> aRole)
+    /// <param name="peut">Vrai si la personne a la fonctionnalité donnée.</param>
+    public static IReadOnlyList<string> ValidationsAttendues(Etapes.Definition def, EtapeDalle? e, Func<string, bool> peut)
     {
         if (!def.DoubleValidation) return [];
         var l = new List<string>();
-        var directeur = aRole(Roles.Directeur);
-        if (e?.ValidationTechniqueLe is null && (directeur || aRole(Roles.ChefProjet))) l.Add("technique");
-        if (e?.ValidationAdministrativeLe is null && (directeur || aRole(Roles.ResponsableAdministratif))) l.Add("administrative");
-        if (def.ValidationChantier && e?.ValidationChantierLe is null && (directeur || aRole(Roles.ResponsableChantier))) l.Add("du responsable des chantiers");
+        if (e?.ValidationTechniqueLe is null && peut(Droits.ValidationTechnique)) l.Add("technique");
+        if (e?.ValidationAdministrativeLe is null && peut(Droits.ValidationAdministrative)) l.Add("administrative");
+        if (def.ValidationChantier && e?.ValidationChantierLe is null && peut(Droits.ValidationChantier)) l.Add("du responsable des chantiers");
         return l;
     }
 
@@ -53,14 +50,14 @@ public static class NotificationsEtapes
     /// <param name="numero">Étape en cours de la dalle.</param>
     /// <param name="etape">Sa réalisation, si elle est commencée.</param>
     /// <param name="debut">Moment où elle est devenue l'étape en cours (fin de la précédente, création de la dalle, ou déverrouillage) et son auteur.</param>
-    public static IEnumerable<Avis> Pour(int numero, EtapeDalle? etape, (DateTime Le, string? Par) debut, bool rouverte, Func<string, bool> aRole)
+    public static IEnumerable<Avis> Pour(int numero, EtapeDalle? etape, (DateTime Le, string? Par) debut, bool rouverte, Func<string, bool> peut)
     {
         var def = Etapes.Get(numero);
-        var realise = def.Roles.Any(aRole);
+        var realise = peut(Droits.Etape(numero)) && !peut(Droits.EtapeDeverrouillage);
         var action = DerniereAction(etape);
 
         // Validations : dès que l'étape est en cours si elles précèdent la saisie, sinon dès qu'elle est réalisée.
-        var attendues = ValidationsAttendues(def, etape, aRole);
+        var attendues = ValidationsAttendues(def, etape, peut);
         if (attendues.Count > 0)
         {
             var quoi = $"{def.Label} attend votre validation {string.Join(" et ", attendues)}.";

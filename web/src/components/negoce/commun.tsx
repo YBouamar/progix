@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { ENTITES, formatQuantite, type Article, type LigneEdition, nouvelleLigne, filtrerDecimal, lireNombre } from "@/lib/negoce";
 import { formatDH } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,13 @@ export function useArticles() {
 }
 
 export function EntiteSelect({ valeur, onChange, disabled }: { valeur: string; onChange: (v: string) => void; disabled?: boolean }) {
+  // Personne d'une seule société : seule la sienne est proposée.
+  const { user } = useAuth();
+  const imposee = user?.entite ?? null;
+  useEffect(() => { if (imposee && valeur !== imposee && !disabled) onChange(imposee); }, [imposee, valeur, disabled, onChange]);
   return (
-    <Select value={valeur} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-      {Object.entries(ENTITES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+    <Select value={valeur} disabled={disabled || !!imposee} onChange={(e) => onChange(e.target.value)}>
+      {Object.entries(ENTITES).filter(([code]) => !imposee || code === imposee || code === valeur).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
     </Select>
   );
 }

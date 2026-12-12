@@ -12,6 +12,12 @@ public class AppUser : IdentityUser<Guid>
     /// <summary>Dates d'arrivée et de départ dans l'entreprise : elles donnent les mois travaillés de l'évaluation des dessinateurs.</summary>
     public DateOnly? DateArrivee { get; set; }
     public DateOnly? DateDepart { get; set; }
+
+    /// <summary>
+    /// Société pour laquelle la personne travaille (décidé le 2026-12-12) : elle ne voit et ne crée que ses projets, documents et stocks.
+    /// Null : les deux sociétés.
+    /// </summary>
+    public string? Entite { get; set; }
 }
 
 public class AppRole : IdentityRole<Guid>

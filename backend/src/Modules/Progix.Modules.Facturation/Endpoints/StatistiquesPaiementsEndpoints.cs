@@ -16,11 +16,13 @@ public static class StatistiquesPaiementsEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/statistiques/paiements", async (int? annee, FacturationDbContext db) =>
+        app.MapGet("/api/statistiques/paiements", async (int? annee, string? entite, string? activite, FacturationDbContext db, IProjetsLookup projets) =>
         {
             var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
             var an = annee is >= 2000 and <= 2100 ? annee.Value : jour.Year;
-            var tous = await db.Encaissements.AsNoTracking().ToListAsync();
+            // Filtres par société et par activité (décidé le 2026-12-12).
+            var ids = string.IsNullOrEmpty(activite) ? null : (await projets.ProjetsDeActiviteAsync(activite)).ToHashSet();
+            var tous = await db.Encaissements.AsNoTracking().Where(e => (string.IsNullOrEmpty(entite) || e.Entite == entite) && (ids == null || ids.Contains(e.ProjetId))).ToListAsync();
             static DateOnly DateEffective(Encaissement e) => e.Mode == ModesPaiement.Effet && !e.Remboursement && e.EcheanceEffet is { } ech ? ech : e.DatePaiement;
             var annees = tous.Select(e => DateEffective(e).Year).Append(jour.Year).Distinct().OrderDescending().ToList();
             var del = tous.Where(e => DateEffective(e).Year == an).ToList();

@@ -32,11 +32,13 @@ public static class FacturesEndpoints
     {
         var g = app.MapGroup("/api/factures").WithTags("Facturation").RequireAuthorization().Exige(Droits.Factures);
 
-        g.MapGet("/", async (FacturationDbContext db, string? statut, Guid? projetId, int? annee, string? q, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (FacturationDbContext db, string? statut, Guid? projetId, int? annee, string? q, string? entite, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var query = db.Factures.AsNoTracking().Include(f => f.Avoirs).AsQueryable();
+            // Société : imposée par le contrôle des droits pour une personne d'une seule société.
+            if (!string.IsNullOrEmpty(entite)) query = query.Where(f => f.Entite == entite);
             if (projetId is Guid pid) query = query.Where(f => f.ProjetId == pid);
             if (annee is int a) query = query.Where(f => f.DateFacture >= new DateOnly(a, 1, 1) && f.DateFacture <= new DateOnly(a, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))

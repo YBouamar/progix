@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FiltresSocieteActivite } from "@/components/filtres-societe";
 import { api } from "@/lib/api";
 import { cn, formatDH } from "@/lib/utils";
 import { BarresHorizontales, Colonnes, COULEURS_SERIES } from "@/components/graphes";
@@ -29,9 +30,12 @@ function Carte({ titre, aide, children }: { titre: string; aide?: string; childr
 export function EtatPaiementsAnnee() {
   const [annee, setAnnee] = useState<number | null>(null);
   const [p, setP] = useState<Paiements | null>(null);
+  const [entite, setEntite] = useState("");
+  const [activite, setActivite] = useState("");
   useEffect(() => {
-    api<Paiements>(`/statistiques/paiements${annee ? `?annee=${annee}` : ""}`).then(setP).catch(() => setP(null));
-  }, [annee]);
+    const q = new URLSearchParams(); if (annee) q.set("annee", String(annee)); if (entite) q.set("entite", entite); if (activite) q.set("activite", activite);
+    api<Paiements>(`/statistiques/paiements${q.size ? `?${q}` : ""}`).then(setP).catch(() => setP(null));
+  }, [annee, entite, activite]);
   if (!p) return null;
   const surligne = p.moisCourant ? p.moisCourant - 1 : null;
   return (
@@ -41,6 +45,7 @@ export function EtatPaiementsAnnee() {
         <Select className="w-40" aria-label="Année" value={p.annee} onChange={(e) => setAnnee(Number(e.target.value))}>
           {(p.annees ?? [p.annee]).map((a) => <option key={a} value={a}>Année {a}</option>)}
         </Select>
+        <FiltresSocieteActivite entite={entite} onEntite={setEntite} activite={activite} onActivite={setActivite} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <EtatPaiements p={p} annee={p.annee} surligne={surligne} libelleMois={(i) => `${MOIS_LONGS[i]} ${p.annee}`} />

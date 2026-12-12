@@ -19,6 +19,8 @@ export type User = {
   seulementAffectations?: boolean;
   accesComplet?: boolean;
   pageArrivee?: string | null;
+  /** Société de la personne quand elle ne travaille que pour une (APT ou BBR) ; absente, les deux. */
+  entite?: string | null;
 };
 
 /** Écrans des menus et fonctionnalité qui les ouvre. */

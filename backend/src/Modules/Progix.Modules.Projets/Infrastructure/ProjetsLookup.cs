@@ -97,6 +97,9 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
         db.Projets.Where(p => p.Id == projetId && !p.CommercialRepris && p.CommercialId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CommercialId, commercialId).SetProperty(p => p.CommercialNom, commercialNom).SetProperty(p => p.CommercialRepris, true), ct);
 
+    public async Task<IReadOnlyCollection<Guid>> ProjetsDeActiviteAsync(string activite, CancellationToken ct = default) =>
+        await db.Projets.AsNoTracking().Where(p => p.Activite == activite).Select(p => p.Id).ToListAsync(ct);
+
     public Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
         db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.UserId == userId && a.Fin == null && a.Fonction == Fonctions.Ingenieur, ct);
 

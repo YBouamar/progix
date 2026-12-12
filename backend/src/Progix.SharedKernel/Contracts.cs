@@ -134,6 +134,8 @@ public interface IProjetsLookup
     Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
     /// <summary>Vrai si la personne est l'ingénieur en charge du projet (ingénieur de réalisation de l'équipe), qui pilote les services (lot 5).</summary>
     Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) => Task.FromResult(false);
+    /// <summary>Projets d'une activité (supprimés compris), pour filtrer tableaux de bord et listes par activité.</summary>
+    Task<IReadOnlyCollection<Guid>> ProjetsDeActiviteAsync(string activite, CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
 }

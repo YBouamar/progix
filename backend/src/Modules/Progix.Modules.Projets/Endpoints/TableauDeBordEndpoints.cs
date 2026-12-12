@@ -14,9 +14,9 @@ public static class TableauDeBordEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         // Vue d'ensemble des projets : répartition par statut, projets bloqués, validations attendues, stock bas.
-        app.MapGet("/api/tableau-de-bord/projets", async (ProjetsDbContext db, string? entite) =>
+        app.MapGet("/api/tableau-de-bord/projets", async (ProjetsDbContext db, string? entite, string? activite) =>
         {
-            var projets = await db.Projets.AsNoTracking().Where(p => !p.Supprime && (string.IsNullOrEmpty(entite) || p.Entite == entite)).ToListAsync();
+            var projets = await db.Projets.AsNoTracking().Where(p => !p.Supprime && (string.IsNullOrEmpty(entite) || p.Entite == entite) && (string.IsNullOrEmpty(activite) || p.Activite == activite)).ToListAsync();
             var ids = projets.Select(p => p.Id).ToList();
 
             // Étapes à double validation dont une validation manque : la commande usine une fois saisie, la mise en tension et l'injection avant saisie.

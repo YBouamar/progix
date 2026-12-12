@@ -125,9 +125,9 @@ Il s'agit du renforcement, de la réparation et de l'inspection.
 
 ### Points transversaux
 
-- **[question]** Certains utilisateurs ne travaillent-ils que pour une seule société ? Si oui, il faudrait limiter les droits par entité : aujourd'hui, toute personne voit les deux.
-- Les tableaux de bord et les statistiques devront se filtrer par entité et par activité.
-- **[question]** L'application Accroch' (actions commerciales de BECOMAR) devra-t-elle lire ces données dans PROGIX ?
+- [décidé 2026-12-12, code] Un compte peut être limité à une seule société (Paramétrage > Utilisateurs) : voir BUSINESS_RULES, « Compte limité à une société ».
+- [décidé 2026-12-12, code] Les tableaux de bord (accueil, direction), les statistiques des paiements et les listes des projets et des devis se filtrent par société et par activité.
+- [décidé 2026-12-12] L'application Accroch' ne lit pas PROGIX pour l'instant.
 
 ## 5. Ordre proposé
 

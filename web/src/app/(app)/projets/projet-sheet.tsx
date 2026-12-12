@@ -30,7 +30,8 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const [libelle, setLibelle] = useState(projet?.libelle ?? "");
   const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? null, texte: projet?.client ?? "" });
   const [proprio, setProprio] = useState<{ id: string | null; texte: string }>({ id: projet?.proprietaireId ?? null, texte: projet?.proprietaire ?? "" });
-  const [entite, setEntite] = useState(projet?.entite ?? "APT");
+  // Personne d'une seule société : le projet se crée dans la sienne.
+  const [entite, setEntite] = useState(projet?.entite ?? user?.entite ?? "APT");
   // Activités proposées (paramétrage), plus celle déjà portée par le projet si elle n'est plus proposée.
   const activites = useActivites().filter((a) => a.actif || a.code === projet?.activite);
   const [activite, setActivite] = useState(projet?.activite ?? POST_TENSION);
@@ -138,7 +139,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
           <div>
             <span className="mb-1.5 block text-[13px] font-semibold text-secondaire">Entité émettrice<span className="text-rouge-vif"> *</span></span>
             <div className="grid grid-cols-2 gap-3">
-              {referentiel.entites.map((e) => (
+              {referentiel.entites.filter((e) => !user?.entite || e.code === user.entite || e.code === projet?.entite).map((e) => (
                 <button key={e.code} type="button" disabled={!!projet} onClick={() => setEntite(e.code)}
                   className={cn("cursor-pointer rounded-lg border p-3 text-left disabled:cursor-not-allowed",
                     entite === e.code ? "border-marine bg-marine/5 ring-1 ring-marine" : "border-bordure-forte", projet && entite !== e.code && "opacity-50")}>

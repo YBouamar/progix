@@ -20,9 +20,10 @@ public static class LivraisonsEndpoints
     {
         var g = app.MapGroup("/api/negoce/livraisons").WithTags("Négoce - bons de livraison").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        g.MapGet("/", async (Guid? commandeId, Guid? clientId, string? etat, string? recherche, NegoceDbContext db) =>
+        g.MapGet("/", async (Guid? commandeId, Guid? clientId, string? etat, string? recherche, string? entite, NegoceDbContext db) =>
         {
             var q = db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == TypesVente.Livraison);
+            if (!string.IsNullOrEmpty(entite)) q = q.Where(x => x.Entite == entite);
             if (commandeId is { } c) q = q.Where(x => x.ParentId == c);
             if (clientId is { } cl) q = q.Where(x => x.ClientId == cl);
             if (!string.IsNullOrWhiteSpace(etat)) q = q.Where(x => x.Etat == etat);

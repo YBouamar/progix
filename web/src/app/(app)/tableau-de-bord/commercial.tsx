@@ -7,6 +7,7 @@ import { cn, formatDate, formatDH } from "@/lib/utils";
 import { KpiNegoce } from "./negoce";
 import { periodes, type DevisTdb, type Finances } from "./donnees";
 import { useRelecture } from "@/lib/temps-reel";
+import { FiltresSocieteActivite } from "@/components/filtres-societe";
 
 type Ligne = { id: string; ref: string; client: string; info: string; montant: number; href: string };
 
@@ -16,10 +17,13 @@ export function TableauCommercial() {
   const relecture = useRelecture();
   const [f, setF] = useState<Finances | null>(null);
   const [d, setD] = useState<DevisTdb | null>(null);
+  const [entite, setEntite] = useState("");
+  const [activite, setActivite] = useState("");
   useEffect(() => {
-    api<Finances>(`/tableau-de-bord/finances?${new URLSearchParams({ debut: mois.debut, fin: mois.fin })}`).then(setF).catch(() => setF(null));
-    api<DevisTdb>("/devis/tableau-de-bord").then(setD).catch(() => setD(null));
-  }, [mois, relecture]);
+    const filtre = new URLSearchParams(); if (entite) filtre.set("entite", entite); if (activite) filtre.set("activite", activite);
+    api<Finances>(`/tableau-de-bord/finances?${new URLSearchParams({ debut: mois.debut, fin: mois.fin, ...Object.fromEntries(filtre) })}`).then(setF).catch(() => setF(null));
+    api<DevisTdb>(`/devis/tableau-de-bord${filtre.size ? `?${filtre}` : ""}`).then(setD).catch(() => setD(null));
+  }, [mois, entite, activite, relecture]);
 
   const cartes: [string, string, string][] = f && d ? [
     [`Chiffre d'affaires, ${mois.label}`, formatDH(f.periode.chiffreAffaires), "Factures émises, TTC après avoirs"],
@@ -39,6 +43,7 @@ export function TableauCommercial() {
 
   return (
     <div>
+      <FiltresSocieteActivite className="mb-4 flex flex-wrap items-center gap-2" entite={entite} onEntite={setEntite} activite={activite} onActivite={setActivite} />
       <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {cartes.map(([label, v, how]) => (
           <div key={label} className="rounded-xl border border-bordure bg-white p-3 sm:p-5">

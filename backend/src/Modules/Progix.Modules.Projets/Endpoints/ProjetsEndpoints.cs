@@ -99,6 +99,7 @@ public static class ProjetsEndpoints
             await using var tx = await db.Database.BeginTransactionAsync();
             var date = input.DateCreation ?? DateOnly.FromDateTime(DateTime.UtcNow);
             var annee = date.Year;
+            if (!user.VoitEntite(input.Entite)) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(user.EntiteImposee()!, user.EntiteImposee()!)} : le projet se crée dans cette société.");
             var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
             var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
             Appliquer(p, input, commercial);
@@ -156,6 +157,7 @@ public static class ProjetsEndpoints
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (!Entites.Labels.ContainsKey(input.Entite)) return Conflit("Entité inconnue.");
             if (input.Entite == p.Entite) return Conflit("Le projet appartient déjà à cette entité.");
+            if (user.EntiteImposee() is not null) return Conflit("Votre compte est limité à une société : le changement d'entité d'un projet revient à une personne qui voit les deux.");
             // Un ingénieur change l'entité tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.
             if (!user.Peut(Droits.ProjetsEntiteLibre)
                 && await VerrouEntiteAsync(p, db, verrous) is { } refus)

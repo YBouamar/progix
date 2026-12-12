@@ -26,9 +26,11 @@ public static class AchatsEndpoints
     {
         var g = app.MapGroup("/api/negoce/achats").WithTags("Négoce - achats").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        g.MapGet("/", async (string? etat, Guid? fournisseurId, string? recherche, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, Guid? fournisseurId, string? recherche, string? entite, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
             var q = db.CommandesAchat.AsNoTracking().Include(c => c.Lignes).Include(c => c.Paiements).AsQueryable();
+            // Société : imposée par le contrôle des droits pour une personne d'une seule société.
+            if (!string.IsNullOrEmpty(entite)) q = q.Where(c => c.Entite == entite);
             if (fournisseurId is { } f) q = q.Where(c => c.FournisseurId == f);
             if (!string.IsNullOrWhiteSpace(recherche)) { var t = recherche.Trim().ToLower(); q = q.Where(c => c.Numero.ToLower().Contains(t) || c.FournisseurNom.ToLower().Contains(t)); }
             var commandes = await q.OrderByDescending(c => c.DateCommande).ThenByDescending(c => c.Numero).ToListAsync();
@@ -88,7 +90,7 @@ public static class AchatsEndpoints
         g.MapPost("/", async (CommandeAchatInput input, NegoceDbContext db, Numeros numeros, ClaimsPrincipal user) =>
         {
             var c = new CommandeAchat { CreePar = user.UserName() };
-            if (await Appliquer(c, input, db, creation: true) is { } erreur) return erreur;
+            if (await Appliquer(c, input, db, creation: true, user.EntiteImposee()) is { } erreur) return erreur;
             c.Numero = await numeros.CommandeAchatAsync(c.Entite, c.DateCommande.Year);
             db.CommandesAchat.Add(c);
             await db.SaveChangesAsync();
@@ -220,7 +222,7 @@ public static class AchatsEndpoints
         return (suivi ? q : q.AsNoTracking()).FirstOrDefaultAsync(c => c.Id == id);
     }
 
-    private static async Task<IResult?> Appliquer(CommandeAchat c, CommandeAchatInput input, NegoceDbContext db, bool creation)
+    private static async Task<IResult?> Appliquer(CommandeAchat c, CommandeAchatInput input, NegoceDbContext db, bool creation, string? entiteImposee = null)
     {
         var entite = (input.Entite ?? "").Trim().ToUpperInvariant();
         if (!Entites.Labels.ContainsKey(entite)) return Invalide("entite", "Entité inconnue.");
@@ -242,6 +244,8 @@ public static class AchatsEndpoints
             if (prix < 0) return Invalide("lignes", "Un prix d'achat ne peut pas être négatif.");
             lignes.Add(new LigneAchat { ArticleId = article.Id, Code = article.Code, Designation = article.Designation, Unite = article.Unite?.Symbole ?? "", Quantite = l.Quantite, PrixUnitaire = prix.Value });
         }
+        // Personne d'une seule société : elle n'achète que pour elle.
+        if (creation && entiteImposee is not null && entite != entiteImposee) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(entiteImposee, entiteImposee)}.");
         c.Entite = creation ? entite : c.Entite;
         c.FournisseurId = fournisseur.Id; c.FournisseurNom = fournisseur.Nom;
         c.DateCommande = input.DateCommande ?? (creation ? DateOnly.FromDateTime(DateTime.Today) : c.DateCommande);

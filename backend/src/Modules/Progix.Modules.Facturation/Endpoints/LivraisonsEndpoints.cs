@@ -21,11 +21,13 @@ public static class LivraisonsEndpoints
         var g = app.MapGroup("/api/livraisons").WithTags("Livraisons").RequireAuthorization().Exige(Droits.Livraisons);
 
         g.MapGet("/", async (FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires,
-            Guid? projetId, int? annee, string? q, int page = 1, int pageSize = 20) =>
+            Guid? projetId, int? annee, string? q, string? entite, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var query = db.BonsLivraison.AsNoTracking();
+            // Société : imposée par le contrôle des droits pour une personne d'une seule société.
+            if (!string.IsNullOrEmpty(entite)) query = query.Where(b => b.Entite == entite);
             if (projetId is Guid pid) query = query.Where(b => b.ProjetId == pid);
             if (annee is int a) query = query.Where(b => b.DateLivraison >= new DateOnly(a, 1, 1) && b.DateLivraison <= new DateOnly(a, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))

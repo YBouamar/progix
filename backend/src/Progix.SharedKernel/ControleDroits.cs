@@ -148,6 +148,19 @@ public static class ControleDroits
                 return;
             }
         }
+        // Personne d'une seule société (décidé le 2026-12-12) : toute liste filtrée par société ne montre que la sienne,
+        // et un projet de l'autre société lui est fermé.
+        if (user.Identity?.IsAuthenticated == true && user.EntiteImposee() is { } entite)
+        {
+            var parametres = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(http.Request.QueryString.Value);
+            parametres["entite"] = entite;
+            http.Request.QueryString = Microsoft.AspNetCore.Http.QueryString.Create(parametres);
+            if (ProjetVise(chemin) is { } pid && await http.RequestServices.GetRequiredService<IProjetsLookup>().ProjetAsync(pid, ct: http.RequestAborted) is { } p && p.Entite != entite)
+            {
+                await Refuser(http, $"Ce projet appartient à {Entites.Labels.GetValueOrDefault(p.Entite, p.Entite)} : votre compte est limité à {Entites.Labels.GetValueOrDefault(entite, entite)}.");
+                return;
+            }
+        }
         // Sans les projets, une personne limitée à ses affectations n'entre dans un projet que si elle y suit le chantier.
         if (user.Identity?.IsAuthenticated == true && !user.Peut(Droits.Projets) && user.SeulementAffectations() && ProjetVise(chemin) is { } projet
             && !await http.RequestServices.GetRequiredService<IProjetsLookup>().AccesChantierAsync(projet, user.UserId(), http.RequestAborted))

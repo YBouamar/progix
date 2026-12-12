@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 
-type Utilisateur = { id: string; fullName: string; email: string; login: string; role: string; roleLabel: string; fonction: string; isActive: boolean; lastLoginAt: string | null; dateArrivee?: string | null; dateDepart?: string | null };
+type Utilisateur = { id: string; fullName: string; email: string; login: string; role: string; roleLabel: string; fonction: string; isActive: boolean; lastLoginAt: string | null; dateArrivee?: string | null; dateDepart?: string | null; entite?: string | null };
+const SOCIETES: Record<string, string> = { APT: "AFRICA PT", BBR: "BECOMAR" };
 type Role = { code: string; label: string; voitMontants: boolean; origine: boolean };
 
 const message = (e: unknown, defaut: string) => {
@@ -48,7 +49,7 @@ export function UtilisateursParam() {
       <div className="mt-3 overflow-x-auto">
         <table className="tableau-cartes w-full text-left text-[13px]">
           <thead className="border-b border-bordure text-[12px] text-secondaire">
-            <tr><th className="py-2 pr-4 font-semibold">Nom</th><th className="py-2 pr-4 font-semibold">Identifiant</th><th className="py-2 pr-4 font-semibold">Email</th><th className="py-2 pr-4 font-semibold">Fonction</th><th className="py-2 pr-4 font-semibold">Dernière connexion</th><th className="py-2 font-semibold">État</th></tr>
+            <tr><th className="py-2 pr-4 font-semibold">Nom</th><th className="py-2 pr-4 font-semibold">Identifiant</th><th className="py-2 pr-4 font-semibold">Email</th><th className="py-2 pr-4 font-semibold">Fonction</th><th className="py-2 pr-4 font-semibold">Société</th><th className="py-2 pr-4 font-semibold">Dernière connexion</th><th className="py-2 font-semibold">État</th></tr>
           </thead>
           <tbody>
             {visibles.map((u) => (
@@ -57,6 +58,7 @@ export function UtilisateursParam() {
                 <td className="py-2.5 pr-4 font-display">{u.login}</td>
                 <td className="py-2.5 pr-4">{u.email}</td>
                 <td className="py-2.5 pr-4">{u.roleLabel}</td>
+                <td className="py-2.5 pr-4">{u.entite ? SOCIETES[u.entite] ?? u.entite : "Les deux"}</td>
                 <td className="whitespace-nowrap py-2.5 pr-4 font-display">{u.lastLoginAt ? formatDateHeure(u.lastLoginAt) : "Jamais"}</td>
                 <td className="py-2.5"><Badge ton={u.isActive ? "vert" : "neutre"}>{u.isActive ? "Actif" : "Désactivé"}</Badge></td>
               </tr>
@@ -85,6 +87,8 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
   const [email, setEmail] = useState(u?.email ?? "");
   const [role, setRole] = useState(u?.fonction ?? "");
   const [actif, setActif] = useState(u?.isActive ?? true);
+  // Société : une personne d'une seule société ne voit et ne crée que ses projets, documents et stocks.
+  const [entite, setEntite] = useState(u?.entite ?? "");
   // Dates de présence dans l'entreprise : elles donnent les mois travaillés de l'évaluation des dessinateurs.
   const [arrivee, setArrivee] = useState(u?.dateArrivee ?? "");
   const [depart, setDepart] = useState(u?.dateDepart ?? "");
@@ -97,8 +101,8 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
   const enregistrer = async () => {
     setEnvoi(true); setErreur(""); setInfo("");
     try {
-      if (u) await api(`/users/${u.id}`, { method: "PUT", body: JSON.stringify({ fullName: nom, email, role, isActive: actif, dateArrivee: arrivee || null, dateDepart: depart || null }) });
-      else await api("/users", { method: "POST", body: JSON.stringify({ prenom, nom: famille, email, role, password: motDePasse }) });
+      if (u) await api(`/users/${u.id}`, { method: "PUT", body: JSON.stringify({ fullName: nom, email, role, isActive: actif, dateArrivee: arrivee || null, dateDepart: depart || null, entite: entite || null }) });
+      else await api("/users", { method: "POST", body: JSON.stringify({ prenom, nom: famille, email, role, password: motDePasse, entite: entite || null }) });
       onFait();
     } catch (e) { setErreur(message(e, "Enregistrement impossible.")); setEnvoi(false); }
   };
@@ -129,6 +133,13 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
           <Select value={role} disabled={soi} onChange={(e) => setRole(e.target.value)}>
             <option value="">Choisir une fonction</option>{roles.map((r) => <option key={r.code} value={r.code}>{r.label}{r.voitMontants ? "" : " · ne voit pas les montants"}</option>)}
           </Select>
+        </Field>
+        <Field label="Société">
+          <Select value={entite} disabled={soi} onChange={(e) => setEntite(e.target.value)}>
+            <option value="">Les deux sociétés</option>
+            {Object.entries(SOCIETES).map(([code, nomSociete]) => <option key={code} value={code}>{nomSociete} seulement</option>)}
+          </Select>
+          <p className="mt-1 text-[12px] text-attenue">Limitée à une société, la personne ne voit et ne crée que ses projets, devis, factures, ventes, achats et stocks.</p>
         </Field>
         {u && (
           <div className="grid grid-cols-2 gap-3">

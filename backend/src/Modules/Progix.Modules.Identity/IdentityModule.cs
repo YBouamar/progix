@@ -85,6 +85,8 @@ public class IdentityModule : IModule
                         fonctions.TryGetValue(role, out var f);
                         // Fonctions dynamiques : les droits de la fonction voyagent avec la personne pour les contrôles par fonctionnalité.
                         if (f is not null) identite.AddClaims(Droits.Revendications(f.Profil));
+                        // Personne d'une seule société : ses projets, documents et stocks sont limités à elle.
+                        if (user.Entite is { } entite) identite.AddClaim(new System.Security.Claims.Claim(Droits.ClaimEntite, entite));
                     },
                 };
             });

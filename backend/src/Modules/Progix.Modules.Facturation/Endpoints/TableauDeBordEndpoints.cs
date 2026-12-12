@@ -12,7 +12,7 @@ public static class TableauDeBordEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         // Indicateurs financiers d'une période, comparés à la période précédente de même durée.
-        app.MapGet("/api/tableau-de-bord/finances", async (FacturationDbContext db, DateOnly? debut, DateOnly? fin, string? entite) =>
+        app.MapGet("/api/tableau-de-bord/finances", async (FacturationDbContext db, IProjetsLookup projets, DateOnly? debut, DateOnly? fin, string? entite, string? activite) =>
         {
             var jour = DateOnly.FromDateTime(DateTime.UtcNow);
             var du = debut ?? new DateOnly(jour.Year, jour.Month, 1);
@@ -20,10 +20,12 @@ public static class TableauDeBordEndpoints
             if (au < du) return Results.Conflict(new { message = "La fin de la période ne peut pas précéder son début." });
             var (pDu, pAu) = Precedente(du, au);
 
+            // Filtre par activité (décidé le 2026-12-12) : les factures, encaissements et dépenses des projets de l'activité ; les dépenses générales n'en relèvent pas.
+            var ids = string.IsNullOrEmpty(activite) ? null : (await projets.ProjetsDeActiviteAsync(activite)).ToHashSet();
             var factures = await db.Factures.AsNoTracking().Include(f => f.Avoirs)
-                .Where(f => string.IsNullOrEmpty(entite) || f.Entite == entite).ToListAsync();
+                .Where(f => (string.IsNullOrEmpty(entite) || f.Entite == entite) && (ids == null || ids.Contains(f.ProjetId))).ToListAsync();
             await db.ImputerAsync(factures);
-            var (mouvements, _) = await TresorerieEndpoints.Mouvements(db, pDu, au.AddDays(1), entite);
+            var (mouvements, _) = await TresorerieEndpoints.Mouvements(db, pDu, au.AddDays(1), entite, ids);
 
             object Periode(DateOnly a, DateOnly b)
             {

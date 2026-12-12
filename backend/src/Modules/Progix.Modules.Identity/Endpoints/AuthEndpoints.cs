@@ -124,7 +124,8 @@ public static class AuthEndpoints
             if (await users.FindByEmailAsync(request.Email.Trim()) is not null)
                 return Results.Problem("Un utilisateur porte déjà cette adresse email.", statusCode: StatusCodes.Status409Conflict, title: "doublon");
             var login = await Logins.LibreAsync(users, Logins.Base(request.Prenom, request.Nom));
-            var user = new AppUser { UserName = login, Email = request.Email.Trim(), FullName = $"{request.Prenom.Trim()} {request.Nom.Trim()}", EmailConfirmed = true };
+            if (request.Entite is { } ent && !Entites.Labels.ContainsKey(ent)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["entite"] = ["Société inconnue."] });
+            var user = new AppUser { UserName = login, Email = request.Email.Trim(), FullName = $"{request.Prenom.Trim()} {request.Nom.Trim()}", EmailConfirmed = true, Entite = request.Entite };
             var created = await users.CreateAsync(user, request.Password);
             if (!created.Succeeded)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = created.Errors.Select(e => e.Description).ToArray() });
@@ -150,6 +151,9 @@ public static class AuthEndpoints
                 return Results.Problem("Un utilisateur porte déjà cette adresse email.", statusCode: StatusCodes.Status409Conflict, title: "doublon");
             if (request.DateArrivee is DateOnly arrivee && request.DateDepart is DateOnly depart && depart < arrivee)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["dateDepart"] = ["La date de départ ne peut pas précéder la date d'arrivée."] });
+            if (request.Entite is { } ent && !Entites.Labels.ContainsKey(ent)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["entite"] = ["Société inconnue."] });
+            if (self && request.Entite != user.Entite) return Results.Problem("Vous ne pouvez pas changer votre propre société.", statusCode: StatusCodes.Status409Conflict, title: "action_interdite");
+            user.Entite = request.Entite;
             user.DateArrivee = request.DateArrivee; user.DateDepart = request.DateDepart;
             // L'identifiant de connexion, lui, ne change jamais.
             user.Email = email; user.NormalizedEmail = users.NormalizeEmail(email);
@@ -194,7 +198,7 @@ public static class AuthEndpoints
         return new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, role?.Base ?? roleCode, role?.Label ?? roleCode, role?.VoitMontants ?? false, user.IsActive, user.PhoneNumber, user.LastLoginAt, user.UserName ?? "",
             roleCode, droits, user.DateArrivee, user.DateDepart,
             profil is null ? null : Progix.SharedKernel.Droits.Catalogue.ToDictionary(x => x.Code, x => profil.Niveau(x.Code)),
-            profil?.Qualites, profil?.SeulementAffectations ?? false, profil?.AccesComplet ?? false, profil?.PageArrivee);
+            profil?.Qualites, profil?.SeulementAffectations ?? false, profil?.AccesComplet ?? false, profil?.PageArrivee, user.Entite);
     }
 
     /// <summary>Vrai si la fonction a l'accès complet : un tel compte ne se crée et ne se modifie que par une personne qui l'a aussi.</summary>

@@ -34,6 +34,8 @@ public static class Droits
     public const string ClaimQualite = "qualite";
     public const string ClaimPerimetre = "perimetre_affectations";
     public const string ClaimAccesComplet = "acces_complet";
+    /// <summary>Société de la personne, quand elle ne travaille que pour une (décidé le 2026-12-12).</summary>
+    public const string ClaimEntite = "entite";
 
     public const string GroupeProjets = "Projets";
     public const string GroupeCommercial = "Commercial";
@@ -340,4 +342,13 @@ public static class DroitsUtilisateur
 
     /// <summary>Vrai si la personne est limitée aux projets, dalles ou devis qui lui sont affectés.</summary>
     public static bool SeulementAffectations(this ClaimsPrincipal u) => !u.AAccesComplet() && u.HasClaim(Droits.ClaimPerimetre, "1");
+
+    /// <summary>Société imposée à la personne (elle ne travaille que pour elle), ou null si elle voit les deux.</summary>
+    public static string? EntiteImposee(this ClaimsPrincipal u) => u.FindFirst(Droits.ClaimEntite)?.Value;
+
+    /// <summary>Filtre de société d'une liste : la société imposée l'emporte sur celle demandée.</summary>
+    public static string? FiltreEntite(this ClaimsPrincipal u, string? demandee) => u.EntiteImposee() ?? demandee;
+
+    /// <summary>Vrai si la personne voit les documents de cette société.</summary>
+    public static bool VoitEntite(this ClaimsPrincipal u, string entite) => u.EntiteImposee() is not { } e || e == entite;
 }

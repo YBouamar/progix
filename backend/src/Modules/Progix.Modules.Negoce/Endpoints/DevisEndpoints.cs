@@ -19,7 +19,7 @@ public static class DevisEndpoints
     {
         var d = app.MapGroup("/api/negoce/devis").WithTags("Négoce - devis").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        d.MapGet("/", (string? etat, Guid? clientId, string? recherche, NegoceDbContext db) => Lister(db, TypesVente.Devis, etat, clientId, recherche));
+        d.MapGet("/", (string? etat, Guid? clientId, string? recherche, string? entite, NegoceDbContext db) => Lister(db, TypesVente.Devis, etat, clientId, recherche, entite));
         d.MapGet("/{id:guid}", async (Guid id, NegoceDbContext db) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: false);
@@ -33,14 +33,14 @@ public static class DevisEndpoints
         d.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var x = new DocumentVente { Type = TypesVente.Devis, CreePar = user.UserName() };
-            if (await Remplir(x, input, db, partenaires, projets) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
             x.Numero = await numeros.DevisAsync(x.Entite, x.DateDocument.Year);
             db.Documents.Add(x);
             await db.SaveChangesAsync();
             return Results.Ok(new { id = x.Id, numero = x.Numero });
         });
 
-        d.MapPut("/{id:guid}", async (Guid id, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets) =>
+        d.MapPut("/{id:guid}", async (Guid id, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: true);
             if (x is null) return Results.NotFound();
@@ -48,7 +48,7 @@ public static class DevisEndpoints
             if (x.Jeton is not null) return Conflit("Ce devis est signé : il ne se modifie plus. Dupliquez-le pour en faire une nouvelle version.");
             if (!string.Equals(input.Entite?.Trim(), x.Entite, StringComparison.OrdinalIgnoreCase)) return Conflit("L'entité d'un devis numéroté ne change pas : dupliquez-le pour changer d'entité.");
             db.LignesVente.RemoveRange(x.Lignes);
-            if (await Remplir(x, input, db, partenaires, projets) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
             db.LignesVente.AddRange(x.Lignes); // lignes neuves d'un document suivi : à déclarer, sinon EF les croit existantes et échoue
             x.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -131,7 +131,7 @@ public static class DevisEndpoints
 
         var c = app.MapGroup("/api/negoce/commandes").WithTags("Négoce - commandes de vente").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        c.MapGet("/", (string? etat, Guid? clientId, string? recherche, NegoceDbContext db) => Lister(db, TypesVente.Commande, etat, clientId, recherche));
+        c.MapGet("/", (string? etat, Guid? clientId, string? recherche, string? entite, NegoceDbContext db) => Lister(db, TypesVente.Commande, etat, clientId, recherche, entite));
 
         c.MapGet("/{id:guid}", async (Guid id, NegoceDbContext db) =>
         {
@@ -154,7 +154,7 @@ public static class DevisEndpoints
         c.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var x = new DocumentVente { Type = TypesVente.Commande, CreePar = user.UserName() };
-            if (await Remplir(x, input, db, partenaires, projets) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
             x.Numero = await numeros.CommandeVenteAsync(x.Entite, x.DateDocument.Year);
             db.Documents.Add(x);
             await db.SaveChangesAsync();
@@ -208,9 +208,11 @@ public static class DevisEndpoints
         return Results.Ok(new { id = x.Id, etat = x.Etat });
     }
 
-    private static async Task<IResult> Lister(NegoceDbContext db, string type, string? etat, Guid? clientId, string? recherche)
+    private static async Task<IResult> Lister(NegoceDbContext db, string type, string? etat, Guid? clientId, string? recherche, string? entite = null)
     {
         var q = db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == type);
+        // Société : imposée par le contrôle des droits pour une personne d'une seule société.
+        if (!string.IsNullOrEmpty(entite)) q = q.Where(x => x.Entite == entite);
         if (!string.IsNullOrWhiteSpace(etat)) q = q.Where(x => x.Etat == etat);
         if (clientId is { } c) q = q.Where(x => x.ClientId == c);
         if (!string.IsNullOrWhiteSpace(recherche)) { var t = recherche.Trim().ToLower(); q = q.Where(x => x.Numero.ToLower().Contains(t) || x.ClientNom.ToLower().Contains(t) || (x.ProjetCode ?? "").ToLower().Contains(t)); }
@@ -235,10 +237,12 @@ public static class DevisEndpoints
     }
 
     /// <summary>Reporte la saisie sur un devis ou une commande : contexte, lignes, dates.</summary>
-    private static async Task<IResult?> Remplir(DocumentVente x, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets)
+    private static async Task<IResult?> Remplir(DocumentVente x, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets, string? entiteImposee = null)
     {
         var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite, input.ClientId, input.ProjetId, db, partenaires, projets);
         if (erreur is not null) return erreur;
+        // Personne d'une seule société : elle n'émet que pour elle.
+        if (entiteImposee is not null && contexte!.Entite != entiteImposee) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(entiteImposee, entiteImposee)}.");
         var (lignes, erreurLignes) = await VentesSupport.LignesAsync(input.Lignes, contexte!.Entite, contexte.Groupe, db);
         if (erreurLignes is not null) return erreurLignes;
         VentesSupport.Appliquer(x, contexte);

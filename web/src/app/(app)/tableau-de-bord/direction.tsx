@@ -8,6 +8,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { KpiNegoce, Carte } from "./negoce";
 import { libellePeriode, periodes, type DevisTdb, type Finances, type ProjetsTdb } from "./donnees";
 import { useRelecture } from "@/lib/temps-reel";
+import { FiltresSocieteActivite } from "@/components/filtres-societe";
 
 const POINT: Record<string, string> = { cree: "bg-attenue", etude: "bg-violet-texte", realisation: "bg-orange-texte", termine: "bg-vert-texte" };
 type Stock = { entite: string; articles: { article: string; bas: boolean }[] };
@@ -20,6 +21,7 @@ export function TableauDirection() {
   const [debut, setDebut] = useState(liste[0].debut);
   const [fin, setFin] = useState(liste[0].fin);
   const [entite, setEntite] = useState("");
+  const [activite, setActivite] = useState("");
   const [f, setF] = useState<Finances | null>(null);
   const [p, setP] = useState<ProjetsTdb | null>(null);
   const [d, setD] = useState<DevisTdb | null>(null);
@@ -28,16 +30,17 @@ export function TableauDirection() {
   useEffect(() => { const x = liste.find((l) => l.id === choix); if (x) { setDebut(x.debut); setFin(x.fin); } }, [choix, liste]);
   useEffect(() => {
     if (!debut || !fin || fin < debut) return;
-    const q = new URLSearchParams({ debut, fin }); if (entite) q.set("entite", entite);
+    const q = new URLSearchParams({ debut, fin }); if (entite) q.set("entite", entite); if (activite) q.set("activite", activite);
     api<Finances>(`/tableau-de-bord/finances?${q}`).then(setF).catch(() => setF(null));
-  }, [debut, fin, entite, relecture]);
+  }, [debut, fin, entite, activite, relecture]);
   useEffect(() => {
-    const q = entite ? `?entite=${entite}` : "";
+    const p = new URLSearchParams(); if (entite) p.set("entite", entite); if (activite) p.set("activite", activite);
+    const q = p.size ? `?${p}` : "";
     api<ProjetsTdb>(`/tableau-de-bord/projets${q}`).then(setP).catch(() => setP(null));
     api<DevisTdb>(`/devis/tableau-de-bord${q}`).then(setD).catch(() => setD(null));
     Promise.all((entite ? [entite] : ["APT", "BBR"]).map((e) => api<Stock>(`/logistique/stock?entite=${e}`).catch(() => null)))
       .then((r) => setStock(r.filter((x): x is Stock => !!x)));
-  }, [entite, relecture]);
+  }, [entite, activite, relecture]);
 
   const cur = f?.periode, prev = f?.precedente;
   const cartes = cur && prev ? ([
@@ -68,8 +71,8 @@ export function TableauDirection() {
           <Field label="Du"><Input type="date" value={debut} onChange={(e) => setDebut(e.target.value)} /></Field>
           <Field label="Au"><Input type="date" value={fin} min={debut} onChange={(e) => setFin(e.target.value)} /></Field>
         </>}
-        <Field label="Entité">
-          <Select className="w-auto" value={entite} onChange={(e) => setEntite(e.target.value)}><option value="">Toutes les entités</option><option value="APT">APT</option><option value="BBR">BBR</option></Select>
+        <Field label="Société et activité">
+          <FiltresSocieteActivite entite={entite} onEntite={setEntite} activite={activite} onActivite={setActivite} />
         </Field>
         {prev && <span className="pb-2.5 text-[13px] text-secondaire max-md:col-span-2 max-md:pb-0">Comparaison avec {libellePeriode(prev)}</span>}
       </div>
@@ -94,7 +97,7 @@ export function TableauDirection() {
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
-        <Carte label="Créances clients, post-tension" valeur={f ? formatDH(f.creances.total) : "-"} aide={f ? `${f.creances.nb} facture(s) non soldée(s), dont ${f.retards.nb} en retard` : undefined} ton={f && f.retards.nb > 0 ? "orange" : undefined} href="/facturation" />
+        <Carte label="Créances clients sur projets" valeur={f ? formatDH(f.creances.total) : "-"} aide={f ? `${f.creances.nb} facture(s) non soldée(s), dont ${f.retards.nb} en retard` : undefined} ton={f && f.retards.nb > 0 ? "orange" : undefined} href="/facturation" />
         <Carte label="Devis en attente de réponse" valeur={d ? formatDH(d.montantEnAttente) : "-"} aide={d ? `${d.enAttente} devis envoyé(s), TTC` : undefined} href="/devis" />
         <Carte label="Taux de validation des devis" valeur={d && d.envoyesMois > 0 ? `${(d.validesMois / d.envoyesMois * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %` : "-"} aide={d ? `${d.validesMois} validé(s) pour ${d.envoyesMois} envoyé(s) ce mois` : undefined} href="/devis" />
         <Carte label="Dalles réalisées" valeur={p ? `${p.dalles.realisees} sur ${p.dalles.total}` : "-"} aide={p ? `${p.dalles.enCours} dalle(s) en cours de chantier` : undefined} href="/chantier" />

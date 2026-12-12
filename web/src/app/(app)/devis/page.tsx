@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { FiltresSocieteActivite } from "@/components/filtres-societe";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -17,8 +18,8 @@ import { useActualisation } from "@/lib/temps-reel";
 const PAGE = 20;
 /** Valeur du filtre Ingénieur pour les devis sans ingénieur. */
 const SANS = "aucun";
-type Filtres = { ingenieur: string; avecSans: boolean; commercial: string; projet: string; du: string; au: string };
-const VIDE: Filtres = { ingenieur: "", avecSans: false, commercial: "", projet: "", du: "", au: "" };
+type Filtres = { ingenieur: string; avecSans: boolean; commercial: string; projet: string; du: string; au: string; entite: string; activite: string };
+const VIDE: Filtres = { ingenieur: "", avecSans: false, commercial: "", projet: "", du: "", au: "", entite: "", activite: "" };
 /** État fictif de la liste : les projets qui n'ont encore aucun devis. */
 const A_CREER = "a_creer";
 type ACreer = { projetId: string; projetCode: string; projet: string; entite: string; client: string; commercial: string | null; dalles: number; surface: number };
@@ -86,6 +87,8 @@ export default function DevisPage() {
       if (f.projet) p.set("projetId", f.projet);
       if (f.du) p.set("du", f.du);
       if (f.au) p.set("au", f.au);
+      if (f.entite) p.set("entite", f.entite);
+      if (f.activite) p.set("activite", f.activite);
       setData(await api<DevisListe>(`/devis?${p}`));
       setErreur("");
     } catch (e) {
@@ -160,6 +163,9 @@ export default function DevisPage() {
             <option value="">Tous</option>
             {choix.projets.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.libelle}</option>)}
           </Select>
+        </Field>
+        <Field label="Société et activité">
+          <FiltresSocieteActivite entite={f.entite} onEntite={(v) => filtrer({ entite: v })} activite={f.activite} onActivite={(v) => filtrer({ activite: v })} />
         </Field>
         <Field label="Devis du"><Input type="date" className="h-9 w-40" value={f.du} onChange={(e) => filtrer({ du: e.target.value })} /></Field>
         <Field label="au"><Input type="date" className="h-9 w-40" value={f.au} onChange={(e) => filtrer({ au: e.target.value })} /></Field>

@@ -114,14 +114,15 @@ public static class TresorerieEndpoints
     }
 
     /// <summary>Mouvements de trésorerie entre deux dates (fin exclue). Un effet compte à sa date d'échéance ; les effets non échus sont rendus à part.</summary>
-    internal static async Task<(List<Mouvement> Tous, List<EffetAEchoir> AEchoir)> Mouvements(FacturationDbContext db, DateOnly avant, DateOnly fin, string? entite)
+    internal static async Task<(List<Mouvement> Tous, List<EffetAEchoir> AEchoir)> Mouvements(FacturationDbContext db, DateOnly avant, DateOnly fin, string? entite, IReadOnlySet<Guid>? projets = null)
     {
         var jour = DateOnly.FromDateTime(DateTime.UtcNow);
         var enc = (await db.Encaissements.AsNoTracking()
-            .Where(e => !e.Annule && (string.IsNullOrEmpty(entite) || e.Entite == entite)
+            .Where(e => !e.Annule && (string.IsNullOrEmpty(entite) || e.Entite == entite) && (projets == null || projets.Contains(e.ProjetId))
                 && ((e.Mode == ModesPaiement.Effet && !e.Remboursement) ? (e.EcheanceEffet >= avant) : (e.DatePaiement >= avant && e.DatePaiement < fin)))
             .ToListAsync()).Select(e => new { e, Numero = e.NumeroRecu ?? "", e.ClientNom, e.ProjetCode, e.Entite }).ToList();
-        var dep = await db.Depenses.AsNoTracking().Where(x => !x.Annule && x.DateDepense >= avant && x.DateDepense < fin && (string.IsNullOrEmpty(entite) || x.Entite == entite)).ToListAsync();
+        var dep = await db.Depenses.AsNoTracking().Where(x => !x.Annule && x.DateDepense >= avant && x.DateDepense < fin && (string.IsNullOrEmpty(entite) || x.Entite == entite)
+            && (projets == null || (x.ProjetId != null && projets.Contains(x.ProjetId.Value)))).ToListAsync();
 
         var tous = new List<Mouvement>();
         var aEchoir = new List<EffetAEchoir>();

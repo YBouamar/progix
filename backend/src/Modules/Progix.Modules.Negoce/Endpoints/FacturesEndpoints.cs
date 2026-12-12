@@ -22,9 +22,10 @@ public static class FacturesEndpoints
     {
         var f = app.MapGroup("/api/negoce/factures").WithTags("Négoce - factures").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        f.MapGet("/", async (string? statut, Guid? clientId, Guid? commandeId, string? recherche, NegoceDbContext db) =>
+        f.MapGet("/", async (string? statut, Guid? clientId, Guid? commandeId, string? recherche, string? entite, NegoceDbContext db) =>
         {
             var q = db.Documents.AsNoTracking().Include(x => x.Lignes).Include(x => x.Paiements).Where(x => x.Type == TypesVente.Facture);
+            if (!string.IsNullOrEmpty(entite)) q = q.Where(x => x.Entite == entite);
             if (clientId is { } cl) q = q.Where(x => x.ClientId == cl);
             if (commandeId is { } c) q = q.Where(x => x.ParentId == c);
             if (!string.IsNullOrWhiteSpace(recherche)) { var t = recherche.Trim().ToLower(); q = q.Where(x => x.Numero.ToLower().Contains(t) || x.ClientNom.ToLower().Contains(t) || (x.ParentNumero ?? "").ToLower().Contains(t)); }
@@ -129,9 +130,10 @@ public static class FacturesEndpoints
 
         var a = app.MapGroup("/api/negoce/avoirs").WithTags("Négoce - avoirs").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        a.MapGet("/", async (Guid? factureId, Guid? clientId, string? recherche, NegoceDbContext db) =>
+        a.MapGet("/", async (Guid? factureId, Guid? clientId, string? recherche, string? entite, NegoceDbContext db) =>
         {
             var q = db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == TypesVente.Avoir);
+            if (!string.IsNullOrEmpty(entite)) q = q.Where(x => x.Entite == entite);
             if (factureId is { } fa) q = q.Where(x => x.ParentId == fa);
             if (clientId is { } cl) q = q.Where(x => x.ClientId == cl);
             if (!string.IsNullOrWhiteSpace(recherche)) { var t = recherche.Trim().ToLower(); q = q.Where(x => x.Numero.ToLower().Contains(t) || x.ClientNom.ToLower().Contains(t) || (x.ParentNumero ?? "").ToLower().Contains(t)); }

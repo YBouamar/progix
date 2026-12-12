@@ -30,6 +30,7 @@ import { PaiementsProjet } from "./paiements";
 import { LivraisonsFacturesProjet } from "./livraisons";
 import { ParcoursProjet, type PreExecutionResume, type DevisResume } from "./parcours";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
+import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
 
 type Action = "bloquer" | "supprimer";
 /** Une dalle est réalisée à la fin de ses 11 étapes. */
@@ -41,6 +42,7 @@ type Avancement = { nb: number; surface: number; realisees: number; etapes: numb
 export default function ProjetFiche({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { user } = useAuth();
+  const activites = useActivites();
   const ecriture = peut(user, "equipe_projet", 2);
   const direction = peutSupprimerEngage(user);
   // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
@@ -137,6 +139,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     ["Client", p.client],
     ["Propriétaire", p.proprietaire || "Non renseigné"],
     ["Entité émettrice", `${p.entiteLabel} (${p.entite})`],
+    ["Activité", libelleActivite(activites, p.activite)],
     ["Type de construction", p.typeLabel],
     ["Commercial", p.commercial ?? "Aucun"],
     ["Adresse du projet", [p.adresse, p.ville].filter(Boolean).join(", ") || "Non renseignée"],
@@ -155,6 +158,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
               <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
               <Badge>{p.entite} · {p.entiteLabel}</Badge>
+              {p.activite !== POST_TENSION && <Badge ton="violet">{libelleActivite(activites, p.activite)}</Badge>}
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>

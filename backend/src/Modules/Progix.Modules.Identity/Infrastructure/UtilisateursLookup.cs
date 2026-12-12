@@ -35,6 +35,9 @@ public class UtilisateursLookup(UserManager<AppUser> users, HabilitationsService
         return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
     }
 
+    public async Task<IReadOnlyList<FonctionResume>> FonctionsAsync(CancellationToken ct = default) =>
+        (await droits.FonctionsAsync(ct)).Values.OrderBy(f => f.Label).Select(f => new FonctionResume(f.Code, f.Label)).ToList();
+
     public async Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse)
     {
         var u = await users.FindByIdAsync(userId.ToString());

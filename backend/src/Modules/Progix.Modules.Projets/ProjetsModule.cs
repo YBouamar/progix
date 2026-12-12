@@ -37,6 +37,7 @@ public class ProjetsModule : IModule
         PerformanceEndpoints.Map(app);
         RapportsEcrasementEndpoints.Map(app);
         TypesConstructionEndpoints.Map(app);
+        ActivitesEndpoints.Map(app);
         EtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         ChantierEndpoints.Map(app);
@@ -52,6 +53,21 @@ public class ProjetsModule : IModule
         await db.Database.MigrateAsync(ct);
         // Commandes usine d'avant le modèle « un tendon par ligne » : converties une fois, avec leurs fiches de tension et d'injection.
         await Infrastructure.RepriseTendons.ExecuterAsync(db, ct);
+        // Activités et étapes de départ (lot 4 BECOMAR), posées une seule fois, réglables ensuite dans « Activités et étapes ».
+        if (!await db.Activites.AnyAsync(ct))
+        {
+            var fonctions = scope.ServiceProvider.GetService<IUtilisateursLookup>() is { } u ? (await u.FonctionsAsync(ct)).Select(f => f.Code).ToHashSet() : null;
+            db.Activites.AddRange(Domain.Activites.Depart.Select((a, i) => new Domain.Activite
+            {
+                Code = a.Code, Libelle = a.Libelle, Ordre = i,
+                Etapes = a.Code == Domain.Activites.PostTension ? [] : Domain.Activites.EtapesDepart.Select((e, j) => new Domain.EtapeActivite
+                {
+                    Ordre = j, Libelle = e.Libelle, Nature = e.Nature, DocumentExige = e.Document,
+                    Fonctions = e.Fonctions.Where(f => fonctions is null || fonctions.Contains(f)).ToList(),
+                }).ToList(),
+            }));
+            await db.SaveChangesAsync(ct);
+        }
         // Accessoires de commande proposés au premier démarrage, modifiables ensuite dans le Paramétrage.
         if (!await db.Accessoires.AnyAsync(ct))
         {

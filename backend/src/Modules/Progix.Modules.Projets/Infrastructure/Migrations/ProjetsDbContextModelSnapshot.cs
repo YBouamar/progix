@@ -56,6 +56,42 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("accessoires", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.Activite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Libelle")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("Ordre")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("activites", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Affectation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -382,6 +418,52 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("dalles", "projets");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeActivite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ActiviteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DocumentExige")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<List<string>>("Fonctions")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Libelle")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Nature")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Ordre")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActiviteId");
+
+                    b.ToTable("etapes_activite", "projets");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeDalle", b =>
@@ -924,6 +1006,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Activite")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("post_tension");
+
                     b.Property<string>("Adresse")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -1027,6 +1116,8 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Activite");
 
                     b.HasIndex("ClientId");
 
@@ -1688,6 +1779,15 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Navigation("AdaptPreExecution");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeActivite", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Activite", null)
+                        .WithMany("Etapes")
+                        .HasForeignKey("ActiviteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeDalle", b =>
                 {
                     b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
@@ -1854,6 +1954,11 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasForeignKey("DalleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.Activite", b =>
+                {
+                    b.Navigation("Etapes");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Remarque", b =>

@@ -5,6 +5,7 @@ export type ProjetListItem = {
   id: string; code: string; libelle: string; client: string; ville: string | null; dateCreation: string; entite: string;
   typeConstruction: string; typeLabel: string; statut: string; statutLabel: string;
   bloque: boolean; supprime: boolean; suppressionInfo: string | null; nbDalles: number; surface: number; ingenieurs: string; dallesRealisees: number;
+  activite: string;
 };
 
 export type ProjetListe = {
@@ -23,6 +24,8 @@ export type ProjetDetail = {
   creePar: string; createdAt: string;
   /** Forfait en DH/m² propre au projet ; null : la grille des forfaits s'applique. */
   forfaitPropre: number | null;
+  /** Activité du projet : « post_tension », ou une activité réglée dans « Activités et étapes ». */
+  activite: string;
 };
 
 export const TON_STATUT: Record<string, "neutre" | "violet" | "orange" | "vert"> = {

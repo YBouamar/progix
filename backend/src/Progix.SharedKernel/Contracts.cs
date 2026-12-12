@@ -33,7 +33,12 @@ public interface IUtilisateursLookup
 
     /// <summary>Vérifie le mot de passe d'un utilisateur, pour les signatures.</summary>
     Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse);
+
+    /// <summary>Fonctions existantes (code et libellé), pour choisir qui réalise une étape d'activité.</summary>
+    Task<IReadOnlyList<FonctionResume>> FonctionsAsync(CancellationToken ct = default);
 }
+
+public record FonctionResume(string Code, string Label);
 
 public record UtilisateurFiche(Guid Id, string Nom, string Role);
 

@@ -19,6 +19,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<Accessoire> Accessoires => Set<Accessoire>();
     public DbSet<NiveauDalle> Niveaux => Set<NiveauDalle>();
     public DbSet<TypeConstructionParam> TypesConstruction => Set<TypeConstructionParam>();
+    public DbSet<Activite> Activites => Set<Activite>();
+    public DbSet<EtapeActivite> EtapesActivite => Set<EtapeActivite>();
     public DbSet<CommandeUsine> CommandesUsine => Set<CommandeUsine>();
     public DbSet<FicheInjection> FichesInjection => Set<FicheInjection>();
     public DbSet<FicheAutoControle> FichesAutoControle => Set<FicheAutoControle>();
@@ -47,6 +49,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasIndex(p => p.Code).IsUnique();
             b.Property(p => p.Libelle).HasMaxLength(200);
             b.Property(p => p.Entite).HasMaxLength(5);
+            b.Property(p => p.Activite).HasMaxLength(40).HasDefaultValue(Domain.Activites.PostTension);
+            b.HasIndex(p => p.Activite);
             b.Property(p => p.ProprietaireLibre).HasMaxLength(200);
             b.Property(p => p.Adresse).HasMaxLength(300);
             b.Property(p => p.Ville).HasMaxLength(100);
@@ -141,6 +145,21 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.ToTable("accessoires");
             b.Property(a => a.Libelle).HasMaxLength(100);
             b.Property(a => a.Unite).HasMaxLength(20);
+        });
+        builder.Entity<Activite>(b =>
+        {
+            b.ToTable("activites");
+            b.Property(x => x.Code).HasMaxLength(40);
+            b.HasIndex(x => x.Code).IsUnique();
+            b.Property(x => x.Libelle).HasMaxLength(80);
+            b.HasMany(x => x.Etapes).WithOne().HasForeignKey(e => e.ActiviteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<EtapeActivite>(b =>
+        {
+            b.ToTable("etapes_activite");
+            b.Property(x => x.Libelle).HasMaxLength(100);
+            b.Property(x => x.Nature).HasMaxLength(20);
+            b.Property(x => x.DocumentExige).HasMaxLength(120);
         });
         builder.Entity<TypeConstructionParam>(b =>
         {

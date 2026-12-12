@@ -15,6 +15,7 @@ import { ProjetSheet } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
+import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -33,6 +34,8 @@ function Projets() {
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
   const [entite, setEntite] = useState("");
+  const [activite, setActivite] = useState("");
+  const activites = useActivites();
   const [annee, setAnnee] = useState(String(ANNEE));
   const [supprimes, setSupprimes] = useState(false);
   const [saisie, setSaisie] = useState("");
@@ -62,6 +65,7 @@ function Projets() {
       const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE), supprimes: String(supprimes) });
       if (statut) p.set("statut", statut);
       if (entite) p.set("entite", entite);
+      if (activite) p.set("activite", activite);
       if (annee) p.set("annee", annee);
       if (q) p.set("q", q);
       setData(await api<ProjetListe>(`/projets?${p}`));
@@ -69,7 +73,7 @@ function Projets() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, statut, entite, annee, q, supprimes]);
+  }, [page, statut, entite, activite, annee, q, supprimes]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle"), () => { charger(); }, { forcer: true });
 
@@ -111,6 +115,12 @@ function Projets() {
           <option value="">Entité : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
+        {activites.length > 1 && (
+          <Select className="w-auto max-md:flex-1" value={activite} onChange={(e) => filtre(e.target.value, setActivite)} aria-label="Activité">
+            <option value="">Activité : toutes</option>
+            {activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}
+          </Select>
+        )}
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
             onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />
@@ -141,7 +151,7 @@ function Projets() {
                 )}
                 <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
               </span>
-              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.activite !== POST_TENSION ? libelleActivite(activites, p.activite) : null, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
             </Link>
             {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
@@ -177,7 +187,7 @@ function Projets() {
                 <td className="px-3 py-3 text-secondaire">{p.ville}</td>
                 <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
                 <td className="px-3 py-3 font-display">{p.entite}</td>
-                <td className="px-3 py-3 text-secondaire">{p.typeLabel}</td>
+                <td className="px-3 py-3 text-secondaire">{p.typeLabel}{p.activite !== POST_TENSION && <div className="text-[12px] font-semibold text-marine">{libelleActivite(activites, p.activite)}</div>}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
                 <td className="whitespace-nowrap px-3 py-3">
                   <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>

@@ -77,6 +77,9 @@ public class Projet : Entity
     public DateOnly DateCreation { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
 
     public string TypeConstruction { get; set; } = "immeuble";
+
+    /// <summary>Activité du projet (lot 4 BECOMAR) : post-tension, ou une activité suivie par ses propres étapes. Elle ne change plus après la validation d'un devis.</summary>
+    public string Activite { get; set; } = Activites.PostTension;
     public string? Description { get; set; }
 
     /// <summary>Agent commercial du projet, facultatif, choisi à la création. Les devis du projet le reprennent.</summary>

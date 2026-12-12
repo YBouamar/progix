@@ -161,6 +161,10 @@ Reprise telle quelle de la grille du négoce validée le 2026-11-22. Les annulat
 
 Une fonction réglée à la main avant la version 3 reçoit ces fonctionnalités à « aucun » : elles se règlent dans « Fonctions et droits ».
 
+### Activités et étapes (version 6 du catalogue, 2026-12-12)
+
+Lot 4 BECOMAR. Fonctionnalité « Activités et étapes (projets hors post-tension) », groupe Administration : S : CP. La liste se lit sans droit (création de projet) ; seule sa modification dépend de la fonctionnalité. Les fonctions qui réalisent chaque étape d'activité se choisissent sur l'étape elle-même, pas dans le catalogue.
+
 ### Production de l'usine (version 4 du catalogue, 2026-12-12)
 
 Lot 3 BECOMAR. Trois fonctions d'origine ajoutées une seule fois, quand la base passe à la version 4 : responsable de production (RPROD), responsable qualité (RQ) et magasinier (MAG). Niveaux d'origine validés le 2026-12-12, réglables dans « Fonctions et droits ».

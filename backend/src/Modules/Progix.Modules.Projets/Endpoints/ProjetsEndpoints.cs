@@ -26,13 +26,14 @@ public static class ProjetsEndpoints
         }));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, string? statut, string? entite,
-            int? annee, string? q, bool? supprimes, int page = 1, int pageSize = 20) =>
+            int? annee, string? q, bool? supprimes, string? activite, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
             var query = db.Projets.AsNoTracking().Where(p => p.Supprime == del);
             if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(p => p.Entite == entite);
+            if (!string.IsNullOrWhiteSpace(activite)) query = query.Where(p => p.Activite == activite);
             if (annee is int a)
                 query = query.Where(p => p.DateCreation >= new DateOnly(a, 1, 1) && p.DateCreation <= new DateOnly(a, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))
@@ -60,7 +61,7 @@ public static class ProjetsEndpoints
                 p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), p.Bloque, p.Supprime,
                 p.Supprime ? $"Supprimé le {p.SuppressionLe:dd/MM/yyyy} par {p.SuppressionPar}. Motif : {p.SuppressionMotif}" : null,
                 dalles.GetValueOrDefault(p.Id)?.Nb ?? 0, dalles.GetValueOrDefault(p.Id)?.Surface ?? 0,
-                ings.GetValueOrDefault(p.Id, ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0)).ToList();
+                ings.GetValueOrDefault(p.Id, ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, p.Activite)).ToList();
             return Results.Ok(new
             {
                 items, total, page, pageSize,
@@ -101,24 +102,32 @@ public static class ProjetsEndpoints
             var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
             var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
             Appliquer(p, input, commercial);
+            p.Activite = input.Activite ?? Activites.PostTension;
             db.Projets.Add(p);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).Exige(Droits.ProjetsFiche, Droits.Modification);
 
-        g.MapPut("/{id:guid}", async (Guid id, ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users) =>
+        g.MapPut("/{id:guid}", async (Guid id, ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, IDevisLookup devis) =>
         {
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
-            var erreurs = await Valider(input, partenaires, db, p.TypeConstruction);
+            var erreurs = await Valider(input, partenaires, db, p.TypeConstruction, p.Activite);
             var commercial = await Commercial(input, users, erreurs, p);
             // Le code porte l'entité : elle ne change plus après la création.
             if (input.DateCreation is DateOnly d && d != p.DateCreation) erreurs["dateCreation"] = ["La date de création ne peut plus être modifiée."];
             if (input.Entite != p.Entite) erreurs["entite"] = ["L'entité émettrice ne peut plus être modifiée."];
+            // L'activité ne change plus après la validation d'un devis, ni pour une post-tension dont une dalle a commencé son suivi.
+            if (input.Activite is { } act && act != p.Activite)
+            {
+                if ((await devis.ValidesAsync(p.Id)).Count > 0) erreurs["activite"] = ["Un devis est validé : l'activité du projet ne change plus."];
+                else if (await db.Dalles.AnyAsync(d => d.ProjetId == p.Id && d.EtapesFaites > 0)) erreurs["activite"] = ["Une dalle a commencé son suivi : l'activité du projet ne change plus."];
+            }
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
             Appliquer(p, input, commercial);
+            if (input.Activite is { } nouvelle) p.Activite = nouvelle;
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await ToDetail(p, partenaires));
@@ -199,7 +208,7 @@ public static class ProjetsEndpoints
             var n = new Projet
             {
                 Code = $"{entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{entite}:{date.Year}", ct):00000}",
-                Entite = entite, DateCreation = date, CreePar = user.UserName(), Libelle = libelle,
+                Entite = entite, DateCreation = date, CreePar = user.UserName(), Libelle = libelle, Activite = p.Activite,
                 ClientId = p.ClientId, ProprietaireId = p.ProprietaireId, ProprietaireLibre = p.ProprietaireLibre, Adresse = p.Adresse, Ville = p.Ville,
                 TypeConstruction = p.TypeConstruction, Description = p.Description, CommercialId = p.CommercialId, CommercialNom = p.CommercialNom,
                 CommercialRepris = p.CommercialRepris, ForfaitPropre = p.ForfaitPropre,
@@ -326,12 +335,15 @@ public static class ProjetsEndpoints
     }
 
     /// <param name="typeActuel">Type déjà porté par le projet : il reste accepté même s'il n'est plus proposé.</param>
-    private static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, string? typeActuel)
+    private static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, string? typeActuel, string? activiteActuelle = null)
     {
         var e = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
         if (!Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
         if (i.TypeConstruction != typeActuel && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
+        // Une activité désactivée reste acceptée pour le projet qui la porte déjà.
+        if (i.Activite is { } act && act != activiteActuelle && !await db.Activites.AnyAsync(a => a.Code == act && a.Actif))
+            e["activite"] = ["Activité inconnue ou plus proposée."];
         if (i.DateCreation is DateOnly dc && dc > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1))) e["dateCreation"] = ["La date de création ne peut pas être dans le futur."];
         var ids = new List<Guid> { i.ClientId };
         if (i.ProprietaireId is Guid pid) ids.Add(pid);
@@ -369,6 +381,6 @@ public static class ProjetsEndpoints
             p.TypeConstruction, TypesConstruction.Libelle(p.TypeConstruction), p.CommercialId, p.CommercialNom, p.Description,
             p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut),
             p.Bloque, p.BlocageMotif, p.BlocagePar, p.BlocageLe,
-            p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.CreePar, p.CreatedAt, p.ForfaitPropre);
+            p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.CreePar, p.CreatedAt, p.ForfaitPropre, p.Activite);
     }
 }

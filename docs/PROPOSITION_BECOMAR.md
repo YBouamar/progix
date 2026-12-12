@@ -114,7 +114,7 @@ Il s'agit des dalles alvéolées, des planchers réticulés et de la charpente b
 - Le projet reçoit un **type d'activité** : post-tension, dalles alvéolées, plancher réticulé ou charpente béton. Le suivi en 11 étapes reste propre à la post-tension.
 - Chaque autre activité a ses étapes. Proposition de départ, à corriger : étude, validation par le bureau de contrôle, plans d'exécution, fabrication, livraison, pose. **[hypothèse]**
 - [décidé 2026-12-11] Les planchers sont vendus au m². Les étapes des autres activités ne sont pas connues : elles se paramètrent dans « Activités et étapes » (nom, ordre, fonctions qui valident, document exigé).
-- **[question]** La fabrication de ces éléments passe-t-elle par la production du lot 3, ou reste-t-elle propre au projet ?
+- [décidé 2026-12-12] La fabrication passe par la production du lot 3 ; le devis suit le circuit de la post-tension ; le suivi se fait par zone ou niveau ; les étapes de départ valent pour les trois activités. Conception détaillée et questions restantes : `docs/PROPOSITION_ACTIVITES.md`.
 
 ### Lot 5 : services
 

@@ -14,6 +14,7 @@ import { CoulisParam, DevisParam } from "./defauts";
 import { CategoriesDepenseParam } from "./categories-depense";
 import { ForfaitsParam } from "./forfaits";
 import { TypesConstructionParam } from "./types-construction";
+import { ActivitesParam } from "./activites";
 
 type Params = {
   forceKn: number; sectionMm2: number; moduleMpa: number; pertesPct: number; mmParMetre: number;
@@ -92,6 +93,7 @@ const ONGLETS = [
   { code: "acces", label: "Utilisateurs et accès" },
   { code: "entites", label: "Entités" },
   { code: "projets", label: "Projets et devis" },
+  { code: "activites", label: "Activités et étapes" },
   { code: "chantier", label: "Chantier" },
 ] as const;
 type Onglet = (typeof ONGLETS)[number]["code"];
@@ -160,6 +162,9 @@ export default function ParametragePage() {
           <div className="empty:hidden"><TypesConstructionParam /></div>
           <div className="empty:hidden"><DevisParam /></div>
           <div className="empty:hidden"><ForfaitsParam /></div>
+        </div>
+        <div {...panneau("activites")} className={cn(actif !== "activites" && "hidden")}>
+          <div className="empty:hidden"><ActivitesParam /></div>
         </div>
         <div {...panneau("chantier")} className={cn("grid items-start gap-5 xl:grid-cols-2", actif !== "chantier" && "hidden")}>
           <div className="empty:hidden"><TensionParam /></div>

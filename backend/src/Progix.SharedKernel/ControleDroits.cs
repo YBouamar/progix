@@ -70,6 +70,7 @@ public static class ControleDroits
         R(@"^/api/parametres/tension(/|$)", Droits.ParametresTension, true),
         R(@"^/api/parametres/entites(/|$)", Droits.Entites, true),
         R(@"^/api/parametres/devis(/|$)", Droits.DevisParametres, true),
+        R(@"^/api/parametres/activites(/|$)", Droits.Activites, true),
         R(@"^/api/parametres(/|$)", Droits.Parametrage, true),
         R(@"^/api/projets(/|$)", Droits.Projets),
     ];

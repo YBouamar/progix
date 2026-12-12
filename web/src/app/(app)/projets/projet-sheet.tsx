@@ -13,6 +13,7 @@ import { PartenaireSheet } from "../clients/partenaire-sheet";
 import type { Compteur } from "../clients/types";
 import { BoutonGerer, GererCommerciaux, GererTypes } from "./gestion-listes";
 import type { ProjetDetail, Referentiel } from "./types";
+import { POST_TENSION, useActivites } from "@/lib/activites";
 
 type Doublon = { doublon: boolean; id?: string; code?: string; client?: string; statut?: string };
 
@@ -30,6 +31,9 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? null, texte: projet?.client ?? "" });
   const [proprio, setProprio] = useState<{ id: string | null; texte: string }>({ id: projet?.proprietaireId ?? null, texte: projet?.proprietaire ?? "" });
   const [entite, setEntite] = useState(projet?.entite ?? "APT");
+  // Activités proposées (paramétrage), plus celle déjà portée par le projet si elle n'est plus proposée.
+  const activites = useActivites().filter((a) => a.actif || a.code === projet?.activite);
+  const [activite, setActivite] = useState(projet?.activite ?? POST_TENSION);
   // Types proposés (paramétrage), plus celui déjà porté par le projet s'il n'est plus proposé.
   const types = referentiel.types.filter((t) => t.actif !== false || t.code === projet?.typeConstruction);
   const [type, setType] = useState(projet?.typeConstruction ?? types[0]?.code ?? "");
@@ -63,7 +67,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
       const corps = JSON.stringify({
         libelle, clientId: client.id ?? "00000000-0000-0000-0000-000000000000",
         proprietaireId: proprio.id, proprietaireLibre: proprio.id ? null : proprio.texte,
-        entite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
+        entite, activite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
       });
       onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
     } catch (e) {
@@ -148,6 +152,16 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
                 : "Le logo, la raison sociale et les mentions légales de l'entité figureront sur tous les documents du projet."}
             </p>
           </div>
+
+          <Field label="Activité" required error={err("activite")}>
+            <Select value={activite} aria-invalid={!!err("activite")} onChange={(e) => setActivite(e.target.value)}>
+              {activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}{!a.actif ? " (n'est plus proposée)" : ""}</option>)}
+            </Select>
+            <p className="mt-1.5 text-[12px] text-attenue">
+              {activite === POST_TENSION ? "Suivi des dalles en 11 étapes." : "Suivi zone par zone dans les étapes de l'activité (Paramétrage, « Activités et étapes »)."}
+              {projet ? " L'activité ne change plus après la validation d'un devis." : ""}
+            </p>
+          </Field>
 
           <div className="grid grid-cols-2 gap-4">
             <Field label="Type de construction" required error={err("typeConstruction")}>

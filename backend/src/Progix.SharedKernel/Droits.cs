@@ -17,8 +17,9 @@ public static class Droits
     /// 3 : ventes directes, achats et stock (négoce), et leurs deux fonctions d'origine.
     /// 4 : production de l'usine (lot 3 BECOMAR), et ses trois fonctions d'origine.
     /// 5 : essais du laboratoire sur les lots et leurs types.
+    /// 6 : activités hors post-tension et leurs étapes (lot 4 BECOMAR).
     /// </summary>
-    public const int VersionCatalogue = 5;
+    public const int VersionCatalogue = 6;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -94,6 +95,7 @@ public static class Droits
         ParametresTension = "parametres_tension", AutoControle = "auto_controle";
     public const string Logistique = "logistique", CommandeSaisie = "commande_saisie", CommandePreparation = "commande_preparation",
         CommandeReception = "commande_reception", CommandeAnnulation = "commande_annulation";
+    public const string Activites = "activites";
     public const string Utilisateurs = "utilisateurs", Fonctions = "fonctions", Personnel = "personnel", Parametrage = "parametrage",
         FichiersSuppression = "fichiers_suppression", CourrielsDirection = "courriels_direction";
     public const string NegoceArticles = "negoce_articles", NegocePrixAchat = "negoce_prix_achat", NegoceGroupes = "negoce_groupes",
@@ -205,6 +207,7 @@ public static class Droits
         N(Fonctions, "Fonctions et droits", GroupeAdministration, Suppression, Habilitations.Parametrage, S(CP)),
         N(Personnel, "Personnel (ingénieurs et dessinateurs)", GroupeAdministration, Modification, Habilitations.Parametrage, M(CP, ADM)),
         N(Parametrage, "Paramétrage général", GroupeAdministration, Modification, Habilitations.Parametrage, M(CP, RL)),
+        N(Activites, "Activités et étapes (projets hors post-tension)", GroupeAdministration, Suppression, Habilitations.Parametrage, S(CP)),
         A(FichiersSuppression, "Supprimer un fichier déposé par un autre", GroupeAdministration, Habilitations.Parametrage, CP),
         A(CourrielsDirection, "Recevoir les courriels de la direction", GroupeAdministration, Habilitations.Parametrage),
 

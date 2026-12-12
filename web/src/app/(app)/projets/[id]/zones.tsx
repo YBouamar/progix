@@ -23,14 +23,14 @@ type Fabrication = {
 };
 export type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null; datePrevue?: string | null };
 export type Article = { id: string; code: string; designation: string; unite: string };
-type Suivi = { activite: { code: string; libelle: string; prestation?: boolean }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[]; peutPlanifier?: boolean };
+type Suivi = { activite: { code: string; libelle: string; prestation?: boolean }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[]; peutPlanifier?: boolean; peutEmettreBon?: boolean };
 type LotDispo = { id: string; numeroLot: string; articleId: string; designation: string; unite: string; date: string; disponible: number };
 type Niveau = { valeur: number; label: string; actif: boolean };
 
 const message = (e: unknown, defaut = "L'opération a échoué.") => (e instanceof ApiError ? e.message : defaut);
 const NATURE: Record<string, string> = {
   fabrication: "Faite d'elle-même quand les lots conformes rattachés couvrent les quantités prévues.",
-  livraison: "Faite à l'émission du bon de livraison de la zone (Logistique, Livraisons).",
+  livraison: "Faite à l'émission du bon de la zone : bon de livraison (Logistique, Livraisons), ou bon d'intervention pour un service.",
   pose: "Close par le chef de chantier du projet (menu Chantier), après le dépôt du procès-verbal de fin de pose.",
 };
 
@@ -41,6 +41,7 @@ export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: 
   const [erreur, setErreur] = useState("");
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [ajout, setAjout] = useState(false);
+  const [bon, setBon] = useState(false);
   const charger = useCallback(() => {
     api<Suivi>(`/projets/${projetId}/suivi-activite`).then((r) => { setSuivi(r); setErreur(""); }).catch((e) => setErreur(message(e, "Chargement impossible.")));
     api<{ niveaux: Niveau[] }>(`/projets/${projetId}/dalles`).then((r) => setNiveaux(r.niveaux)).catch(() => undefined);
@@ -60,6 +61,9 @@ export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: 
           <h2 className="font-display text-[16px] font-bold">Zones et suivi</h2>
           <p className="text-[13px] text-secondaire">{suivi.activite.libelle} : {suivi.etapes.map((e) => e.libelle).join(", ")}.</p>
         </div>
+        {suivi && suivi.activite.prestation && suivi.peutEmettreBon && !lectureSeule && aFacturer(suivi).length > 0 && (
+          <Button onClick={() => setBon(true)}>Émettre un bon d&apos;intervention</Button>
+        )}
         {ecriture && <Button variant="outline" onClick={() => setAjout(true)}><Plus size={15} />Ajouter une zone</Button>}
       </div>
       {erreur && <div role="alert" className="mx-5 mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
@@ -92,6 +96,7 @@ export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: 
         </ul>
       )}
       {zone && <SuiviZone projetId={projetId} suivi={suivi} zone={zone} lectureSeule={lectureSeule} onFermer={() => setOuverte(null)} onChange={charger} />}
+      {bon && <BonIntervention projetId={projetId} zones={aFacturer(suivi)} onFermer={() => setBon(false)} onFait={() => { setBon(false); charger(); }} />}
       {ajout && <NouvelleZone projetId={projetId} niveaux={niveaux.filter((n) => n.actif)} onFermer={() => setAjout(false)} onFait={() => { setAjout(false); charger(); }} />}
     </section>
   );
@@ -326,5 +331,45 @@ function DatePrevue({ projetId, zone, modifiable, onErreur, onChange }: { projet
         <Input type="date" disabled={!modifiable} value={date} onChange={(e) => enregistrer(e.target.value)} />
       </Field>
     </div>
+  );
+}
+
+/** Zones dont l'étape courante est le bon d'intervention (étape de nature « livraison » d'un service). */
+const aFacturer = (s: Suivi) => {
+  const etape = s.etapes.find((e) => e.nature === "livraison");
+  return etape ? s.zones.filter((z) => z.etapes.find((e) => e.etapeId === etape.id)?.courante) : [];
+};
+
+/** Bon d'intervention (lot 5) : remplace le bon de livraison pour les zones terminées d'un projet de service ; la facture se fait ensuite depuis ce bon. */
+function BonIntervention({ projetId, zones, onFermer, onFait }: { projetId: string; zones: Zone[]; onFermer: () => void; onFait: () => void }) {
+  const [choix, setChoix] = useState<string[]>(zones.map((z) => z.dalleId));
+  const [date, setDate] = useState(new Date().toLocaleDateString("fr-CA"));
+  const [erreur, setErreur] = useState("");
+  const [occupe, setOccupe] = useState(false);
+  const valider = async () => {
+    setErreur(""); setOccupe(true);
+    try { await api("/interventions/bons", { method: "POST", body: JSON.stringify({ projetId, dateLivraison: date, dalleIds: choix }) }); onFait(); }
+    catch (e) { setErreur(message(e)); }
+    finally { setOccupe(false); }
+  };
+  return (
+    <Modal open onOpenChange={(o) => !o && onFermer()} title="Émettre un bon d'intervention"
+      description="Il porte les zones terminées choisies. Il se signe ensuite dans Logistique, Livraisons, puis se facture comme un bon de livraison."
+      footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button disabled={occupe || choix.length === 0 || !date} onClick={valider}>Émettre le bon</Button></>}>
+      {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      <Field label="Date d'intervention" required className="mb-4 w-52"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <ul className="space-y-1">
+        {zones.map((z) => (
+          <li key={z.dalleId}>
+            <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[14px] hover:bg-fond">
+              <input type="checkbox" className="h-4 w-4 accent-marine" checked={choix.includes(z.dalleId)}
+                onChange={(e) => setChoix((c) => (e.target.checked ? [...c, z.dalleId] : c.filter((x) => x !== z.dalleId)))} />
+              <span className="font-display font-bold text-marine">{z.reference}</span>
+              <span className="text-secondaire">{z.emplacement}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }

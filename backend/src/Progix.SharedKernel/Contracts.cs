@@ -132,6 +132,8 @@ public interface IProjetsLookup
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
     /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>
     Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
+    /// <summary>Vrai si la personne est l'ingénieur en charge du projet (ingénieur de réalisation de l'équipe), qui pilote les services (lot 5).</summary>
+    Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
 }
@@ -219,7 +221,7 @@ public interface IProjetsStatut
 public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string TypeConstruction,
     bool Supprime, IReadOnlyList<DalleResume> Dalles, bool Bloque = false, string? Ville = null,
     Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null,
-    string Activite = "post_tension", string? ActiviteLibelle = null)
+    string Activite = "post_tension", string? ActiviteLibelle = null, bool Prestation = false)
 {
     /// <summary>Projet d'une activité hors post-tension (lot 4 BECOMAR) : son devis a un prix au m² saisi par zone, sans données ADAPT.</summary>
     public bool HorsPostTension => Activite != "post_tension";

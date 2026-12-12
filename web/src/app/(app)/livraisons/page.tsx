@@ -12,7 +12,7 @@ import { SignatureDoc } from "@/components/signature-doc";
 import { useActualisation } from "@/lib/temps-reel";
 
 type Bon = {
-  id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
+  id: string; numero: string; intervention?: boolean; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
   surface: number; emisPar: string; emisLe: string; signePar: string | null; signeLe: string | null; facture: string | null; dalles: { reference: string; emplacement: string; surface: number }[];
 };
 type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; livrable: boolean; etat: string };
@@ -77,7 +77,7 @@ export default function LivraisonsPage() {
           <tbody>
             {data?.items.map((b) => (
               <tr key={b.id} onClick={() => setOuvert(b)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{b.numero}</div><div className="text-[12px] text-attenue">{b.entite}</div></td>
+                <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{b.numero}</div><div className="text-[12px] text-attenue">{b.entite}{b.intervention ? " · bon d'intervention" : ""}</div></td>
                 <td className="whitespace-nowrap px-5 py-3 font-display text-secondaire">{formatDate(b.dateLivraison)}</td>
                 <td className="px-5 py-3"><div className="font-semibold">{b.projet}</div><div className="text-[13px] text-secondaire">{b.client}</div></td>
                 <td className="px-5 py-3 font-display text-[13px]">{b.dalles.length === 1 ? b.dalles[0].reference : `${b.dalles.length} dalles : ${b.dalles.map((d) => d.reference.split("-").pop()).join(", ")}`}</td>

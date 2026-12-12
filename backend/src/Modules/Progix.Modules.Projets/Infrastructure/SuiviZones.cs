@@ -43,7 +43,7 @@ public class SuiviZones(ProjetsDbContext db) : ISuiviZones
         }
         foreach (var l in lignes.Where(l => !l.Fait))
         {
-            l.FaitLe = DateTime.UtcNow; l.FaitPar = par; l.Remarque = $"Bon de livraison {bonLivraison}"; l.UpdatedAt = DateTime.UtcNow;
+            l.FaitLe = DateTime.UtcNow; l.FaitPar = par; l.Remarque = bonLivraison.StartsWith("BI-") ? $"Bon d'intervention {bonLivraison}" : $"Bon de livraison {bonLivraison}"; l.UpdatedAt = DateTime.UtcNow;
         }
         await db.SaveChangesAsync(ct);
     }

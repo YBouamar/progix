@@ -156,6 +156,9 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                     b.Property<Guid?>("FactureId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Intervention")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Jeton")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

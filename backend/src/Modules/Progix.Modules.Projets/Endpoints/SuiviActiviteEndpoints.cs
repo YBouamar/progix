@@ -87,6 +87,8 @@ public static class SuiviActiviteEndpoints
             {
                 activite = new { code = activite.Code, libelle = activite.Libelle, prestation = activite.Prestation },
                 peutPlanifier = activite.Prestation && !p.Supprime && user.Peut(Droits.Dalles, Droits.Modification),
+                // Bon d'intervention (lot 5) : responsable administratif, ingénieur en charge, chef de projet ou directeur.
+                peutEmettreBon = activite.Prestation && !p.Supprime && !p.Bloque && (user.AAccesComplet() || enCharge || fonction is Roles.ChefProjet or Roles.ResponsableAdministratif),
                 etapes = etapes.Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, documentExige = SuiviActivite.DocumentExige(e), fonctions = e.Fonctions.Select(f => noms.GetValueOrDefault(f, f)) }),
                 zones, peutDefaire = !p.Supprime && user.Peut(Droits.EtapeDeverrouillage),
                 articles = fab is null ? [] : (await production.ArticlesProduitsAsync()).Where(a => activite.ArticleIds.Contains(a.Id))

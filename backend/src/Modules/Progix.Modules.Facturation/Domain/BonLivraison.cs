@@ -25,6 +25,9 @@ public class BonLivraison : Entity
 
     /// <summary>Un bon de livraison ne peut être facturé qu'une fois.</summary>
     public Guid? FactureId { get; set; }
+
+    /// <summary>Bon d'intervention d'un projet de service (lot 5) : remplace le bon de livraison pour les zones terminées, numéroté BI.</summary>
+    public bool Intervention { get; set; }
     public List<LigneLivraison> Lignes { get; set; } = [];
 }
 

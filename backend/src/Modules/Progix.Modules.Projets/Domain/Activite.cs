@@ -153,7 +153,7 @@ public static class SuiviActivite
         if (prochaine.Id != etape.Id) return $"Les étapes se font dans l'ordre : réalisez d'abord « {prochaine.Libelle} ».";
         if (!peut) return $"Votre fonction ne réalise pas l'étape « {etape.Libelle} ».";
         if (etape.Nature == NaturesEtape.Fabrication) return $"« {etape.Libelle} » se fait en rattachant des lots de production à la zone : elle est faite quand ils couvrent les quantités prévues.";
-        if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait en émettant le bon de livraison de la zone (Logistique, Livraisons).";
+        if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait en émettant le bon de la zone : bon de livraison (Logistique, Livraisons), ou bon d'intervention pour un service (suivi des zones).";
         if (DocumentExige(etape) is { } doc && documents == 0) return $"Déposez d'abord le document exigé : {doc}.";
         return null;
     }

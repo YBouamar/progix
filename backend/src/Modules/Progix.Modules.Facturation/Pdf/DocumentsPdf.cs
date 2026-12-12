@@ -217,16 +217,19 @@ public static class DocumentsPdf
     public static byte[] Livraison(BonLivraison b, ProjetResume p, PartenaireLegal client, ParametresEntite e, string lienVerification)
     {
         var (doc, s) = Cadre(e, b.Numero);
-        var refs = new List<(string, string)> { ("Numéro", b.Numero), ("Date de livraison", Date(b.DateLivraison)), ("Projet", $"{p.Code} · {p.Libelle}") };
+        // Bon d'intervention d'un projet de service (lot 5) : mêmes données, intitulés de prestation.
+        var bi = b.Intervention;
+        var refs = new List<(string, string)> { ("Numéro", b.Numero), (bi ? "Date d'intervention" : "Date de livraison", Date(b.DateLivraison)), ("Projet", $"{p.Code} · {p.Libelle}") };
         if (b.AncienNumero is not null) refs.Add(("Ancien numéro", b.AncienNumero));
-        Entete(s, client.Nom, client.Adresse, client.Identifiants, "BON DE LIVRAISON", refs);
+        Entete(s, client.Nom, client.Adresse, client.Identifiants, bi ? "BON D'INTERVENTION" : "BON DE LIVRAISON", refs);
 
-        var t = Tableau(s, [(4.2, "Réf.", false), (10.4, "Dalle livrée", false), (2.8, "Surface (m²)", true)]);
+        var t = Tableau(s, [(4.2, "Réf.", false), (10.4, bi ? "Prestation réalisée" : "Dalle livrée", false), (2.8, "Surface (m²)", true)]);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
             LigneTableau(t, l.Reference, p.HorsPostTension ? $"{p.ActiviteLibelle ?? "Zone"}, {l.Emplacement}" : $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
-        Totaux(s, [("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.Surface) + " m²");
+        Totaux(s, [(bi ? "Nombre de zones" : "Nombre de dalles", b.Lignes.Count.ToString())], bi ? "Surface totale des zones" : "Surface totale livrée", Nb(b.Surface) + " m²");
 
-        Signature(s, b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, "ce bon de livraison", "Reçu par le client : nom, date, cachet et signature");
+        Signature(s, b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, bi ? "ce bon d'intervention" : "ce bon de livraison",
+            bi ? "Prestation réceptionnée par le client : nom, date, cachet et signature" : "Reçu par le client : nom, date, cachet et signature");
         return Rendu(doc);
     }
 

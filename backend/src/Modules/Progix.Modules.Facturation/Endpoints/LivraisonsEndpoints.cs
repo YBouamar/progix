@@ -84,11 +84,28 @@ public static class LivraisonsEndpoints
             return Results.Ok(Dto(b, infos.GetValueOrDefault(b.ProjetId), noms));
         });
 
-        g.MapPost("/", async (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
-        {
+        g.MapPost("/", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
+            EmettreAsync(input, db, projets, partenaires, suivi, stock, user));
+
+        // Bon d'intervention d'un projet de service (lot 5) : émis aussi par l'ingénieur en charge, qui n'a pas forcément les bons de livraison.
+        app.MapPost("/api/interventions/bons", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
+            EmettreAsync(input, db, projets, partenaires, suivi, stock, user, interventionSeulement: true)).WithTags("Livraisons").RequireAuthorization();
+    }
+
+    /// <summary>
+    /// Émission d'un bon de livraison, ou d'un bon d'intervention pour un projet de service (lot 5, numéroté BI) : celui-ci est émis par le responsable
+    /// administratif, l'ingénieur en charge du projet, le chef de projet ou le directeur (décidé le 2026-12-12).
+    /// </summary>
+    internal static async Task<IResult> EmettreAsync(LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi,
+        ILivraisonLots stock, ClaimsPrincipal user, bool interventionSeulement = false)
+    {
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
             if (projet is null) return Results.NotFound();
             if (Refus(projet) is { } refus) return Conflit(refus);
+            if (interventionSeulement && !projet.Prestation) return Conflit("Le bon d'intervention concerne les projets de service.");
+            if (projet.Prestation && !(user.AAccesComplet() || user.FindFirstValue(ClaimTypes.Role) is Roles.ChefProjet or Roles.ResponsableAdministratif
+                    || await projets.IngenieurEnChargeAsync(projet.Id, user.UserId())))
+                return Results.Json(new { message = "Le bon d'intervention est émis par le responsable administratif, l'ingénieur en charge du projet, le chef de projet ou le directeur." }, statusCode: StatusCodes.Status403Forbidden);
             var ids = (input.DalleIds ?? []).Distinct().ToList();
             if (ids.Count == 0) return Conflit("Sélectionnez au moins une dalle.");
             var dalles = projet.Dalles.Where(d => ids.Contains(d.Id)).ToList();
@@ -112,7 +129,8 @@ public static class LivraisonsEndpoints
             var annee = input.DateLivraison.Year;
             var b = new BonLivraison
             {
-                Entite = projet.Entite, Numero = $"BL-{await db.NumeroSuivantAsync($"bl:{projet.Entite}:{annee}"):00000}-{annee}", ProjetId = projet.Id, DateLivraison = input.DateLivraison,
+                Entite = projet.Entite, Intervention = projet.Prestation,
+                Numero = projet.Prestation ? $"BI-{await db.NumeroSuivantAsync($"bi:{projet.Entite}:{annee}"):00000}-{annee}" : $"BL-{await db.NumeroSuivantAsync($"bl:{projet.Entite}:{annee}"):00000}-{annee}", ProjetId = projet.Id, DateLivraison = input.DateLivraison,
                 EmisPar = user.UserName(), Surface = dalles.Sum(Livree),
                 Lignes = dalles.Select((d, i) => new LigneLivraison { DalleId = d.Id, Ordre = i, Reference = d.Reference, Emplacement = d.Emplacement, Surface = Livree(d) }).ToList(),
             };
@@ -124,7 +142,6 @@ public static class LivraisonsEndpoints
             if (zones is not null) await suivi.MarquerLivreesAsync(projet.Id, ids, b.Numero, user.UserName());
             var noms = await partenaires.NomsAsync([projet.ClientId]);
             return Results.Ok(Dto(b, projet, noms));
-        });
     }
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });
@@ -135,7 +152,7 @@ public static class LivraisonsEndpoints
     private static object Dto(BonLivraison b, ProjetResume? p, IReadOnlyDictionary<Guid, string> noms, string? facture = null) => new
     {
         id = b.Id, numero = b.Numero, ancienNumero = b.AncienNumero, dateLivraison = b.DateLivraison, projetId = b.ProjetId, projetCode = p?.Code, projet = p?.Libelle,
-        entite = b.Entite, client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""), surface = b.Surface, emisPar = b.EmisPar, emisLe = b.CreatedAt, signePar = b.SignePar, signeLe = b.SigneLe,
+        entite = b.Entite, intervention = b.Intervention, client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""), surface = b.Surface, emisPar = b.EmisPar, emisLe = b.CreatedAt, signePar = b.SignePar, signeLe = b.SigneLe,
         facture,
         dalles = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface }),
     };

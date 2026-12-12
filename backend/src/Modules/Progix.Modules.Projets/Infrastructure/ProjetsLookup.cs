@@ -47,8 +47,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
                     ResumeAdapt(d.Adapt), commandes.GetValueOrDefault(d.Id), ResumeAdapt(d.AdaptPreExecution))).ToList()
             : [];
-        var libelle = p.Activite == Activites.PostTension ? null : await db.Activites.AsNoTracking().Where(a => a.Code == p.Activite).Select(a => a.Libelle).FirstOrDefaultAsync(ct);
-        return Resume(p, dalles, libelle);
+        var activite = p.Activite == Activites.PostTension ? null : await db.Activites.AsNoTracking().Where(a => a.Code == p.Activite).Select(a => new { a.Libelle, a.Prestation }).FirstOrDefaultAsync(ct);
+        return Resume(p, dalles, activite?.Libelle, activite?.Prestation == true);
     }
 
     private static AdaptResume? ResumeAdapt(AdaptDalle? a) => a is null ? null
@@ -97,8 +97,11 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
         db.Projets.Where(p => p.Id == projetId && !p.CommercialRepris && p.CommercialId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CommercialId, commercialId).SetProperty(p => p.CommercialNom, commercialNom).SetProperty(p => p.CommercialRepris, true), ct);
 
-    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, string? libelleActivite = null) =>
+    public Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
+        db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.UserId == userId && a.Fin == null && a.Fonction == Fonctions.Ingenieur, ct);
+
+    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, string? libelleActivite = null, bool prestation = false) =>
         new(p.Id, p.Code, p.Libelle, p.Entite, p.ClientId, p.TypeConstruction, p.Supprime, dalles, p.Bloque, p.Ville,
             p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut,
-            p.Activite, libelleActivite);
+            p.Activite, libelleActivite, prestation);
 }

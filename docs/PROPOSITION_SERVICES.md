@@ -29,4 +29,4 @@ Rédigé le 2026-12-12, d'après les réponses de Yassine du même jour. Prolong
 
 1. **Activités de service, technicien, équipe, partenaire, date prévue** (codée le 2026-12-12) : case « Prestation de service », activités de départ, fonction Technicien, affectation des techniciens, contrôle de l'affectation, type et rôle « Sous-traitant », date prévue, page « Interventions ».
 2. **Devis par unité** (codée le 2026-12-12) : unité et quantité par ligne de devis à prix libre, document du devis et facture.
-3. **Bon d'intervention** : bon des zones terminées des activités de service, PDF, signature, facture depuis le bon.
+3. **Bon d'intervention** (codée le 2026-12-12) : bon des zones terminées des activités de service, PDF, signature, facture depuis le bon.

@@ -7,6 +7,7 @@ import { TableauDirection } from "./tableau-de-bord/direction";
 import { TableauCommercial } from "./tableau-de-bord/commercial";
 import { TableauPersonnel } from "./tableau-de-bord/personnel";
 import { TableauLogistique } from "./tableau-de-bord/logistique";
+import { KpiNegoce } from "./tableau-de-bord/negoce";
 import { BandeauAccueil } from "./tableau-de-bord/bandeau";
 
 /** Tableau de bord : le bandeau d'accueil, puis le tableau propre au rôle. */
@@ -30,6 +31,9 @@ function TableauDuRole() {
   if (["responsable_chantier", "chef_chantier", "chef_region"].some((q) => aQualite(user, q))) return <TableauPersonnel variante="chantier" />;
   if (aQualite(user, "commercial")) return <TableauPersonnel variante="agent" />;
   if (peut(user, "logistique")) return <TableauLogistique />;
+  // Ventes directes, achats et stock : tableau propre aux fonctions qui n'ont que ces modules.
+  if (peut(user, "negoce_devis") || peut(user, "negoce_factures")) return <KpiNegoce titre="Ventes directes" />;
+  if (peut(user, "negoce_achats") || peut(user, "negoce_stock")) return <KpiNegoce titre="Achats et stock" />;
   const modules = menuPour(user).filter((m) => m.id !== "tdb");
   return (
     <div>

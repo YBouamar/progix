@@ -21,6 +21,7 @@ import { DevisProjet } from "./devis";
 import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
+import { VentesDirectesProjet } from "./ventes";
 import { CourriersProjet } from "./courriers";
 import { PartenairesProjet } from "./partenaires";
 import { RemarquesProjet } from "./remarques";
@@ -282,6 +283,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </>
       )}
       {onglet === "livraisons" && <LivraisonsFacturesProjet key={`livraisons-${version}`} projetId={p.id} factures={voitMontants(user) && peutLire(user, "facturation")} livraisons={peutLire(user, "livraisons")} />}
+      {onglet === "ventes" && <VentesDirectesProjet key={`ventes-${version}`} projetId={p.id} />}
       {onglet === "paiements" && (
         <>
           {peut(user, "factures") && <SituationProjet key={`situation-${version}`} projetId={p.id} />}

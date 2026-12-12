@@ -14,8 +14,9 @@ public static class Droits
     /// Version du catalogue : une fonction reprise avec une version antérieure est reprise de nouveau au démarrage,
     /// tant que l'écran des fonctions n'existe pas (aucun réglage fait à la main ne peut être perdu).
     /// 2 : catalogue ajusté à l'accès réellement en vigueur lors du remplacement des contrôles par rôle.
+    /// 3 : ventes directes, achats et stock (négoce), et leurs deux fonctions d'origine.
     /// </summary>
-    public const int VersionCatalogue = 2;
+    public const int VersionCatalogue = 3;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -37,6 +38,7 @@ public static class Droits
     public const string GroupeChantier = "Chantier";
     public const string GroupeLogistique = "Logistique";
     public const string GroupeAdministration = "Administration";
+    public const string GroupeNegoce = "Ventes directes, achats et stock";
 
     /// <param name="Action">Action ponctuelle : autorisée ou non, sans niveaux.</param>
     /// <param name="Maximum">Niveau le plus haut qui a un sens (consultation seule, jusqu'à la modification, ou jusqu'à la suppression).</param>
@@ -69,7 +71,8 @@ public static class Droits
 
     private const string CP = Roles.ChefProjet, RA = Roles.ResponsableAdministratif, ADM = Roles.Administrateur, COM = Roles.AgentCommercial,
         IC = Roles.IngenieurChef, ING = Roles.Ingenieur, DC = Roles.DessinateurChef, DES = Roles.Dessinateur, RL = Roles.ResponsableLogistique,
-        RC = Roles.ResponsableChantier, CC = Roles.ChefChantier, CR = Roles.ChefRegion, GS = Roles.GestionnaireStock;
+        RC = Roles.ResponsableChantier, CC = Roles.ChefChantier, CR = Roles.ChefRegion, GS = Roles.GestionnaireStock,
+        RACH = Roles.ResponsableAchats, RVD = Roles.ResponsableVentesDirectes;
 
     // Codes des fonctionnalités, utilisés par les contrôles.
     public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
@@ -89,6 +92,13 @@ public static class Droits
         CommandeReception = "commande_reception", CommandeAnnulation = "commande_annulation";
     public const string Utilisateurs = "utilisateurs", Fonctions = "fonctions", Personnel = "personnel", Parametrage = "parametrage",
         FichiersSuppression = "fichiers_suppression", CourrielsDirection = "courriels_direction";
+    public const string NegoceArticles = "negoce_articles", NegocePrixAchat = "negoce_prix_achat", NegoceGroupes = "negoce_groupes",
+        NegoceDevis = "negoce_devis", NegoceLivraisons = "negoce_livraisons", NegoceFactures = "negoce_factures", NegoceAnnulationVentes = "negoce_annulation_ventes",
+        NegoceFournisseurs = "negoce_fournisseurs", NegoceAchats = "negoce_achats", NegoceReceptions = "negoce_receptions",
+        NegocePaiementsFournisseurs = "negoce_paiements_fournisseurs", NegoceAnnulationAchats = "negoce_annulation_achats", NegoceStock = "negoce_stock";
+
+    /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
+    public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int> { [RACH] = 3, [RVD] = 3 };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -191,6 +201,22 @@ public static class Droits
         N(Parametrage, "Paramétrage général", GroupeAdministration, Modification, Habilitations.Parametrage, M(CP, RL)),
         A(FichiersSuppression, "Supprimer un fichier déposé par un autre", GroupeAdministration, Habilitations.Parametrage, CP),
         A(CourrielsDirection, "Recevoir les courriels de la direction", GroupeAdministration, Habilitations.Parametrage),
+
+        // Ventes directes, achats et stock : grille validée le 22/11/2026, reprise telle quelle. Les annulations sont des actions à part,
+        // ouvertes à ceux qui écrivaient sur les documents concernés, pour que l'accès reste le même.
+        N(NegoceArticles, "Articles, catégories et unités", GroupeNegoce, Modification, "", M(RACH, RVD, CP, RA, ADM), C(GS)),
+        N(NegocePrixAchat, "Prix d'achat et coût moyen", GroupeNegoce, Suppression, "", S(RACH), C(RA, CP)),
+        N(NegoceGroupes, "Groupes de clients et prix de vente", GroupeNegoce, Suppression, "", S(RVD, CP, RA, ADM)),
+        N(NegoceDevis, "Devis et commandes de vente", GroupeNegoce, Suppression, "", S(RVD, CP, RA, ADM), C(GS)),
+        N(NegoceLivraisons, "Bons de livraison de vente directe", GroupeNegoce, Modification, "", M(RVD, GS, CP, RA, ADM)),
+        N(NegoceFactures, "Factures, avoirs et encaissements de vente directe", GroupeNegoce, Modification, "", M(RVD, CP, RA, ADM)),
+        A(NegoceAnnulationVentes, "Annuler un document de vente directe", GroupeNegoce, "", RVD, GS, CP, RA, ADM),
+        N(NegoceFournisseurs, "Fournisseurs", GroupeNegoce, Modification, "", M(RACH, CP), C(GS, RA)),
+        N(NegoceAchats, "Commandes d'achat", GroupeNegoce, Modification, "", M(RACH, CP), C(GS, RA)),
+        N(NegoceReceptions, "Réceptions d'achat", GroupeNegoce, Modification, "", M(RACH, GS, CP)),
+        N(NegocePaiementsFournisseurs, "Paiements et factures fournisseur", GroupeNegoce, Suppression, "", S(RACH, RA, CP)),
+        A(NegoceAnnulationAchats, "Annuler une commande ou un paiement d'achat", GroupeNegoce, "", RACH, RA, CP),
+        N(NegoceStock, "Stock et mouvements", GroupeNegoce, Modification, "", M(GS, CP), C(RACH, RVD, RA, ADM)),
     ];
 
     public static Fonctionnalite? Trouver(string code) => Catalogue.FirstOrDefault(f => f.Code == code);
@@ -244,7 +270,12 @@ public static class Droits
         foreach (var f in Catalogue)
         {
             var avant = o.Niveau(f.Code);
-            var module = Habilitations.Trouver(f.ModuleHerite)!;
+            // Fonctionnalité sans module des anciennes habilitations (venue après elles) : droits de la fonction de référence.
+            if (Habilitations.Trouver(f.ModuleHerite) is not { } module)
+            {
+                if (avant > Aucun) niveaux[f.Code] = avant;
+                continue;
+            }
             var effectif = Habilitations.Niveau(reference, module.Code, regle(module.Code));
             // Un module accordable ouvert au-delà de la fonction de référence donnait accès à ses écrans, pas à ses actions.
             var accorde = module.Accordable && effectif > Habilitations.ParDefaut(reference, module.Code);

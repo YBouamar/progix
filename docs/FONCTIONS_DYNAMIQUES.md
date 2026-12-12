@@ -25,7 +25,7 @@ Demain :
 
 ## Catalogue des fonctionnalités
 
-Abréviations des fonctions d'origine, utilisées pour la migration : DIR directeur, CP chef de projet, RA responsable administratif, ADM administrateur, COM agent commercial, IC ingénieur en chef, ING ingénieur, DC dessinateur en chef, DES dessinateur, RL responsable logistique, RC responsable chantier, CC chef de chantier, CR chef de région, GS gestionnaire de stock.
+Abréviations des fonctions d'origine, utilisées pour la migration : DIR directeur, CP chef de projet, RA responsable administratif, ADM administrateur, COM agent commercial, IC ingénieur en chef, ING ingénieur, DC dessinateur en chef, DES dessinateur, RL responsable logistique, RC responsable chantier, CC chef de chantier, CR chef de région, GS gestionnaire de stock, RACH responsable d'achats, RVD responsable de ventes directes.
 
 Niveaux : **C** consultation, **M** ajout et modification, **S** ajout, modification et suppression, **✓** autorisé. DIR a l'accès complet et n'est pas répété.
 
@@ -138,6 +138,28 @@ Chaque étape se règle à part dans l'écran, même si le tableau les regroupe.
 | Paramétrage général | M : CP, RL |
 | Supprimer un fichier déposé par un autre | ✓ CP |
 | Recevoir les courriels de la direction | (DIR seul) |
+
+### Ventes directes, achats et stock (version 3 du catalogue, 2026-12-12)
+
+Reprise telle quelle de la grille du négoce validée le 2026-11-22. Les annulations y deviennent des actions à part, ouvertes à ceux qui écrivaient sur les documents concernés : l'accès reste le même. RACH et RVD sont deux fonctions d'origine ajoutées une seule fois, quand la base passe à la version 3 ; supprimées ensuite, elles ne reviennent pas.
+
+| Fonctionnalité | Niveaux d'aujourd'hui |
+|---|---|
+| Articles, catégories et unités | M : RACH, RVD, CP, RA, ADM ; C : GS |
+| Prix d'achat et coût moyen | S : RACH ; C : RA, CP |
+| Groupes de clients et prix de vente | S : RVD, CP, RA, ADM |
+| Devis et commandes de vente | S : RVD, CP, RA, ADM ; C : GS |
+| Bons de livraison de vente directe | M : RVD, GS, CP, RA, ADM |
+| Factures, avoirs et encaissements de vente directe | M : RVD, CP, RA, ADM |
+| Annuler un document de vente directe | ✓ RVD, GS, CP, RA, ADM |
+| Fournisseurs | M : RACH, CP ; C : GS, RA |
+| Commandes d'achat | M : RACH, CP ; C : GS, RA |
+| Réceptions d'achat | M : RACH, GS, CP |
+| Paiements et factures fournisseur | S : RACH, RA, CP |
+| Annuler une commande ou un paiement d'achat | ✓ RACH, RA, CP |
+| Stock et mouvements | M : GS, CP ; C : RACH, RVD, RA, ADM |
+
+Une fonction réglée à la main avant la version 3 reçoit ces fonctionnalités à « aucun » : elles se règlent dans « Fonctions et droits ».
 
 ### Qualités et périmètre
 

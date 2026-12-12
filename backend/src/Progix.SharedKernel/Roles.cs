@@ -17,6 +17,8 @@ public static class Roles
     public const string ChefChantier = "chef_chantier";
     public const string ChefRegion = "chef_region";
     public const string GestionnaireStock = "gestionnaire_stock";
+    public const string ResponsableAchats = "responsable_achats";
+    public const string ResponsableVentesDirectes = "responsable_ventes_directes";
 
     public sealed record Definition(string Code, string Label, bool VoitMontants);
 
@@ -36,6 +38,8 @@ public static class Roles
         new(ChefChantier, "Chef de chantier", false),
         new(ChefRegion, "Chef de région", false),
         new(GestionnaireStock, "Gestionnaire de stock", false),
+        new(ResponsableAchats, "Responsable d'achats", false),
+        new(ResponsableVentesDirectes, "Responsable de ventes directes", false),
     ];
 
     public static Definition? Find(string code) => All.FirstOrDefault(r => r.Code == code);

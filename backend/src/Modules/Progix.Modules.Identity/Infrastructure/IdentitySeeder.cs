@@ -24,6 +24,14 @@ public static class IdentitySeeder
         if (!await db.Roles.AnyAsync(ct))
             foreach (var def in Roles.All)
                 await roleManager.CreateAsync(new AppRole { Name = def.Code, Label = def.Label, VoitMontants = def.VoitMontants });
+        else
+        {
+            // Fonctions d'origine apparues avec une version du catalogue : ajoutées une seule fois, quand la base passe à cette version.
+            var versionBase = await db.Roles.MaxAsync(r => r.VersionDroits, ct);
+            foreach (var def in Roles.All.Where(d => Droits.FonctionsAjoutees.TryGetValue(d.Code, out var v) && versionBase < v))
+                if (!await roleManager.RoleExistsAsync(def.Code))
+                    await roleManager.CreateAsync(new AppRole { Name = def.Code, Label = def.Label, VoitMontants = def.VoitMontants });
+        }
 
         await DroitsFonctions.InitialiserAsync(db, ct);
 

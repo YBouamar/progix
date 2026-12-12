@@ -20,6 +20,7 @@ export function sectionsProjet(user: User | null): SectionProjet[] {
     ["contrat", "Contrat et courriers", "Gestion", peutLire(user, "contrats") || peutLire(user, "courriers")],
     ["livraisons", "Livraisons et factures", "Gestion", peutLire(user, "livraisons") || (montants && peutLire(user, "facturation"))],
     ["paiements", "Paiements et dépenses", "Gestion", peut(user, "paiements") || depenses],
+    ["ventes", "Ventes directes", "Gestion", ["negoce_devis", "negoce_livraisons", "negoce_factures"].some((c) => peut(user, c))],
     ["documents", "Documents", "Partage", true],
     ["messagerie", "Messagerie", "Partage", true],
   ] as [string, string, SectionProjet["groupe"], boolean][])

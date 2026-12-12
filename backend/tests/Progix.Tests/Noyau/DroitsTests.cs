@@ -9,7 +9,8 @@ namespace Progix.Tests.Noyau;
 /// </summary>
 public class DroitsTests
 {
-    private static readonly string[] Tous = Roles.All.Select(r => r.Code).ToArray();
+    // Fonctions d'origine connues des anciens contrôles : celles ajoutées ensuite (négoce) ont leurs propres tests.
+    private static readonly string[] Tous = Roles.All.Select(r => r.Code).Where(c => !Droits.FonctionsAjoutees.ContainsKey(c)).ToArray();
 
     /// <summary>Personne qui porte une fonction d'origine : son rôle et les droits repris pour elle.</summary>
     private static ClaimsPrincipal Personne(string role) =>
@@ -44,7 +45,9 @@ public class DroitsTests
         {
             Assert.InRange(f.Maximum, Droits.Consultation, f.Action ? Droits.Autorise : Droits.Suppression);
             Assert.All(f.Origine.Values, n => Assert.InRange(n, Droits.Consultation, f.Maximum));
-            Assert.NotNull(Habilitations.Trouver(f.ModuleHerite));
+            // Seules les fonctionnalités venues après les anciennes habilitations (négoce) n'en ont pas.
+            if (f.Groupe == Droits.GroupeNegoce) Assert.Equal("", f.ModuleHerite);
+            else Assert.NotNull(Habilitations.Trouver(f.ModuleHerite));
         });
     }
 

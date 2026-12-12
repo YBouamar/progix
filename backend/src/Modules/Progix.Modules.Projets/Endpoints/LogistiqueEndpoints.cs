@@ -119,12 +119,12 @@ public static class LogistiqueEndpoints
         });
 
         // État de la commande : préparée, envoyée au chantier, reçue au chantier, annulée (avec motif). Chaque action a ses rôles.
-        g.MapPost("/commandes/{commandeId:guid}/etat", async (Guid commandeId, ChangementEtatInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/commandes/{commandeId:guid}/etat", async (Guid commandeId, ChangementEtatInput input, ProjetsDbContext db, IStockPostTension stock, ClaimsPrincipal user) =>
         {
             var c = await db.CommandesUsine.FirstOrDefaultAsync(x => x.Id == commandeId);
             var e = c is null ? null : await db.Etapes.AsNoTracking().FirstOrDefaultAsync(x => x.DalleId == c.DalleId && x.Numero == Etapes.CommandeUsine);
             if (c is null || e is null) return Results.NotFound();
-            return await CommandesEndpoints.ChangerEtat(db, c, e.Validee, input, user);
+            return await CommandesEndpoints.ChangerEtat(db, stock, c, e.Validee, input, user);
         });
 
         // Synthèse annuelle : matière livrée par mois et par entité. Le tonnage de torons se calcule à 1,18 kg par mètre (toron T15,7).
@@ -159,48 +159,23 @@ public static class LogistiqueEndpoints
             });
         });
 
-        // Sans dates, les 30 derniers mouvements suffisent à l'écran. Avec une période demandée, on cherche plus large dans l'historique.
-        g.MapGet("/stock", async (string entite, DateOnly? du, DateOnly? au, ProjetsDbContext db) =>
+        // Stock unique (décidé le 2026-12-12) : la logistique lit le stock de post-tension tenu par le négoce. Les mouvements se saisissent
+        // et les seuils se règlent dans le négoce (page Stock, fiche article) ; la logistique n'a plus de stock propre.
+        // Les champs « article », « restant », « seuil » et « bas » restent ceux que lisent les tableaux de bord.
+        g.MapGet("/stock", async (string entite, DateOnly? du, DateOnly? au, IStockPostTension stock) =>
         {
             if (!Entites.Labels.ContainsKey(entite)) return Results.NotFound();
-            return Results.Ok(await Stock(db, entite, du, au));
-        });
-
-        g.MapPut("/stock/articles", async (ArticleInput input, ProjetsDbContext db) =>
-        {
-            if (!Entites.Labels.ContainsKey(input.Entite) || !CodeValide(input.Code)) return Results.NotFound();
-            if (input.StockInitial < 0 || input.Seuil < 0) return ProjetsEndpoints.Conflit("Le stock initial et le seuil ne peuvent pas être négatifs.");
-            var a = await db.ArticlesStock.FirstOrDefaultAsync(x => x.Entite == input.Entite && x.Code == input.Code);
-            if (a is null) db.ArticlesStock.Add(a = new ArticleStock { Entite = input.Entite, Code = input.Code });
-            a.StockInitial = input.StockInitial;
-            a.Seuil = input.Seuil;
-            a.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync();
-            return Results.Ok(await Stock(db, input.Entite));
-        });
-
-        g.MapPost("/stock/mouvements", async (MouvementInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
-        {
-            if (!Entites.Labels.ContainsKey(input.Entite) || !CodeValide(input.Code)) return Results.NotFound();
-            if (string.IsNullOrWhiteSpace(input.Motif)) return ProjetsEndpoints.Conflit("Le motif est obligatoire.");
-            if (input.Quantite == 0) return ProjetsEndpoints.Conflit("La quantité ne peut pas être nulle.");
-            decimal quantite;
-            switch (input.Sens)
+            var e = await stock.EtatAsync(entite, du, au);
+            return Results.Ok(new
             {
-                case "entree": if (input.Quantite < 0) return ProjetsEndpoints.Conflit("Une entrée se saisit avec une quantité positive."); quantite = input.Quantite; break;
-                case "sortie": if (input.Quantite < 0) return ProjetsEndpoints.Conflit("Une sortie se saisit avec une quantité positive."); quantite = -input.Quantite; break;
-                case "correction": quantite = input.Quantite; break; // écart d'inventaire, positif ou négatif
-                default: return ProjetsEndpoints.Conflit("Sens de mouvement inconnu.");
-            }
-            db.MouvementsStock.Add(new MouvementStock
-            {
-                Entite = input.Entite, Code = input.Code, Sens = input.Sens, Quantite = quantite, Motif = input.Motif.Trim(), Par = user.UserName(),
+                entite,
+                articles = e.Articles.Select(a => new { code = a.Code, article = a.Article, unite = a.Unite, restant = a.Stock, metres = a.Metres, seuil = a.Seuil, bas = a.SousSeuil }),
+                mouvements = e.Mouvements.Select(m => new { date = m.Le, jour = m.Date, article = m.Article, type = m.Type, quantite = m.Quantite, unite = m.Unite, piece = m.Piece, motif = m.Motif, par = m.Par }),
             });
-            await db.SaveChangesAsync();
-            return Results.Ok(await Stock(db, input.Entite));
         });
     }
 
+    /// <summary>Codes de l'ancien stock de la logistique, gardé en base jusqu'à sa reprise dans le stock unique.</summary>
     private static bool CodeValide(string code)
     {
         var p = code.Split(':');
@@ -208,8 +183,11 @@ public static class LogistiqueEndpoints
         return code == "toron" || (p.Length == 2 && p[0] is "ancrage" or "gaine" && int.TryParse(p[1], out var t) && t is >= 1 and <= 99);
     }
 
-    /// <summary>Restant = stock initial + mouvements manuels − consommé. Le consommé vient des commandes livrées de l'entité.</summary>
-    private static async Task<object> Stock(ProjetsDbContext db, string entite, DateOnly? du = null, DateOnly? au = null)
+    /// <summary>
+    /// Ancien stock de la logistique, remplacé par le stock unique le 2026-12-12 et gardé pour sa reprise (inventaire de départ) :
+    /// restant = stock initial + mouvements manuels − consommé, le consommé venant des commandes livrées de l'entité.
+    /// </summary>
+    internal static async Task<object> AncienStock(ProjetsDbContext db, string entite, DateOnly? du = null, DateOnly? au = null)
     {
         var commandes = await (
             from c in db.CommandesUsine.AsNoTracking()

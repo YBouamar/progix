@@ -158,7 +158,7 @@ public static class CommandesEndpoints
     }
 
     /// <summary>Change l'état d'une commande. Commun à la logistique et au menu Chantier : seuls les rôles de chaque action la déclenchent.</summary>
-    public static async Task<IResult> ChangerEtat(ProjetsDbContext db, CommandeUsine c, bool validee, ChangementEtatInput input, ClaimsPrincipal user)
+    public static async Task<IResult> ChangerEtat(ProjetsDbContext db, IStockPostTension stock, CommandeUsine c, bool validee, ChangementEtatInput input, ClaimsPrincipal user)
     {
         var courant = c.Etat(validee);
         if (courant == CommandeUsine.Annulee_) return ProjetsEndpoints.Conflit("Cette commande est annulée.");
@@ -196,6 +196,15 @@ public static class CommandesEndpoints
         }
         c.SuiviPar = user.UserName();
         c.UpdatedAt = maintenant;
+        // Le stock suit la commande : sortie à l'envoi (refusé si le stock ne suffit pas), retour à l'annulation ou à la remise « À préparer ».
+        var motif = input.Etat switch
+        {
+            CommandeUsine.Envoyee => "Envoi au chantier",
+            CommandeUsine.Annulee_ => $"Commande annulée : {c.MotifAnnulation}",
+            CommandeUsine.APreparer => "Commande remise à préparer",
+            _ => "Suivi de la commande",
+        };
+        if (await StockCommandes.SynchroniserAsync(db, stock, c, motif, user.UserName()) is { } refusStock) return ProjetsEndpoints.Conflit(refusStock);
         await db.SaveChangesAsync();
         return Results.NoContent();
     }
@@ -337,7 +346,7 @@ public static class CommandesEndpoints
         });
 
         // Modification d'une commande déjà soumise, envoyée comprise : tracée et signalée à l'usine.
-        g.MapPut("/{cid:guid}", async (Guid id, Guid did, Guid cid, CommandeInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapPut("/{cid:guid}", async (Guid id, Guid did, Guid cid, CommandeInput input, ProjetsDbContext db, IStockPostTension stock, ClaimsPrincipal user) =>
         {
             var (projet, dalle) = await CommandeEndpoints.Charger(db, id, did);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -358,13 +367,16 @@ public static class CommandesEndpoints
             {
                 c.Modifications.Add(new ModificationCommande { Le = DateTime.UtcNow, Par = user.UserName(), Etat = etat, Changements = changements });
                 c.UpdatedAt = DateTime.UtcNow;
+                // Commande déjà envoyée : le stock suit la modification ; une hausse que le stock ne couvre pas est refusée.
+                if (await StockCommandes.SynchroniserAsync(db, stock, c, "Modification de la commande envoyée", user.UserName()) is { } refusStock)
+                    return ProjetsEndpoints.Conflit(refusStock);
                 await db.SaveChangesAsync();
             }
             return Results.Ok(new { commande = Detail(c, etape.Validee), changements = changements.Count });
         });
 
         // Préparée, envoyée au chantier, reçue au chantier, annulée : accessible au menu Chantier pour la réception.
-        g.MapPost("/{cid:guid}/etat", async (Guid id, Guid did, Guid cid, ChangementEtatInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/{cid:guid}/etat", async (Guid id, Guid did, Guid cid, ChangementEtatInput input, ProjetsDbContext db, IStockPostTension stock, ClaimsPrincipal user) =>
         {
             var (projet, dalle) = await CommandeEndpoints.Charger(db, id, did);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -372,7 +384,7 @@ public static class CommandesEndpoints
             var c = await db.CommandesUsine.FirstOrDefaultAsync(x => x.Id == cid && x.DalleId == did);
             var etape = await db.Etapes.AsNoTracking().FirstOrDefaultAsync(e => e.DalleId == did && e.Numero == Etapes.CommandeUsine);
             if (c is null || etape is null) return Results.NotFound();
-            return await ChangerEtat(db, c, etape.Validee, input, user);
+            return await ChangerEtat(db, stock, c, etape.Validee, input, user);
         });
     }
 }

@@ -140,7 +140,7 @@ public static class ProjetsEndpoints
 
         // Réaffectation à une autre entité : nouveau code de projet, et nouveaux numéros pour tous ses documents.
         g.MapPost("/{id:guid}/reaffecter", async (Guid id, ReaffectationInput input, ProjetsDbContext db, IPartenairesLookup partenaires,
-            IProjetsLookup lookup, IEnumerable<IReaffectationEntite> modules, IEnumerable<IVerrouEntite> verrous, ClaimsPrincipal user) =>
+            IProjetsLookup lookup, IEnumerable<IReaffectationEntite> modules, IEnumerable<IVerrouEntite> verrous, IStockPostTension stock, ClaimsPrincipal user) =>
         {
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
@@ -153,6 +153,10 @@ public static class ProjetsEndpoints
                 return Conflit($"L'entité de ce projet ne peut plus être changée par un ingénieur : {refus}. Demandez au directeur, au chef de projet ou au responsable administratif.");
             var ancienne = p.Entite;
             var ancienCode = p.Code;
+            // Le stock des commandes déjà envoyées change d'entité avec le projet ; refusé si la nouvelle entité n'a pas le stock.
+            var dallesProjet = await db.Dalles.Where(d => d.ProjetId == p.Id).Select(d => d.Id).ToListAsync();
+            if (await StockCommandes.ChangerEntiteAsync(db, stock, dallesProjet, ancienne, input.Entite, user.UserName()) is { } refusStock)
+                return Conflit(refusStock);
             var annee = p.DateCreation.Year;
             p.Entite = input.Entite;
             p.Code = $"{input.Entite}-{annee}-{await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}"):00000}";

@@ -31,7 +31,7 @@ public static class CommandeEndpoints
     {
         var param = app.MapGroup("/api/parametres/accessoires").WithTags("Paramétrage").RequireAuthorization();
         param.MapGet("/", async (ProjetsDbContext db, ClaimsPrincipal user) => Results.Ok(await Parametres(db, user)));
-        param.MapPut("/", async (AccessoiresParamInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        param.MapPut("/", async (AccessoiresParamInput input, ProjetsDbContext db, IStockPostTension stock, IAccessoiresCommande accessoires, ClaimsPrincipal user) =>
         {
             if (!PeutParametrer(user)) return Results.Forbid();
             var liste = (input.Accessoires ?? []).Where(a => !string.IsNullOrWhiteSpace(a.Libelle)).ToList();
@@ -49,6 +49,8 @@ public static class CommandeEndpoints
                 a.Ordre = i;
             }
             await db.SaveChangesAsync();
+            // Chaque accessoire a son article au catalogue du stock unique, pour pouvoir l'approvisionner.
+            await stock.DeclarerAsync(await accessoires.AccessoiresAsync());
             return Results.Ok(await Parametres(db, user));
         });
 

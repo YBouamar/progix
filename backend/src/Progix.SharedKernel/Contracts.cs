@@ -430,4 +430,28 @@ public interface IStockPostTension
     /// alors le message de refus, qui nomme chaque article manquant. Une liste vide remet au stock tout ce que la commande avait consommé.
     /// </summary>
     Task<string?> ConsommerAsync(string entite, Guid commandeId, string reference, IReadOnlyList<BesoinStock> besoins, string motif, string par, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stock de post-tension d'une entité, pour la logistique : chaque article actif de la catégorie (toron, gaines, ancrages, accessoires)
+    /// et ses derniers mouvements (30, ou 300 sur une période demandée).
+    /// </summary>
+    Task<EtatStockPostTension> EtatAsync(string entite, DateOnly? du, DateOnly? au, CancellationToken ct = default);
+
+    /// <summary>Crée au catalogue les articles qui manquent (accessoires du paramétrage), pour qu'on puisse les approvisionner avant le premier envoi.</summary>
+    Task DeclarerAsync(IReadOnlyList<BesoinStock> articles, CancellationToken ct = default);
 }
+
+/// <summary>Accessoires actifs du paramétrage des commandes usine, sous forme d'articles de stock à déclarer (quantité nulle).</summary>
+public interface IAccessoiresCommande
+{
+    Task<IReadOnlyList<BesoinStock>> AccessoiresAsync(CancellationToken ct = default);
+}
+
+/// <param name="Code">Code de la logistique (« toron », « gaine:4 », « ancrage:4 », « accessoire:… »).</param>
+/// <param name="Stock">Quantité dans l'unité du stock (tonnes pour le toron) ; <paramref name="Metres"/> en donne l'équivalent en mètres de toron.</param>
+public record LigneStockPostTension(string Code, string Article, string Unite, decimal Stock, decimal? Metres, decimal Seuil, bool SousSeuil);
+
+/// <param name="Piece">Commande usine, réception ou bon de livraison à l'origine du mouvement, s'il y en a une.</param>
+public record MouvementStockPostTension(DateOnly Date, DateTime Le, string Article, string Type, decimal Quantite, string Unite, string? Piece, string? Motif, string Par);
+
+public record EtatStockPostTension(string Entite, IReadOnlyList<LigneStockPostTension> Articles, IReadOnlyList<MouvementStockPostTension> Mouvements);

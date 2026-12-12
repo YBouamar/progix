@@ -48,7 +48,7 @@ export function TableauDirection() {
   ] as [string, number, number, string, boolean][]) : [];
   const max = Math.max(1, ...(p?.statuts ?? []).map((s) => s.nb));
   const maxEtape = Math.max(1, ...(p?.dalles.parEtape ?? []).map((e) => e.nb));
-  const bas = stock.flatMap((s) => s.articles.filter((a) => a.bas).map((a) => `${a.article.split(",")[0]} (${s.entite})`));
+  const bas = stock.flatMap((s) => s.articles.filter((a) => a.bas).map((a) => `${a.article} (${s.entite})`));
   const alertes: { rouge: boolean; texte: string; href: string; cta: string }[] = [];
   if (p && p.validationsEnAttente > 0) alertes.push({ rouge: false, texte: `${p.validationsEnAttente} étape(s) attendent une validation technique ou administrative`, href: "/projets", cta: "Voir" });
   if (f && f.retards.nb > 0) alertes.push({ rouge: true, texte: `${f.retards.nb} facture(s) en retard de paiement, ${formatDH(f.retards.total)}`, href: "/facturation", cta: "Voir" });

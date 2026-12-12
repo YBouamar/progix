@@ -44,6 +44,9 @@ public class NegoceModule : IModule
         var db = scope.ServiceProvider.GetRequiredService<NegoceDbContext>();
         await db.Database.MigrateAsync(ct);
         await DonneesDeReference.InstallerAsync(db, ct);
+        // Accessoires des commandes usine : chacun a son article au catalogue, pour pouvoir l'approvisionner avant le premier envoi.
+        if (scope.ServiceProvider.GetService<IAccessoiresCommande>() is { } accessoires)
+            await scope.ServiceProvider.GetRequiredService<IStockPostTension>().DeclarerAsync(await accessoires.AccessoiresAsync(ct), ct);
     }
 }
 

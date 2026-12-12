@@ -49,7 +49,11 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
             }
         }
         if (manques.Count > 0)
+        {
+            // Rien ne sort ; un article encore inconnu (accessoire) est tout de même créé, pour pouvoir l'approvisionner.
+            if (db.ChangeTracker.Entries<Article>().Any(x => x.State == EntityState.Added)) await db.SaveChangesAsync(ct);
             return $"Stock {Entites.Labels[entite]} insuffisant pour la commande usine {reference}. {string.Join(" ; ", manques)}.";
+        }
 
         var date = DateOnly.FromDateTime(DateTime.UtcNow);
         foreach (var e in ecarts)
@@ -79,6 +83,36 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
         return null;
     }
 
+    public async Task<EtatStockPostTension> EtatAsync(string entite, DateOnly? du, DateOnly? au, CancellationToken ct = default)
+    {
+        var articles = await db.Articles.AsNoTracking().Include(a => a.Unite).Where(a => a.CodeLogistique != null && a.Actif).ToListAsync(ct);
+        static int Rang(string code) => code.StartsWith("ancrage:") ? 0 : code.StartsWith("gaine:") ? 1 : code == Toron ? 2 : 3;
+        static int Systeme(string code) => code.Split(':') is [_, var t] && int.TryParse(t, out var n) ? n : 0;
+        articles = articles.OrderBy(a => Rang(a.CodeLogistique!)).ThenBy(a => Systeme(a.CodeLogistique!)).ThenBy(a => a.Designation).ToList();
+        var stocks = await stock.StocksAsync(articles.Select(a => a.Id), entite, ct);
+        var lignes = articles.Select(a =>
+        {
+            var s = stocks[a.Id][0];
+            decimal? metres = a.CodeLogistique == Toron && a.KgParMetre is > 0 ? Math.Round(s.Quantite * 1000m / a.KgParMetre.Value, 1) : null;
+            return new LigneStockPostTension(a.CodeLogistique!, a.Designation, a.Unite?.Symbole ?? "", s.Quantite, metres, s.SeuilAlerte, s.SousSeuil);
+        }).ToList();
+        var ids = articles.Select(a => a.Id).ToList();
+        var q = db.Mouvements.AsNoTracking().Where(m => m.Entite == entite && ids.Contains(m.ArticleId));
+        if (du is { } d) q = q.Where(m => m.Date >= d);
+        if (au is { } f) q = q.Where(m => m.Date <= f);
+        var mouvements = await q.OrderByDescending(m => m.Date).ThenByDescending(m => m.CreatedAt).Take(du is null && au is null ? 30 : 300).ToListAsync(ct);
+        var parId = articles.ToDictionary(a => a.Id);
+        return new EtatStockPostTension(entite, lignes, mouvements.Select(m => new MouvementStockPostTension(
+            m.Date, m.CreatedAt, parId[m.ArticleId].Designation, m.Type, m.Quantite, parId[m.ArticleId].Unite?.Symbole ?? "",
+            m.PieceType == ConsommationCommande.Piece ? $"Commande usine {m.PieceNumero}" : m.PieceNumero, m.Motif, m.Par)).ToList());
+    }
+
+    public async Task DeclarerAsync(IReadOnlyList<BesoinStock> articles, CancellationToken ct = default)
+    {
+        foreach (var a in articles.Where(a => a.Code != Toron).DistinctBy(a => a.Code)) await ArticleAsync(a, ct);
+        if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
+    }
+
     private static string Format(decimal q) => q.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
 
     /// <summary>Article du code de la logistique ; un accessoire ou une gaine, un ancrage d'un système inconnu sont créés dans la catégorie Post-tension.</summary>
@@ -106,11 +140,25 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
         return article;
     }
 
-    /// <summary>Unité d'un besoin, retrouvée par son symbole ou son libellé ; à défaut, créée, ou la pièce si rien n'est précisé.</summary>
+    /// <summary>Façons d'écrire une unité dans le paramétrage des accessoires, ramenées au symbole du catalogue.</summary>
+    private static readonly Dictionary<string, string> Synonymes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["unité"] = "u", ["unite"] = "u", ["unités"] = "u", ["pièce"] = "u", ["piece"] = "u", ["pce"] = "u", ["pc"] = "u",
+        ["kilo"] = "kg", ["kilogramme"] = "kg", ["litre"] = "L", ["l"] = "L", ["mètre"] = "m", ["metre"] = "m", ["ml"] = "m",
+    };
+
+    /// <summary>Unité d'un besoin, retrouvée par son symbole ou son libellé (ou une écriture courante) ; à défaut, créée, ou la pièce si rien n'est précisé.</summary>
     private async Task<Unite> UniteAsync(string? libelle, CancellationToken ct)
     {
         var t = (libelle ?? "").Trim();
         if (t.Length == 0) return await db.Unites.FirstAsync(u => u.Symbole == "u", ct);
+        if (Synonymes.TryGetValue(t, out var symbole)) t = symbole;
+        if (t == "L" && !await db.Unites.AnyAsync(u => u.Symbole == "L", ct) && !db.Unites.Local.Any(u => u.Symbole == "L"))
+        {
+            var litre = new Unite { Libelle = "Litre", Symbole = "L" };
+            db.Unites.Add(litre);
+            return litre;
+        }
         var bas = t.ToLowerInvariant();
         var u = await db.Unites.FirstOrDefaultAsync(x => x.Symbole.ToLower() == bas || x.Libelle.ToLower() == bas, ct)
             ?? db.Unites.Local.FirstOrDefault(x => x.Symbole.ToLower() == bas || x.Libelle.ToLower() == bas);

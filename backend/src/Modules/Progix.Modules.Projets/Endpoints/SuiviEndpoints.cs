@@ -119,7 +119,7 @@ public static class SuiviEndpoints
         });
 
         // Déverrouillage : le directeur ou le chef de projet rouvre la dernière étape réalisée, avec un motif.
-        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours, IStockPostTension stock) =>
         {
             if (!Direction(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -133,7 +133,12 @@ public static class SuiviEndpoints
             if (n == Etapes.CommandeUsine && await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.Numero > 1 && c.AnnuleeLe == null))
                 return ProjetsEndpoints.Conflit("Des commandes complémentaires existent : annulez-les avant de déverrouiller la commande usine.");
             if (n == Etapes.CommandeUsine && await db.CommandesUsine.FirstOrDefaultAsync(c => c.DalleId == did && c.Numero == 1) is { } commande)
+            {
                 commande.FabricationLe = commande.LivreeLe = commande.RecueLe = null;
+                // Une commande déjà envoyée rend son stock.
+                if (await StockCommandes.SynchroniserAsync(db, stock, commande, $"Étape Commande usine déverrouillée : {input.Motif.Trim()}", user.UserName()) is { } refusStock)
+                    return ProjetsEndpoints.Conflit(refusStock);
+            }
             db.Etapes.Remove(derniere);
             db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = input.Motif.Trim(), Par = user.UserName() });
             dalle.EtapesFaites = n - 1;

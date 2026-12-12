@@ -4,14 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
-import { cn, dansIntervalle, filtrerDecimal, formatDate, lireNombre } from "@/lib/utils";
+import { cn, dansIntervalle, formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { useActualisation } from "@/lib/temps-reel";
 import { ChoixVue, Colonnes, useVue } from "@/components/colonnes";
+import { peut, useAuth } from "@/lib/auth";
+import { TYPES_MOUVEMENT } from "@/lib/negoce";
 
 type Commande = {
   commandeId: string | null; numero: number; modifiee: boolean;
@@ -19,8 +20,10 @@ type Commande = {
   contenu: string; validations: string; etat: string; etatLabel: string;
 };
 type Commandes = { compteurs: { etat: string; label: string; nb: number }[]; commandes: Commande[] };
-type Article = { code: string; article: string; stockInitial: number; mouvements: number; consomme: number; restant: number; seuil: number; bas: boolean; detail?: string | null };
-type Stock = { entite: string; articles: Article[]; mouvements: { date: string; article: string; sens: string; quantite: number; motif: string; par: string }[] };
+/** Article du stock unique de post-tension : quantité dans l'unité du stock (tonnes pour le toron, avec l'équivalent en mètres). */
+type Article = { code: string; article: string; unite: string; restant: number; metres: number | null; seuil: number; bas: boolean };
+type MouvementStock = { date: string; jour: string; article: string; type: string; quantite: number; unite: string; piece: string | null; motif: string | null; par: string };
+type Stock = { entite: string; articles: Article[]; mouvements: MouvementStock[] };
 
 /** Étape suivante du cycle d'une commande : à préparer, préparée, envoyée au chantier, reçue au chantier. */
 const SUIVANT: Record<string, [string, string]> = { a_preparer: ["preparee", "Marquer préparée"], preparee: ["envoyee", "Marquer envoyée"], envoyee: ["recue", "Marquer reçue"] };
@@ -192,36 +195,33 @@ function CommandesUsine() {
 const TYPES_ARTICLE: [string, string][] = [["ancrage", "Ancrages"], ["gaine", "Gaines"], ["toron", "Toron"], ["accessoire", "Accessoires"]];
 const typeArticle = (code: string) => code.startsWith("ancrage") ? "ancrage" : code.startsWith("gaine") ? "gaine" : code.startsWith("accessoire") ? "accessoire" : "toron";
 
+/**
+ * Stock unique (décidé le 2026-12-12) : l'onglet montre le stock de post-tension tenu par le négoce, par entité. Une commande usine
+ * envoyée au chantier en sort (envoi refusé si le stock ne suffit pas) ; mouvements et seuils se saisissent dans le négoce.
+ */
 function EtatStock() {
+  const { user } = useAuth();
   const [entite, setEntite] = useState("APT");
   const [stock, setStock] = useState<Stock | null>(null);
   const [erreur, setErreur] = useState("");
-  const [mvt, setMvt] = useState<{ code: string; sens: string; quantite: string; motif: string } | null>(null);
-  const [reglage, setReglage] = useState<{ code: string; article: string; initial: string; seuil: string } | null>(null);
-  const [nouveau, setNouveau] = useState({ type: "ancrage", torons: "" });
   const [filtreArticle, setFiltreArticle] = useState({ recherche: "", type: "", niveau: "" });
-  const [filtreMvt, setFiltreMvt] = useState({ recherche: "", sens: "", article: "", du: "", au: "" });
+  const [filtreMvt, setFiltreMvt] = useState({ recherche: "", type: "", article: "", du: "", au: "" });
 
   // Changer d'entité repart de filtres vides.
   useEffect(() => {
     setFiltreArticle({ recherche: "", type: "", niveau: "" });
-    setFiltreMvt({ recherche: "", sens: "", article: "", du: "", au: "" });
+    setFiltreMvt({ recherche: "", type: "", article: "", du: "", au: "" });
   }, [entite]);
 
-  // La période (du/au) se filtre côté serveur : sans elle, seuls les 30 derniers mouvements sont chargés,
-  // ce qui ne couvrirait pas une recherche plus ancienne dans l'historique.
-  useEffect(() => {
+  // La période (du/au) se filtre côté serveur : sans elle, seuls les 30 derniers mouvements sont chargés.
+  const charger = useCallback(() => {
     const params = new URLSearchParams({ entite });
     if (filtreMvt.du) params.set("du", filtreMvt.du);
     if (filtreMvt.au) params.set("au", filtreMvt.au);
-    api<Stock>(`/logistique/stock?${params}`).then(setStock).catch(() => setErreur("Chargement impossible."));
+    api<Stock>(`/logistique/stock?${params}`).then((s) => { setStock(s); setErreur(""); }).catch(() => setErreur("Chargement impossible."));
   }, [entite, filtreMvt.du, filtreMvt.au]);
-
-  async function envoyer(chemin: string, methode: string, corps: object, apres: () => void) {
-    setErreur("");
-    try { setStock(await api<Stock>(chemin, { method: methode, body: JSON.stringify(corps) })); apres(); }
-    catch (e) { setErreur(e instanceof ApiError ? e.message : "Action impossible."); }
-  }
+  useEffect(() => { charger(); }, [charger]);
+  useActualisation(["type:MouvementStock", "type:SituationStock", "type:CommandeUsine"], () => { charger(); });
 
   const articlesFiltres = useMemo(() => {
     const r = filtreArticle.recherche.trim().toLowerCase();
@@ -230,7 +230,6 @@ function EtatStock() {
       && (!filtreArticle.niveau || (filtreArticle.niveau === "bas" ? a.bas : !a.bas))
       && (!r || a.article.toLowerCase().includes(r)));
   }, [stock, filtreArticle]);
-
   const articlesMouvements = useMemo(
     () => Array.from(new Set((stock?.mouvements ?? []).map((m) => m.article))).sort((a, b) => a.localeCompare(b, "fr")),
     [stock],
@@ -238,12 +237,14 @@ function EtatStock() {
   const mouvementsFiltres = useMemo(() => {
     const r = filtreMvt.recherche.trim().toLowerCase();
     return (stock?.mouvements ?? []).filter((m) =>
-      (!filtreMvt.sens || m.sens === filtreMvt.sens)
+      (!filtreMvt.type || m.type === filtreMvt.type)
       && (!filtreMvt.article || m.article === filtreMvt.article)
-      && (!r || m.article.toLowerCase().includes(r) || m.motif.toLowerCase().includes(r) || m.par.toLowerCase().includes(r)));
+      && (!r || [m.article, m.motif ?? "", m.piece ?? "", m.par].some((x) => x.toLowerCase().includes(r))));
   }, [stock, filtreMvt]);
   const articleFiltreActif = !!(filtreArticle.recherche || filtreArticle.type || filtreArticle.niveau);
-  const mvtFiltreActif = !!(filtreMvt.recherche || filtreMvt.sens || filtreMvt.article || filtreMvt.du || filtreMvt.au);
+  const mvtFiltreActif = !!(filtreMvt.recherche || filtreMvt.type || filtreMvt.article || filtreMvt.du || filtreMvt.au);
+  const saisitMouvements = peut(user, "negoce_stock", 2);
+  const regleSeuils = peut(user, "negoce_articles", 2);
 
   return (
     <div>
@@ -254,9 +255,12 @@ function EtatStock() {
             {code} · {label}
           </button>
         ))}
-        <Button className="ml-auto" onClick={() => setMvt({ code: stock?.articles[0]?.code ?? "toron", sens: "entree", quantite: "", motif: "" })}>Mouvement manuel</Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {regleSeuils && <Link href="/achats-stock/articles" className="inline-flex h-9 items-center rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond">Régler les seuils</Link>}
+          {saisitMouvements && <Link href="/achats-stock/stock" className="inline-flex h-9 items-center rounded-lg bg-marine px-3 text-[13px] font-semibold text-white hover:opacity-90">Saisir un mouvement</Link>}
+        </div>
       </div>
-      {erreur && !mvt && !reglage && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input className="h-9 w-56" placeholder="Rechercher un article" aria-label="Rechercher un article"
@@ -278,34 +282,24 @@ function EtatStock() {
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-5 py-3 font-semibold">Article</th>
-              <th className="px-5 py-3 text-right font-semibold">Stock initial</th>
-              <th className="px-5 py-3 text-right font-semibold">Mouvements manuels</th>
-              <th className="px-5 py-3 text-right font-semibold">Consommé</th>
-              <th className="px-5 py-3 text-right font-semibold">Restant</th>
+              <th className="px-5 py-3 text-right font-semibold">En stock</th>
               <th className="px-5 py-3 text-right font-semibold">Seuil</th>
               <th className="px-5 py-3 font-semibold">Niveau</th>
-              <th />
             </tr>
           </thead>
           <tbody>
             {stock && articlesFiltres.length === 0 && (
-              <tr><td colSpan={8} className="px-5 py-8 text-center text-secondaire">Aucun article ne correspond aux filtres.</td></tr>
+              <tr><td colSpan={4} className="px-5 py-8 text-center text-secondaire">Aucun article ne correspond aux filtres.</td></tr>
             )}
             {articlesFiltres.map((a) => (
               <tr key={a.code} className="border-b border-bordure last:border-0">
-                <td className="px-5 py-3">
-                  <div className="font-semibold">{a.article}</div>
-                  {a.detail && <div className="text-[12px] text-attenue">Par système : {a.detail}</div>}
+                <td className="px-5 py-3 font-semibold">{a.article}</td>
+                <td className={cn("px-5 py-3 text-right font-display font-bold", a.bas && "text-rouge-texte")}>
+                  {n0(a.restant)} <span className="text-[12px] font-normal text-attenue">{a.unite}</span>
+                  {a.metres !== null && <div className="text-[12px] font-normal text-attenue">soit {n0(a.metres)} m de toron</div>}
                 </td>
-                <td className="px-5 py-3 text-right font-display">{n0(a.stockInitial)}</td>
-                <td className="px-5 py-3 text-right font-display">{signe(a.mouvements)}</td>
-                <td className="px-5 py-3 text-right font-display">{n0(a.consomme)}</td>
-                <td className={cn("px-5 py-3 text-right font-display font-bold", a.bas && "text-rouge-texte")}>{n0(a.restant)}</td>
-                <td className="px-5 py-3 text-right font-display text-secondaire">{n0(a.seuil)}</td>
+                <td className="px-5 py-3 text-right font-display text-secondaire">{a.seuil > 0 ? n0(a.seuil) : "-"}</td>
                 <td className="px-5 py-3"><Badge ton={a.bas ? "rouge" : "vert"}>{a.bas ? "Stock bas" : "Suffisant"}</Badge></td>
-                <td className="px-3 py-3 text-right">
-                  <Button size="sm" variant="ghost" onClick={() => setReglage({ code: a.code, article: a.article, initial: String(a.stockInitial).replace(".", ","), seuil: String(a.seuil).replace(".", ",") })}>Régler</Button>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -313,45 +307,33 @@ function EtatStock() {
       </div>
       {stock && <div className="mt-2 text-[13px] text-secondaire">{articlesFiltres.length} article(s){articleFiltreActif && ` sur ${stock.articles.length}`}</div>}
       <p className="mt-2 text-[12px] text-attenue">
-        Restant = stock initial + mouvements manuels − consommé. Le stock baisse dès qu&apos;une commande usine passe à l&apos;état « Livrée », et remonte si elle revient en arrière. Les accessoires viennent du Paramétrage.
-        Le toron est le même fil quel que soit le système : son stock reste commun, mais la consommation de chaque système s&apos;affiche en dessous dès qu&apos;il y en a plusieurs.
+        Stock unique de l&apos;entreprise, tenu par entité. Une commande usine en sort quand elle est envoyée au chantier ; l&apos;envoi est refusé si le stock ne suffit pas.
+        Une modification, une annulation ou un retour à « À préparer » corrige le stock. Le toron se compte en tonnes (1,18 kg le mètre).
       </p>
-
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <span className="pb-2 text-[13px] font-semibold text-secondaire">Ajouter un article</span>
-        <Select className="h-9 w-32" aria-label="Type d'article" value={nouveau.type} onChange={(e) => setNouveau({ ...nouveau, type: e.target.value })}>
-          <option value="ancrage">Ancrage</option><option value="gaine">Gaine</option>
-        </Select>
-        <Input className="h-9 w-36" inputMode="numeric" placeholder="Système (torons)" aria-label="Système" value={nouveau.torons} onChange={(e) => setNouveau({ ...nouveau, torons: e.target.value })} />
-        <Button size="sm" variant="outline" disabled={!(parseInt(nouveau.torons, 10) >= 1)}
-          onClick={() => envoyer("/logistique/stock/articles", "PUT", { entite, code: `${nouveau.type}:${parseInt(nouveau.torons, 10)}`, stockInitial: 0, seuil: 0 }, () => setNouveau({ ...nouveau, torons: "" }))}>Ajouter</Button>
-      </div>
 
       <div className="mt-6 rounded-xl border border-bordure bg-white p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[15px] font-bold">Derniers mouvements manuels</h3>
+          <h3 className="text-[15px] font-bold">Derniers mouvements</h3>
           {stock && (stock.mouvements.length > 0 || mvtFiltreActif) && (
             <div className="flex flex-wrap items-end gap-2">
               <Field label="Du"><Input type="date" className="h-9 w-36" value={filtreMvt.du} onChange={(e) => setFiltreMvt({ ...filtreMvt, du: e.target.value })} /></Field>
               <Field label="Au"><Input type="date" className="h-9 w-36" value={filtreMvt.au} onChange={(e) => setFiltreMvt({ ...filtreMvt, au: e.target.value })} /></Field>
-              <Input className="h-9 w-52" placeholder="Rechercher (article, motif, auteur)" aria-label="Rechercher un mouvement"
+              <Input className="h-9 w-52" placeholder="Rechercher (article, pièce, motif)" aria-label="Rechercher un mouvement"
                 value={filtreMvt.recherche} onChange={(e) => setFiltreMvt({ ...filtreMvt, recherche: e.target.value })} />
-              <Select className="h-9 w-36" aria-label="Sens du mouvement" value={filtreMvt.sens} onChange={(e) => setFiltreMvt({ ...filtreMvt, sens: e.target.value })}>
-                <option value="">Tous les sens</option>
-                <option value="entree">Entrée</option>
-                <option value="sortie">Sortie</option>
-                <option value="correction">Correction</option>
+              <Select className="h-9 w-36" aria-label="Type de mouvement" value={filtreMvt.type} onChange={(e) => setFiltreMvt({ ...filtreMvt, type: e.target.value })}>
+                <option value="">Tous les types</option>
+                {Object.entries(TYPES_MOUVEMENT).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </Select>
               <Select className="h-9 w-44" aria-label="Article du mouvement" value={filtreMvt.article} onChange={(e) => setFiltreMvt({ ...filtreMvt, article: e.target.value })}>
                 <option value="">Tous les articles</option>
                 {articlesMouvements.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>
-              {mvtFiltreActif && <Button size="sm" variant="ghost" onClick={() => setFiltreMvt({ recherche: "", sens: "", article: "", du: "", au: "" })}>Réinitialiser</Button>}
+              {mvtFiltreActif && <Button size="sm" variant="ghost" onClick={() => setFiltreMvt({ recherche: "", type: "", article: "", du: "", au: "" })}>Réinitialiser</Button>}
             </div>
           )}
         </div>
         {stock?.mouvements.length === 0 && (
-          <div className="text-[13px] text-attenue">{filtreMvt.du || filtreMvt.au ? "Aucun mouvement sur cette période." : "Aucun mouvement manuel."}</div>
+          <div className="text-[13px] text-attenue">{filtreMvt.du || filtreMvt.au ? "Aucun mouvement sur cette période." : "Aucun mouvement."}</div>
         )}
         {stock && stock.mouvements.length > 0 && mouvementsFiltres.length === 0 && (
           <div className="text-[13px] text-attenue">Aucun mouvement ne correspond aux filtres.</div>
@@ -359,10 +341,11 @@ function EtatStock() {
         <ul className="divide-y divide-bordure text-[13px]">
           {mouvementsFiltres.map((m, i) => (
             <li key={i} className="flex flex-wrap gap-x-4 gap-y-1 py-2">
-              <span className="font-display text-secondaire">{formatDate(m.date)}</span>
+              <span className="font-display text-secondaire">{formatDate(m.jour)}</span>
               <span className="font-semibold">{m.article}</span>
-              <span className="font-display">{signe(m.quantite)}</span>
-              <span className="flex-1">{m.motif}{m.sens === "correction" && " (correction d'inventaire)"}</span>
+              <span className="font-display">{signe(m.quantite)} {m.unite}</span>
+              <span className="text-secondaire">{TYPES_MOUVEMENT[m.type] ?? m.type}</span>
+              <span className="flex-1">{m.piece ?? m.motif ?? ""}{m.piece && m.motif ? ` (${m.motif})` : ""}</span>
               <span className="text-secondaire">{m.par}</span>
             </li>
           ))}
@@ -371,47 +354,6 @@ function EtatStock() {
           <div className="mt-2 text-[13px] text-secondaire">{mouvementsFiltres.length} mouvement(s) sur {stock.mouvements.length}</div>
         )}
       </div>
-
-      <Modal open={!!mvt} onOpenChange={(o) => !o && setMvt(null)} title="Nouveau mouvement manuel" description={`Entité ${entite}`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setMvt(null)}>Annuler</Button>
-            <Button disabled={!mvt?.motif.trim() || !lireNombre(mvt?.quantite ?? "")}
-              onClick={() => mvt && envoyer("/logistique/stock/mouvements", "POST", { entite, code: mvt.code, sens: mvt.sens, quantite: lireNombre(mvt.quantite), motif: mvt.motif }, () => setMvt(null))}>Enregistrer</Button>
-          </>
-        }>
-        {mvt && (
-          <div className="space-y-3">
-            <Field label="Article"><Select value={mvt.code} onChange={(e) => setMvt({ ...mvt, code: e.target.value })}>{stock?.articles.map((a) => <option key={a.code} value={a.code}>{a.article}</option>)}</Select></Field>
-            <Field label="Sens">
-              <Select value={mvt.sens} onChange={(e) => setMvt({ ...mvt, sens: e.target.value, quantite: filtrerDecimal(mvt.quantite, e.target.value === "correction") })}>
-                <option value="entree">Entrée en stock</option><option value="sortie">Sortie de stock</option><option value="correction">Correction d&apos;inventaire</option>
-              </Select>
-            </Field>
-            <Field label={mvt.sens === "correction" ? "Écart, positif ou négatif" : "Quantité"}>
-              <Input inputMode="decimal" value={mvt.quantite} onChange={(e) => setMvt({ ...mvt, quantite: filtrerDecimal(e.target.value, mvt.sens === "correction") })} />
-            </Field>
-            <Field label="Motif" required><Input value={mvt.motif} onChange={(e) => setMvt({ ...mvt, motif: e.target.value })} /></Field>
-            {erreur && <div role="alert" className="text-[13px] text-rouge-texte">{erreur}</div>}
-          </div>
-        )}
-      </Modal>
-
-      <Modal open={!!reglage} onOpenChange={(o) => !o && setReglage(null)} title={reglage?.article ?? ""} description="Stock initial et seuil d'alerte de l'article."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setReglage(null)}>Annuler</Button>
-            <Button onClick={() => reglage && envoyer("/logistique/stock/articles", "PUT", { entite, code: reglage.code, stockInitial: lireNombre(reglage.initial), seuil: lireNombre(reglage.seuil) }, () => setReglage(null))}>Enregistrer</Button>
-          </>
-        }>
-        {reglage && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Stock initial"><Input inputMode="decimal" value={reglage.initial} onChange={(e) => setReglage({ ...reglage, initial: filtrerDecimal(e.target.value) })} /></Field>
-            <Field label="Seuil d'alerte"><Input inputMode="decimal" value={reglage.seuil} onChange={(e) => setReglage({ ...reglage, seuil: filtrerDecimal(e.target.value) })} /></Field>
-            {erreur && <div role="alert" className="col-span-2 text-[13px] text-rouge-texte">{erreur}</div>}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

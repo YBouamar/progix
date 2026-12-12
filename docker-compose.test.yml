@@ -1,0 +1,110 @@
+# PROGIX, environnement de test (progixx.bacybrains.com), sur le même serveur que la production.
+# Pile entièrement séparée (base, stockage, API, web), sous le nom de projet « progix-test ».
+# Pas de Caddy propre : le web rejoint le réseau de la production, dont le Caddy sert progixx.bacybrains.com.
+# Lancement, depuis le clone de test :
+#   docker compose -f docker-compose.test.yml --env-file .env.test up -d --build
+# Données de démonstration (une fois, par l'API) :
+#   docker compose -f docker-compose.test.yml --env-file .env.test --profile demo run --rm demo
+name: progix-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: progix
+      POSTGRES_USER: progix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env.test}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U progix -d progix"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-progix}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Renseignez MINIO_ROOT_PASSWORD dans .env.test}
+    volumes:
+      - miniodata:/data
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=progix;Username=progix;Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Jwt__Key: ${JWT_KEY:?Renseignez JWT_KEY dans .env.test}
+      Seed__AdminEmail: ${ADMIN_EMAIL:?Renseignez ADMIN_EMAIL dans .env.test}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?Renseignez ADMIN_PASSWORD dans .env.test}
+      # Environnement de test : comptes de démonstration, avec le mot de passe de l'administrateur.
+      Seed__DemoUsers: "true"
+      App__PublicUrl: ${PUBLIC_URL:?Renseignez PUBLIC_URL dans .env.test}
+      Storage__Endpoint: http://minio:9000
+      Storage__AccessKey: ${MINIO_ROOT_USER:-progix}
+      Storage__SecretKey: ${MINIO_ROOT_PASSWORD}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:-}
+      Smtp__Securite: ${SMTP_SECURITE:-starttls}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  web:
+    build:
+      context: ./web
+      args:
+        API_URL: http://api:8080
+    restart: unless-stopped
+    depends_on:
+      - api
+    networks:
+      default:
+      production:
+        aliases:
+          - progix-test-web
+
+  demo:
+    image: python:3.12-alpine
+    profiles: ["demo"]
+    environment:
+      API_URL: http://api:8080
+      DEMO_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - ./scripts:/scripts:ro
+    command: ["python", "/scripts/donnees-demo.py"]
+    depends_on:
+      - api
+
+networks:
+  default:
+  # Réseau de la pile de production (projet « progix »), où tourne le Caddy public.
+  production:
+    external: true
+    name: progix_default
+
+volumes:
+  pgdata:
+  miniodata:

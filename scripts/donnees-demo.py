@@ -3,7 +3,14 @@
 
 Usage : docker compose --profile demo run --rm demo
    ou : python3 scripts/donnees-demo.py [http://localhost:8080]
+Variables d'environnement : API_URL (adresse de l'API), DEMO_PASSWORD (mot de passe des comptes de démonstration).
 Toutes les sociétés, personnes et montants sont inventés.
+
+Le script se relance sans risque : chaque partie vérifie d'abord si ses données sont déjà là (projets, articles,
+lignes de production...) et ne les recrée pas. Parties, dans l'ordre :
+comptes et fonctions, partenaires, régions, stock de post-tension, projets de post-tension et leurs pièces,
+négoce par entité, ventes entre sociétés, production de l'usine, projets des autres activités (lot 4),
+projets de service (lot 5), pré-exécution, compte limité à BECOMAR, puis un récapitulatif par module.
 """
 import json, os, struct, sys, zlib, urllib.request, urllib.error, http.cookiejar
 from datetime import date, timedelta
@@ -108,6 +115,25 @@ CLIENTS = [
     dict(nature="morale", raisonSociale="Oasis Retail Invest SA", ice="001245789000074", rc="287451", identifiantFiscal="25634178", patente="36914082",
          adresse="Route d'El Jadida, km 7", ville="Casablanca", telephone="0522 90 17 42", email="developpement@oasis-retail.example",
          contacts=[dict(nom="Rachid Mansouri", fonction="Directeur du développement", telephone="0661 73 40 96", email="r.mansouri@oasis-retail.example")]),
+    # Clients des activités de BECOMAR (lots 4 et 5) : indices 10 à 15.
+    dict(nature="morale", raisonSociale="Berrechid Logistique SARL", ice="002741852000019", rc="18452", identifiantFiscal="51478523", patente="37012584",
+         adresse="Zone industrielle Sahel, lot 52", ville="Berrechid", telephone="0522 53 41 20", email="contact@berrechid-logistique.example",
+         contacts=[dict(nom="Hassan Ziani", fonction="Gérant", telephone="0661 84 52 17", email="h.ziani@berrechid-logistique.example")]),
+    dict(nature="morale", raisonSociale="Orangers Bureaux SA", ice="001963258000046", rc="140258", identifiantFiscal="32014785", patente="37124796",
+         adresse="Avenue Annakhil, Hay Riad", ville="Rabat", telephone="0537 71 26 40", email="projets@orangers-bureaux.example",
+         contacts=[dict(nom="Nawal Bensouda", fonction="Directrice technique", telephone="0662 45 18 73", email="n.bensouda@orangers-bureaux.example")]),
+    dict(nature="morale", raisonSociale="Coopérative Agricole Al Baraka", ice="003214587000027", rc="4521", identifiantFiscal="65478932", patente="37236908",
+         adresse="Douar Ouled Ali, route de Had Soualem", ville="Had Soualem", telephone="0522 96 03 18", email="cooperative@albaraka.example",
+         contacts=[dict(nom="Abdellah Rami", fonction="Président", telephone="0663 21 47 85", email=None)]),
+    dict(nature="morale", raisonSociale="Syndic Résidence Al Andalous", ice="002589631000058", rc="87412", identifiantFiscal="14785236", patente="37349120",
+         adresse="Boulevard Ghandi, résidence Al Andalous", ville="Casablanca", telephone="0522 39 84 06", email="syndic@al-andalous.example",
+         contacts=[dict(nom="Jamal Eddine Fikri", fonction="Président du syndic", telephone="0661 39 27 64", email="j.fikri@al-andalous.example")]),
+    dict(nature="morale", raisonSociale="Chaouia Eaux et Services SA", ice="001478529000063", rc="25874", identifiantFiscal="74125896", patente="37451332",
+         adresse="Route de Casablanca, km 3", ville="Settat", telephone="0523 40 12 57", email="travaux@chaouia-eaux.example",
+         contacts=[dict(nom="Latifa Moussaoui", fonction="Ingénieure patrimoine", telephone="0662 58 03 91", email="l.moussaoui@chaouia-eaux.example")]),
+    dict(nature="morale", raisonSociale="Hôtel Palmeraie Ouarzazate SA", ice="002365478000031", rc="9632", identifiantFiscal="85214796", patente="37563544",
+         adresse="Avenue Mohammed V, quartier Tabounte", ville="Ouarzazate", telephone="0524 88 51 30", email="direction@palmeraie-ouarzazate.example",
+         contacts=[dict(nom="Ahmed Ouchen", fonction="Directeur d'exploitation", telephone="0661 72 64 08", email="a.ouchen@palmeraie-ouarzazate.example")]),
 ]
 
 PARTENAIRES = [
@@ -121,7 +147,30 @@ PARTENAIRES = [
     ("laboratoire", "Labo Nord Géotechnique", "Tanger", "Samira Haddou", "Responsable laboratoire"),
     ("entreprise_construction", "Grands Travaux du Sahel", "Casablanca", "Abdelilah Mouline", "Conducteur de travaux"),
     ("entreprise_construction", "Bâtisseurs de l'Atlas", "Marrakech", "Said Ouhmani", "Chef de chantier gros œuvre"),
+    # Sous-traitants des projets de service (lot 5) : renforcement, puis inspection.
+    ("sous_traitant", "Renfort Structures Maroc", "Casablanca", "Mehdi Lazrak", "Chef d'équipe renforcement"),
+    ("sous_traitant", "Inspecta Ouvrages", "Rabat", "Siham Tahiri", "Ingénieure inspection"),
 ]
+
+# Fonctions d'origine (Roles.All, hors directeur) : chacune doit avoir au moins un compte de démonstration.
+# Le serveur les crée avec Seed__DemoUsers=true (identifiant chef.projet, technicien...) ; sinon le script crée un compte nommé.
+FONCTIONS_ORIGINE = {
+    "chef_projet": ("Nadia", "Kabbaj"), "responsable_administratif": ("Samira", "Tazi"), "administrateur": ("Tarik", "Lamrani"),
+    "agent_commercial": ("Rim", "Sqalli"), "ingenieur_chef": ("Omar", "Chraibi"), "ingenieur": ("Yasmine", "Cherkaoui"),
+    "dessinateur_chef": ("Karim", "Idrissi"), "dessinateur": ("Anas", "Filali"), "responsable_logistique": ("Fouad", "Sbai"),
+    "responsable_chantier": ("Driss", "Naciri"), "chef_chantier": ("Hamza", "Boukhari"), "chef_region": ("Adil", "Benjelloun"),
+    "gestionnaire_stock": ("Laila", "Amrani"), "responsable_achats": ("Youssef", "Berrada"), "responsable_ventes_directes": ("Imane", "Ghazali"),
+    "responsable_production": ("Rachid", "Ouazzani"), "responsable_qualite": ("Sanae", "Belhaj"), "magasinier": ("Brahim", "Ait Ali"),
+    "technicien": ("Ayoub", "Mrani"),
+}
+
+# Comptes nommés en plus des comptes par fonction : (prénom, nom, fonction, société ou None).
+COMPTES = [("Yasmine", "Cherkaoui", "ingenieur", None), ("Anas", "Filali", "dessinateur", None), ("Hamza", "Boukhari", "chef_chantier", None),
+           ("Rim", "Sqalli", "agent_commercial", None), ("Tarik", "Lamrani", "administrateur", None),
+           ("Ayoub", "Mrani", "technicien", None), ("Soufiane", "Kabbaj", "technicien", None), ("Adil", "Benjelloun", "chef_region", None),
+           ("Mounir", "Alaoui", "chef_chantier", None),
+           # Compte limité à BECOMAR : il ne voit ni ne crée rien d'Africa PT.
+           ("Admin", "Becomar", "administrateur", "BBR")]
 
 # cibles : nombre d'étapes faites par dalle ; "4v" = commande usine saisie, en attente de ses validations.
 PROJETS = [
@@ -162,7 +211,7 @@ class Demo:
     def __init__(self):
         self.s = {}
         self.dir = self.de("directeur")
-        self.users = {u["login"]: u["id"] for u in self.dir.get("/users")}
+        self.charger_utilisateurs()
         self.part = {}
         self.categories = [c["libelle"] for c in self.dir.get("/parametres/categories-depense")["categories"] if c["actif"]]
 
@@ -170,36 +219,133 @@ class Demo:
         if login not in self.s: self.s[login] = Session(login)
         return self.s[login]
 
+    def charger_utilisateurs(self):
+        liste = self.dir.get("/users")
+        self.users = {u["login"]: u["id"] for u in liste}
+        self.fonction_de = {u["login"]: u.get("fonction") or u.get("role") for u in liste if u.get("isActive", True)}
+
+    def qui(self, fonction):
+        """Identifiant d'un compte de la fonction : le compte de démonstration (chef.projet...) s'il existe, sinon le premier compte de la fonction."""
+        defaut = fonction.replace("_", ".")
+        if self.fonction_de.get(defaut) == fonction: return defaut
+        return next((l for l, f in sorted(self.fonction_de.items()) if f == fonction), "directeur")
+
+    def client(self, i):
+        return self.clients[i]
+
     # ----- référentiels
+    def creer_compte(self, prenom, nom, role, entite=None):
+        login = (prenom + "." + nom).lower().replace(" ", "").replace("é", "e")
+        if login in self.users: return login
+        u = self.dir.post("/users", {"prenom": prenom, "nom": nom, "email": f"{login}@progix.example", "role": role, "password": MDP, "entite": entite})
+        self.users[u["login"]] = u["id"]; self.fonction_de[u["login"]] = role
+        return u["login"]
+
     def utilisateurs(self):
-        nouveaux = [("Yasmine", "Cherkaoui", "ingenieur"), ("Anas", "Filali", "dessinateur"), ("Hamza", "Boukhari", "chef_chantier"),
-                    ("Rim", "Sqalli", "agent_commercial"), ("Tarik", "Lamrani", "administrateur")]
-        for prenom, nom, role in nouveaux:
-            login = f"{prenom}.{nom}".lower()
-            if login in self.users: continue
-            u = self.dir.post("/users", {"prenom": prenom, "nom": nom, "email": f"{login}@progix.example", "role": role, "password": MDP})
-            self.users[u["login"]] = u["id"]
-        dire(f"  utilisateurs : {len(self.users)} comptes")
+        avant = len(self.users)
+        for prenom, nom, role, entite in COMPTES: self.creer_compte(prenom, nom, role, entite)
+        # Toute fonction d'origine sans compte (serveur lancé sans Seed__DemoUsers) en reçoit un.
+        for code, (prenom, nom) in FONCTIONS_ORIGINE.items():
+            if code not in self.fonction_de.values(): self.creer_compte(prenom, nom, code)
+        manquantes = [c for c in FONCTIONS_ORIGINE if c not in self.fonction_de.values()]
+        dire(f"  {len(self.users)} comptes ({len(self.users) - avant} ajoutés), {len(FONCTIONS_ORIGINE) - len(manquantes) + 1} fonctions d'origine couvertes sur {len(FONCTIONS_ORIGINE) + 1}"
+             + (f", manquent : {', '.join(manquantes)}" if manquantes else ""))
+
+    def trouver_partenaire(self, nom):
+        r = self.dir.get("/partenaires?pageSize=20&q=" + urllib.request.quote(nom))
+        return next((p["id"] for p in r["items"] if nom.lower() in (p.get("nom") or "").lower()), None)
 
     def partenaires(self):
-        self.clients = [self.dir.post("/partenaires", {"type": "client_final", "exonereTva": False, **c})["id"] for c in CLIENTS]
+        nouveaux = 0
+        self.clients = []
+        for c in CLIENTS:
+            pid = self.trouver_partenaire(c.get("raisonSociale") or c["nomFamille"])
+            if pid is None:
+                pid = self.dir.post("/partenaires", {"type": "client_final", "exonereTva": False, **c})["id"]; nouveaux += 1
+            self.clients.append(pid)
         for i, (type_, nom, ville, contact, fonction) in enumerate(PARTENAIRES):
-            p = self.dir.post("/partenaires", {"type": type_, "nature": "morale", "raisonSociale": nom, "ville": ville, "adresse": f"{10 + i * 7}, rue des Entrepreneurs",
-                                               "telephone": f"05{22 + i} 40 {10 + i} {20 + i}", "email": f"contact@partenaire{i + 1}.example", "exonereTva": False,
-                                               "contacts": [{"nom": contact, "fonction": fonction, "telephone": f"0661 {10 + i} {30 + i} {50 + i}", "email": None}]})
-            self.part.setdefault(type_, []).append(p["id"])
-        dire(f"  partenaires : {len(CLIENTS)} clients, {len(PARTENAIRES)} bureaux, laboratoires et entreprises")
+            pid = self.trouver_partenaire(nom)
+            if pid is None:
+                pid = self.dir.post("/partenaires", {"type": type_, "nature": "morale", "raisonSociale": nom, "ville": ville, "adresse": f"{10 + i * 7}, rue des Entrepreneurs",
+                                                     "telephone": f"05{22 + i} 40 {10 + i} {20 + i}", "email": f"contact@partenaire{i + 1}.example", "exonereTva": False,
+                                                     "contacts": [{"nom": contact, "fonction": fonction, "telephone": f"0661 {10 + i} {30 + i} {50 + i}", "email": None}]})["id"]
+                nouveaux += 1
+            self.part.setdefault(type_, []).append(pid)
+        dire(f"  partenaires : {len(CLIENTS)} clients, {len(PARTENAIRES)} bureaux, laboratoires, entreprises et sous-traitants ({nouveaux} créés)")
 
-    def stock(self):
-        log = self.de("responsable.logistique")
-        for entite, initial in (("APT", 180000), ("BBR", 120000)):
-            articles = log.get(f"/logistique/stock?entite={entite}")["articles"]
-            log.put("/logistique/stock/articles", {"entite": entite, "code": "toron", "stockInitial": initial, "seuil": 40000})
-            for i, a in enumerate(x for x in articles if x["code"] != "toron"):
-                log.put("/logistique/stock/articles", {"entite": entite, "code": a["code"], "stockInitial": 6000 + 1500 * (i % 4), "seuil": 800})
-            log.post("/logistique/stock/mouvements", {"entite": entite, "code": "toron", "sens": "entree", "quantite": 60000, "motif": "Réception de bobines, bon fournisseur fictif 2026-118"})
-            log.post("/logistique/stock/mouvements", {"entite": entite, "code": "toron", "sens": "correction", "quantite": -350, "motif": "Écart d'inventaire trimestriel"})
-        dire("  stock : articles et mouvements des deux entités")
+    def regions(self):
+        """Régions de chantier, leur chef de région et leurs chefs de chantier : le chef de région est proposé comme CR sur la fiche de tension."""
+        cp = self.de(self.qui("chef_projet"))
+        vue = cp.get("/chantier/regions")
+        voulues = [("Grand Casablanca", self.qui("chef_region"), ["chef.chantier", "hamza.boukhari"]),
+                   ("Nord et Oriental", "adil.benjelloun", ["mounir.alaoui"])]
+        for nom, chef, membres in voulues:
+            r = next((x for x in vue["regions"] if x["nom"] == nom), None)
+            if r is None:
+                vue = cp.post("/chantier/regions", {"nom": nom})
+                r = next(x for x in vue["regions"] if x["nom"] == nom)
+            if r.get("chefRegionId") is None and chef in self.users:
+                vue = cp.put(f"/chantier/regions/{r['id']}", {"nom": nom, "actif": True, "chefRegionId": self.users[chef]})
+            if not r.get("membres"):
+                vue = cp.put(f"/chantier/regions/{r['id']}/membres", {"userIds": [self.users[m] for m in membres if m in self.users]})
+        dire(f"  régions : {', '.join(x['nom'] + ' (' + (x.get('chefRegionNom') or 'sans chef') + ')' for x in vue['regions'])}")
+
+    # Stock de post-tension de départ par article (quantité, coût unitaire en DH) : le toron entre par une commande d'achat.
+    STOCK_PT = {"ANC-S4": (3000, 95), "ANC-S7": (600, 160), "ANC-": (300, 120), "GAI-S4": (40000, 6.5), "GAI-S7": (4000, 9), "GAI-": (1500, 7), "ACC-": (400, 25)}
+
+    def stock_post_tension(self):
+        """Stock unique tenu par le négoce : les commandes usine ne partent au chantier que si le stock de l'entité du projet les couvre.
+        Base neuve : pas d'ancien stock de la logistique à reprendre, on saisit un inventaire de départ et une réception de toron par entité."""
+        d = self.dir
+        arts = [a for a in d.get("/negoce/articles") if a.get("categorie") == "Post-tension"]
+        if not arts: dire("  aucun article de post-tension au catalogue"); return
+        st = {e: {a["id"]: a["stock"] for a in d.get(f"/negoce/stock?entite={e}")["articles"]} for e in ("APT", "BBR")}
+        fournisseurs = d.get("/negoce/fournisseurs")
+        f = next((x["id"] for x in fournisseurs if x["nom"] == "Tréfileries de l'Atlas (démo)"), None) \
+            or d.post("/negoce/fournisseurs", {"nom": "Tréfileries de l'Atlas (démo)", "contact": "Service commercial", "telephone": "0522 67 45 10", "ville": "Mohammedia"})["id"]
+        toron = next(a for a in arts if a["code"] == "TOR-T15.7")
+        faits = 0
+        for entite, metres in (("APT", 200000), ("BBR", 160000)):
+            for a in arts:
+                if a["id"] == toron["id"] or st[entite].get(a["id"], 0) > 0: continue
+                cle = next((k for k in self.STOCK_PT if a["code"].startswith(k)), None)
+                if cle is None: continue
+                q, cout = self.STOCK_PT[cle]
+                d.post("/negoce/mouvements", {"articleId": a["id"], "entite": entite, "type": "entree", "quantite": q, "coutUnitaire": cout,
+                                              "date": jour(160), "motif": "Inventaire de départ de la post-tension (démo)"})
+                faits += 1
+            if st[entite].get(toron["id"], 0) <= 0:
+                # Toron : commande d'achat reçue en totalité, facturée et payée (le coût moyen se forme à la réception).
+                tonnes = round(metres * (toron.get("kgParMetre") or 1.18) / 1000, 3)
+                achat = d.post("/negoce/achats", {"entite": entite, "fournisseurId": f, "dateCommande": jour(162), "notes": "Bobines de toron T15,7 (démo)",
+                                                   "lignes": [{"articleId": toron["id"], "quantite": tonnes, "prixUnitaire": 14500}]})
+                a = d.get("/negoce/achats/" + achat["id"])
+                d.post(f"/negoce/achats/{achat['id']}/receptions", {"date": jour(158), "lignes": [{"ligneId": a["lignes"][0]["id"], "quantite": tonnes}]})
+                ttc = round(tonnes * 14500 * 1.2, 2)
+                d.post(f"/negoce/achats/{achat['id']}/factures", {"numero": f"TA-2026-{len(entite) * 100 + int(tonnes)}", "date": jour(158), "montantTtc": ttc})
+                d.post(f"/negoce/achats/{achat['id']}/paiements", {"date": jour(130), "montant": ttc, "mode": "virement", "reference": f"VIR-TOR-{entite}"})
+                faits += 1
+        # Seuils d'alerte par entité sur les articles les plus consommés.
+        for code, seuils in (("TOR-T15.7", {"APT": 40, "BBR": 30}), ("GAI-S4", {"APT": 3000, "BBR": 2000}), ("ANC-S4", {"APT": 300, "BBR": 200})):
+            a = next((x for x in arts if x["code"] == code), None)
+            if a: self.regler_article(a["id"], [{"entite": e, "seuilAlerte": s} for e, s in seuils.items()])
+        dire(f"  {len(arts)} articles de post-tension, {faits} entrées de stock (inventaire de départ et réception de toron par entité)")
+
+    def regler_article(self, aid, entites):
+        """Réglages par entité (prix de vente, seuil, coût moyen) d'un article existant : la fiche est renvoyée telle quelle."""
+        a = self.dir.get(f"/negoce/articles/{aid}")["article"]
+        return self.dir.put(f"/negoce/articles/{aid}", {"code": a["code"], "designation": a["designation"], "categorieId": a["categorieId"], "uniteId": a["uniteId"],
+                                                        "origine": a["origine"], "kgParMetre": a.get("kgParMetre"), "entites": entites})
+
+    def completer_stock(self, entite, message):
+        """Filet de sécurité : si un envoi est refusé faute de stock, on réceptionne ce qui manque, puis on renvoie."""
+        import re
+        d = self.dir
+        for a in [x for x in d.get("/negoce/articles") if x.get("categorie") == "Post-tension"]:
+            m = re.search(re.escape(a["designation"]) + r" : il manque ([0-9  ,.]+)", message)
+            if m:
+                q = float(m.group(1).replace(" ", "").replace(" ", "").replace(",", ".")) * 1.5 + 1
+                d.post("/negoce/mouvements", {"articleId": a["id"], "entite": entite, "type": "entree", "quantite": round(q, 3), "motif": "Réception complémentaire (démo)"})
 
     # ----- projets
     def projet(self, d):
@@ -322,7 +468,14 @@ class Demo:
                 # Les commandes usine ont chacune leur identifiant : on prend la première de la dalle. Cycle : préparée, envoyée, reçue.
                 cid = log.get(f"{base}/commandes")["commandes"][0]["id"]
                 etats = ["preparee", "envoyee", "recue"] if fin >= 5 else ["preparee"]
-                for e in etats: log.post(f"/logistique/commandes/{cid}/etat", {"etat": e})
+                for e in etats:
+                    try: log.post(f"/logistique/commandes/{cid}/etat", {"etat": e})
+                    except Erreur as x:
+                        # Envoi bloqué si le stock de l'entité ne couvre pas la commande : on complète, puis on renvoie.
+                        if "insuffisant" not in str(x): raise
+                        dire(f"      stock complété avant l'envoi de la commande {ref}")
+                        self.completer_stock(d["entite"], str(x))
+                        log.post(f"/logistique/commandes/{cid}/etat", {"etat": e})
             elif n == 5:
                 photo(5, chantier); chantier.post(f"{base}/etapes/5/realiser", {"remarque": None})
             elif n == 6:
@@ -562,10 +715,12 @@ class Demo:
         self.dir.post(f"/projets/{P['agdal']['id']}/bloquer", {"motif": "Acompte impayé malgré deux relances"})
         dire("  remarques de suivi, et un projet bloqué pour impayé")
 
+    def referentiels(self):
+        dire("Comptes et fonctions"); self.utilisateurs()
+        dire("Référentiels"); self.partenaires(); self.regions(); self.stock_post_tension()
+
     def lancer(self):
-        dire("Référentiels")
-        self.utilisateurs(); self.partenaires(); self.stock()
-        dire("Projets")
+        dire("Projets de post-tension")
         for d in PROJETS:
             self.projet(d)
             self.equipe(d, PROJETS.index(d))
@@ -608,7 +763,9 @@ def negoce(demo):
     d.post("/negoce/mouvements", {"articleId": agg, "entite": "APT", "type": "inventaire", "quantite": 300, "motif": "Inventaire de départ"})
     toron = next(x for x in d.get("/negoce/articles") if x["code"] == "TOR-T15.7")
     d.post("/negoce/mouvements", {"articleId": toron["id"], "entite": "APT", "type": "entree", "metres": 50000, "motif": "Réception de toron (démo)"})
-    clients = [p for p in d.get("/partenaires?pageSize=20")["items"]][:2]
+    # Clients ordinaires : la fiche « société du groupe » (AFRICA PT) ne reçoit pas ces ventes.
+    clients = [demo.client(0), demo.client(1)]
+    clients = [{"id": c} for c in clients if c]
     if len(clients) < 2: dire("  pas assez de clients pour la vente démo"); return
     g = d.post("/negoce/groupes", {"nom": "Revendeurs (démo)", "description": "Remise de 8 % sur les poutrelles, hourdis à prix fixé", "regles": [
         {"categorieId": cats["Poutrelles"], "type": "pourcent", "valeur": 8}, {"articleId": hou, "type": "prix", "valeur": 9.5}]})["id"]
@@ -632,7 +789,463 @@ def suite(demo):
     dire("Dépenses"); demo.depenses()
     dire("Courriers"); demo.courriers()
     dire("Suivi"); demo.divers()
-    dire("Ventes directes, achats et stock"); negoce(demo)
+
+
+# --------------------------------------------------------------------------- négoce par entité (lot 1 BECOMAR)
+
+def articles_par_code(d):
+    return {a["code"]: a for a in d.get("/negoce/articles")}
+
+
+def article(demo, code, designation, categorie, unite, origine, prix, cout=None, seuils=None):
+    """Article créé s'il manque, puis réglé par entité : prix de vente APT et BBR, seuil d'alerte, coût moyen d'un article produit."""
+    d = demo.dir
+    arts = articles_par_code(d)
+    cats = {c["libelle"]: c["id"] for c in d.get("/negoce/categories")}
+    unites = {u["libelle"]: u["id"] for u in d.get("/negoce/unites")}
+    entites = [{"entite": e, "prixVente": prix[e], "seuilAlerte": (seuils or {}).get(e, 0), "coutMoyen": cout if origine == "produit" else None} for e in ("APT", "BBR")]
+    if code in arts:
+        aid = arts[code]["id"]
+    else:
+        aid = d.post("/negoce/articles", {"code": code, "designation": designation, "categorieId": cats[categorie], "uniteId": unites[unite], "prixVente": prix["APT"],
+                                          "origine": origine, "coutMoyen": cout or 0, "seuilAlerte": 0, "entites": entites})["id"]
+    demo.regler_article(aid, entites)
+    return aid
+
+
+def mouvement(d, aid, entite, type_, quantite, motif, cout=None, age=60):
+    d.post("/negoce/mouvements", {"articleId": aid, "entite": entite, "type": type_, "quantite": quantite, "coutUnitaire": cout, "date": jour(age), "motif": motif})
+
+
+def negoce_entites(demo):
+    """Catalogue à prix et stock par entité, groupes de clients, ventes complètes dans les deux sociétés (avoir compris), achats reçus en partie et en totalité."""
+    d = demo.dir
+    if "BOR-T2" in articles_par_code(d):
+        dire("  déjà présent"); return
+    if not any(c["libelle"] == "Éléments sur plan" for c in d.get("/negoce/categories")):
+        d.post("/negoce/categories", {"libelle": "Éléments sur plan", "ordre": 6})
+    # Articles existants du négoce de départ : prix propres à chaque entité.
+    pou = article(demo, "POU-12", "Poutrelle précontrainte 12 cm", "Poutrelles", "Pièce", "achete", {"APT": 95, "BBR": 89}, seuils={"APT": 50, "BBR": 50})
+    hou = article(demo, "HOU-16", "Hourdis 16 cm", "Hourdis", "Pièce", "produit", {"APT": 12, "BBR": 9.5}, cout=7, seuils={"BBR": 300})
+    agg = article(demo, "AGG-20", "Agglo creux 20 cm", "Agglos", "Pièce", "achete", {"APT": 5.2, "BBR": 4.8})
+    # Produits de l'usine de Berrechid et achats courants.
+    hou12 = article(demo, "HOU-12", "Hourdis 12 cm", "Hourdis", "Pièce", "produit", {"APT": 10.5, "BBR": 8.2}, cout=5.6, seuils={"BBR": 500})
+    bor = article(demo, "BOR-T2", "Bordure de trottoir T2", "Divers", "Pièce", "produit", {"APT": 48, "BBR": 42}, cout=27, seuils={"BBR": 100})
+    pav = article(demo, "PAV-8", "Pavé autobloquant 8 cm", "Divers", "Mètre carré", "produit", {"APT": 95, "BBR": 85}, cout=52)
+    cim = article(demo, "CIM-CPJ45", "Ciment CPJ 45 (sac de 50 kg)", "Divers", "Sac", "achete", {"APT": 78, "BBR": 75}, seuils={"BBR": 500})
+    gra = article(demo, "GRA-815", "Gravette 8/15", "Divers", "Tonne", "achete", {"APT": 160, "BBR": 150})
+    fer = article(demo, "FER-HA10", "Rond à béton HA10", "Divers", "Tonne", "achete", {"APT": 9800, "BBR": 9600}, seuils={"APT": 3})
+    # Éléments des projets sur plan (lot 4) : fabriqués par l'usine, vendus au m² ou au mètre.
+    article(demo, "DAL-20", "Dalle alvéolée 20 cm", "Éléments sur plan", "Mètre carré", "produit", {"APT": 420, "BBR": 380}, cout=240)
+    article(demo, "PRT-EPS", "Plancher réticulé, caissons EPS", "Éléments sur plan", "Mètre carré", "produit", {"APT": 360, "BBR": 330}, cout=205)
+    article(demo, "CHB-PP", "Poutre préfabriquée de charpente", "Éléments sur plan", "Mètre", "produit", {"APT": 980, "BBR": 900}, cout=610)
+
+    # Stock initial par entité : inventaire de départ pour les achats, entrée de production pour les produits.
+    for aid, apt, bbr, cout in ((pou, 0, 150, 61), (agg, 0, 1200, 3.1), (cim, 300, 120, 62), (gra, 40, 90, 118), (fer, 1.5, 6, 8200)):
+        for entite, q in (("APT", apt), ("BBR", bbr)):
+            if q: mouvement(d, aid, entite, "entree", q, "Inventaire de départ (démo)", cout, 90)
+    for aid, bbr, cout in ((hou12, 2500, 5.6), (bor, 600, 27), (pav, 450, 52)):
+        mouvement(d, aid, "BBR", "production", bbr, "Stock de l'usine à la mise en service (démo)", cout, 90)
+    mouvement(d, hou12, "APT", "production", 400, "Stock de départ Africa PT (démo)", 5.9, 90)
+    mouvement(d, agg, "BBR", "sortie", 40, "Casse au chargement", None, 30)
+
+    # Groupes de clients : remise globale, prix fixé sur un article, remise par catégorie.
+    groupes = {g["nom"]: g["id"] for g in d.get("/negoce/groupes")}
+    cats = {c["libelle"]: c["id"] for c in d.get("/negoce/categories")}
+    def groupe(nom, description, regles, membres):
+        gid = groupes.get(nom) or d.post("/negoce/groupes", {"nom": nom, "description": description, "regles": regles})["id"]
+        for m in membres: d.post(f"/negoce/groupes/{gid}/membres", {"clientId": m})
+    groupe("Promoteurs immobiliers (démo)", "Remise de 5 % sur tout le catalogue", [{"type": "pourcent", "valeur": 5}], [demo.client(5), demo.client(6)])
+    groupe("Entreprises de travaux (démo)", "Hourdis 12 à prix fixé, 6 % sur les agglos", [{"articleId": hou12, "type": "prix", "valeur": 7.9}, {"categorieId": cats["Agglos"], "type": "pourcent", "valeur": 6}],
+           [demo.client(3), demo.client(10)])
+
+    # Vente BECOMAR complète : devis signé, commande, livraison totale, facture, encaissement total.
+    v = d.post("/negoce/devis", {"entite": "BBR", "clientId": demo.client(5), "dateDocument": jour(26), "lignes": [
+        {"articleId": hou12, "quantite": 1200}, {"articleId": bor, "quantite": 150}, {"articleId": cim, "quantite": 40}]})
+    d.post(f"/negoce/devis/{v['id']}/signer")
+    cmd = d.post(f"/negoce/devis/{v['id']}/commande"); c = d.get("/negoce/commandes/" + cmd["id"])
+    tout = [{"ligneId": l["id"], "quantite": l["quantite"]} for l in c["lignes"]]
+    bl = d.post("/negoce/livraisons", {"commandeId": cmd["id"], "dateDocument": jour(22), "lignes": tout}); d.post(f"/negoce/livraisons/{bl['id']}/signer")
+    fa = d.post("/negoce/factures", {"commandeId": cmd["id"], "dateDocument": jour(21), "echeance": jour(-9), "lignes": tout}); d.post(f"/negoce/factures/{fa['id']}/signer")
+    fd = d.get("/negoce/factures/" + fa["id"])
+    d.post("/negoce/encaissements", {"factureId": fa["id"], "date": jour(12), "montant": fd.get("totalTtc") or fd.get("totalTTC"), "mode": "cheque", "reference": "CHQ 4410287"})
+
+    # Vente Africa PT : livraison partielle, facture de la part livrée, avoir pour casse, encaissement partiel.
+    v2 = d.post("/negoce/devis", {"entite": "APT", "clientId": demo.client(6), "dateDocument": jour(15), "lignes": [{"articleId": hou12, "quantite": 300}, {"articleId": cim, "quantite": 80}]})
+    d.post(f"/negoce/devis/{v2['id']}/signer")
+    cmd2 = d.post(f"/negoce/devis/{v2['id']}/commande"); c2 = d.get("/negoce/commandes/" + cmd2["id"])
+    part = [{"ligneId": l["id"], "quantite": l["quantite"] if l["articleId"] == hou12 else 50} for l in c2["lignes"]]
+    bl2 = d.post("/negoce/livraisons", {"commandeId": cmd2["id"], "dateDocument": jour(11), "lignes": part}); d.post(f"/negoce/livraisons/{bl2['id']}/signer")
+    fa2 = d.post("/negoce/factures", {"commandeId": cmd2["id"], "dateDocument": jour(10), "echeance": jour(-20), "lignes": part}); d.post(f"/negoce/factures/{fa2['id']}/signer")
+    f2 = d.get("/negoce/factures/" + fa2["id"])
+    lh = next(l for l in f2["lignes"] if l["articleId"] == hou12)
+    av = d.post("/negoce/avoirs", {"factureId": fa2["id"], "dateDocument": jour(7), "motif": "Hourdis cassés à la livraison, constatés avec le client", "lignes": [{"ligneId": lh["id"], "quantite": 25}]})
+    d.post(f"/negoce/avoirs/{av['id']}/signer")
+    d.post("/negoce/encaissements", {"factureId": fa2["id"], "date": jour(4), "montant": 2500, "mode": "especes", "reference": None})
+    # Devis en attente du client, chez BECOMAR.
+    d.post("/negoce/devis", {"entite": "BBR", "clientId": demo.client(10), "dateDocument": jour(2), "lignes": [{"articleId": pav, "quantite": 220}, {"articleId": bor, "quantite": 90}]})
+
+    # Achats BECOMAR : une commande reçue en partie (facture et paiement de la part reçue), une reçue en totalité.
+    fournisseurs = {f["nom"]: f["id"] for f in d.get("/negoce/fournisseurs")}
+    def fournisseur(nom, ville):
+        return fournisseurs.get(nom) or d.post("/negoce/fournisseurs", {"nom": nom, "contact": "Service commercial", "telephone": "0522 30 30 30", "ville": ville})["id"]
+    fc = fournisseur("Cimenterie de l'Oriental (démo)", "Oujda"); fg = fournisseur("Carrières de la Chaouia (démo)", "Berrechid")
+    d.put("/negoce/prix-achat", {"articleId": cim, "fournisseurId": fc, "prixAchat": 62})
+    d.put("/negoce/prix-achat", {"articleId": gra, "fournisseurId": fg, "prixAchat": 118})
+    a1 = d.post("/negoce/achats", {"entite": "BBR", "fournisseurId": fc, "dateCommande": jour(18), "lignes": [{"articleId": cim, "quantite": 500, "prixUnitaire": 62}]})
+    l1 = d.get("/negoce/achats/" + a1["id"])["lignes"][0]["id"]
+    d.post(f"/negoce/achats/{a1['id']}/receptions", {"date": jour(14), "lignes": [{"ligneId": l1, "quantite": 300}]})
+    d.post(f"/negoce/achats/{a1['id']}/factures", {"numero": "CO-2026-0871", "date": jour(14), "montantTtc": round(300 * 62 * 1.2, 2)})
+    d.post(f"/negoce/achats/{a1['id']}/paiements", {"date": jour(6), "montant": 10000, "mode": "cheque", "reference": "CHQ 5520114"})
+    a2 = d.post("/negoce/achats", {"entite": "BBR", "fournisseurId": fg, "dateCommande": jour(12), "lignes": [{"articleId": gra, "quantite": 60, "prixUnitaire": 118}]})
+    l2 = d.get("/negoce/achats/" + a2["id"])["lignes"][0]["id"]
+    d.post(f"/negoce/achats/{a2['id']}/receptions", {"date": jour(9), "lignes": [{"ligneId": l2, "quantite": 60}]})
+    d.post(f"/negoce/achats/{a2['id']}/factures", {"numero": "CC-2026-221", "date": jour(9), "montantTtc": round(60 * 118 * 1.2, 2)})
+    d.post(f"/negoce/achats/{a2['id']}/paiements", {"date": jour(3), "montant": round(60 * 118 * 1.2, 2), "mode": "virement", "reference": "VIR-CC-221"})
+    dire(f"  12 articles à prix par entité, stock initial APT et BBR, 2 groupes de clients, ventes {v['numero']} (BBR) et {v2['numero']} (APT, avoir {av['numero']}),"
+         f" achats {a1['numero']} (reçu en partie) et {a2['numero']} (reçu, payé)")
+
+
+# --------------------------------------------------------------------------- ventes entre sociétés (lot 2)
+
+def cessions(demo):
+    """BECOMAR vend à AFRICA PT : bon de livraison et facture de cession ; la commande d'achat d'Africa PT naît seule, Africa PT en paie une partie."""
+    d = demo.dir
+    apt = next((p for p in d.get("/partenaires?q=AFRICA&pageSize=20")["items"] if p.get("entiteGroupe") == "APT"), None)
+    if apt is None: dire("  pas de fiche « société du groupe » AFRICA PT"); return
+    if d.get(f"/negoce/livraisons?entite=BBR&clientId={apt['id']}"):
+        dire("  déjà présentes"); return
+    hou = articles_par_code(d)["HOU-16"]["id"]
+    if next(a for a in d.get("/negoce/stock?entite=BBR")["articles"] if a["id"] == hou)["stock"] < 300:
+        mouvement(d, hou, "BBR", "production", 1500, "Production de l'usine de Berrechid (démo)", 6.5, 40)
+    cmd = d.post("/negoce/commandes", {"entite": "BBR", "clientId": apt["id"], "dateDocument": jour(9), "notes": "Hourdis pour le stock d'Africa PT (démo)",
+                                       "lignes": [{"articleId": hou, "quantite": 300, "prixUnitaire": 9.5}]})
+    lid = d.get("/negoce/commandes/" + cmd["id"])["lignes"][0]["id"]
+    bl = d.post("/negoce/livraisons", {"commandeId": cmd["id"], "dateDocument": jour(8), "lignes": [{"ligneId": lid, "quantite": 200}]})
+    d.post(f"/negoce/livraisons/{bl['id']}/signer")
+    fa = d.post("/negoce/factures", {"commandeId": cmd["id"], "dateDocument": jour(7), "lignes": [{"ligneId": lid, "quantite": 200}]})
+    d.post(f"/negoce/factures/{fa['id']}/signer")
+    achat = d.get("/negoce/factures/" + fa["id"]).get("cession") or {}
+    if achat.get("commandeAchatId"):
+        d.post(f"/negoce/achats/{achat['commandeAchatId']}/paiements", {"date": jour(3), "montant": 1000, "mode": "virement", "reference": "VIR-GROUPE-01"})
+    dire(f"  commande {cmd['numero']}, BL de cession {bl['numero']}, facture de cession {fa['numero']}, achat Africa PT {achat.get('commandeAchatNumero', '?')} payé en partie")
+
+
+# --------------------------------------------------------------------------- production de l'usine (lot 3)
+
+# (ligne, code article, jours d'ancienneté, quantité bonne, rebut)
+DECLARATIONS = [("Ligne hourdis 1", "HOU-16", a, q, r) for a, q, r in ((30, 960, 40), (29, 1010, 25), (28, 940, 60), (24, 990, 30), (23, 1020, 18))] + [
+    ("Ligne bordures et pavés", "BOR-T2", 26, 380, 12), ("Ligne bordures et pavés", "BOR-T2", 25, 400, 9), ("Ligne bordures et pavés", "PAV-8", 22, 310, 14),
+    ("Banc de dalles alvéolées", "DAL-20", 28, 520, 8), ("Banc de dalles alvéolées", "DAL-20", 27, 540, 6), ("Banc de dalles alvéolées", "DAL-20", 26, 500, 11),
+    ("Atelier caissons EPS", "PRT-EPS", 27, 600, 10), ("Atelier caissons EPS", "PRT-EPS", 24, 560, 7),
+    ("Atelier charpente", "CHB-PP", 26, 130, 2), ("Atelier charpente", "CHB-PP", 25, 120, 3)]
+
+
+def production(demo):
+    """Lignes de production, déclarations sur plusieurs jours (quantité bonne et rebut), essais du laboratoire (dont un non conforme), une déclaration annulée."""
+    rp, rq = demo.de(demo.qui("responsable_production")), demo.de(demo.qui("responsable_qualite"))
+    lignes = {l["nom"]: l["id"] for l in rp.get("/negoce/production/lignes")}
+    if "Banc de dalles alvéolées" in lignes:
+        dire("  déjà présente"); return
+    for nom in dict.fromkeys(x[0] for x in DECLARATIONS):
+        if nom not in lignes: rp.post("/negoce/production/lignes", {"nom": nom})
+    lignes = {l["nom"]: l["id"] for l in rp.get("/negoce/production/lignes")}
+    arts = articles_par_code(rp)
+    types = {t["nom"]: t for t in rq.get("/negoce/production/types-essais")}
+    T = lambda debut: next(t for n, t in types.items() if n.startswith(debut))
+    lots, nc = [], None
+    for ligne, code, age, bonne, rebut in DECLARATIONS:
+        x = rp.post("/negoce/production/declarations", {"date": jour(age), "ligneId": lignes[ligne], "articleId": arts[code]["id"], "quantiteBonne": bonne, "quantiteRebut": rebut,
+                                                         "notes": None})
+        lots.append((x["id"], code, age))
+    # Essais : compression à 7 jours et aspect sur chaque lot ; compression à 28 jours sur les plus anciens ; un lot de bordures non conforme.
+    for k, (lid, code, age) in enumerate(lots):
+        P = lambda corps: rq.post(f"/negoce/production/declarations/{lid}/essais", corps)
+        if code == "BOR-T2" and nc is None:
+            P({"typeEssaiId": T("Compression sur éprouvette à 7")["id"], "date": jour(age - 7), "valeur": 21.4, "notes": "Résistance insuffisante : lot bloqué, contre-essai demandé."})
+            nc = lid; continue
+        P({"typeEssaiId": T("Compression sur éprouvette à 7")["id"], "date": jour(age - 7), "valeur": round(27.5 + (k % 5) * 1.1, 1)})
+        P({"typeEssaiId": T("Aspect")["id"], "date": jour(age), "conforme": True, "notes": "Aucune fissure ni épaufrure."})
+        if age - 28 >= 0: P({"typeEssaiId": T("Compression sur éprouvette à 28")["id"], "date": jour(age - 28), "valeur": round(37 + (k % 3) * 1.4, 1)})
+        if code == "HOU-16" and k % 2 == 0: P({"typeEssaiId": T("Charge de rupture")["id"], "date": jour(max(age - 28, 0)), "valeur": 2.9})
+    # Une déclaration saisie par erreur, puis annulée (aucun essai saisi dessus).
+    err = rp.post("/negoce/production/declarations", {"date": jour(21), "ligneId": lignes["Ligne hourdis 1"], "articleId": arts["HOU-16"]["id"], "quantiteBonne": 9600, "quantiteRebut": 0})
+    rp.post(f"/negoce/production/declarations/{err['id']}/annuler", {"motif": "Erreur de saisie : 960 hourdis et non 9 600"})
+    r = rq.get("/negoce/production/rebut")
+    dire(f"  {len(lignes)} lignes, {len(lots) + 1} déclarations (une annulée), essais sur chaque lot dont un non conforme, taux de rebut annuel {r.get('tauxAnnuel')} %")
+
+
+# --------------------------------------------------------------------------- projets des autres activités (lot 4)
+
+ACTIVITES = [
+    dict(cle="alveolees", libelle="Plateforme logistique Sahel, dalles alvéolées", activite="dalles_alveolees", entite="BBR", client=10, ville="Berrechid",
+         adresse="Zone industrielle Sahel, lot 52", article="DAL-20", type="dallage", description="Entrepôt R+1, planchers en dalles alvéolées de 20 cm.",
+         zones=[("A", 0, 420.0, "Plancher haut RDC", 385), ("A", 1, 400.0, "Plancher haut R+1", 385), ("A", 2, 35.0, "Local technique en toiture", 0)],
+         avancement="fabrication"),
+    dict(cle="reticule", libelle="Immeuble de bureaux Les Orangers, plancher réticulé", activite="plancher_reticule", entite="APT", client=11, ville="Rabat",
+         adresse="Avenue Annakhil, Hay Riad", article="PRT-EPS", type="immeuble", description="Bureaux R+2, planchers réticulés sur caissons EPS, portées de 9 m.",
+         zones=[("B", 1, 520.0, "Plancher haut RDC", 345), ("B", 2, 480.0, "Plancher haut R+1", 345)], avancement="livre"),
+    dict(cle="charpente", libelle="Hangar de stockage Al Baraka, charpente béton", activite="charpente_beton", entite="BBR", client=12, ville="Had Soualem",
+         adresse="Douar Ouled Ali, route de Had Soualem", article="CHB-PP", type="immeuble", description="Hangar agricole de 1 200 m², portiques en poutres préfabriquées.",
+         zones=[("H", 0, 125.0, "Portiques 1 à 6", 940), ("H", 0, 115.0, "Portiques 7 à 12", 940)], avancement="pose"),
+]
+
+
+def trouver_projet(demo, libelle):
+    r = demo.dir.get("/projets?pageSize=5&q=" + urllib.request.quote(libelle))
+    return next((p for p in r["items"] if p["libelle"] == libelle), None)
+
+
+def suivi(demo, pid, qui=None):
+    return (qui or demo.dir).get(f"/projets/{pid}/suivi-activite")
+
+
+def faire_etapes(demo, pid, k, en_charge=None, arret=("fabrication", "livraison", "pose"), nombre=99):
+    """Fait les étapes simples de la zone k, dans l'ordre, par une personne d'une fonction prévue (ou l'ingénieur en charge d'un service),
+    en déposant le document exigé ; s'arrête à la première étape d'une nature d'arrêt ou après `nombre` étapes."""
+    for _ in range(nombre):
+        s = suivi(demo, pid)
+        z = s["zones"][k]
+        cur = next((e for e in z["etapes"] if e.get("courante")), None)
+        if cur is None: return
+        de = next(e for e in s["etapes"] if e["id"] == cur["etapeId"])
+        if de["nature"] in arret: return
+        login = en_charge or demo.qui(de["fonctions"][0])
+        if de.get("documentExige") and not cur.get("documents"):
+            nom = de["documentExige"].lower().replace(" ", "-").replace("'", "")
+            demo.de(login).fichier("etape_zone", cur["etapeZoneId"], f"{nom}-{z['reference']}.pdf", pdf(f"{de['documentExige']} {z['reference']}"), "application/pdf")
+        demo.de(login).post(f"/projets/{pid}/suivi-activite/{cur['etapeZoneId']}/faire", {"remarque": None})
+
+
+def devis_prix_libre(demo, pid, lignes, remise=None):
+    """Devis à prix libre (une ligne par zone) mené jusqu'à la validation : relu, envoyé, signé, validé.
+    lignes : prix ou (unité, quantité, prix) ; remise : (type, valeur, motif)."""
+    adm, cp, sig = demo.de(demo.qui("ingenieur_chef")), demo.de(demo.qui("chef_projet")), demo.de(demo.qui("responsable_administratif"))
+    dv = adm.post("/devis", {"projetId": pid})
+    corps = {"dateDevis": dv["dateDevis"], "dureeValidite": dv["dureeValidite"], "ingenieurId": dv.get("ingenieurId") or demo.users.get(demo.qui("ingenieur_chef")),
+             "remiseM2": 0, "remiseMotif": None, "echeances": dv["echeances"], "modalitesContrat": dv["modalitesContrat"], "lignes": []}
+    for l, x in zip(dv["lignes"], lignes):
+        unite, quantite, prix = x if isinstance(x, tuple) else ("m2", None, x)
+        corps["lignes"].append({"id": l["id"], "surface": l["surface"], "ratioActif": 0, "ratioPassif": 0, "systemes": [], "unite": unite, "quantite": quantite, "prixM2": prix})
+    if remise:
+        t, v, motif = remise
+        corps.update({"remiseType": t, "remiseValeur": v, "remiseMotif": motif})
+    adm.put(f"/devis/{dv['id']}", corps)
+    cp.post(f"/devis/{dv['id']}/relecture", {"valide": True})
+    adm.post(f"/devis/{dv['id']}/envoyer")
+    sig.post(f"/devis/{dv['id']}/signer", {"motDePasse": MDP})
+    cp.post(f"/devis/{dv['id']}/valider")
+    return demo.dir.get(f"/devis/{dv['id']}")
+
+
+def contrat_signe(demo, pid, devis_id, age):
+    ra = demo.de(demo.qui("responsable_administratif"))
+    c = ra.post(f"/projets/{pid}/contrats", {"devisId": devis_id, "dateContrat": jour(age), "lieu": "Casablanca"})
+    ra.post(f"/contrats/{c['id']}/signer", {"motDePasse": MDP})
+    ra.post(f"/contrats/{c['id']}/statut", {"statut": "envoye"})
+    return c
+
+
+def fabriquer(demo, pid, k, article_id, part=1.0):
+    """Étape « fabrication » d'une zone : quantité prévue (la surface), puis lots conformes rattachés, en tout (part=1) ou en partie."""
+    rp = demo.de(demo.qui("responsable_production"))
+    s = suivi(demo, pid, rp)
+    z = s["zones"][k]
+    besoin = z["surface"]
+    rp.put(f"/projets/{pid}/suivi-activite/zones/{z['dalleId']}/besoins", {"articleId": article_id, "quantite": besoin})
+    reste = round(besoin * part, 2)
+    for lot in rp.get(f"/projets/{pid}/suivi-activite/lots-disponibles"):
+        if reste <= 0: break
+        if lot.get("articleId") not in (None, article_id) or lot["disponible"] <= 0: continue
+        q = min(reste, lot["disponible"])
+        rp.post(f"/projets/{pid}/suivi-activite/zones/{z['dalleId']}/lots", {"lotId": lot["id"], "quantite": q})
+        reste = round(reste - q, 2)
+
+
+def activites(demo):
+    """Un projet par activité sur plan : zones, devis à prix libre (une ligne à 0 DH), fabrication par lots, livraison avec cession, pose, contrat et facture."""
+    d = demo.dir
+    arts = articles_par_code(d)
+    # Chaque activité est liée à l'article produit qui la fabrique.
+    v = d.get("/parametres/activites")
+    liens = {a["activite"]: arts[a["article"]]["id"] for a in ACTIVITES if a["article"] in arts}
+    if any(not a.get("articleIds") and a["code"] in liens for a in v["activites"]):
+        # Toute la fiche de chaque activité est renvoyée (case « Prestation de service » comprise) : seuls les articles changent.
+        d.put("/parametres/activites", {"activites": [dict(a, articleIds=sorted(set((a.get("articleIds") or []) + ([liens[a["code"]]] if a["code"] in liens else []))))
+                                                      for a in v["activites"]]})
+    for a in ACTIVITES:
+        if trouver_projet(demo, a["libelle"]):
+            dire(f"  {a['libelle']} : déjà présent"); continue
+        cp = demo.de(demo.qui("chef_projet"))
+        p = cp.post("/projets", {"libelle": a["libelle"], "clientId": demo.client(a["client"]), "entite": a["entite"], "typeConstruction": a["type"], "activite": a["activite"],
+                                 "description": a["description"], "adresse": a["adresse"], "ville": a["ville"], "dateCreation": jour(45), "commercialId": demo.users.get("rim.sqalli")})
+        for bloc, niveau, surface, detail, _ in a["zones"]:
+            cp.post(f"/projets/{p['id']}/dalles", {"bloc": bloc, "immeuble": None, "niveau": niveau, "detail": detail, "surface": surface})
+        cp.post(f"/projets/{p['id']}/equipe", {"fonction": "ingenieur", "userId": demo.users[demo.qui("ingenieur_chef")]})
+        cp.put(f"/projets/{p['id']}/partenaires/bct", {"partenaireId": demo.part["bct"][0]})
+        dv = devis_prix_libre(demo, p["id"], [z[4] for z in a["zones"]])
+        aid = arts[a["article"]]["id"]
+        n = len(a["zones"])
+        etat = []
+        if a["avancement"] == "fabrication":
+            # Zone 1 fabriquée (lots rattachés en totalité), zone 2 en cours de fabrication, zone 3 aux plans d'exécution.
+            faire_etapes(demo, p["id"], 0); fabriquer(demo, p["id"], 0, aid)
+            faire_etapes(demo, p["id"], 1); fabriquer(demo, p["id"], 1, aid, part=0.5)
+            faire_etapes(demo, p["id"], 2, nombre=2)
+        else:
+            contrat_signe(demo, p["id"], dv["id"], 30)
+            for k in range(n): faire_etapes(demo, p["id"], k); fabriquer(demo, p["id"], k, aid)
+            # Livraison : sortie du stock BECOMAR ; projet Africa PT : cession automatique au prix de vente BECOMAR.
+            ra = demo.de(demo.qui("responsable_administratif"))
+            bl = ra.post("/livraisons", {"projetId": p["id"], "dateLivraison": jour(12), "dalleIds": [z["dalleId"] for z in suivi(demo, p["id"])["zones"]]})
+            ra.post(f"/livraisons/{bl['id']}/signer", {"motDePasse": MDP})
+            etat.append(f"BL {bl['numero']}")
+            if a["avancement"] == "pose":
+                chef = demo.qui("chef_chantier")
+                d.post(f"/chantier/projets/{p['id']}/chefs", {"userId": demo.users[chef]})
+                cc = demo.de(chef)
+                for z in [x for x in cc.get("/chantier/zones") if p["id"] in (x.get("projetId"), x.get("id")) or x.get("projetCode") == p["code"]]:
+                    cc.fichier("etape_zone", z["pose"]["etapeZoneId"], f"pv-fin-de-pose-{z['reference']}.pdf", pdf(f"Proces-verbal de fin de pose {z['reference']}"), "application/pdf")
+                    cc.post(f"/chantier/zones/{z['dalleId']}/poser", {"remarque": "Pose conforme, réserves levées."})
+                etat.append("posé")
+            f = ra.post("/factures", {"projetId": p["id"], "type": "livraison", "bonIds": [bl["id"]], "dateFacture": jour(10), "echeance": jour(-20), "modeReglement": "virement"})
+            ra.post(f"/factures/{f['id']}/signer", {"motDePasse": MDP})
+            etat.append(f"facture {f['numero']}")
+            if a["avancement"] == "pose":
+                demo.regler({"projetId": p["id"], "id": f["id"], "totalTTC": f["totalTTC"]}, round(f["totalTTC"] * 0.5, 2), "virement", 4)
+        s = suivi(demo, p["id"])
+        dire(f"  {p['code']}  {a['libelle']} ({a['entite']}) : devis {dv['numero']} {dh(dv['totalTTC'])} TTC ; zones "
+             + ", ".join(f"{z['reference']} {z.get('courante') or 'terminée'}" for z in s["zones"]) + (" ; " + ", ".join(etat) if etat else ""))
+
+
+# --------------------------------------------------------------------------- projets de service (lot 5)
+
+SERVICES = [
+    dict(libelle="Renforcement du parking, Résidence Al Andalous", activite="renforcement", client=13, ville="Casablanca", adresse="Boulevard Ghandi, résidence Al Andalous",
+         description="Renforcement par fibres de carbone des poutres et poteaux du parking en sous-sol.", partenaire=0,
+         zones=[("P", -1, 120.0, "Poutres du sous-sol", ("m2", None, 1450)), ("P", -1, 80.0, "Poteaux du sous-sol", ("ml", 36, 1800)),
+                ("P", -1, 200.0, "Installation et repli de chantier", ("forfait", 1, 18000))],
+         remise=("pourcentage", 10, "Contrat cadre avec le syndic"), avancement="facture", dates=[-5, -3, -1]),
+    dict(libelle="Réparation des fissures, réservoir de Settat", activite="reparation", client=14, ville="Settat", adresse="Route de Casablanca, km 3",
+         description="Injection des fissures et reprise des bétons dégradés de la cuve.", partenaire=0,
+         zones=[("R", 0, 60.0, "Parois intérieures de la cuve", ("m2", None, 950)), ("R", 0, 85.0, "Injection de résine", ("ml", 85, 420)),
+                ("R", 1, 40.0, "Reprise de la coupole", ("u", 6, 3500))],
+         remise=("montant", 2500, "Geste commercial sur la coupole"), avancement="en_cours", dates=[6, 9, 14]),
+    dict(libelle="Inspection structurelle, Hôtel Palmeraie", activite="inspection", client=15, ville="Ouarzazate", adresse="Avenue Mohammed V, quartier Tabounte",
+         description="Diagnostic visuel et sondages avant extension de deux niveaux.", partenaire=1,
+         zones=[("I", 0, 2400.0, "Bâtiment principal", ("forfait", 1, 24000)), ("I", 0, 600.0, "Annexe et piscine", ("h", 16, 650))],
+         remise=None, avancement="visite", dates=[-2, 3]),
+]
+
+
+def services(demo):
+    """Un projet par service : ingénieur en charge, techniciens, sous-traitant, dates prévues, devis par unité avec remise, étapes, bon d'intervention signé et facturé."""
+    d = demo.dir
+    cp = demo.de(demo.qui("chef_projet"))
+    ing = demo.qui("ingenieur")
+    for sv in SERVICES:
+        if trouver_projet(demo, sv["libelle"]):
+            dire(f"  {sv['libelle']} : déjà présent"); continue
+        p = cp.post("/projets", {"libelle": sv["libelle"], "clientId": demo.client(sv["client"]), "entite": "BBR", "typeConstruction": "immeuble", "activite": sv["activite"],
+                                 "description": sv["description"], "adresse": sv["adresse"], "ville": sv["ville"], "dateCreation": jour(25), "commercialId": demo.users.get("agent.commercial")})
+        for bloc, niveau, surface, detail, _ in sv["zones"]:
+            cp.post(f"/projets/{p['id']}/dalles", {"bloc": bloc, "immeuble": None, "niveau": niveau, "detail": detail, "surface": surface})
+        cp.post(f"/projets/{p['id']}/equipe", {"fonction": "ingenieur", "userId": demo.users[ing]})
+        for t in [demo.qui("technicien"), "soufiane.kabbaj"][: 2 if sv["avancement"] != "visite" else 1]:
+            if t in demo.users: cp.post(f"/projets/{p['id']}/equipe", {"fonction": "technicien", "userId": demo.users[t]})
+        cp.put(f"/projets/{p['id']}/partenaires/sous_traitant", {"partenaireId": demo.part["sous_traitant"][sv["partenaire"]]})
+        s = suivi(demo, p["id"])
+        for z, ecart in zip(s["zones"], sv["dates"]):
+            cp.put(f"/projets/{p['id']}/suivi-activite/zones/{z['dalleId']}/date", {"date": jour(-ecart)})
+        dv = devis_prix_libre(demo, p["id"], [z[4] for z in sv["zones"]], sv["remise"])
+        etat = []
+        en_charge = ing
+        if sv["avancement"] == "facture":
+            for k in range(len(s["zones"])): faire_etapes(demo, p["id"], k, en_charge=en_charge)
+            ra = demo.de(demo.qui("responsable_administratif"))
+            bi = ra.post("/interventions/bons", {"projetId": p["id"], "dateLivraison": jour(1), "dalleIds": [z["dalleId"] for z in s["zones"]]})
+            ra.post(f"/livraisons/{bi['id']}/signer", {"motDePasse": MDP})
+            f = ra.post("/factures", {"projetId": p["id"], "type": "livraison", "bonIds": [bi["id"]], "dateFacture": jour(0), "echeance": jour(-30), "modeReglement": "virement"})
+            ra.post(f"/factures/{f['id']}/signer", {"motDePasse": MDP})
+            etat.append(f"BI {bi['numero']} signé, facture {f['numero']}")
+        elif sv["avancement"] == "en_cours":
+            faire_etapes(demo, p["id"], 0, en_charge=en_charge, nombre=2)
+            faire_etapes(demo, p["id"], 1, en_charge=en_charge, nombre=1)
+        else:
+            faire_etapes(demo, p["id"], 0, en_charge=en_charge, nombre=1)
+        s = suivi(demo, p["id"])
+        dire(f"  {p['code']}  {sv['libelle']} : devis {dv['numero']} {dh(dv['totalTTC'])} TTC"
+             + (f" (remise {sv['remise'][0]} {sv['remise'][1]})" if sv["remise"] else "") + " ; zones "
+             + ", ".join(f"{z['reference']} {z.get('courante') or 'terminée'}" for z in s["zones"]) + (" ; " + ", ".join(etat) if etat else ""))
+
+
+# --------------------------------------------------------------------------- pré-exécution et compte limité
+
+def pre_execution(demo):
+    """Pré-exécution d'un projet de post-tension au devis validé : chiffrage refait sur les plans d'étude, puis validé."""
+    p = trouver_projet(demo, "Résidence Al Massira")
+    if p is None: dire("  projet Résidence Al Massira absent"); return
+    ic = demo.de(demo.qui("ingenieur_chef"))
+    base = f"/pre-execution/projet/{p['id']}"
+    if ic.get(base).get("existe"): dire("  déjà présente"); return
+    pe = ic.post(base)
+    lignes = [{"id": l["dalleId"], "surface": l["surface"], "ratioActif": round(3.9 + 0.15 * k, 2), "ratioPassif": round(8 + 0.4 * k, 2),
+               "systemes": [{"torons": 4, "ancrages": 2 * (22 + 2 * k), "gaine": round(l["surface"] * 0.92, 1)}, {"torons": 7, "ancrages": 18, "gaine": round(l["surface"] * 0.3, 1)}]}
+              for k, l in enumerate(pe["lignes"])]
+    pe = ic.put(base, {"lignes": lignes})
+    ic.post(base + "/valider")
+    dire(f"  {p['code']} : pré-exécution validée, {len(lignes)} dalles, {dh(pe.get('totalHT') or 0)} HT")
+
+
+def compte_limite(demo):
+    """Le compte admin.becomar est limité à BECOMAR : contrôle rapide de ce qu'il voit."""
+    if "admin.becomar" not in demo.users: dire("  compte admin.becomar absent"); return
+    s = demo.de("admin.becomar")
+    vus = s.get("/projets?pageSize=100")
+    entites = sorted({x["entite"] for x in vus["items"]})
+    dire(f"  admin.becomar : {vus['total']} projets visibles, société(s) {', '.join(entites) or 'aucune'}")
+
+
+# --------------------------------------------------------------------------- récapitulatif
+
+def nombre(s, chemin):
+    try:
+        r = s.get(chemin)
+    except Erreur:
+        return "?"
+    if isinstance(r, list): return len(r)
+    if isinstance(r, dict):
+        for k in ("total", "items", "articles", "regions", "declarations"):
+            if k in r: return r[k] if isinstance(r[k], int) else len(r[k])
+    return "?"
+
+
+def recapitulatif(demo):
+    d = demo.dir
+    demo.charger_utilisateurs()
+    lignes = [("Comptes", f"{len(demo.users)} comptes, {len(set(demo.fonction_de.values()))} fonctions représentées")]
+    acts = [a["code"] for a in d.get("/parametres/activites")["activites"]]
+    lignes.append(("Projets", ", ".join(f"{a} {nombre(d, f'/projets?activite={a}&pageSize=1')}" for a in acts)))
+    lignes.append(("Devis et facturation", f"devis {nombre(d, '/devis?pageSize=1')}, bons {nombre(d, '/livraisons')}, factures {nombre(d, '/factures')}"))
+    lignes.append(("Régions", f"{nombre(d, '/chantier/regions')} régions"))
+    sous = {e: d.get(f"/negoce/stock?entite={e}")["sousSeuil"] for e in ("APT", "BBR")}
+    lignes.append(("Négoce", f"articles {nombre(d, '/negoce/articles')}, devis {nombre(d, '/negoce/devis')}, commandes {nombre(d, '/negoce/commandes')}, "
+                             f"BL {nombre(d, '/negoce/livraisons')}, factures {nombre(d, '/negoce/factures')}, avoirs {nombre(d, '/negoce/avoirs')}, "
+                             f"encaissements {nombre(d, '/negoce/encaissements')}, achats {nombre(d, '/negoce/achats')}, groupes {nombre(d, '/negoce/groupes')}, "
+                             f"sous le seuil APT {sous['APT']} / BBR {sous['BBR']}"))
+    pt = {e: next((a for a in d.get(f"/logistique/stock?entite={e}")["articles"] if a["code"] == "toron"), {}) for e in ("APT", "BBR")}
+    lignes.append(("Stock de post-tension", ", ".join(f"toron {e} {pt[e].get('restant')} t ({pt[e].get('metres')} m)" for e in pt)))
+    decl = d.get("/negoce/production/declarations")
+    decl = decl.get("items", decl) if isinstance(decl, dict) else decl
+    lignes.append(("Production", f"{len(decl)} déclarations ({sum(1 for x in decl if x.get('annule'))} annulée), lots : "
+                                 + ", ".join(f"{k} {v}" for k, v in sorted({x.get('statutLot'): sum(1 for y in decl if y.get('statutLot') == x.get('statutLot')) for x in decl if not x.get('annule')}.items(), key=str))))
+    lignes.append(("Interventions", f"{nombre(d, '/interventions')} zones de service planifiées"))
+    for titre, texte in lignes: dire(f"  {titre:<24}{texte}")
+
+
+def partie(titre, fn, *a):
+    dire(titre)
+    fn(*a)
 
 
 def main():
@@ -641,13 +1254,22 @@ def main():
         demo = Demo()
     except Exception as e:
         sys.exit(f"Connexion impossible à {API} avec le compte directeur : {e}")
+    demo.referentiels()
     if demo.dir.get("/projets?q=" + urllib.request.quote(PROJETS[0]["libelle"]))["total"] > 0:
-        # Les projets existent (passage précédent, même interrompu) : on ne les recrée pas, mais la partie négoce se complète seule.
-        dire("Les projets de démonstration sont déjà présents : seul le négoce est complété s'il manque.")
-        dire("Ventes directes, achats et stock"); negoce(demo)
-        sys.exit(0)
-    demo.lancer()
-    suite(demo)
+        # Les projets existent (passage précédent, même interrompu) : on ne les recrée pas ; les autres parties se complètent seules.
+        dire("Projets de post-tension : déjà présents, non recréés.")
+    else:
+        demo.lancer()
+        suite(demo)
+    partie("Ventes directes, achats et stock", negoce, demo)
+    partie("Négoce par entité", negoce_entites, demo)
+    partie("Ventes entre sociétés", cessions, demo)
+    partie("Production de l'usine", production, demo)
+    partie("Projets des autres activités", activites, demo)
+    partie("Projets de service", services, demo)
+    partie("Pré-exécution", pre_execution, demo)
+    partie("Compte limité à une société", compte_limite, demo)
+    partie("Récapitulatif", recapitulatif, demo)
     dire("Terminé. Connexion : directeur, ou tout autre compte, avec le mot de passe de démonstration.")
 
 

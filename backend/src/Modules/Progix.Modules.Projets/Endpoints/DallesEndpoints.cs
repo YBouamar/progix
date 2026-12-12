@@ -120,11 +120,14 @@ public static class DallesEndpoints
             if (projet.Bloque) return ProjetsEndpoints.Conflit("Ce projet est bloqué : ses dalles ne se modifient plus.");
             var ref_ = $"{projet.Code}-{d.Suffixe}";
             var motif = SuppressionDalle.Refus(d) ?? await MotifDependance(db, did, ct);
+            // Zone d'un projet hors post-tension : elle ne se supprime plus dès qu'une étape de son activité est faite.
+            if (motif is null && await db.EtapesZone.AnyAsync(l => l.DalleId == did && l.FaitLe != null, ct)) motif = "une étape de son activité est déjà faite";
             if (motif is null)
                 foreach (var u in usages)
                     if (await u.UsageAsync(did, ct) is { } m) { motif = m; break; }
             if (motif is not null) return ProjetsEndpoints.Conflit(SuppressionDalle.Message(ref_, motif));
             foreach (var u in usages) await u.RetirerAsync(did, user.Identity?.Name ?? "", ct);
+            db.EtapesZone.RemoveRange(db.EtapesZone.Where(l => l.DalleId == did));
             db.Dalles.Remove(d);
             await db.SaveChangesAsync(ct);
             logs.CreateLogger("Dalles").LogInformation("Dalle {Reference} supprimée par {Utilisateur}", ref_, user.Identity?.Name);

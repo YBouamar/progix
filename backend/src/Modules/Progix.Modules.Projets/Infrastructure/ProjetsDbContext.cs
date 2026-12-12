@@ -21,6 +21,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<TypeConstructionParam> TypesConstruction => Set<TypeConstructionParam>();
     public DbSet<Activite> Activites => Set<Activite>();
     public DbSet<EtapeActivite> EtapesActivite => Set<EtapeActivite>();
+    public DbSet<EtapeZone> EtapesZone => Set<EtapeZone>();
     public DbSet<CommandeUsine> CommandesUsine => Set<CommandeUsine>();
     public DbSet<FicheInjection> FichesInjection => Set<FicheInjection>();
     public DbSet<FicheAutoControle> FichesAutoControle => Set<FicheAutoControle>();
@@ -160,6 +161,14 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(x => x.Libelle).HasMaxLength(100);
             b.Property(x => x.Nature).HasMaxLength(20);
             b.Property(x => x.DocumentExige).HasMaxLength(120);
+        });
+        builder.Entity<EtapeZone>(b =>
+        {
+            b.ToTable("etapes_zone");
+            b.Ignore(x => x.Fait);
+            b.Property(x => x.FaitPar).HasMaxLength(200);
+            b.Property(x => x.Remarque).HasMaxLength(1000);
+            b.HasIndex(x => new { x.DalleId, x.EtapeActiviteId }).IsUnique();
         });
         builder.Entity<TypeConstructionParam>(b =>
         {

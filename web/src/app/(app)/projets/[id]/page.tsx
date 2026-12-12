@@ -31,13 +31,16 @@ import { LivraisonsFacturesProjet } from "./livraisons";
 import { ParcoursProjet, type PreExecutionResume, type DevisResume } from "./parcours";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
 import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
+import { sectionsMasquees } from "@/lib/sections-projet";
+import { ZonesActivite } from "./zones";
 
 type Action = "bloquer" | "supprimer";
 /** Une dalle est réalisée à la fin de ses 11 étapes. */
 const NB_ETAPES = 11;
 /** Une dalle est coulée à la fin de l'étape 7 (coulage du béton). */
 const ETAPE_COULAGE = 7;
-type Avancement = { nb: number; surface: number; realisees: number; etapes: number; coulees: number };
+/** Avancement des dalles (post-tension, 11 étapes) ou des zones (autres activités, étapes de l'activité : `total`). */
+type Avancement = { nb: number; surface: number; realisees: number; etapes: number; coulees: number; total?: number };
 
 export default function ProjetFiche({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -47,7 +50,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const direction = peutSupprimerEngage(user);
   // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
   // le sommaire du panneau de navigation (écrans larges) ou le sélecteur (téléphone) la change.
-  const sections = sectionsProjet(user);
+  const [masquees, setMasquees] = useState<string[]>([]);
+  const sections = sectionsProjet(user, masquees);
   const [onglet, ouvrir] = useSectionOuverte(sections);
   const [choixSection, setChoixSection] = useState(false);
   const { definir } = useProjetCourant();
@@ -86,24 +90,33 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     definir({
       id: p.id, code: p.code, libelle: p.libelle,
       alertes: devisSansPdf > 0 ? { devis: `${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client` } : {},
-      compteurs: avancement && avancement.nb > 0 ? { execution: `${avancement.realisees}/${avancement.nb}` } : {},
+      compteurs: avancement && avancement.nb > 0 ? { execution: `${avancement.realisees}/${avancement.nb}` } : {}, masquees,
     });
-  }, [p, devisSansPdf, avancement, definir]);
+  }, [p, devisSansPdf, avancement, masquees, definir]);
   useEffect(() => () => definir(null), [definir]);
 
   const charger = useCallback(() => {
-    api<ProjetDetail>(`/projets/${id}`).then(setP)
-      .catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Projet introuvable." : "Chargement impossible."));
-    // Avancement du chantier, relu après chaque action de suivi.
-    api<{ dalles: { id: string; surface: number; etapesFaites: number }[] }>(`/projets/${id}/dalles`)
-      .then((r) => (setDallesIds(r.dalles.map((d) => d.id)), r))
-      .then((r) => setAvancement({
-        nb: r.dalles.length, surface: r.dalles.reduce((s, d) => s + d.surface, 0),
-        realisees: r.dalles.filter((d) => d.etapesFaites >= NB_ETAPES).length,
-        etapes: r.dalles.reduce((s, d) => s + Math.min(d.etapesFaites, NB_ETAPES), 0),
-        coulees: r.dalles.filter((d) => d.etapesFaites >= ETAPE_COULAGE).length,
-      }))
-      .catch(() => setAvancement(null));
+    // Avancement du chantier, relu après chaque action de suivi : 11 étapes par dalle en post-tension, étapes de l'activité par zone sinon.
+    api<ProjetDetail>(`/projets/${id}`).then((projet) => {
+      setP(projet);
+      setMasquees(sectionsMasquees(projet.activite));
+      const dalles = api<{ dalles: { id: string; surface: number; etapesFaites: number }[] }>(`/projets/${id}/dalles`)
+        .then((r) => (setDallesIds(r.dalles.map((d) => d.id)), r));
+      if (projet.activite === POST_TENSION)
+        dalles.then((r) => setAvancement({
+          nb: r.dalles.length, surface: r.dalles.reduce((s, d) => s + d.surface, 0),
+          realisees: r.dalles.filter((d) => d.etapesFaites >= NB_ETAPES).length,
+          etapes: r.dalles.reduce((s, d) => s + Math.min(d.etapesFaites, NB_ETAPES), 0),
+          coulees: r.dalles.filter((d) => d.etapesFaites >= ETAPE_COULAGE).length,
+        })).catch(() => setAvancement(null));
+      else
+        api<{ zones: { surface: number; faites: number; total: number; courante: string | null }[] }>(`/projets/${id}/suivi-activite`)
+          .then((r) => setAvancement({
+            nb: r.zones.length, surface: r.zones.reduce((s, z) => s + z.surface, 0),
+            realisees: r.zones.filter((z) => !z.courante).length, etapes: r.zones.reduce((s, z) => s + z.faites, 0),
+            coulees: r.zones.filter((z) => z.faites > 0).length, total: r.zones.reduce((s, z) => s + z.total, 0),
+          })).catch(() => setAvancement(null));
+    }).catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Projet introuvable." : "Chargement impossible."));
   }, [id]);
 
   useEffect(() => { charger(); api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, [charger]);
@@ -175,29 +188,32 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           )}
         </div>
 
-        <ParcoursProjet devis={devis} preExecution={preExecution} avancement={avancement} voitDevis={voitDevis} />
+        <ParcoursProjet devis={devis} preExecution={preExecution} avancement={avancement} voitDevis={voitDevis} activite={p.activite !== POST_TENSION ? libelleActivite(activites, p.activite) : undefined} />
 
         {erreur && !action && <div role="alert" className="mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
         {avancement && avancement.nb > 0 && (() => {
-          const part = avancement.etapes / (avancement.nb * NB_ETAPES) * 100;
+          const total = avancement.total ?? avancement.nb * NB_ETAPES;
+          const part = total > 0 ? avancement.etapes / total * 100 : 0;
           return (
             <div className="mt-5 grid grid-cols-3 items-end gap-x-4 gap-y-4 border-t border-bordure pt-4 md:flex md:flex-wrap md:gap-x-10">
-              {([["Dalles", String(avancement.nb)], ["Surface", formatSurface(avancement.surface)], ["Dalles réalisées", `${avancement.realisees} sur ${avancement.nb}`]] as [string, string][]).map(([k, v]) => (
+              {(p.activite !== POST_TENSION
+                ? [["Zones", String(avancement.nb)], ["Surface", formatSurface(avancement.surface)], ["Zones terminées", `${avancement.realisees} sur ${avancement.nb}`]]
+                : [["Dalles", String(avancement.nb)], ["Surface", formatSurface(avancement.surface)], ["Dalles réalisées", `${avancement.realisees} sur ${avancement.nb}`]] as [string, string][]).map(([k, v]) => (
                 <div key={k}>
                   <div className="text-[12px] font-semibold text-attenue">{k}</div>
                   <div className="font-display text-[17px] font-bold">{v}</div>
                 </div>
               ))}
-              <button type="button" onClick={() => ouvrir("execution")} title="Ouvrir l'exécution" className="cursor-pointer text-left max-md:col-span-3 md:min-w-[220px] md:flex-1">
+              {<button type="button" onClick={() => ouvrir("execution")} title="Ouvrir l'exécution" className="cursor-pointer text-left max-md:col-span-3 md:min-w-[220px] md:flex-1">
                 <div className="flex items-baseline justify-between gap-3 text-[12px] font-semibold text-attenue">
                   <span>Avancement du chantier</span>
-                  <span className="font-display text-[13px] text-texte">{avancement.etapes} étape{avancement.etapes > 1 ? "s" : ""} sur {avancement.nb * NB_ETAPES}</span>
+                  <span className="font-display text-[13px] text-texte">{avancement.etapes} étape{avancement.etapes > 1 ? "s" : ""} sur {total}</span>
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutre-fond" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part)} aria-label="Avancement du chantier">
                   <div className={cn("h-full rounded-full", part >= 100 ? "bg-vert-texte" : "bg-marine")} style={{ width: `${part}%` }} />
                 </div>
-              </button>
+              </button>}
             </div>
           );
         })()}
@@ -278,7 +294,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "devis" && <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
       {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime} onChange={chargerDevisSansPdf} />}
-      {onglet === "execution" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
+      {onglet === "execution" && p.activite !== POST_TENSION && <ZonesActivite key={`zones-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} />}
+      {onglet === "execution" && p.activite === POST_TENSION && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
         extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
       {onglet === "contrat" && (
         <>

@@ -104,3 +104,46 @@ public static class Activites
         return code;
     }
 }
+
+/// <summary>
+/// Avancement d'une zone (dalle) d'un projet hors post-tension dans une étape de son activité. La ligne existe dès que la zone voit l'étape :
+/// elle porte les fichiers du document exigé (contexte « etape_zone ») avant même que l'étape soit faite.
+/// </summary>
+public class EtapeZone : Entity
+{
+    public Guid DalleId { get; set; }
+    public Guid EtapeActiviteId { get; set; }
+    public string? FaitPar { get; set; }
+    public DateTime? FaitLe { get; set; }
+    public string? Remarque { get; set; }
+    public bool Fait => FaitLe is not null;
+}
+
+/// <summary>Règles du suivi d'une zone dans les étapes de son activité, testables sans base.</summary>
+public static class SuiviActivite
+{
+    /// <summary>Prochaine étape d'une zone : la première étape active, dans l'ordre, qui n'est pas faite ; null quand tout est fait.</summary>
+    public static EtapeActivite? Prochaine(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>
+        etapes.Where(e => e.Actif).OrderBy(e => e.Ordre).FirstOrDefault(e => !faites.Contains(e.Id));
+
+    /// <summary>La fonction de la personne réalise l'étape si l'étape la nomme ; le chef de projet et l'accès complet (directeur) le peuvent toujours.</summary>
+    public static bool PeutRealiser(EtapeActivite etape, string? fonction, bool accesComplet) =>
+        accesComplet || fonction == Roles.ChefProjet || (fonction is not null && etape.Fonctions.Contains(fonction));
+
+    /// <summary>Motif de refus de la réalisation d'une étape par une personne, ou null.</summary>
+    public static string? Refus(EtapeActivite etape, EtapeActivite? prochaine, bool peut, int documents)
+    {
+        if (prochaine is null) return "Toutes les étapes de cette zone sont faites.";
+        if (prochaine.Id != etape.Id) return $"Les étapes se font dans l'ordre : réalisez d'abord « {prochaine.Libelle} ».";
+        if (!peut) return $"Votre fonction ne réalise pas l'étape « {etape.Libelle} ».";
+        if (etape.Nature == NaturesEtape.Fabrication) return $"« {etape.Libelle} » se fait en rattachant des lots de production à la zone (étape suivante du lot 4, pas encore disponible).";
+        if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait par le bon de livraison (étape suivante du lot 4, pas encore disponible).";
+        if (etape.Nature == NaturesEtape.Pose) return $"« {etape.Libelle} » se fait par le procès-verbal de fin de pose du chef de chantier (étape suivante du lot 4, pas encore disponible).";
+        if (etape.DocumentExige is { } doc && documents == 0) return $"Déposez d'abord le document exigé : {doc}.";
+        return null;
+    }
+
+    /// <summary>Étape à défaire : la dernière faite dans l'ordre des étapes actives ; les étapes se défont à rebours.</summary>
+    public static EtapeActivite? Derniere(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>
+        etapes.Where(e => e.Actif && faites.Contains(e.Id)).OrderBy(e => e.Ordre).LastOrDefault();
+}

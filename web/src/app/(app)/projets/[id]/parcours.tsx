@@ -11,12 +11,16 @@ type Phase = { nom: string; detail: string; etat: Etat };
  * Parcours du projet, toujours visible sous son titre : devis, pré-exécution, exécution, réception.
  * Le trait reprend le tracé d'un câble de précontrainte ; il est plein jusqu'à la phase en cours.
  */
-export function ParcoursProjet({ devis, preExecution, avancement, voitDevis }: {
+export function ParcoursProjet({ devis, preExecution, avancement, voitDevis, activite }: {
   devis: DevisResume[] | null; preExecution?: PreExecutionResume | null; voitDevis: boolean;
   avancement: { nb: number; realisees: number; etapes: number; coulees: number } | null;
+  /** Libellé de l'activité hors post-tension : pas de pré-exécution, et l'avancement se compte en zones. */
+  activite?: string;
 }) {
-  // La pré-exécution est chiffrée : elle ne paraît qu'aux fonctions qui voient les devis.
-  const phases: Phase[] = [phaseDevis(devis, voitDevis), ...(voitDevis ? [phasePreExecution(preExecution, devis)] : []), phaseExecution(avancement), phaseReception(avancement)];
+  // La pré-exécution est chiffrée : elle ne paraît qu'aux fonctions qui voient les devis, et seulement en post-tension.
+  const phases: Phase[] = activite
+    ? [phaseDevis(devis, voitDevis), phaseZones(avancement), phaseFinZones(avancement)]
+    : [phaseDevis(devis, voitDevis), ...(voitDevis ? [phasePreExecution(preExecution, devis)] : []), phaseExecution(avancement), phaseReception(avancement)];
   // Le trait est plein jusqu'à la dernière phase commencée.
   const derniere = phases.reduce((d, p, i) => (p.etat !== "avenir" ? i : d), -1);
   const n = phases.length;
@@ -73,6 +77,21 @@ function phaseExecution(a: { nb: number; realisees: number; etapes: number; coul
   if (a.etapes === 0) return { nom: "Exécution", detail: `${a.nb} dalle${a.nb > 1 ? "s" : ""} à réaliser`, etat: "avenir" };
   if (a.realisees === a.nb) return { nom: "Exécution", detail: `${a.nb} dalle${a.nb > 1 ? "s" : ""} réalisée${a.nb > 1 ? "s" : ""}`, etat: "fait" };
   return { nom: "Exécution", detail: `${a.coulees} dalle${a.coulees > 1 ? "s" : ""} coulée${a.coulees > 1 ? "s" : ""} sur ${a.nb}`, etat: "encours" };
+}
+
+/** Autres activités : zones commencées (au moins une étape faite) et zones terminées (toutes leurs étapes). */
+function phaseZones(a: { nb: number; realisees: number; etapes: number; coulees: number } | null): Phase {
+  const z = (n: number) => `${n} zone${n > 1 ? "s" : ""}`;
+  if (!a || a.nb === 0) return { nom: "Exécution", detail: "Aucune zone", etat: "avenir" };
+  if (a.etapes === 0) return { nom: "Exécution", detail: `${z(a.nb)} à réaliser`, etat: "avenir" };
+  if (a.realisees === a.nb) return { nom: "Exécution", detail: `${z(a.nb)} terminée${a.nb > 1 ? "s" : ""}`, etat: "fait" };
+  return { nom: "Exécution", detail: `${a.coulees} commencée${a.coulees > 1 ? "s" : ""} sur ${a.nb}`, etat: "encours" };
+}
+
+function phaseFinZones(a: { nb: number; realisees: number } | null): Phase {
+  if (!a || a.nb === 0 || a.realisees === 0) return { nom: "Fin des travaux", detail: "Aucune zone terminée", etat: "avenir" };
+  if (a.realisees === a.nb) return { nom: "Fin des travaux", detail: "Toutes les zones terminées", etat: "fait" };
+  return { nom: "Fin des travaux", detail: `${a.realisees} zone${a.realisees > 1 ? "s" : ""} terminée${a.realisees > 1 ? "s" : ""} sur ${a.nb}`, etat: "encours" };
 }
 
 function phaseReception(a: { nb: number; realisees: number } | null): Phase {

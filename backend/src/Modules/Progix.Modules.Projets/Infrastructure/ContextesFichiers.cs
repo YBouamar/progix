@@ -36,6 +36,27 @@ public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
     }
 }
 
+/// <summary>
+/// Document exigé par une étape d'activité (projets hors post-tension), déposé sur la zone avant de faire l'étape : ouvert à tous,
+/// figé une fois l'étape faite.
+/// </summary>
+public class FichiersEtapeZone(ProjetsDbContext db) : IContexteFichiers
+{
+    public const string Nom = "etape_zone";
+    public string Contexte => Nom;
+    public IReadOnlyList<string> Categories => [];
+    public bool PeutDeposer(ClaimsPrincipal user) => true;
+
+    public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
+    {
+        var ez = await db.EtapesZone.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
+        if (ez is null) return "Étape de zone introuvable.";
+        if (ez.FaitLe is not null) return "L'étape est faite : défaites-la pour changer ses documents.";
+        var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId, ct);
+        return await db.Projets.AnyAsync(p => p.Id == dalle.ProjetId && p.Supprime, ct) ? "Un projet supprimé est en lecture seule." : null;
+    }
+}
+
 /// <summary>Plans d'exécution : réservés aux dessinateurs et à leur chef, sur la dernière version de la dalle.</summary>
 public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
 {

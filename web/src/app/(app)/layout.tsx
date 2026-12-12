@@ -265,7 +265,7 @@ function PagesEspace({ espace, actif, aTraiter, sansTitre }: { espace: Espace; a
 /** Sommaire de la fiche projet : ses sections en colonne, à la place des onglets. */
 function SommaireProjet({ user }: { user: User }) {
   const { projet } = useProjetCourant();
-  const sections = sectionsProjet(user);
+  const sections = sectionsProjet(user, projet?.masquees);
   const [courante] = useSectionOuverte(sections);
   const groupes = [...new Set(sections.map((s) => s.groupe))];
   return (

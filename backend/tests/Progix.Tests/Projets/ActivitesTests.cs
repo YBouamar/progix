@@ -49,3 +49,53 @@ public class ActivitesTests
         Assert.Equal(Droits.Suppression, Droits.Origine(Roles.ChefProjet).Niveau(Droits.Activites));
     }
 }
+
+/// <summary>Lot 4 BECOMAR, étape 2 : suivi d'une zone dans les étapes de son activité.</summary>
+public class SuiviActiviteTests
+{
+    private static List<EtapeActivite> Etapes() => Activites.EtapesDepart.Select((e, i) => new EtapeActivite
+    {
+        Ordre = i, Libelle = e.Libelle, Nature = e.Nature, Fonctions = [.. e.Fonctions], DocumentExige = e.Document,
+    }).ToList();
+
+    [Fact]
+    public void La_prochaine_etape_est_la_premiere_active_non_faite()
+    {
+        var e = Etapes();
+        Assert.Equal("Étude", SuiviActivite.Prochaine(e, new HashSet<Guid>())!.Libelle);
+        e[1].Actif = false;
+        Assert.Equal("Plans d'exécution", SuiviActivite.Prochaine(e, new HashSet<Guid> { e[0].Id })!.Libelle);
+        Assert.Null(SuiviActivite.Prochaine(e, e.Select(x => x.Id).ToHashSet()));
+    }
+
+    [Fact]
+    public void Qui_realise_une_etape()
+    {
+        var etude = Etapes()[0];
+        Assert.True(SuiviActivite.PeutRealiser(etude, Roles.Ingenieur, false));
+        Assert.True(SuiviActivite.PeutRealiser(etude, Roles.ChefProjet, false));
+        Assert.True(SuiviActivite.PeutRealiser(etude, Roles.Dessinateur, accesComplet: true));
+        Assert.False(SuiviActivite.PeutRealiser(etude, Roles.Dessinateur, false));
+    }
+
+    [Fact]
+    public void Les_refus_suivent_l_ordre_la_fonction_le_document_et_la_nature()
+    {
+        var e = Etapes();
+        Assert.Contains("dans l'ordre", SuiviActivite.Refus(e[1], e[0], true, 1));
+        Assert.Contains("Votre fonction", SuiviActivite.Refus(e[0], e[0], false, 0));
+        Assert.Null(SuiviActivite.Refus(e[0], e[0], true, 0));
+        Assert.Contains("Avis du bureau de contrôle", SuiviActivite.Refus(e[1], e[1], true, 0));
+        Assert.Null(SuiviActivite.Refus(e[1], e[1], true, 1));
+        Assert.Contains("lots de production", SuiviActivite.Refus(e[3], e[3], true, 0));
+        Assert.Contains("Toutes les étapes", SuiviActivite.Refus(e[0], null, true, 0));
+    }
+
+    [Fact]
+    public void Les_etapes_se_defont_a_rebours()
+    {
+        var e = Etapes();
+        Assert.Equal(e[1].Id, SuiviActivite.Derniere(e, new HashSet<Guid> { e[0].Id, e[1].Id })!.Id);
+        Assert.Null(SuiviActivite.Derniere(e, new HashSet<Guid>()));
+    }
+}

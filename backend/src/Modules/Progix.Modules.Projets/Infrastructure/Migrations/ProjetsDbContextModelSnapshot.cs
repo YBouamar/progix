@@ -559,6 +559,43 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("etape_traces", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeZone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EtapeActiviteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("FaitLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FaitPar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Remarque")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DalleId", "EtapeActiviteId")
+                        .IsUnique();
+
+                    b.ToTable("etapes_zone", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.FicheAutoControle", b =>
                 {
                     b.Property<Guid>("Id")

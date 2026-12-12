@@ -7,8 +7,11 @@ import { peut, peutEcrire, peutLire, voitMontants, type User } from "@/lib/auth"
 export type SectionProjet = { code: string; label: string; groupe: "Projet" | "Phases" | "Gestion" | "Partage" };
 
 
-/** Sections de la fiche projet que la fonction peut consulter, dans l'ordre du sommaire. */
-export function sectionsProjet(user: User | null): SectionProjet[] {
+/**
+ * Sections de la fiche projet que la fonction peut consulter, dans l'ordre du sommaire.
+ * `masquees` retire celles qui n'ont pas de sens pour le projet ouvert (pré-exécution hors post-tension).
+ */
+export function sectionsProjet(user: User | null, masquees: string[] = []): SectionProjet[] {
   const montants = voitMontants(user);
   const depenses = peutEcrire(user, "depenses");
   return ([
@@ -24,7 +27,7 @@ export function sectionsProjet(user: User | null): SectionProjet[] {
     ["documents", "Documents", "Partage", true],
     ["messagerie", "Messagerie", "Partage", true],
   ] as [string, string, SectionProjet["groupe"], boolean][])
-    .filter((s) => s[3]).map(([code, label, groupe]) => ({ code, label, groupe }));
+    .filter((s) => s[3] && !masquees.includes(s[0])).map(([code, label, groupe]) => ({ code, label, groupe }));
 }
 
 /** Anciens codes d'onglets, encore présents dans des liens : ils ouvrent la section qui les remplace. */
@@ -50,7 +53,10 @@ export function useSectionOuverte(sections: SectionProjet[]): [string, (code: st
 }
 
 /** Projet ouvert, partagé entre la fiche et le sommaire du panneau de navigation. */
-export type ProjetCourant = { id: string; code: string; libelle: string; alertes: Record<string, string>; compteurs: Record<string, string> };
+export type ProjetCourant = { id: string; code: string; libelle: string; alertes: Record<string, string>; compteurs: Record<string, string>; masquees?: string[] };
+
+/** Sections sans objet pour une activité hors post-tension : la pré-exécution chiffre les données ADAPT de la post-tension. */
+export const sectionsMasquees = (activite: string | undefined) => (activite && activite !== "post_tension" ? ["preexecution"] : []);
 
 const Contexte = createContext<{ projet: ProjetCourant | null; definir: (p: ProjetCourant | null) => void }>({ projet: null, definir: () => undefined });
 

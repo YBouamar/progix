@@ -13,7 +13,7 @@ public class PartenairesModule : IModule
     public string Name => "Partenaires";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IPartenairesLookup, PartenairesLookup>().AddDbContext<PartenairesDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
+        services.AddScoped<IPartenairesLookup, PartenairesLookup>().AddScoped<IFichesGroupe, FichesGroupePartenaires>().AddDbContext<PartenairesDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", PartenairesDbContext.Schema)));
 

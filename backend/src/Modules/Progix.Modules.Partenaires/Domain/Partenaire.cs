@@ -65,6 +65,9 @@ public class Partenaire : Entity
     public DateOnly? AttestationExpiration { get; set; }
 
     public bool Archive { get; set; }
+
+    /// <summary>Code de l'entité du groupe que représente cette fiche (cession entre sociétés) : son identité suit le Paramétrage.</summary>
+    public string? EntiteGroupe { get; set; }
     public List<Contact> Contacts { get; set; } = [];
 
     public string NomAffiche => Nature != Natures.Physique

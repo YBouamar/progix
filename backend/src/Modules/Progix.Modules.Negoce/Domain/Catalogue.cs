@@ -67,6 +67,9 @@ public class Fournisseur : Entity
     public string? Ice { get; set; }
     public string? Notes { get; set; }
     public bool Actif { get; set; } = true;
+
+    /// <summary>Code de l'entité du groupe que représente cette fiche (cession entre sociétés) : son identité suit le Paramétrage.</summary>
+    public string? EntiteGroupe { get; set; }
 }
 
 /// <summary>TVA des ventes directes et des achats : 20 % partout, sauf client exonéré.</summary>

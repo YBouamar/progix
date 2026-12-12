@@ -33,7 +33,7 @@ public static class FournisseursEndpoints
                 var siennes = commandes.Where(c => c.FournisseurId == f.Id).ToList();
                 return new
                 {
-                    id = f.Id, nom = f.Nom, contact = f.Contact, telephone = f.Telephone, email = f.Email, ville = f.Ville, actif = f.Actif,
+                    id = f.Id, nom = f.Nom, contact = f.Contact, telephone = f.Telephone, email = f.Email, ville = f.Ville, actif = f.Actif, entiteGroupe = f.EntiteGroupe,
                     commandes = siennes.Count, enCours = siennes.Count(c => c.Etat != EtatsAchat.Recue), reste = voitReste ? siennes.Sum(c => c.ResteAPayer) : (decimal?)null,
                 };
             }));
@@ -47,7 +47,7 @@ public static class FournisseursEndpoints
             var voitMontants = await droits.NiveauAsync(user, Droits.NegocePaiementsFournisseurs) >= Droits.Consultation && await droits.VoitPrixAchatAsync(user);
             return Results.Ok(new
             {
-                id = f.Id, nom = f.Nom, contact = f.Contact, telephone = f.Telephone, email = f.Email, adresse = f.Adresse, ville = f.Ville, ice = f.Ice, notes = f.Notes, actif = f.Actif,
+                id = f.Id, nom = f.Nom, contact = f.Contact, telephone = f.Telephone, email = f.Email, adresse = f.Adresse, ville = f.Ville, ice = f.Ice, notes = f.Notes, actif = f.Actif, entiteGroupe = f.EntiteGroupe,
                 commandes = commandes.Select(c => new { id = c.Id, numero = c.Numero, date = c.DateCommande, etat = c.Etat, etatLabel = EtatsAchat.Label(c.Etat), totalTtc = voitMontants ? c.TotalTTC : (decimal?)null, reste = voitMontants ? (c.Annule ? 0 : c.ResteAPayer) : (decimal?)null }),
             });
         });
@@ -74,10 +74,17 @@ public static class FournisseursEndpoints
 
     private static async Task<IResult?> Appliquer(Fournisseur f, FournisseurInput input, NegoceDbContext db)
     {
+        static string? Net(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        // Société du groupe : l'identité suit le Paramétrage ; seuls le contact et les notes se modifient ici, et la fiche reste active.
+        if (f.EntiteGroupe is not null)
+        {
+            if (input.Actif == false) return Conflit("La fiche d'une société du groupe ne se désactive pas.");
+            f.Contact = Net(input.Contact); f.Notes = Net(input.Notes);
+            return null;
+        }
         var nom = (input.Nom ?? "").Trim();
         if (nom.Length == 0) return Invalide("nom", "Le nom du fournisseur est obligatoire.");
         if (await db.Fournisseurs.AnyAsync(x => x.Nom == nom && x.Id != f.Id)) return Conflit("Un fournisseur porte déjà ce nom.");
-        static string? Net(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
         f.Nom = nom; f.Contact = Net(input.Contact); f.Telephone = Net(input.Telephone); f.Email = Net(input.Email);
         f.Adresse = Net(input.Adresse); f.Ville = Net(input.Ville); f.Ice = Net(input.Ice); f.Notes = Net(input.Notes);
         if (input.Actif is { } a) f.Actif = a;

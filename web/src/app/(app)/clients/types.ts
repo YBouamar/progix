@@ -3,7 +3,7 @@ export type Compteur = { type: string; label: string; nb: number };
 export type PartenaireListItem = {
   id: string; type: string; typeLabel: string; nature: "morale" | "physique" | "autre"; nom: string;
   identifiant: string | null; ville: string | null; telephone: string | null; email: string | null;
-  exonereTva: boolean; archive: boolean; nbContacts: number;
+  exonereTva: boolean; archive: boolean; nbContacts: number; entiteGroupe: string | null;
 };
 
 export type Contact = { id?: string | null; nom: string; fonction: string | null; telephone: string | null; email: string | null };

@@ -3,7 +3,7 @@ namespace Progix.Modules.Partenaires.Application;
 public record ContactDto(Guid? Id, string Nom, string? Fonction, string? Telephone, string? Email);
 
 public record PartenaireListItem(Guid Id, string Type, string TypeLabel, string Nature, string Nom,
-    string? Identifiant, string? Ville, string? Telephone, string? Email, bool ExonereTva, bool Archive, int NbContacts);
+    string? Identifiant, string? Ville, string? Telephone, string? Email, bool ExonereTva, bool Archive, int NbContacts, string? EntiteGroupe = null);
 
 public record PartenaireDetail(Guid Id, string Type, string Nature, string Nom,
     string? RaisonSociale, string? Ice, string? Rc, string? IdentifiantFiscal, string? Patente,
@@ -11,7 +11,7 @@ public record PartenaireDetail(Guid Id, string Type, string Nature, string Nom,
     DateOnly? DateNaissance, string? LieuNaissance,
     string? Adresse, string? Ville, string? Telephone, string? Email,
     bool ExonereTva, bool Archive, DateTime CreatedAt, DateTime? UpdatedAt, List<ContactDto> Contacts,
-    string? AttestationNumero = null, DateOnly? AttestationExpiration = null);
+    string? AttestationNumero = null, DateOnly? AttestationExpiration = null, string? EntiteGroupe = null);
 
 public record PartenaireInput(string Type, string Nature,
     string? RaisonSociale, string? Ice, string? Rc, string? IdentifiantFiscal, string? Patente,

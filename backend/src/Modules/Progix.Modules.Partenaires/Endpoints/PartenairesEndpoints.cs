@@ -38,7 +38,7 @@ public static class PartenairesEndpoints
             var items = rows.Select(r => new PartenaireListItem(r.P.Id, r.P.Type,
                 TypesPartenaire.Labels.GetValueOrDefault(r.P.Type, r.P.Type), r.P.Nature, r.P.NomAffiche,
                 r.P.Nature == Natures.Physique ? r.P.Cin : r.P.Ice, r.P.Ville, r.P.Telephone, r.P.Email,
-                r.P.ExonereTva, r.P.Archive, r.Nb)).ToList();
+                r.P.ExonereTva, r.P.Archive, r.Nb, r.P.EntiteGroupe)).ToList();
             return Results.Ok(new PagedResult<PartenaireListItem>(items, total, page, pageSize));
         });
 
@@ -100,6 +100,8 @@ public static class PartenairesEndpoints
         {
             var p = await db.Partenaires.Include(x => x.Contacts).FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            // Société du groupe : l'identité suit le Paramétrage, seuls les contacts se modifient ici.
+            if (p.EntiteGroupe is not null) return await ContactsSeulement(db, p, input);
             var erreurs = Valider(input);
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
             var doublon = await TrouverDoublon(db, Clean(input.Ice), Clean(input.Cin), id);
@@ -119,11 +121,22 @@ public static class PartenairesEndpoints
         {
             var p = await db.Partenaires.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            if (archive && p.EntiteGroupe is not null) return Results.Conflict(new { message = "La fiche d'une société du groupe ne s'archive pas." });
             p.Archive = archive;
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).Exige(Droits.Clients, Droits.Modification);
+    }
+
+    private static async Task<IResult> ContactsSeulement(PartenairesDbContext db, Partenaire p, PartenaireInput input)
+    {
+        p.UpdatedAt = DateTime.UtcNow;
+        db.Contacts.RemoveRange(p.Contacts);
+        foreach (var c in (input.Contacts ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Nom)))
+            db.Contacts.Add(new Contact { PartenaireId = p.Id, Nom = c.Nom.Trim(), Fonction = Clean(c.Fonction), Telephone = Clean(c.Telephone), Email = Clean(c.Email) });
+        await db.SaveChangesAsync();
+        return Results.Ok(ToDetail(await db.Partenaires.AsNoTracking().Include(x => x.Contacts).FirstAsync(x => x.Id == p.Id)));
     }
 
     internal static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -212,5 +225,5 @@ public static class PartenairesEndpoints
         p.Civilite, p.Nom, p.Prenom, p.Cin, p.Nationalite, p.DateNaissance, p.LieuNaissance,
         p.Adresse, p.Ville, p.Telephone, p.Email, p.ExonereTva, p.Archive, p.CreatedAt, p.UpdatedAt,
         p.Contacts.OrderBy(c => c.Nom).Select(c => new ContactDto(c.Id, c.Nom, c.Fonction, c.Telephone, c.Email)).ToList(),
-        p.AttestationNumero, p.AttestationExpiration);
+        p.AttestationNumero, p.AttestationExpiration, p.EntiteGroupe);
 }

@@ -472,3 +472,32 @@ public record LigneStockPostTension(string Code, string Article, string Unite, d
 public record MouvementStockPostTension(DateOnly Date, DateTime Le, string Article, string Type, decimal Quantite, string Unite, string? Piece, string? Motif, string Par);
 
 public record EtatStockPostTension(string Entite, IReadOnlyList<LigneStockPostTension> Articles, IReadOnlyList<MouvementStockPostTension> Mouvements);
+
+/// <summary>
+/// Cession entre sociétés du groupe (lot 2 BECOMAR, décidé le 2026-12-12) : le vendeur cède ses articles à l'acheteur, qui les revend.
+/// L'acheteur a une fiche client chez le vendeur et le vendeur une fiche fournisseur chez l'acheteur, tenues d'office depuis le Paramétrage.
+/// </summary>
+public static class CessionGroupe
+{
+    public const string Vendeur = Entites.Bbr;
+    public const string Acheteur = Entites.Apt;
+}
+
+/// <summary>Identité légale d'une entité, telle que saisie dans Paramétrage > Entités.</summary>
+public record IdentiteSociete(string Code, string RaisonSociale, string? Adresse, string? Ville, string? Telephone, string? Email,
+    string? Ice, string? IdentifiantFiscal, string? Rc, string? Patente);
+
+/// <summary>Lecture de l'identité des entités (module Facturation).</summary>
+public interface ISocietesGroupe
+{
+    Task<IReadOnlyList<IdentiteSociete>> IdentitesAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Fiche « société du groupe » tenue par un module : la fiche client de l'acheteur (Partenaires), la fiche fournisseur du vendeur (négoce).
+/// Chaque module ignore l'entité qui ne le concerne pas. Appelé au démarrage et à chaque modification de l'identité d'une entité.
+/// </summary>
+public interface IFichesGroupe
+{
+    Task SynchroniserAsync(IdentiteSociete societe, CancellationToken ct = default);
+}

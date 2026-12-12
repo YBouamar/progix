@@ -39,6 +39,8 @@ public class PartenairesDbContext(DbContextOptions<PartenairesDbContext> options
             b.HasIndex(p => p.Ice).IsUnique().HasFilter("\"Ice\" IS NOT NULL");
             b.HasIndex(p => p.Cin).IsUnique().HasFilter("\"Cin\" IS NOT NULL");
             b.HasIndex(p => p.Type);
+            b.Property(p => p.EntiteGroupe).HasMaxLength(10);
+            b.HasIndex(p => p.EntiteGroupe).IsUnique().HasFilter("\"EntiteGroupe\" IS NOT NULL");
             b.HasMany(p => p.Contacts).WithOne().HasForeignKey(c => c.PartenaireId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<Contact>(b =>

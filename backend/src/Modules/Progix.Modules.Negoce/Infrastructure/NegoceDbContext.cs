@@ -72,6 +72,8 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.Property(x => x.Ville).HasMaxLength(100);
             b.Property(x => x.Ice).HasMaxLength(30);
             b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.EntiteGroupe).HasMaxLength(10);
+            b.HasIndex(x => x.EntiteGroupe).IsUnique().HasFilter("\"EntiteGroupe\" IS NOT NULL");
         });
         builder.Entity<PrixFournisseur>(b =>
         {

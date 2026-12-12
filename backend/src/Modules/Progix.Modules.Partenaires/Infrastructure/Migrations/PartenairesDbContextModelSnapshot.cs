@@ -99,6 +99,10 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("EntiteGroupe")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<bool>("ExonereTva")
                         .HasColumnType("boolean");
 
@@ -164,6 +168,10 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                     b.HasIndex("Cin")
                         .IsUnique()
                         .HasFilter("\"Cin\" IS NOT NULL");
+
+                    b.HasIndex("EntiteGroupe")
+                        .IsUnique()
+                        .HasFilter("\"EntiteGroupe\" IS NOT NULL");
 
                     b.HasIndex("Ice")
                         .IsUnique()

@@ -45,7 +45,7 @@ Chaque lot commence par des maquettes à valider, comme pour le négoce.
 
 ### Lot 1 : réintégrer le négoce avec un stock par entité
 
-Avancement (2026-12-12) : étape 1 faite, le négoce est revenu tel quel, branché sur les fonctions dynamiques ; étape 2 faite, le stock est tenu par entité ; étape 3 faite, le prix de vente est fixé par entité. Reste : tendons dans le stock, proposition dans `docs/PROPOSITION_STOCK_TENDONS.md` (à valider).
+Avancement (2026-12-12) : **lot terminé**. Négoce revenu et branché sur les fonctions dynamiques, stock et prix de vente par entité, tendons dans le stock unique (`docs/PROPOSITION_STOCK_TENDONS.md`) avec reprise de l'ancien stock de la logistique.
 
 - Le **catalogue reste commun** : un hourdis H16 est le même article pour les deux sociétés. **[hypothèse]**
 - La quantité, le coût moyen, le seuil d'alerte et le verrou de stock passent **par article et par entité** : nouvelle table de situation (article, entité), et chaque mouvement de stock porte son entité. Une nouvelle migration s'ajoute à celles de la branche, sans les modifier.
@@ -59,16 +59,25 @@ Avancement (2026-12-12) : étape 1 faite, le négoce est revenu tel quel, branch
 
 **Cas 1 : BECOMAR facture directement le client.** C'est déjà prévu : une vente directe peut porter une autre entité que celle du projet (règle du 2026-11-22). Rien à ajouter.
 
-**Cas 2 : BECOMAR vend à AFRICA PT, qui revend au client.**
+**Cas 2 : BECOMAR vend à AFRICA PT, qui revend au client.** Décisions du 2026-12-12 :
 
-- AFRICA PT est enregistrée comme cliente de BECOMAR, et BECOMAR comme fournisseur d'AFRICA PT. Les deux fiches sont marquées « société du groupe ». **[hypothèse]**
-- Une action « Cession à AFRICA PT » sur une commande de BECOMAR crée en une fois les deux côtés :
-  - chez BECOMAR, la vente (BL et facture BECOMAR) et la sortie de stock ;
-  - chez AFRICA PT, la commande d'achat reçue et l'entrée en stock au prix de cession.
-- AFRICA PT revend ensuite par une vente directe ordinaire.
-- Le plafond des espèces ne s'applique pas entre les deux sociétés. **[hypothèse]**
-- [décidé 2026-12-11] Prix de cession : le prix de vente de l'article chez BECOMAR, avec ou sans remise (de 0 à 100 %).
-- **[question]** La cession se fait-elle au moment de la livraison au client, ou avant, pour constituer un stock chez AFRICA PT ?
+| Sujet | Décision |
+|---|---|
+| Moment de la cession | Libre : à la livraison au client ou à l'avance, pour constituer un stock chez AFRICA PT. |
+| Fiches | Créées d'office : AFRICA PT cliente de BECOMAR, BECOMAR fournisseur d'AFRICA PT, marquées « société du groupe », reprises de l'identité légale du Paramétrage. |
+| Côté AFRICA PT | La cession crée la commande d'achat, sa réception (entrée en stock au prix de cession) et la facture fournisseur, qui reprend le numéro et le montant de la facture BECOMAR et reste à payer. |
+| Espèces | Le plafond par client et par mois s'applique, comme pour tout client. |
+| Prix de cession | [décidé 2026-12-11] Le prix de vente BECOMAR de l'article, avec ou sans remise (de 0 à 100 %) : c'est le prix saisi sur la commande. |
+
+Une cession est donc une vente directe ordinaire de BECOMAR à la fiche « AFRICA PT » ; chaque pièce émise chez BECOMAR a son reflet chez AFRICA PT. AFRICA PT revend ensuite par une vente directe ordinaire.
+
+Étapes, chacune testée avant la suivante :
+
+1. **Fiches « société du groupe »** : la fiche client AFRICA PT et la fiche fournisseur BECOMAR sont créées au démarrage (ou une fiche existante de même ICE est adoptée) et suivent l'identité saisie dans Paramétrage > Entités. Leur identité ne se modifie pas ailleurs ; elles ne s'archivent pas et ne se désactivent pas. Badge « Société du groupe » dans les listes et les fiches.
+2. **Bon de livraison** : un BL de BECOMAR à la fiche AFRICA PT crée chez AFRICA PT, dans la même opération, une commande d'achat à BECOMAR (une par commande BECOMAR) et sa réception, qui fait entrer les articles dans le stock d'AFRICA PT au prix du BL. Annuler le BL annule la réception et sort les articles du stock d'AFRICA PT (refus si ce stock ne les a plus). La commande d'achat ainsi créée ne se modifie pas à la main.
+3. **Facture** : la facture de BECOMAR à AFRICA PT crée la facture fournisseur correspondante (même numéro, même montant TTC). L'annuler la supprime, refus si un paiement fournisseur la couvre déjà. Liens croisés entre les pièces des deux côtés.
+
+**[hypothèse]** Les règlements restent saisis de chaque côté : le paiement d'AFRICA PT à BECOMAR (paiement fournisseur) et l'encaissement de BECOMAR (paiement client) ne se créent pas l'un l'autre.
 
 ### Lot 3 : production de l'usine
 

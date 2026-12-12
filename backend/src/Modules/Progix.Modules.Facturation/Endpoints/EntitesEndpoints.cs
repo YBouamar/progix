@@ -24,7 +24,7 @@ public static class EntitesEndpoints
         g.MapGet("/", async (FacturationDbContext db, ClaimsPrincipal user) =>
             Results.Ok(new { modifiable = Peut(user), entites = (await db.Entites.AsNoTracking().OrderBy(e => e.Code).ToListAsync()).Select(Dto) }));
 
-        g.MapPut("/{code}", async (string code, EntiteInput input, FacturationDbContext db, ClaimsPrincipal user) =>
+        g.MapPut("/{code}", async (string code, EntiteInput input, FacturationDbContext db, IEnumerable<IFichesGroupe> fichesGroupe, ClaimsPrincipal user) =>
         {
             if (!Peut(user)) return Results.Forbid();
             var e = await db.Entites.FirstOrDefaultAsync(x => x.Code == code);
@@ -40,6 +40,8 @@ public static class EntitesEndpoints
             e.TribunalRc = Net(input.TribunalRc); e.Patente = Net(input.Patente); e.Cnss = Net(input.Cnss); e.Banque = Net(input.Banque); e.Rib = rib;
             e.ModifiePar = user.UserName(); e.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
+            // La fiche client ou fournisseur qui représente cette entité chez l'autre société suit son identité.
+            foreach (var f in fichesGroupe) await f.SynchroniserAsync(Infrastructure.SocietesGroupe.Identite(e));
             return Results.Ok(Dto(e));
         });
 

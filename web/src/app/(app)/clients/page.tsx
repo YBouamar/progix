@@ -128,6 +128,7 @@ function Clients() {
                 <td className="px-5 py-3">
                   <Badge ton={r.type === "client_final" ? "violet" : "neutre"}>{r.typeLabel}</Badge>
                   {r.exonereTva && <Badge ton="orange" className="ml-1.5">Exonéré de TVA</Badge>}
+                  {r.entiteGroupe && <Badge ton="vert" className="ml-1.5">Société du groupe</Badge>}
                 </td>
                 <td className="px-5 py-3 text-secondaire">{r.nature === "morale" ? "Personne morale" : r.nature === "physique" ? "Personne physique" : "Autre"}</td>
                 <td className="px-5 py-3 text-secondaire">{r.ville}</td>

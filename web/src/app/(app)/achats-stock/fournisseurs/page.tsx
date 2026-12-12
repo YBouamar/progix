@@ -12,9 +12,9 @@ import { Field, Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
 
-type Ligne = { id: string; nom: string; contact: string | null; telephone: string | null; email: string | null; ville: string | null; actif: boolean; commandes: number; enCours: number; reste: number | null };
+type Ligne = { id: string; nom: string; contact: string | null; telephone: string | null; email: string | null; ville: string | null; actif: boolean; entiteGroupe: string | null; commandes: number; enCours: number; reste: number | null };
 type Fiche = {
-  id: string; nom: string; contact: string | null; telephone: string | null; email: string | null; adresse: string | null; ville: string | null; ice: string | null; notes: string | null; actif: boolean;
+  id: string; nom: string; contact: string | null; telephone: string | null; email: string | null; adresse: string | null; ville: string | null; ice: string | null; notes: string | null; actif: boolean; entiteGroupe: string | null;
   commandes: { id: string; numero: string; date: string; etat: string; etatLabel: string; totalTtc: number | null; reste: number | null }[];
 };
 type Form = { nom: string; contact: string; telephone: string; email: string; adresse: string; ville: string; ice: string; notes: string; actif: boolean };
@@ -53,7 +53,7 @@ export default function FournisseursPage() {
             <tbody>
               {affiche.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => api<Fiche>(`/negoce/fournisseurs/${l.id}`).then(setOuvert).catch((e) => setErreur(messageErreur(e)))}>
-                  <td className={TD}><span className="font-semibold">{l.nom}</span>{!l.actif && <span className="ml-2 text-[12px] text-attenue">désactivé</span>}</td>
+                  <td className={TD}><span className="font-semibold">{l.nom}</span>{l.entiteGroupe && <Badge ton="vert" className="ml-2">Société du groupe</Badge>}{!l.actif && <span className="ml-2 text-[12px] text-attenue">désactivé</span>}</td>
                   <td className={TD}>{l.contact}<div className="text-[12px] text-attenue">{l.telephone}</div></td>
                   <td className={`${TD} text-secondaire`}>{l.ville}</td>
                   <td className={`${TD} text-right font-display`}>{l.enCours}</td>
@@ -73,6 +73,8 @@ function FicheFournisseur({ fiche, ecrit, onFermer, onChange }: { fiche: Fiche |
   const [f, setF] = useState<Form>(fiche ? { nom: fiche.nom, contact: fiche.contact ?? "", telephone: fiche.telephone ?? "", email: fiche.email ?? "", adresse: fiche.adresse ?? "", ville: fiche.ville ?? "", ice: fiche.ice ?? "", notes: fiche.notes ?? "", actif: fiche.actif } : VIDE);
   const [erreur, setErreur] = useState("");
   const maj = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
+  // Société du groupe : l'identité suit Paramétrage > Entités ; seuls le contact et les notes se modifient ici.
+  const identite = ecrit && !fiche?.entiteGroupe;
   const enregistrer = async () => {
     setErreur("");
     try {
@@ -81,19 +83,19 @@ function FicheFournisseur({ fiche, ecrit, onFermer, onChange }: { fiche: Fiche |
     } catch (e) { setErreur(messageErreur(e)); }
   };
   return (
-    <Sheet open onOpenChange={(o) => !o && onFermer()} title={fiche ? fiche.nom : "Nouveau fournisseur"} description="Coordonnées et commandes d'achat"
+    <Sheet open onOpenChange={(o) => !o && onFermer()} title={fiche ? fiche.nom : "Nouveau fournisseur"} description={fiche?.entiteGroupe ? "Société du groupe : son identité se modifie dans Paramétrage > Entités. Seuls le contact et les notes se modifient ici." : "Coordonnées et commandes d'achat"}
       footer={ecrit && <><Button variant="outline" onClick={onFermer}>Annuler</Button><Button onClick={enregistrer}>Enregistrer</Button></>}>
       <Alerte message={erreur} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nom" required className="sm:col-span-2"><Input value={f.nom} disabled={!ecrit} onChange={(e) => maj({ nom: e.target.value })} /></Field>
+        <Field label="Nom" required className="sm:col-span-2"><Input value={f.nom} disabled={!identite} onChange={(e) => maj({ nom: e.target.value })} /></Field>
         <Field label="Contact"><Input value={f.contact} disabled={!ecrit} onChange={(e) => maj({ contact: e.target.value })} /></Field>
-        <Field label="Téléphone"><Input value={f.telephone} disabled={!ecrit} onChange={(e) => maj({ telephone: e.target.value })} /></Field>
-        <Field label="Courriel"><Input type="email" value={f.email} disabled={!ecrit} onChange={(e) => maj({ email: e.target.value })} /></Field>
-        <Field label="ICE"><Input value={f.ice} disabled={!ecrit} onChange={(e) => maj({ ice: e.target.value })} /></Field>
-        <Field label="Adresse"><Input value={f.adresse} disabled={!ecrit} onChange={(e) => maj({ adresse: e.target.value })} /></Field>
-        <Field label="Ville"><Input value={f.ville} disabled={!ecrit} onChange={(e) => maj({ ville: e.target.value })} /></Field>
+        <Field label="Téléphone"><Input value={f.telephone} disabled={!identite} onChange={(e) => maj({ telephone: e.target.value })} /></Field>
+        <Field label="Courriel"><Input type="email" value={f.email} disabled={!identite} onChange={(e) => maj({ email: e.target.value })} /></Field>
+        <Field label="ICE"><Input value={f.ice} disabled={!identite} onChange={(e) => maj({ ice: e.target.value })} /></Field>
+        <Field label="Adresse"><Input value={f.adresse} disabled={!identite} onChange={(e) => maj({ adresse: e.target.value })} /></Field>
+        <Field label="Ville"><Input value={f.ville} disabled={!identite} onChange={(e) => maj({ ville: e.target.value })} /></Field>
         <Field label="Notes" className="sm:col-span-2"><Input value={f.notes} disabled={!ecrit} onChange={(e) => maj({ notes: e.target.value })} /></Field>
-        {fiche && <label className="flex items-center gap-2 text-[14px] sm:col-span-2"><input type="checkbox" checked={f.actif} disabled={!ecrit} onChange={(e) => maj({ actif: e.target.checked })} />Fournisseur actif (proposé pour une nouvelle commande)</label>}
+        {fiche && !fiche.entiteGroupe && <label className="flex items-center gap-2 text-[14px] sm:col-span-2"><input type="checkbox" checked={f.actif} disabled={!ecrit} onChange={(e) => maj({ actif: e.target.checked })} />Fournisseur actif (proposé pour une nouvelle commande)</label>}
       </div>
       {fiche && (
         <section className="mt-8">

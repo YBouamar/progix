@@ -22,6 +22,9 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   const [message, setMessage] = useState("");
   const [doublon, setDoublon] = useState<Doublon | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  // Société du groupe : l'identité suit Paramétrage > Entités, seuls les contacts se modifient ici.
+  const [groupe, setGroupe] = useState<string | null>(null);
+  const identite = ecriture && !groupe;
 
   useEffect(() => {
     if (!id) return;
@@ -35,6 +38,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
         adresse: s("adresse"), ville: s("ville"), telephone: s("telephone"), email: s("email"),
         exonereTva: !!d.exonereTva, attestationNumero: s("attestationNumero"), attestationExpiration: s("attestationExpiration"), contacts: (d.contacts as PartenaireForm["contacts"]) ?? [],
       });
+      setGroupe((d.entiteGroupe as string | null) ?? null);
       setPret(true);
     }).catch((e) => setMessage(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [id]);
@@ -43,33 +47,33 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   const autre = f.nature === "autre";
   const cle = autre ? "" : f.nature === "morale" ? f.ice.trim() : f.cin.trim();
   useEffect(() => {
-    if (!ecriture || cle.length < 4) { setDoublon(null); return; }
+    if (!identite || cle.length < 4) { setDoublon(null); return; }
     const t = setTimeout(() => {
       const p = new URLSearchParams(f.nature === "morale" ? { ice: cle } : { cin: cle.toUpperCase() });
       if (id) p.set("sauf", id);
       api<Doublon>(`/partenaires/doublon?${p}`).then(setDoublon).catch(() => setDoublon(null));
     }, 350);
     return () => clearTimeout(t);
-  }, [cle, f.nature, id, ecriture]);
+  }, [cle, f.nature, id, identite]);
 
   // Doublons probables (même nom ou même téléphone), pour toutes les catégories : un avertissement, pas un blocage.
   const [probables, setProbables] = useState<Probable[]>([]);
   const nomSaisi = (f.nature !== "physique" ? f.raisonSociale : `${f.prenom} ${f.nomFamille}`).trim();
   const telSaisi = f.telephone.trim();
   useEffect(() => {
-    if (!ecriture || (nomSaisi.length < 3 && telSaisi.length < 9)) { setProbables([]); return; }
+    if (!identite || (nomSaisi.length < 3 && telSaisi.length < 9)) { setProbables([]); return; }
     const t = setTimeout(() => {
       const p = new URLSearchParams({ nom: nomSaisi, telephone: telSaisi });
       if (id) p.set("sauf", id);
       api<Probable[]>(`/partenaires/doublons-probables?${p}`).then(setProbables).catch(() => setProbables([]));
     }, 400);
     return () => clearTimeout(t);
-  }, [nomSaisi, telSaisi, id, ecriture]);
+  }, [nomSaisi, telSaisi, id, identite]);
 
   const set = <K extends keyof PartenaireForm>(k: K, v: PartenaireForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const err = (k: string) => erreurs[k]?.[0];
   const txt = (k: keyof PartenaireForm, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
-    <Input disabled={!ecriture} value={f[k] as string} aria-invalid={!!err(k)}
+    <Input disabled={!identite} value={f[k] as string} aria-invalid={!!err(k)}
       onChange={(e) => set(k, e.target.value as never)} {...extra} />
   );
 
@@ -90,7 +94,8 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}
       title={id ? (morale ? f.raisonSociale : `${f.prenom} ${f.nomFamille}`) || "Fiche" : "Nouveau client ou partenaire"}
-      description={ecriture ? "L'identité reste modifiable à tout moment." : "Consultation seule."}
+      description={groupe ? "Société du groupe : son identité se modifie dans Paramétrage > Entités. Seuls les contacts se modifient ici."
+        : ecriture ? "L'identité reste modifiable à tout moment." : "Consultation seule."}
       footer={ecriture ? (
         <>
           <Button variant="outline" onClick={onClose}>Annuler</Button>
@@ -102,14 +107,14 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
         <div className="space-y-6">
           <div className="grid gap-4">
             <Field label="Type" required error={err("type")}>
-              <Select disabled={!ecriture} value={f.type} onChange={(e) => set("type", e.target.value)}>
+              <Select disabled={!identite} value={f.type} onChange={(e) => set("type", e.target.value)}>
                 {types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
               </Select>
             </Field>
             <Field label="Catégorie" required>
               <div className="flex rounded-lg border border-bordure-forte p-0.5">
                 {(["morale", "physique", "autre"] as const).map((n) => (
-                  <button key={n} type="button" disabled={!ecriture} onClick={() => set("nature", n)}
+                  <button key={n} type="button" disabled={!identite} onClick={() => set("nature", n)}
                     className={cn("h-9 flex-1 cursor-pointer whitespace-nowrap rounded-md px-3 text-[13px] font-semibold",
                       f.nature === n ? "bg-marine text-white" : "text-secondaire")}>
                     {n === "morale" ? "Personne morale" : n === "physique" ? "Personne physique" : "Autre"}
@@ -136,7 +141,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
             ) : (
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Civilité">
-                  <Select disabled={!ecriture} value={f.civilite} onChange={(e) => set("civilite", e.target.value)}>
+                  <Select disabled={!identite} value={f.civilite} onChange={(e) => set("civilite", e.target.value)}>
                     <option>M.</option><option>Mme</option>
                   </Select>
                 </Field>
@@ -172,7 +177,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
               <Field label="Email" error={err("email")} className="col-span-2">{txt("email", { type: "email" })}</Field>
             </div>
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-bordure p-3">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={!ecriture}
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={!identite}
                 checked={f.exonereTva} onChange={(e) => set("exonereTva", e.target.checked)} />
               <span>
                 <span className="block font-semibold">Client exonéré de TVA</span>

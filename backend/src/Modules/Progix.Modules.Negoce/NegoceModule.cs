@@ -16,7 +16,7 @@ public class NegoceModule : IModule
     public string Name => "Négoce";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<DroitsNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<IStockPostTension, StockPostTension>()
+        services.AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<IStockPostTension, StockPostTension>()
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
             .AddScoped<IContexteFichiers, FichiersFactureFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementClient>()
             .AddDbContext<NegoceDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
@@ -47,6 +47,11 @@ public class NegoceModule : IModule
         // Accessoires des commandes usine : chacun a son article au catalogue, pour pouvoir l'approvisionner avant le premier envoi.
         if (scope.ServiceProvider.GetService<IAccessoiresCommande>() is { } accessoires)
             await scope.ServiceProvider.GetRequiredService<IStockPostTension>().DeclarerAsync(await accessoires.AccessoiresAsync(ct), ct);
+        // Fiches « société du groupe » (client chez les Partenaires, fournisseur ici) : le négoce démarre le dernier, tous les schémas sont alors à jour.
+        if (scope.ServiceProvider.GetService<ISocietesGroupe>() is { } societes)
+            foreach (var s in await societes.IdentitesAsync(ct))
+                foreach (var fiches in scope.ServiceProvider.GetServices<IFichesGroupe>())
+                    await fiches.SynchroniserAsync(s, ct);
     }
 }
 

@@ -379,6 +379,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("EntiteGroupe")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Ice")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -404,6 +408,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntiteGroupe")
+                        .IsUnique()
+                        .HasFilter("\"EntiteGroupe\" IS NOT NULL");
 
                     b.ToTable("fournisseurs", "negoce");
                 });

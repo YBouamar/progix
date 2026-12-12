@@ -23,7 +23,7 @@ public class PartenairesLookup(PartenairesDbContext db) : IPartenairesLookup
         {
             var c = p.Contacts.OrderBy(x => x.CreatedAt).FirstOrDefault();
             var contact = c is null ? p.Telephone : string.Join(" · ", new[] { c.Nom, c.Telephone ?? p.Telephone }.Where(s => !string.IsNullOrWhiteSpace(s)));
-            return new PartenaireFiche(p.Id, p.NomAffiche, p.Type, string.IsNullOrWhiteSpace(contact) ? null : contact, Exonere(p));
+            return new PartenaireFiche(p.Id, p.NomAffiche, p.Type, string.IsNullOrWhiteSpace(contact) ? null : contact, Exonere(p), p.EntiteGroupe);
         });
     }
 

@@ -130,6 +130,13 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("CessionCommandeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CessionCommandeNumero")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -171,6 +178,8 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CessionCommandeId");
 
                     b.HasIndex("FournisseurId");
 
@@ -455,6 +464,9 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CessionLigneId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Code")
@@ -840,6 +852,23 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Annule")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("AnnuleLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AnnulePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("CessionLivraisonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CessionLivraisonNumero")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<Guid>("CommandeId")
                         .HasColumnType("uuid");
 
@@ -848,6 +877,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
 
                     b.Property<DateOnly>("DateReception")
                         .HasColumnType("date");
+
+                    b.Property<string>("MotifAnnulation")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -862,6 +895,8 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CessionLivraisonId");
 
                     b.HasIndex("CommandeId");
 

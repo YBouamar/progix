@@ -179,12 +179,13 @@ public static class DevisEndpoints
             return Results.Ok(new { id });
         });
 
-        c.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        c.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var x = await Charger(db, id, TypesVente.Commande, suivi: true);
             if (x is null) return Results.NotFound();
             if (x.Etat == EtatsVente.Annule) return Conflit("Cette commande est déjà annulée.");
             if ((await Enfants(db, id)).Any()) return Conflit("Cette commande a des bons de livraison ou des factures : annulez-les d'abord.");
+            if (!string.IsNullOrWhiteSpace(input.Motif) && await cessions.AnnulerCommandeAsync(x, input.Motif.Trim(), user.UserName()) is { } refus) return Conflit(refus);
             return await Annuler(x, input, db, user);
         }).Exige(Droits.NegoceAnnulationVentes);
     }

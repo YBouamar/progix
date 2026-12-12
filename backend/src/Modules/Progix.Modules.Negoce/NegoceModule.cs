@@ -16,7 +16,7 @@ public class NegoceModule : IModule
     public string Name => "Négoce";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<IStockPostTension, StockPostTension>()
+        services.AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<CessionsGroupe>().AddScoped<IStockPostTension, StockPostTension>()
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
             .AddScoped<IContexteFichiers, FichiersFactureFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementClient>()
             .AddDbContext<NegoceDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(

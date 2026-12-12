@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { peut, peutEcrire, useAuth } from "@/lib/auth";
-import { MODES_PAIEMENT, avecImage, filtrerDecimal, formatQuantite, lireNombre, tonEtatAchat } from "@/lib/negoce";
+import { ENTITES, MODES_PAIEMENT, avecImage, filtrerDecimal, formatQuantite, lireNombre, tonEtatAchat } from "@/lib/negoce";
 import { formatDate, formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,8 @@ type Ligne = { id: string; code: string; designation: string; unite: string; qua
 type Detail = {
   id: string; numero: string; entite: string; fournisseur: string; date: string; notes: string | null; etat: string; etatLabel: string; annule: boolean; motifAnnulation: string | null;
   totalHt: number | null; totalTva: number | null; totalTtc: number | null; paye: number | null; reste: number | null; lignes: Ligne[];
-  receptions: { id: string; date: string; par: string; notes: string | null; lignes: { designation: string; unite: string; quantite: number }[] }[];
+  cession: { commandeId: string; commandeNumero: string; entite: string } | null;
+  receptions: { id: string; date: string; par: string; notes: string | null; livraisonNumero: string | null; annule: boolean; motifAnnulation: string | null; lignes: { designation: string; unite: string; quantite: number }[] }[];
   factures: { id: string; numero: string; date: string; montantTtc: number; notes: string | null; fichiers: number }[] | null;
   paiements: { id: string; date: string; montant: number; mode: string; reference: string | null; par: string; annule: boolean; motifAnnulation: string | null; avecImage: boolean; fichiers: number }[] | null;
 };
@@ -44,13 +45,13 @@ export function DetailCommande({ id, onFermer, onChange }: { id: string; onFerme
   const apres = () => { charger(); onChange(); };
 
   if (!d) return <Sheet open onOpenChange={(o) => !o && onFermer()} large title="Commande d'achat" description=""><Alerte message={erreur} /></Sheet>;
-  const modifiable = !d.annule && d.receptions.length === 0 && !(d.paiements ?? []).some((p) => !p.annule);
+  const modifiable = !d.cession && !d.annule && d.receptions.length === 0 && !(d.paiements ?? []).some((p) => !p.annule);
 
   return (
     <Sheet open onOpenChange={(o) => !o && onFermer()} large title={d.numero} description={`${d.fournisseur} · ${formatDate(d.date)} · ${d.entite}`}
       footer={<>
         {ecrit && annuleAchats && modifiable && <Button variant="outline" className="mr-auto text-rouge-texte" onClick={() => setAnnulation(true)}>Annuler la commande</Button>}
-        {recoit && !d.annule && d.etat !== "recue" && <Button onClick={() => setReception(true)}>Enregistrer une réception</Button>}
+        {recoit && !d.cession && !d.annule && d.etat !== "recue" && <Button onClick={() => setReception(true)}>Enregistrer une réception</Button>}
         <Button variant="outline" onClick={onFermer}>Fermer</Button>
       </>}>
       <Alerte message={erreur} />
@@ -59,6 +60,12 @@ export function DetailCommande({ id, onFermer, onChange }: { id: string; onFerme
         {d.annule && <span className="text-[13px] text-rouge-texte">Motif : {d.motifAnnulation}</span>}
         {d.notes && <span className="text-[13px] text-secondaire">{d.notes}</span>}
       </div>
+      {d.cession && (
+        <p className="mb-5 rounded-lg bg-fond px-4 py-3 text-[14px] text-secondaire">
+          Cession de {ENTITES[d.cession.entite] ?? d.cession.entite} : cette commande suit sa commande <strong className="font-display text-texte">{d.cession.commandeNumero}</strong>.
+          Les articles entrent en stock avec chacun de ses bons de livraison ; elle ne se modifie ni ne s&apos;annule ici.
+        </p>
+      )}
 
       <section className="mb-8">
         <h3 className="mb-2 font-display text-[15px] font-bold">Articles commandés</h3>
@@ -86,9 +93,13 @@ export function DetailCommande({ id, onFermer, onChange }: { id: string; onFerme
         {d.receptions.length === 0 ? <p className="text-secondaire">Rien n&apos;a encore été reçu. Chaque réception crée une entrée en stock.</p> : (
           <ul className="divide-y divide-bordure rounded-lg border border-bordure">
             {d.receptions.map((r) => (
-              <li key={r.id} className="px-4 py-2.5 text-[14px]">
-                <div className="flex justify-between"><span className="font-semibold">{formatDate(r.date)}</span><span className="text-[13px] text-secondaire">{r.par}</span></div>
-                <div className="text-secondaire">{r.lignes.map((l) => `${formatQuantite(l.quantite)} ${l.unite} ${l.designation}`).join(" · ")}</div>
+              <li key={r.id} className={`px-4 py-2.5 text-[14px] ${r.annule ? "opacity-60" : ""}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{formatDate(r.date)}{r.livraisonNumero && <span className="ml-2 font-display font-normal text-secondaire">BL {r.livraisonNumero}</span>}</span>
+                  <span className="flex items-center gap-2 text-[13px] text-secondaire">{r.annule && <Badge>Annulée</Badge>}{r.par}</span>
+                </div>
+                {r.annule && r.motifAnnulation && <div className="text-[13px] text-rouge-texte">Motif : {r.motifAnnulation}</div>}
+                <div className={`text-secondaire ${r.annule ? "line-through" : ""}`}>{r.lignes.map((l) => `${formatQuantite(l.quantite)} ${l.unite} ${l.designation}`).join(" · ")}</div>
                 {r.notes && <div className="text-[13px] text-attenue">{r.notes}</div>}
               </li>
             ))}

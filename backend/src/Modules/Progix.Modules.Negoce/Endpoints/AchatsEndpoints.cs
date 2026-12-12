@@ -38,7 +38,7 @@ public static class AchatsEndpoints
             return Results.Ok(commandes.Select(c => new
             {
                 id = c.Id, numero = c.Numero, entite = c.Entite, fournisseurId = c.FournisseurId, fournisseur = c.FournisseurNom, date = c.DateCommande,
-                etat = c.Etat, etatLabel = EtatsAchat.Label(c.Etat), lignes = c.Lignes.Count,
+                etat = c.Etat, etatLabel = EtatsAchat.Label(c.Etat), lignes = c.Lignes.Count, cessionCommandeNumero = c.CessionCommandeNumero,
                 totalHt = prix ? c.TotalHT : (decimal?)null, totalTtc = prix ? c.TotalTTC : (decimal?)null,
                 paye = paiements && prix ? c.Paye : (decimal?)null, reste = paiements && prix && !c.Annule ? c.ResteAPayer : (decimal?)null,
             }));
@@ -71,12 +71,14 @@ public static class AchatsEndpoints
             {
                 id = c.Id, numero = c.Numero, entite = c.Entite, fournisseurId = c.FournisseurId, fournisseur = c.FournisseurNom, date = c.DateCommande, notes = c.Notes,
                 etat = c.Etat, etatLabel = EtatsAchat.Label(c.Etat), annule = c.Annule, motifAnnulation = c.MotifAnnulation, creePar = c.CreePar,
+                cession = c.Cession ? new { commandeId = c.CessionCommandeId, commandeNumero = c.CessionCommandeNumero, entite = CessionGroupe.Vendeur } : null,
                 totalHt = prix ? c.TotalHT : (decimal?)null, totalTva = prix ? c.TotalTVA : (decimal?)null, totalTtc = prix ? c.TotalTTC : (decimal?)null,
                 paye = paiements && prix ? c.Paye : (decimal?)null, reste = paiements && prix && !c.Annule ? c.ResteAPayer : (decimal?)null,
                 lignes = c.Lignes.OrderBy(l => l.CreatedAt).Select(l => new { id = l.Id, articleId = l.ArticleId, code = l.Code, designation = l.Designation, unite = l.Unite, quantite = l.Quantite, quantiteRecue = l.QuantiteRecue, reste = l.Reste, prixUnitaire = prix ? l.PrixUnitaire : (decimal?)null }),
                 receptions = c.Receptions.OrderBy(x => x.DateReception).ThenBy(x => x.CreatedAt).Select(x => new
                 {
-                    id = x.Id, date = x.DateReception, par = x.Par, notes = x.Notes,
+                    id = x.Id, date = x.DateReception, par = x.Par, notes = x.Notes, livraisonId = x.CessionLivraisonId, livraisonNumero = x.CessionLivraisonNumero,
+                    annule = x.Annule, motifAnnulation = x.MotifAnnulation,
                     lignes = x.Lignes.Select(l => new { designation = lignesParId.TryGetValue(l.LigneAchatId, out var li) ? li.Designation : "", unite = lignesParId.TryGetValue(l.LigneAchatId, out var u) ? u.Unite : "", quantite = l.Quantite }),
                 }),
                 factures, paiements = reglements,
@@ -99,6 +101,7 @@ public static class AchatsEndpoints
             var c = await Charger(db, id, suivi: true);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Cette commande est annulée.");
+            if (RefusCession(c, "ne se modifie pas ici") is { } cession) return cession;
             if (c.Receptions.Count > 0) return Conflit("Une réception est déjà enregistrée : la commande ne se modifie plus.");
             if (c.Paiements.Any(p => !p.Annule)) return Conflit("Un paiement est déjà enregistré : la commande ne se modifie plus.");
             if (await Appliquer(c, input, db, creation: false) is { } erreur) return erreur;
@@ -112,6 +115,7 @@ public static class AchatsEndpoints
             var c = await Charger(db, id, suivi: true);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Cette commande est déjà annulée.");
+            if (RefusCession(c, "s'annule avec elle") is { } cession) return cession;
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
             if (c.Receptions.Count > 0) return Conflit("Des articles ont été reçus : la commande ne peut plus être annulée.");
             if (c.Paiements.Any(p => !p.Annule)) return Conflit("Annulez d'abord les paiements de cette commande.");
@@ -126,6 +130,7 @@ public static class AchatsEndpoints
             var c = await Charger(db, id, suivi: true);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Cette commande est annulée.");
+            if (RefusCession(c, "reçoit ses articles par les bons de livraison de cette commande") is { } cession) return cession;
             var recues = (input.Lignes ?? []).Where(l => l.Quantite != 0).ToList();
             if (recues.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité reçue.");
             if (recues.GroupBy(l => l.LigneId).Any(x => x.Count() > 1)) return Invalide("lignes", "Une ligne de la commande est répétée.");
@@ -201,6 +206,11 @@ public static class AchatsEndpoints
             return Results.Ok(new { id = p.Id, annule = true });
         }).Exige(Droits.NegoceAnnulationAchats);
     }
+
+    /// <summary>Une commande de cession suit la commande de vente du vendeur du groupe : elle ne se modifie, ne s'annule ni ne se reçoit à la main.</summary>
+    private static IResult? RefusCession(CommandeAchat c, string action) => c.Cession
+        ? Conflit($"Commande de cession : elle suit la commande {c.CessionCommandeNumero} de {Entites.Labels[CessionGroupe.Vendeur]} et {action}.")
+        : null;
 
     private static Task<CommandeAchat?> Charger(NegoceDbContext db, Guid id, bool suivi)
     {

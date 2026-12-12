@@ -41,7 +41,8 @@ public record UtilisateurFiche(Guid Id, string Nom, string Role);
 public record Presence(Guid Id, string Nom, string Role, bool Actif, DateOnly? Arrivee, DateOnly? Depart);
 
 /// <summary>Résumé d'un partenaire : nom, type et contact principal.</summary>
-public record PartenaireFiche(Guid Id, string Nom, string Type, string? Contact, bool ExonereTva);
+/// <param name="EntiteGroupe">Code de l'entité du groupe que représente la fiche (cession entre sociétés), sinon null.</param>
+public record PartenaireFiche(Guid Id, string Nom, string Type, string? Contact, bool ExonereTva, string? EntiteGroupe = null);
 
 /// <summary>
 /// Identité légale d'un client. <c>Manques</c> liste les mentions obligatoires absentes pour facturer ou établir un contrat (ICE, registre de commerce) ;

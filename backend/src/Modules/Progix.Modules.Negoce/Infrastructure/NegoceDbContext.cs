@@ -126,7 +126,9 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
         builder.Entity<CommandeAchat>(b =>
         {
             b.ToTable("commandes_achat");
-            b.Ignore(x => x.Etat).Ignore(x => x.TotalHT).Ignore(x => x.TotalTVA).Ignore(x => x.TotalTTC).Ignore(x => x.Paye).Ignore(x => x.ResteAPayer);
+            b.Ignore(x => x.Etat).Ignore(x => x.TotalHT).Ignore(x => x.TotalTVA).Ignore(x => x.TotalTTC).Ignore(x => x.Paye).Ignore(x => x.ResteAPayer).Ignore(x => x.Cession);
+            b.Property(x => x.CessionCommandeNumero).HasMaxLength(20);
+            b.HasIndex(x => x.CessionCommandeId);
             b.Property(x => x.Numero).HasMaxLength(20);
             b.Property(x => x.Entite).HasMaxLength(5);
             b.Property(x => x.FournisseurNom).HasMaxLength(200);
@@ -154,6 +156,10 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.ToTable("receptions");
             b.Property(x => x.Notes).HasMaxLength(1000);
             b.Property(x => x.Par).HasMaxLength(200);
+            b.Property(x => x.CessionLivraisonNumero).HasMaxLength(20);
+            b.Property(x => x.MotifAnnulation).HasMaxLength(500);
+            b.Property(x => x.AnnulePar).HasMaxLength(200);
+            b.HasIndex(x => x.CessionLivraisonId);
             b.HasMany(x => x.Lignes).WithOne().HasForeignKey(l => l.ReceptionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<LigneReception>(b => b.ToTable("lignes_reception"));

@@ -13,7 +13,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Alerte, EntiteSelect, LIGNE_CLIQUABLE, LignesEditeur, TABLE_BOITE, TD, TH, THEAD, Totaux, Vide, lignesEnvoi, messageErreur, totalHT, useArticles } from "@/components/negoce/commun";
 import { DetailCommande } from "./detail";
 
-type Ligne = { id: string; numero: string; entite: string; fournisseurId: string; fournisseur: string; date: string; etat: string; etatLabel: string; totalTtc: number | null; reste: number | null };
+type Ligne = { id: string; numero: string; entite: string; fournisseurId: string; fournisseur: string; date: string; etat: string; etatLabel: string; totalTtc: number | null; reste: number | null; cessionCommandeNumero: string | null };
 type Fournisseur = { id: string; nom: string; actif: boolean };
 
 const ETATS: Record<string, string> = { en_attente: "En attente", partielle: "Partiellement reçue", recue: "Reçue", annulee: "Annulée" };
@@ -67,7 +67,7 @@ export default function CommandesAchatPage() {
               {liste?.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(l.id)}>
                   <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} · {l.entite}</div></td>
-                  <td className={TD}>{l.fournisseur}</td>
+                  <td className={TD}>{l.fournisseur}{l.cessionCommandeNumero && <div className="text-[12px] text-attenue">Cession, commande {l.cessionCommandeNumero}</div>}</td>
                   <td className={TD}><Badge ton={tonEtatAchat(l.etat)}>{l.etatLabel}</Badge></td>
                   {voitMontants && <td className={`${TD} text-right font-display`}>{l.totalTtc !== null ? formatDH(l.totalTtc) : ""}</td>}
                   {voitReste && <td className={`${TD} text-right font-display`}>{l.reste ? formatDH(l.reste) : "-"}</td>}

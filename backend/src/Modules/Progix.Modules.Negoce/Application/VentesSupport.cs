@@ -39,6 +39,7 @@ public static class VentesSupport
         if (!Entites.Labels.ContainsKey(code)) return (null, Reponses.Invalide("entite", "Entité inconnue."));
         var client = (await partenaires.FichesAsync([clientId])).GetValueOrDefault(clientId);
         if (client is null) return (null, Reponses.Invalide("clientId", "Client introuvable."));
+        if (Cession.RefusClient(code, client.EntiteGroupe, client.Nom) is { } refus) return (null, Reponses.Conflit(refus));
         ProjetResume? projet = null;
         if (projetId is { } p)
         {

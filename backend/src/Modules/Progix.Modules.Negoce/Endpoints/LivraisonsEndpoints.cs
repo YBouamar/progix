@@ -33,10 +33,19 @@ public static class LivraisonsEndpoints
         g.MapGet("/{id:guid}", async (Guid id, NegoceDbContext db) =>
         {
             var x = await DevisEndpoints.Charger(db, id, TypesVente.Livraison, suivi: false);
-            return x is null ? Results.NotFound() : Results.Ok(VentesSupport.Detail(x));
+            if (x is null) return Results.NotFound();
+            var detail = VentesSupport.Detail(x);
+            // Cession : la commande d'achat de l'acheteur où ce bon de livraison est reçu.
+            var reception = await db.Receptions.AsNoTracking().Where(r => r.CessionLivraisonId == id).OrderBy(r => r.Annule).FirstOrDefaultAsync();
+            if (reception is not null)
+            {
+                var achat = await db.CommandesAchat.AsNoTracking().FirstAsync(c => c.Id == reception.CommandeId);
+                detail["cession"] = new { entite = achat.Entite, commandeAchatId = achat.Id, commandeAchatNumero = achat.Numero, receptionAnnulee = reception.Annule };
+            }
+            return Results.Ok(detail);
         });
 
-        g.MapPost("/", async (LivraisonInput input, NegoceDbContext db, GestionStock stock, Numeros numeros, ClaimsPrincipal user) =>
+        g.MapPost("/", async (LivraisonInput input, NegoceDbContext db, GestionStock stock, Numeros numeros, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var commande = await DevisEndpoints.Charger(db, input.CommandeId, TypesVente.Commande, suivi: false);
             if (commande is null) return Invalide("commandeId", "Commande introuvable.");
@@ -70,15 +79,18 @@ public static class LivraisonsEndpoints
                     SourceLigneId = ligne.Id, CoutUnitaire = m.CoutUnitaire,
                 });
             }
+            if (await cessions.VerifierAsync(commande) is { } refusFiche) return Conflit(refusFiche);
             bl.Numero = await numeros.FacturationAsync(TypesNumero.BonLivraison, bl.Entite, date.Year);
             foreach (var m in sorties) { m.PieceId = bl.Id; m.PieceNumero = bl.Numero; m.Motif = $"Livraison {bl.Numero}"; }
+            // Cession au sein du groupe : les articles entrent dans le stock de l'acheteur dans la même opération.
+            if (await cessions.RecevoirAsync(commande, bl, user.UserName()) is { } refusCession) return Conflit(refusCession);
             db.Documents.Add(bl);
             await db.SaveChangesAsync();
             return Results.Ok(new { id = bl.Id, numero = bl.Numero });
         });
 
         // Annulation : les articles reviennent en stock, sauf si une facture couvre déjà les quantités livrées.
-        g.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, GestionStock stock, ClaimsPrincipal user) =>
+        g.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, GestionStock stock, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var bl = await DevisEndpoints.Charger(db, id, TypesVente.Livraison, suivi: true);
             if (bl is null) return Results.NotFound();
@@ -101,6 +113,7 @@ public static class LivraisonsEndpoints
                     $"Annulation du bon de livraison {bl.Numero}", user.UserName(), "bl", bl.Id, bl.Numero);
                 if (m is null) return Conflit(refus!);
             }
+            if (await cessions.AnnulerLivraisonAsync(bl, input.Motif.Trim(), user.UserName()) is { } refusCession) return Conflit(refusCession);
             bl.Etat = EtatsVente.Annule; bl.MotifAnnulation = input.Motif.Trim(); bl.AnnulePar = user.UserName(); bl.AnnuleLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(new { id = bl.Id, etat = bl.Etat });

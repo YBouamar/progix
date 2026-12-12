@@ -45,6 +45,11 @@ public class CommandeAchat : Entity
     public string? MotifAnnulation { get; set; }
     public string? AnnulePar { get; set; }
     public DateTime? AnnuleLe { get; set; }
+
+    /// <summary>Commande de vente du vendeur du groupe dont cette commande d'achat est le reflet (cession) : elle la suit et ne se modifie pas à la main.</summary>
+    public Guid? CessionCommandeId { get; set; }
+    public string? CessionCommandeNumero { get; set; }
+    public bool Cession => CessionCommandeId is not null;
     public List<LigneAchat> Lignes { get; set; } = [];
     public List<ReceptionAchat> Receptions { get; set; } = [];
     public List<FactureFournisseur> Factures { get; set; } = [];
@@ -76,6 +81,9 @@ public class LigneAchat : Entity
     public decimal PrixUnitaire { get; set; }
     public decimal QuantiteRecue { get; set; }
 
+    /// <summary>Ligne de la commande de vente du vendeur dont celle-ci est le reflet (cession).</summary>
+    public Guid? CessionLigneId { get; set; }
+
     public decimal Reste => Math.Max(0, Quantite - QuantiteRecue);
 }
 
@@ -86,6 +94,16 @@ public class ReceptionAchat : Entity
     public DateOnly DateReception { get; set; }
     public string? Notes { get; set; }
     public string Par { get; set; } = "";
+
+    /// <summary>Bon de livraison du vendeur du groupe qui a créé cette réception (cession).</summary>
+    public Guid? CessionLivraisonId { get; set; }
+    public string? CessionLivraisonNumero { get; set; }
+
+    /// <summary>Une réception de cession s'annule avec son bon de livraison : les articles ressortent du stock, la trace reste.</summary>
+    public bool Annule { get; set; }
+    public string? MotifAnnulation { get; set; }
+    public string? AnnulePar { get; set; }
+    public DateTime? AnnuleLe { get; set; }
     public List<LigneReception> Lignes { get; set; } = [];
 }
 

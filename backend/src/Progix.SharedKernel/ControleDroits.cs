@@ -100,6 +100,13 @@ public static class ControleDroits
     private static readonly Regex SuiviDeChantier = new(
         @"^/api/projets/[0-9a-fA-F-]{36}/dalles/[0-9a-fA-F-]{36}/(etapes|tension|commandes?|injection|auto-controle|rapports-ecrasement|versions)(/|$)", RegexOptions.Compiled);
 
+    // Fabrication des zones des autres activités (lot 4) : la production y accède sans avoir les projets.
+    private static readonly Regex SuiviFabrication = new(
+        @"^/api/projets/[0-9a-fA-F-]{36}/suivi-activite(/lots-disponibles|/zones/[0-9a-fA-F-]{36}/(besoins|lots(/[0-9a-fA-F-]{36})?))?/?$", RegexOptions.Compiled);
+
+    /// <summary>Vrai si la production ouvre cette requête du projet (fabrication des zones) à qui n'a pas les projets.</summary>
+    public static bool EstSuiviFabrication(string chemin) => SuiviFabrication.IsMatch(chemin);
+
     private static readonly Regex DansUnProjet = new(@"^/api/projets/(?<projet>[0-9a-fA-F-]{36})(/|$)", RegexOptions.Compiled);
 
     /// <summary>Vrai si le suivi des chantiers ouvre cette requête du projet à qui n'a pas les projets.</summary>
@@ -133,7 +140,9 @@ public static class ControleDroits
         {
             // Le suivi des chantiers ouvre le suivi des dalles à qui n'a pas les projets.
             var requisChantier = Requis(http.Request.Method, Droits.Chantier);
-            if (!(r.Fonctionnalite == Droits.Projets && EstSuiviDeChantier(chemin) && user.Peut(Droits.Chantier, requisChantier)))
+            var requisProduction = Requis(http.Request.Method, Droits.ProductionDeclarations);
+            if (!(r.Fonctionnalite == Droits.Projets && EstSuiviDeChantier(chemin) && user.Peut(Droits.Chantier, requisChantier))
+                && !(r.Fonctionnalite == Droits.Projets && EstSuiviFabrication(chemin) && user.Peut(Droits.ProductionDeclarations, requisProduction)))
             {
                 await Refuser(http, Refus(r.Fonctionnalite, user.Niveau(r.Fonctionnalite), r.Requis));
                 return;

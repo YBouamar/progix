@@ -66,4 +66,14 @@ public class ControleDroitsTests
         Assert.Contains("seulement de consulter", ControleDroits.Refus(Droits.Devis, Droits.Consultation, Droits.Modification));
         Assert.Contains("supprimer", ControleDroits.Refus(Droits.Devis, Droits.Modification, Droits.Suppression));
     }
+
+    [Theory]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/suivi-activite", true)]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/suivi-activite/lots-disponibles", true)]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/suivi-activite/zones/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/besoins", true)]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/suivi-activite/zones/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/lots/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01", true)]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/suivi-activite/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/faire", false)]
+    [InlineData("/api/projets/0b6c6f1e-1111-4a6b-9c55-2f2a5d0e9a01/dalles", false)]
+    public void La_production_entre_seulement_dans_la_fabrication_des_zones(string chemin, bool attendu) =>
+        Assert.Equal(attendu, ControleDroits.EstSuiviFabrication(chemin));
 }

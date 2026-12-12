@@ -11,6 +11,8 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Endpoints;
 
 public record EtapeZoneInput(string? Remarque);
+public record BesoinZoneInput(Guid ArticleId, decimal Quantite);
+public record LotZoneInput(Guid LotId, decimal Quantite);
 
 /// <summary>
 /// Suivi des projets hors post-tension (lot 4 BECOMAR, étape 2) : chaque zone (dalle) avance dans les étapes actives de l'activité du projet,
@@ -22,7 +24,7 @@ public static class SuiviActiviteEndpoints
     {
         var g = app.MapGroup("/api/projets/{id:guid}/suivi-activite").WithTags("Projets - suivi par activité").RequireAuthorization();
 
-        g.MapGet("/", async (Guid id, ProjetsDbContext db, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/", async (Guid id, ProjetsDbContext db, IFichiersLookup fichiers, IUtilisateursLookup users, ILotsProductionLookup production, ClaimsPrincipal user) =>
         {
             var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
@@ -33,6 +35,11 @@ public static class SuiviActiviteEndpoints
             var lignes = await LignesAsync(db, dalles.Select(d => d.Id).ToList(), etapes);
             var noms = (await users.FonctionsAsync()).ToDictionary(f => f.Code, f => f.Label);
             var fonction = user.FindFirstValue(ClaimTypes.Role);
+            var dalleIds = dalles.Select(d => d.Id).ToList();
+            var besoins = await db.BesoinsZone.AsNoTracking().Where(b => dalleIds.Contains(b.DalleId)).ToListAsync();
+            var lots = await db.LotsZone.AsNoTracking().Where(l => dalleIds.Contains(l.DalleId)).OrderBy(l => l.CreatedAt).ToListAsync();
+            var fab = etapes.FirstOrDefault(e => e.Nature == NaturesEtape.Fabrication);
+            var gereFab = fab is not null && !p.Supprime && SuiviActivite.PeutRealiser(fab, fonction, user.AAccesComplet());
             var zones = new List<object>();
             foreach (var d in dalles)
             {
@@ -49,9 +56,24 @@ public static class SuiviActiviteEndpoints
                         courante = prochaine?.Id == e.Id, peutRealiser = prochaine?.Id == e.Id && !p.Supprime && SuiviActivite.PeutRealiser(e, fonction, user.AAccesComplet()),
                     });
                 }
+                // Fabrication : quantités prévues par article et lots rattachés ; ce que la personne peut y faire.
+                object? fabrication = null;
+                if (fab is not null)
+                {
+                    var bz = besoins.Where(b => b.DalleId == d.Id).OrderBy(b => b.Designation).ToList();
+                    var lz = lots.Where(l => l.DalleId == d.Id).ToList();
+                    var fabFaite = faites.Contains(fab.Id);
+                    var apres = etapes.Any(e => e.Ordre > fab.Ordre && faites.Contains(e.Id));
+                    fabrication = new
+                    {
+                        besoins = bz.Select(b => new { articleId = b.ArticleId, designation = b.Designation, unite = b.Unite, quantite = b.Quantite, rattache = lz.Where(l => l.ArticleId == b.ArticleId).Sum(l => l.Quantite) }),
+                        lots = lz.Select(l => new { id = l.Id, lotId = l.LotId, numeroLot = l.NumeroLot, designation = l.Designation, unite = l.Unite, quantite = l.Quantite, par = l.Par, le = l.CreatedAt }),
+                        peutPrevoir = gereFab && !fabFaite, peutRattacher = gereFab && prochaine?.Id == fab.Id, peutRetirer = gereFab && !apres,
+                    };
+                }
                 zones.Add(new
                 {
-                    dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}", emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))),
+                    dalleId = d.Id, fabrication, reference = $"{p.Code}-{d.Suffixe}", emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))),
                     surface = d.Surface, faites = etapes.Count(e => faites.Contains(e.Id)), total = etapes.Count, courante = prochaine?.Libelle, etapes = detail,
                 });
             }
@@ -60,7 +82,93 @@ public static class SuiviActiviteEndpoints
                 activite = new { code = activite.Code, libelle = activite.Libelle },
                 etapes = etapes.Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, documentExige = e.DocumentExige, fonctions = e.Fonctions.Select(f => noms.GetValueOrDefault(f, f)) }),
                 zones, peutDefaire = !p.Supprime && user.Peut(Droits.EtapeDeverrouillage),
+                articles = fab is null ? [] : (await production.ArticlesProduitsAsync()).Where(a => activite.ArticleIds.Contains(a.Id))
+                    .Select(a => new { id = a.Id, code = a.Code, designation = a.Designation, unite = a.Unite }).ToList<object>(),
             });
+        });
+
+        // Lots que l'on peut rattacher : articles de l'activité, conformes aux essais, avec une quantité encore libre.
+        g.MapGet("/lots-disponibles", async (Guid id, ProjetsDbContext db, ILotsProductionLookup production) =>
+        {
+            var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            var activite = await db.Activites.AsNoTracking().FirstOrDefaultAsync(a => a.Code == p.Activite);
+            if (activite is null || p.Activite == Activites.PostTension) return ProjetsEndpoints.Conflit("Ce projet suit les 11 étapes de la post-tension.");
+            var lots = await production.LotsAsync(activite.ArticleIds);
+            var ids = lots.Select(l => l.Id).ToList();
+            var pris = await db.LotsZone.AsNoTracking().Where(l => ids.Contains(l.LotId)).GroupBy(l => l.LotId).Select(x => new { x.Key, Q = x.Sum(l => l.Quantite) }).ToDictionaryAsync(x => x.Key, x => x.Q);
+            return Results.Ok(lots.Where(l => l.Statut == FabricationZone.Conforme)
+                .Select(l => new { id = l.Id, numeroLot = l.NumeroLot, articleId = l.ArticleId, designation = l.Designation, unite = l.Unite, date = l.DateProduction, disponible = FabricationZone.Disponible(l.QuantiteBonne, pris.GetValueOrDefault(l.Id)) })
+                .Where(l => l.disponible > 0));
+        });
+
+        // Quantité prévue d'un article pour une zone (0 la retire), tant que la fabrication de la zone n'est pas faite.
+        g.MapPut("/zones/{dalleId:guid}/besoins", async (Guid id, Guid dalleId, BesoinZoneInput input, ProjetsDbContext db, ILotsProductionLookup production, ClaimsPrincipal user) =>
+        {
+            var c = await ContexteFabricationAsync(db, id, dalleId, user);
+            if (c.Refus is not null) return c.Refus;
+            if (c.Faites.Contains(c.Fab!.Id)) return ProjetsEndpoints.Conflit($"« {c.Fab.Libelle} » est faite pour cette zone : retirez d'abord un lot pour changer les quantités prévues.");
+            if (!c.Activite!.ArticleIds.Contains(input.ArticleId)) return ProjetsEndpoints.Conflit("Cet article n'est pas lié à l'activité du projet (Paramétrage, « Activités et étapes »).");
+            var article = (await production.ArticlesProduitsAsync()).FirstOrDefault(a => a.Id == input.ArticleId);
+            if (article is null) return ProjetsEndpoints.Conflit("Article introuvable.");
+            var besoin = await db.BesoinsZone.FirstOrDefaultAsync(b => b.DalleId == dalleId && b.ArticleId == input.ArticleId);
+            var rattache = await db.LotsZone.Where(l => l.DalleId == dalleId && l.ArticleId == input.ArticleId).SumAsync(l => (decimal?)l.Quantite) ?? 0;
+            if (FabricationZone.RefusBesoin(article.Designation, article.Unite, input.Quantite, rattache) is { } refus) return ProjetsEndpoints.Conflit(refus);
+            if (input.Quantite == 0) { if (besoin is not null) db.BesoinsZone.Remove(besoin); }
+            else
+            {
+                if (besoin is null) db.BesoinsZone.Add(besoin = new BesoinZone { DalleId = dalleId, ArticleId = article.Id });
+                besoin.Designation = article.Designation; besoin.Unite = article.Unite; besoin.Quantite = input.Quantite; besoin.UpdatedAt = DateTime.UtcNow;
+            }
+            await db.SaveChangesAsync();
+            await RecalculerAsync(db, dalleId, c.Etapes, user);
+            return Results.Ok(new { dalleId });
+        });
+
+        // Rattachement d'un lot conforme à la zone, quand la fabrication est son étape courante ; elle se fait seule quand tout est couvert.
+        g.MapPost("/zones/{dalleId:guid}/lots", async (Guid id, Guid dalleId, LotZoneInput input, ProjetsDbContext db, ILotsProductionLookup production, ClaimsPrincipal user) =>
+        {
+            var c = await ContexteFabricationAsync(db, id, dalleId, user);
+            if (c.Refus is not null) return c.Refus;
+            var prochaine = SuiviActivite.Prochaine(c.Etapes, c.Faites);
+            if (prochaine?.Id != c.Fab!.Id)
+                return ProjetsEndpoints.Conflit(prochaine is null || c.Faites.Contains(c.Fab.Id) ? $"« {c.Fab.Libelle} » est déjà faite pour cette zone." : $"Les étapes se font dans l'ordre : réalisez d'abord « {prochaine.Libelle} ».");
+            var lot = await production.LotAsync(input.LotId);
+            if (lot is null) return ProjetsEndpoints.Conflit("Lot introuvable ou annulé.");
+            var besoin = await db.BesoinsZone.AsNoTracking().FirstOrDefaultAsync(b => b.DalleId == dalleId && b.ArticleId == lot.ArticleId);
+            var dejaZone = await db.LotsZone.Where(l => l.DalleId == dalleId && l.ArticleId == lot.ArticleId).SumAsync(l => (decimal?)l.Quantite) ?? 0;
+            var dejaLot = await db.LotsZone.Where(l => l.LotId == lot.Id).SumAsync(l => (decimal?)l.Quantite) ?? 0;
+            if (FabricationZone.RefusRattachement(lot, c.Activite!.ArticleIds, besoin, dejaZone, FabricationZone.Disponible(lot.QuantiteBonne, dejaLot), input.Quantite) is { } refus)
+                return ProjetsEndpoints.Conflit(refus);
+            db.LotsZone.Add(new LotZone
+            {
+                DalleId = dalleId, LotId = lot.Id, NumeroLot = lot.NumeroLot, ArticleId = lot.ArticleId, Designation = lot.Designation, Unite = lot.Unite,
+                Quantite = input.Quantite, Par = user.UserName(),
+            });
+            await db.SaveChangesAsync();
+            await RecalculerAsync(db, dalleId, c.Etapes, user);
+            return Results.Ok(new { dalleId });
+        });
+
+        // Retrait d'un lot de la zone, tant qu'aucune étape après la fabrication n'est faite ; la fabrication redevient à faire si elle l'était.
+        g.MapDelete("/zones/{dalleId:guid}/lots/{lzid:guid}", async (Guid id, Guid dalleId, Guid lzid, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            var c = await ContexteFabricationAsync(db, id, dalleId, user);
+            if (c.Refus is not null) return c.Refus;
+            var lz = await db.LotsZone.FirstOrDefaultAsync(l => l.Id == lzid && l.DalleId == dalleId);
+            if (lz is null) return Results.NotFound();
+            if (c.Etapes.FirstOrDefault(e => e.Ordre > c.Fab!.Ordre && c.Faites.Contains(e.Id)) is { } suite)
+                return ProjetsEndpoints.Conflit($"« {suite.Libelle} » est déjà faite pour cette zone : le lot ne se retire plus.");
+            var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == dalleId);
+            db.Remarques.Add(new Remarque
+            {
+                ProjetId = id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"Lot {lz.NumeroLot} ({lz.Quantite:0.####} {lz.Unite} de {lz.Designation}) retiré de la zone {c.Projet!.Code}-{dalle.Suffixe}.",
+            });
+            db.LotsZone.Remove(lz);
+            await db.SaveChangesAsync();
+            await RecalculerAsync(db, dalleId, c.Etapes, user);
+            return Results.Ok(new { dalleId });
         });
 
         g.MapPost("/{ezid:guid}/faire", async (Guid id, Guid ezid, EtapeZoneInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -75,6 +183,8 @@ public static class SuiviActiviteEndpoints
             ez.FaitLe = DateTime.UtcNow; ez.FaitPar = user.UserName(); ez.Remarque = string.IsNullOrWhiteSpace(input.Remarque) ? null : input.Remarque.Trim();
             ez.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
+            // La fabrication qui suit peut être déjà couverte par des lots : elle se fait alors seule.
+            await RecalculerAsync(db, ez.DalleId, etapes, user);
             return Results.Ok(new { id = ez.Id });
         });
 
@@ -87,6 +197,7 @@ public static class SuiviActiviteEndpoints
             var etape = etapes.First(e => e.Id == ez!.EtapeActiviteId);
             if (SuiviActivite.Derniere(etapes, await FaitesAsync(db, ez!.DalleId)) is not { } derniere || derniere.Id != etape.Id)
                 return ProjetsEndpoints.Conflit("Seule la dernière étape faite de la zone se défait.");
+            if (etape.Nature == NaturesEtape.Fabrication) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » se défait en retirant un lot de la zone.");
             if (etape.Nature != NaturesEtape.Simple) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » ne se défait pas ici.");
             var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId);
             db.Remarques.Add(new Remarque
@@ -113,6 +224,51 @@ public static class SuiviActiviteEndpoints
             lignes.AddRange(nouvelles);
         }
         return lignes;
+    }
+
+    /// <summary>
+    /// Étape de fabrication de la zone mise à jour d'après ses lots : faite quand ils couvrent les quantités prévues et qu'elle est l'étape courante,
+    /// défaite quand ils ne les couvrent plus.
+    /// </summary>
+    private static async Task RecalculerAsync(ProjetsDbContext db, Guid dalleId, List<EtapeActivite> etapes, ClaimsPrincipal user)
+    {
+        if (etapes.FirstOrDefault(e => e.Nature == NaturesEtape.Fabrication) is not { } fab) return;
+        var ez = await db.EtapesZone.FirstOrDefaultAsync(l => l.DalleId == dalleId && l.EtapeActiviteId == fab.Id);
+        if (ez is null) return;
+        var besoins = await db.BesoinsZone.AsNoTracking().Where(b => b.DalleId == dalleId).ToListAsync();
+        var lots = await db.LotsZone.AsNoTracking().Where(l => l.DalleId == dalleId).ToListAsync();
+        var couverte = FabricationZone.Couverte(besoins, lots);
+        if (couverte && !ez.Fait && SuiviActivite.Prochaine(etapes, await FaitesAsync(db, dalleId))?.Id == fab.Id)
+        {
+            ez.FaitLe = DateTime.UtcNow; ez.FaitPar = user.UserName();
+            ez.Remarque = "Lots : " + string.Join(", ", lots.GroupBy(l => (l.NumeroLot, l.Unite)).Select(g => $"{g.Key.NumeroLot} ({g.Sum(l => l.Quantite):0.####} {g.Key.Unite})"));
+            if (ez.Remarque.Length > 1000) ez.Remarque = ez.Remarque[..997] + "...";
+        }
+        else if (!couverte && ez.Fait) { ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; }
+        else return;
+        ez.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    private record ContexteFabrication(Projet? Projet, Activite? Activite, List<EtapeActivite> Etapes, EtapeActivite? Fab, HashSet<Guid> Faites, IResult? Refus);
+
+    /// <summary>Projet, activité et étape de fabrication d'une zone, avec le refus éventuel (projet en lecture seule, fonction, pas de fabrication).</summary>
+    private static async Task<ContexteFabrication> ContexteFabricationAsync(ProjetsDbContext db, Guid projet, Guid dalleId, ClaimsPrincipal user)
+    {
+        ContexteFabrication Refus(IResult r) => new(null, null, [], null, [], r);
+        var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == projet);
+        if (p is null || !await db.Dalles.AnyAsync(d => d.Id == dalleId && d.ProjetId == projet)) return Refus(Results.NotFound());
+        if (p.Activite == Activites.PostTension) return Refus(ProjetsEndpoints.Conflit("Ce projet suit les 11 étapes de la post-tension."));
+        if (p.Supprime) return Refus(ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule."));
+        if (p.Bloque) return Refus(ProjetsEndpoints.Conflit("Le projet est bloqué : son suivi est suspendu."));
+        var activite = await db.Activites.AsNoTracking().Include(a => a.Etapes).FirstAsync(a => a.Code == p.Activite);
+        var etapes = activite.Etapes.Where(e => e.Actif).OrderBy(e => e.Ordre).ToList();
+        var fab = etapes.FirstOrDefault(e => e.Nature == NaturesEtape.Fabrication);
+        if (fab is null) return Refus(ProjetsEndpoints.Conflit($"L'activité « {activite.Libelle} » n'a pas d'étape de fabrication active."));
+        if (!SuiviActivite.PeutRealiser(fab, user.FindFirstValue(ClaimTypes.Role), user.AAccesComplet()))
+            return Refus(ProjetsEndpoints.Conflit($"Votre fonction ne réalise pas l'étape « {fab.Libelle} »."));
+        await LignesAsync(db, [dalleId], etapes);
+        return new(p, activite, etapes, fab, await FaitesAsync(db, dalleId), null);
     }
 
     private static async Task<HashSet<Guid>> FaitesAsync(ProjetsDbContext db, Guid dalle) =>

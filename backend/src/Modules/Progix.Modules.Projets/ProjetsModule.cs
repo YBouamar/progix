@@ -13,7 +13,7 @@ public class ProjetsModule : IModule
     public string Name => "Projets";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IAccessoiresCommande, Infrastructure.AccessoiresCommande>().AddMemoryCache().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersEtapeZone>().AddScoped<IContexteFichiers, FichiersEtude>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
+        services.AddScoped<IAccessoiresCommande, Infrastructure.AccessoiresCommande>().AddMemoryCache().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersEtapeZone>().AddScoped<IContexteFichiers, FichiersEtude>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<ILotsRattaches, LotsRattaches>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", ProjetsDbContext.Schema)));
 
@@ -39,6 +39,7 @@ public class ProjetsModule : IModule
         TypesConstructionEndpoints.Map(app);
         ActivitesEndpoints.Map(app);
         SuiviActiviteEndpoints.Map(app);
+        FabricationEndpoints.Map(app);
         EtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         ChantierEndpoints.Map(app);

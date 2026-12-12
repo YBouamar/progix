@@ -10,7 +10,7 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Endpoints;
 
 public record EtapeActiviteInput(Guid? Id, string? Libelle, string? Nature, List<string>? Fonctions, string? DocumentExige, bool Actif = true);
-public record ActiviteInput(string? Code, string? Libelle, bool Actif, List<EtapeActiviteInput>? Etapes);
+public record ActiviteInput(string? Code, string? Libelle, bool Actif, List<EtapeActiviteInput>? Etapes, List<Guid>? ArticleIds = null);
 public record ActivitesInput(List<ActiviteInput>? Activites);
 
 /// <summary>
@@ -23,11 +23,11 @@ public static class ActivitesEndpoints
     {
         var g = app.MapGroup("/api/parametres/activites").WithTags("Paramétrage").RequireAuthorization();
 
-        g.MapGet("/", async (ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            Results.Ok(await Vue(db, users, user.Peut(Droits.Activites, Droits.Modification))));
+        g.MapGet("/", async (ProjetsDbContext db, IUtilisateursLookup users, ILotsProductionLookup production, ClaimsPrincipal user) =>
+            Results.Ok(await Vue(db, users, production, user.Peut(Droits.Activites, Droits.Modification))));
 
         // Toute la liste est renvoyée et enregistrée d'un coup : ordre des activités, et de leurs étapes.
-        g.MapPut("/", async (ActivitesInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPut("/", async (ActivitesInput input, ProjetsDbContext db, IUtilisateursLookup users, ILotsProductionLookup production, ClaimsPrincipal user) =>
         {
             var liste = input.Activites ?? [];
             var existantes = await db.Activites.Include(a => a.Etapes).ToListAsync();
@@ -37,6 +37,8 @@ public static class ActivitesEndpoints
             if (liste.GroupBy(a => a.Libelle!.Trim().ToUpperInvariant()).FirstOrDefault(x => x.Count() > 1) is { } doublon)
                 return ProjetsEndpoints.Conflit($"L'activité « {doublon.First().Libelle!.Trim()} » figure deux fois.");
             var fonctions = (await users.FonctionsAsync()).Select(f => f.Code).ToHashSet();
+            var produits = (await production.ArticlesProduitsAsync()).Select(a => a.Id).ToHashSet();
+            if (liste.SelectMany(a => a.ArticleIds ?? []).Any(a => !produits.Contains(a))) return ProjetsEndpoints.Conflit("Un article choisi n'est plus un article produit : rechargez la page.");
             foreach (var a in liste.Where(a => a.Code != Activites.PostTension))
             {
                 var etapes = (a.Etapes ?? []).Select(e => (e.Libelle ?? "", e.Nature ?? "", e.Actif)).ToList();
@@ -59,6 +61,7 @@ public static class ActivitesEndpoints
                 a.Ordre = i; a.UpdatedAt = DateTime.UtcNow;
                 if (a.Code == Activites.PostTension) { a.Actif = true; continue; }
                 a.Libelle = entree.Libelle!.Trim(); a.Actif = entree.Actif;
+                a.ArticleIds = (entree.ArticleIds ?? []).Distinct().ToList();
                 var gardees = (entree.Etapes ?? []).Where(e => e.Id is not null).Select(e => e.Id!.Value).ToHashSet();
                 db.EtapesActivite.RemoveRange(a.Etapes.Where(e => !gardees.Contains(e.Id)));
                 var etapes = entree.Etapes ?? [];
@@ -74,11 +77,11 @@ public static class ActivitesEndpoints
                 }
             }
             await db.SaveChangesAsync();
-            return Results.Ok(await Vue(db, users, true));
+            return Results.Ok(await Vue(db, users, production, true));
         }).Exige(Droits.Activites, Droits.Modification);
     }
 
-    private static async Task<object> Vue(ProjetsDbContext db, IUtilisateursLookup users, bool modifiable)
+    private static async Task<object> Vue(ProjetsDbContext db, IUtilisateursLookup users, ILotsProductionLookup production, bool modifiable)
     {
         var activites = await db.Activites.AsNoTracking().Include(a => a.Etapes).OrderBy(a => a.Ordre).ToListAsync();
         var projets = await db.Projets.Where(p => !p.Supprime).GroupBy(p => p.Activite).Select(x => new { x.Key, Nb = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Nb);
@@ -88,11 +91,13 @@ public static class ActivitesEndpoints
             modifiable,
             activites = activites.Select(a => new
             {
-                code = a.Code, libelle = a.Libelle, actif = a.Actif, postTension = a.Code == Activites.PostTension, projets = projets.GetValueOrDefault(a.Code),
+                code = a.Code, libelle = a.Libelle, actif = a.Actif, articleIds = a.ArticleIds, postTension = a.Code == Activites.PostTension, projets = projets.GetValueOrDefault(a.Code),
                 etapes = a.Etapes.OrderBy(e => e.Ordre).Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, fonctions = e.Fonctions, documentExige = e.DocumentExige, actif = e.Actif }),
             }),
             fonctions = fonctions.Select(f => new { code = f.Code, label = f.Label }),
             natures = NaturesEtape.Labels.Select(n => new { code = n.Key, label = n.Value }),
+            // Articles produits à l'usine, à lier aux activités pour l'étape de fabrication.
+            articles = (await production.ArticlesProduitsAsync()).Select(a => new { id = a.Id, code = a.Code, designation = a.Designation, unite = a.Unite, actif = a.Actif }),
         };
     }
 }

@@ -32,6 +32,9 @@ public class Activite : Entity
     public int Ordre { get; set; }
     public bool Actif { get; set; } = true;
     public List<EtapeActivite> Etapes { get; set; } = [];
+
+    /// <summary>Articles produits à l'usine pour cette activité : seuls leurs lots se rattachent aux zones (étape de fabrication).</summary>
+    public List<Guid> ArticleIds { get; set; } = [];
 }
 
 /// <summary>Étape d'une activité : nom, ordre, nature, fonctions qui la réalisent, document exigé.</summary>
@@ -136,7 +139,7 @@ public static class SuiviActivite
         if (prochaine is null) return "Toutes les étapes de cette zone sont faites.";
         if (prochaine.Id != etape.Id) return $"Les étapes se font dans l'ordre : réalisez d'abord « {prochaine.Libelle} ».";
         if (!peut) return $"Votre fonction ne réalise pas l'étape « {etape.Libelle} ».";
-        if (etape.Nature == NaturesEtape.Fabrication) return $"« {etape.Libelle} » se fait en rattachant des lots de production à la zone (étape suivante du lot 4, pas encore disponible).";
+        if (etape.Nature == NaturesEtape.Fabrication) return $"« {etape.Libelle} » se fait en rattachant des lots de production à la zone : elle est faite quand ils couvrent les quantités prévues.";
         if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait par le bon de livraison (étape suivante du lot 4, pas encore disponible).";
         if (etape.Nature == NaturesEtape.Pose) return $"« {etape.Libelle} » se fait par le procès-verbal de fin de pose du chef de chantier (étape suivante du lot 4, pas encore disponible).";
         if (etape.DocumentExige is { } doc && documents == 0) return $"Déposez d'abord le document exigé : {doc}.";
@@ -146,4 +149,72 @@ public static class SuiviActivite
     /// <summary>Étape à défaire : la dernière faite dans l'ordre des étapes actives ; les étapes se défont à rebours.</summary>
     public static EtapeActivite? Derniere(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>
         etapes.Where(e => e.Actif && faites.Contains(e.Id)).OrderBy(e => e.Ordre).LastOrDefault();
+}
+
+/// <summary>Quantité prévue d'un article produit pour une zone, dans l'unité de l'article (décidé le 2026-12-12) : elle fixe ce que les lots doivent couvrir.</summary>
+public class BesoinZone : Entity
+{
+    public Guid DalleId { get; set; }
+    public Guid ArticleId { get; set; }
+    public string Designation { get; set; } = "";
+    public string Unite { get; set; } = "";
+    public decimal Quantite { get; set; }
+}
+
+/// <summary>Lot de production rattaché à une zone, avec la quantité prise sur le lot. Il garde le numéro et l'article du lot.</summary>
+public class LotZone : Entity
+{
+    public Guid DalleId { get; set; }
+    public Guid LotId { get; set; }
+    public string NumeroLot { get; set; } = "";
+    public Guid ArticleId { get; set; }
+    public string Designation { get; set; } = "";
+    public string Unite { get; set; } = "";
+    public decimal Quantite { get; set; }
+    public string Par { get; set; } = "";
+}
+
+/// <summary>Règles de la fabrication des zones (lot 4, étape 4), testables sans base.</summary>
+public static class FabricationZone
+{
+    public const string Conforme = "conforme";
+
+    /// <summary>Quantité encore libre d'un lot : sa quantité bonne moins ce qui est déjà rattaché à des zones.</summary>
+    public static decimal Disponible(decimal quantiteBonne, decimal dejaRattache) => Math.Max(0, quantiteBonne - dejaRattache);
+
+    /// <summary>Quantité qui reste à couvrir pour un article de la zone.</summary>
+    public static decimal Reste(decimal prevu, decimal rattache) => Math.Max(0, prevu - rattache);
+
+    /// <summary>La zone est couverte quand elle a au moins une quantité prévue et que les lots rattachés couvrent chacune.</summary>
+    public static bool Couverte(IReadOnlyCollection<BesoinZone> besoins, IReadOnlyCollection<LotZone> lots) =>
+        besoins.Count > 0 && besoins.All(b => lots.Where(l => l.ArticleId == b.ArticleId).Sum(l => l.Quantite) >= b.Quantite);
+
+    /// <summary>
+    /// Motif de refus d'un rattachement, ou null : seul un lot conforme aux essais se rattache (décidé le 2026-12-12), d'un article de l'activité
+    /// prévu pour la zone, sans dépasser ni la quantité libre du lot ni ce qui reste à couvrir.
+    /// </summary>
+    public static string? RefusRattachement(LotProduction lot, IReadOnlyCollection<Guid> articlesActivite, BesoinZone? besoin, decimal dejaRattacheZone, decimal disponible, decimal quantite)
+    {
+        if (!articlesActivite.Contains(lot.ArticleId)) return $"« {lot.Designation} » n'est pas un article de cette activité.";
+        if (lot.Statut != Conforme)
+            return $"Le lot {lot.NumeroLot} n'est pas conforme aux essais du laboratoire ({(lot.Statut == "non_conforme" ? "non conforme" : "sans essai")}) : seul un lot conforme se rattache.";
+        if (besoin is null) return $"Indiquez d'abord la quantité prévue de « {lot.Designation} » pour cette zone.";
+        if (quantite <= 0) return "La quantité prise sur le lot doit être positive.";
+        if (quantite > disponible) return $"Le lot {lot.NumeroLot} n'a plus que {disponible.ToString("0.####", Fr)} {lot.Unite} libres.";
+        var reste = Reste(besoin.Quantite, dejaRattacheZone);
+        if (reste <= 0) return $"La quantité prévue de « {lot.Designation} » est déjà couverte.";
+        if (quantite > reste) return $"Il ne reste que {reste.ToString("0.####", Fr)} {lot.Unite} de « {lot.Designation} » à couvrir pour cette zone.";
+        return null;
+    }
+
+    /// <summary>Motif de refus d'une quantité prévue, ou null : elle ne descend pas sous ce qui est déjà rattaché.</summary>
+    public static string? RefusBesoin(string designation, string unite, decimal quantite, decimal rattache)
+    {
+        if (quantite < 0) return "La quantité prévue ne peut pas être négative.";
+        if (quantite > 10_000_000) return "Quantité prévue trop grande.";
+        if (quantite < rattache) return $"Des lots couvrent déjà {rattache.ToString("0.####", Fr)} {unite} de « {designation} » : retirez-en avant de baisser la quantité prévue.";
+        return null;
+    }
+
+    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 }

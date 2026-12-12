@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
@@ -13,6 +14,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur, useArticles } from "@/components/negoce/commun";
 import { Annulation } from "@/components/negoce/annulation";
+import { EditeurFabrication, type Article, type Zone } from "../projets/[id]/zones";
 
 type Ligne = { id: string; nom: string; actif: boolean; declarations: number };
 type Declaration = {
@@ -28,7 +30,7 @@ type Essai = {
   id: string; typeEssaiId: string; type: string; unite: string | null; minimum: number | null; maximum: number | null; date: string; ageJours: number;
   valeur: number | null; conforme: boolean; notes: string | null; par: string; annule: boolean; motifAnnulation: string | null;
 };
-type FicheLot = { declaration: Declaration; categorieId: string | null; essais: Essai[] };
+type FicheLot = { declaration: Declaration; categorieId: string | null; essais: Essai[]; rattachements: { projetId: string; zone: string; quantite: number }[] };
 type Categorie = { id: string; libelle: string };
 type Taux = { articleId: string; code: string; designation: string; unite: string; annee: number; mois: number; bonne: number; rebut: number; taux: number | null };
 type Rebut = { annee: number; lignes: Taux[]; tauxAnnuel: number | null };
@@ -52,8 +54,8 @@ export default function ProductionPage() {
   const { user } = useAuth();
   const lignesEcrit = peutEcrire(user, "production_lignes");
   const typesEcrit = peutEcrire(user, "production_types_essais");
-  const [onglet, setOnglet] = useState<"declarations" | "rebut" | "lignes" | "types">("declarations");
-  const onglets = [["declarations", "Déclarations et lots"], ["rebut", "Taux de rebut"], ...(lignesEcrit ? [["lignes", "Lignes de production"]] : []),
+  const [onglet, setOnglet] = useState<"declarations" | "zones" | "rebut" | "lignes" | "types">("declarations");
+  const onglets = [["declarations", "Déclarations et lots"], ...(peut(user, "production_declarations") ? [["zones", "Zones à fabriquer"]] : []), ["rebut", "Taux de rebut"], ...(lignesEcrit ? [["lignes", "Lignes de production"]] : []),
     ...(typesEcrit ? [["types", "Types d'essais"]] : [])] as [typeof onglet, string][];
   return (
     <div>
@@ -65,7 +67,7 @@ export default function ProductionPage() {
           </button>
         ))}
       </div>
-      {onglet === "declarations" ? <Declarations /> : onglet === "rebut" ? <TauxRebut /> : onglet === "lignes" ? <Lignes /> : <TypesEssais />}
+      {onglet === "declarations" ? <Declarations /> : onglet === "zones" ? <ZonesAFabriquer /> : onglet === "rebut" ? <TauxRebut /> : onglet === "lignes" ? <Lignes /> : <TypesEssais />}
     </div>
   );
 }
@@ -268,6 +270,13 @@ function FicheLotProduction({ id, onFermer, onChange }: { id: string; onFermer: 
         <span className="text-[14px] text-secondaire">{formatQuantite(d.quantiteBonne)} {d.unite} bons · {formatQuantite(d.quantiteRebut)} rebutés ({pourcent(d.taux)})</span>
         {d.notes && <span className="text-[13px] text-attenue">{d.notes}</span>}
       </div>
+      {f.rattachements.length > 0 && (
+        <p className="mb-5 text-[13px] text-secondaire">
+          Rattaché aux zones : {f.rattachements.map((r, i) => (
+            <span key={i}>{i > 0 && ", "}<Link href={`/projets/${r.projetId}`} className="font-semibold text-marine hover:underline">{r.zone}</Link> ({formatQuantite(r.quantite)} {d.unite})</span>
+          ))}. Un essai non conforme ne peut plus y être saisi.
+        </p>
+      )}
       <section className="mb-6">
         <h3 className="mb-2 font-display text-[15px] font-bold">Essais du laboratoire</h3>
         {f.essais.length === 0 ? <p className="text-secondaire">Aucun essai sur ce lot.</p> : (
@@ -443,5 +452,76 @@ function EditionType({ type, categories, onFermer, onFait }: { type: TypeEssai |
         {type && <label className="flex items-center gap-2 text-[14px] sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-marine" checked={f.actif} onChange={(e) => maj({ actif: e.target.checked })} />Type actif (proposé pour un nouvel essai)</label>}
       </div>
     </Modal>
+  );
+}
+
+type ZoneAFabriquer = {
+  projetId: string; projet: string; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; surface: number;
+  etat: "a_prevoir" | "en_cours" | "fabriquee"; besoins: { designation: string; unite: string; quantite: number; rattache: number }[];
+};
+const ETAT_ZONE: Record<ZoneAFabriquer["etat"], [string, "neutre" | "orange" | "vert"]> = {
+  a_prevoir: ["Quantités à prévoir", "neutre"], en_cours: ["Lots à rattacher", "orange"], fabriquee: ["Fabriquée", "vert"],
+};
+
+/**
+ * Zones des projets hors post-tension dont la fabrication est l'étape courante (ou faite, en attente de livraison) : la production y prévoit
+ * les quantités et rattache les lots conformes, sans passer par la fiche du projet.
+ */
+function ZonesAFabriquer() {
+  const [zones, setZones] = useState<ZoneAFabriquer[] | null>(null);
+  const [erreur, setErreur] = useState("");
+  const [ouverte, setOuverte] = useState<ZoneAFabriquer | null>(null);
+  const charger = useCallback(() => {
+    api<ZoneAFabriquer[]>("/fabrication/zones").then((r) => { setZones(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
+  }, []);
+  useEffect(() => { charger(); }, [charger]);
+  if (!zones) return <Alerte message={erreur} />;
+  return (
+    <div>
+      <Alerte message={erreur} />
+      {zones.length === 0 ? <Vide texte="Aucune zone à fabriquer : une zone apparaît ici quand ses étapes précédentes (étude, plans) sont faites." /> : (
+        <div className={TABLE_BOITE}>
+          <table className="w-full text-left text-[13px]">
+            <thead className={THEAD}><tr><th className={TH}>Zone</th><th className={TH}>Projet</th><th className={TH}>Quantités</th><th className={TH}>État</th></tr></thead>
+            <tbody>
+              {zones.map((z) => (
+                <tr key={z.dalleId} className="cursor-pointer border-t border-bordure hover:bg-fond" onClick={() => setOuverte(z)}>
+                  <td className={TD}><div className="font-display font-bold text-marine">{z.reference}</div><div className="text-[12px] text-secondaire">{[z.emplacement, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}</div></td>
+                  <td className={TD}><div>{z.projet}</div><div className="text-[12px] text-secondaire">{z.activite}{z.bloque ? " · projet bloqué" : ""}</div></td>
+                  <td className={TD}>{z.besoins.length === 0 ? <span className="text-attenue">Non prévues</span> : z.besoins.map((b) => (
+                    <div key={b.designation}>{b.designation} : {formatQuantite(b.rattache)} / {formatQuantite(b.quantite)} {b.unite}</div>
+                  ))}</td>
+                  <td className={TD}><Badge ton={ETAT_ZONE[z.etat][1]}>{ETAT_ZONE[z.etat][0]}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {ouverte && <FabricationDeZone z={ouverte} onFermer={() => setOuverte(null)} onChange={charger} />}
+    </div>
+  );
+}
+
+function FabricationDeZone({ z, onFermer, onChange }: { z: ZoneAFabriquer; onFermer: () => void; onChange: () => void }) {
+  const [suivi, setSuivi] = useState<{ zones: Zone[]; articles: Article[] } | null>(null);
+  const [erreur, setErreur] = useState("");
+  const charger = useCallback(() => {
+    api<{ zones: Zone[]; articles: Article[] }>(`/projets/${z.projetId}/suivi-activite`).then(setSuivi).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
+  }, [z.projetId]);
+  useEffect(() => { charger(); }, [charger]);
+  const zone = suivi?.zones.find((x) => x.dalleId === z.dalleId);
+  return (
+    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Fabrication · zone ${z.reference}`}
+      description={`${z.projet} · ${z.activite} · ${[z.emplacement, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}`}
+      footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
+      <Alerte message={erreur} />
+      {zone?.fabrication ? (
+        <div className="-ml-10">
+          <EditeurFabrication projetId={z.projetId} zone={zone} articles={suivi!.articles} lectureSeule={z.bloque} onErreur={setErreur}
+            onChange={() => { charger(); onChange(); }} />
+        </div>
+      ) : suivi && <p className="text-secondaire">Cette zone n&apos;a plus de fabrication à suivre.</p>}
+    </Sheet>
   );
 }

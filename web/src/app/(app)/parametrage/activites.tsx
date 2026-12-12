@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 
 type Etape = { id: string | null; libelle: string; nature: string; fonctions: string[]; documentExige: string | null; actif: boolean };
-type Activite = { code: string | null; libelle: string; actif: boolean; postTension: boolean; projets: number; etapes: Etape[] };
-type Vue = { modifiable: boolean; activites: Activite[]; fonctions: { code: string; label: string }[]; natures: { code: string; label: string }[] };
+type Activite = { code: string | null; libelle: string; actif: boolean; postTension: boolean; projets: number; etapes: Etape[]; articleIds: string[] };
+type ArticleProduit = { id: string; code: string; designation: string; unite: string; actif: boolean };
+type Vue = { modifiable: boolean; activites: Activite[]; fonctions: { code: string; label: string }[]; natures: { code: string; label: string }[]; articles: ArticleProduit[] };
 
 const echanger = <T,>(l: T[], i: number, sens: -1 | 1) => { const c = [...l]; [c[i], c[i + sens]] = [c[i + sens], c[i]]; return c; };
 const NATURE_COURTE: Record<string, string> = { simple: "Simple", fabrication: "Fabrication", livraison: "Livraison", pose: "Pose" };
@@ -35,7 +36,7 @@ export function ActivitesParam() {
 
   async function enregistrer() {
     try {
-      charger(await api<Vue>("/parametres/activites", { method: "PUT", body: JSON.stringify({ activites: liste.map(({ code, libelle, actif, etapes }) => ({ code, libelle, actif, etapes })) }) }));
+      charger(await api<Vue>("/parametres/activites", { method: "PUT", body: JSON.stringify({ activites: liste.map(({ code, libelle, actif, etapes, articleIds }) => ({ code, libelle, actif, etapes, articleIds })) }) }));
       setMessage({ ok: true, texte: "Activités enregistrées." });
     } catch (e) { setMessage({ ok: false, texte: e instanceof ApiError ? e.message : "Enregistrement impossible." }); }
   }
@@ -77,6 +78,21 @@ export function ActivitesParam() {
             </div>
             {ouverte === i && !a.postTension && (
               <div className="border-t border-bordure bg-fond/60 px-3 py-3">
+                <div className="mb-3">
+                  <div className="text-[13px] font-semibold">Articles produits</div>
+                  <p className="text-[12px] text-secondaire">Seuls les lots de ces articles, conformes aux essais, se rattachent aux zones à l&apos;étape de fabrication.</p>
+                  {vue.articles.length === 0 ? <p className="mt-1 text-[13px] text-attenue">Aucun article produit au catalogue.</p> : (
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                      {vue.articles.filter((x) => x.actif || a.articleIds.includes(x.id)).map((x) => (
+                        <label key={x.id} className="flex cursor-pointer items-center gap-2 text-[13px]">
+                          <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!ecrit} checked={a.articleIds.includes(x.id)}
+                            onChange={(c) => majActivite(i, { articleIds: c.target.checked ? [...a.articleIds, x.id] : a.articleIds.filter((y) => y !== x.id) })} />
+                          {x.designation} <span className="text-attenue">({x.unite})</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="space-y-2">
                   {a.etapes.map((e, k) => (
                     <div key={e.id ?? `e${k}`} className={cn("grid items-start gap-2 rounded-lg border border-bordure bg-white p-2.5 lg:grid-cols-[2rem_minmax(13rem,1.5fr)_8.5rem_minmax(11rem,1.2fr)_minmax(11rem,1.2fr)_auto]", !e.actif && "opacity-60")}>
@@ -131,7 +147,7 @@ export function ActivitesParam() {
       </div>
       {ecrit ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={() => { maj([...liste, { code: null, libelle: "", actif: true, postTension: false, projets: 0, etapes: [] }]); setOuverte(liste.length); }}>
+          <Button variant="outline" onClick={() => { maj([...liste, { code: null, libelle: "", actif: true, postTension: false, projets: 0, etapes: [], articleIds: [] }]); setOuverte(liste.length); }}>
             <Plus size={15} />Ajouter une activité
           </Button>
           <Button onClick={enregistrer}>Enregistrer</Button>

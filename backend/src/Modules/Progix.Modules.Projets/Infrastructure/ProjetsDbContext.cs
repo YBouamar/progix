@@ -22,6 +22,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<Activite> Activites => Set<Activite>();
     public DbSet<EtapeActivite> EtapesActivite => Set<EtapeActivite>();
     public DbSet<EtapeZone> EtapesZone => Set<EtapeZone>();
+    public DbSet<BesoinZone> BesoinsZone => Set<BesoinZone>();
+    public DbSet<LotZone> LotsZone => Set<LotZone>();
     public DbSet<CommandeUsine> CommandesUsine => Set<CommandeUsine>();
     public DbSet<FicheInjection> FichesInjection => Set<FicheInjection>();
     public DbSet<FicheAutoControle> FichesAutoControle => Set<FicheAutoControle>();
@@ -169,6 +171,25 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(x => x.FaitPar).HasMaxLength(200);
             b.Property(x => x.Remarque).HasMaxLength(1000);
             b.HasIndex(x => new { x.DalleId, x.EtapeActiviteId }).IsUnique();
+        });
+        builder.Entity<BesoinZone>(b =>
+        {
+            b.ToTable("besoins_zone");
+            b.Property(x => x.Designation).HasMaxLength(200);
+            b.Property(x => x.Unite).HasMaxLength(20);
+            b.Property(x => x.Quantite).HasPrecision(14, 4);
+            b.HasIndex(x => new { x.DalleId, x.ArticleId }).IsUnique();
+        });
+        builder.Entity<LotZone>(b =>
+        {
+            b.ToTable("lots_zone");
+            b.Property(x => x.NumeroLot).HasMaxLength(60);
+            b.Property(x => x.Designation).HasMaxLength(200);
+            b.Property(x => x.Unite).HasMaxLength(20);
+            b.Property(x => x.Quantite).HasPrecision(14, 4);
+            b.Property(x => x.Par).HasMaxLength(200);
+            b.HasIndex(x => x.DalleId);
+            b.HasIndex(x => x.LotId);
         });
         builder.Entity<TypeConstructionParam>(b =>
         {

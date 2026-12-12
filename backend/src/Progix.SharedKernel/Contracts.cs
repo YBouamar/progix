@@ -512,3 +512,30 @@ public interface IFichesGroupe
 {
     Task SynchroniserAsync(IdentiteSociete societe, CancellationToken ct = default);
 }
+
+/// <summary>Lot de production de l'usine (déclaration non annulée), vu depuis les projets : statut des essais du laboratoire compris.</summary>
+public record LotProduction(Guid Id, string NumeroLot, Guid ArticleId, string Code, string Designation, string Unite, DateOnly DateProduction, decimal QuantiteBonne, string Statut);
+
+/// <summary>Article produit à l'usine, proposé pour les activités hors post-tension.</summary>
+public record ArticleProduit(Guid Id, string Code, string Designation, string Unite, bool Actif);
+
+/// <summary>Lots et articles de la production (module Négoce), lus par le suivi des autres activités (lot 4, fabrication).</summary>
+public interface ILotsProductionLookup
+{
+    /// <summary>Lots non annulés des articles donnés, les plus récents d'abord.</summary>
+    Task<IReadOnlyList<LotProduction>> LotsAsync(IReadOnlyCollection<Guid> articleIds, CancellationToken ct = default);
+
+    /// <summary>Lot non annulé, ou null.</summary>
+    Task<LotProduction?> LotAsync(Guid id, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ArticleProduit>> ArticlesProduitsAsync(CancellationToken ct = default);
+}
+
+/// <summary>Zone de projet à laquelle un lot de production est rattaché (fabrication des autres activités).</summary>
+public record RattachementLot(Guid ProjetId, string Zone, decimal Quantite);
+
+/// <summary>Rattachements des lots de production aux zones des projets (module Projets), lus par la production et le laboratoire.</summary>
+public interface ILotsRattaches
+{
+    Task<IReadOnlyList<RattachementLot>> RattachementsAsync(Guid lotId, CancellationToken ct = default);
+}

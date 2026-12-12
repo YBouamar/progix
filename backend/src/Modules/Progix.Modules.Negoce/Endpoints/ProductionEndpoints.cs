@@ -104,7 +104,7 @@ public static class ProductionEndpoints
             return Results.NoContent();
         });
 
-        g.MapGet("/declarations/{id:guid}", async (Guid id, NegoceDbContext db) =>
+        g.MapGet("/declarations/{id:guid}", async (Guid id, NegoceDbContext db, ILotsRattaches rattaches) =>
         {
             var d = await db.DeclarationsProduction.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
@@ -114,6 +114,8 @@ public static class ProductionEndpoints
             return Results.Ok(new
             {
                 declaration = detail, categorieId = article?.CategorieId,
+                // Zones de projets (autres activités) auxquelles le lot est rattaché.
+                rattachements = (await rattaches.RattachementsAsync(id)).Select(r => new { projetId = r.ProjetId, zone = r.Zone, quantite = r.Quantite }),
                 essais = essais.Select(e => new
                 {
                     id = e.Id, typeEssaiId = e.TypeEssaiId, type = e.TypeNom, unite = e.Unite, minimum = e.Minimum, maximum = e.Maximum, date = e.DateEssai, ageJours = e.AgeJours,
@@ -123,7 +125,7 @@ public static class ProductionEndpoints
         });
 
         // Essai du laboratoire sur un lot : la conformité se calcule avec les bornes du type, sinon le laboratoire la saisit.
-        g.MapPost("/declarations/{id:guid}/essais", async (Guid id, EssaiInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/declarations/{id:guid}/essais", async (Guid id, EssaiInput input, NegoceDbContext db, ILotsRattaches rattaches, ClaimsPrincipal user) =>
         {
             var d = await db.DeclarationsProduction.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
@@ -138,6 +140,9 @@ public static class ProductionEndpoints
             if (date < d.DateProduction) return Conflit($"L'essai ne peut pas précéder la production du lot ({d.DateProduction:dd/MM/yyyy}).");
             var (conforme, refus) = Essais.Evaluer(type, input.Valeur, input.Conforme);
             if (refus is not null) return Conflit(refus);
+            // Un lot rattaché à une zone de projet ne peut plus recevoir d'essai non conforme (décidé le 2026-12-12).
+            if (conforme == false && (await rattaches.RattachementsAsync(d.Id)).FirstOrDefault() is { } r)
+                return Conflit($"Le lot {d.NumeroLot} est rattaché à la zone {r.Zone} : un essai non conforme ne peut pas y être saisi.");
             var e = new EssaiLot
             {
                 DeclarationId = d.Id, TypeEssaiId = type.Id, TypeNom = type.Nom, Unite = type.Unite, Minimum = type.Minimum, Maximum = type.Maximum, DateEssai = date,
@@ -150,12 +155,16 @@ public static class ProductionEndpoints
         });
 
         // Un essai ne se modifie pas : il s'annule avec un motif, puis se saisit de nouveau.
-        g.MapPost("/essais/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/essais/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ILotsRattaches rattaches, ClaimsPrincipal user) =>
         {
             var e = await db.EssaisLot.FirstOrDefaultAsync(x => x.Id == id);
             if (e is null) return Results.NotFound();
             if (e.Annule) return Conflit("Cet essai est déjà annulé.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
+            // Un lot rattaché à une zone reste conforme : l'annulation qui lui ferait perdre ce statut est refusée.
+            var autres = await db.EssaisLot.AsNoTracking().Where(x => x.DeclarationId == e.DeclarationId && x.Id != id).ToListAsync();
+            if (Essais.Statut(autres) != Essais.Conforme && (await rattaches.RattachementsAsync(e.DeclarationId)).FirstOrDefault() is { } r)
+                return Conflit($"Ce lot est rattaché à la zone {r.Zone} : sans cet essai, il ne serait plus conforme. Retirez d'abord le lot de la zone.");
             e.Annule = true; e.MotifAnnulation = input.Motif.Trim(); e.AnnulePar = user.UserName(); e.AnnuleLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(new { id });
@@ -216,11 +225,12 @@ public static class ProductionEndpoints
         });
 
         // Correction : la déclaration s'annule avec un motif, ses articles ressortent du stock s'ils y sont encore ; une nouvelle la remplace.
-        g.MapPost("/declarations/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, GestionStock stock, ClaimsPrincipal user) =>
+        g.MapPost("/declarations/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, GestionStock stock, ILotsRattaches rattaches, ClaimsPrincipal user) =>
         {
             var d = await db.DeclarationsProduction.FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Annule) return Conflit("Cette déclaration est déjà annulée.");
+            if ((await rattaches.RattachementsAsync(id)).FirstOrDefault() is { } r) return Conflit($"Ce lot est rattaché à la zone {r.Zone} : retirez-le d'abord de la zone.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
             if (await db.EssaisLot.AnyAsync(e => e.DeclarationId == id && !e.Annule)) return Conflit("Ce lot a des essais du laboratoire : annulez-les d'abord.");
             if (d.QuantiteBonne > 0)

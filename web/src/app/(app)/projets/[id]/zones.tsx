@@ -16,13 +16,20 @@ type EtapeZone = {
   etapeZoneId: string; etapeId: string; fait: boolean; faitPar: string | null; faitLe: string | null; remarque: string | null;
   documents: number; courante: boolean; peutRealiser: boolean;
 };
-type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[] };
-type Suivi = { activite: { code: string; libelle: string }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean };
+type Fabrication = {
+  besoins: { articleId: string; designation: string; unite: string; quantite: number; rattache: number }[];
+  lots: { id: string; lotId: string; numeroLot: string; designation: string; unite: string; quantite: number; par: string; le: string }[];
+  peutPrevoir: boolean; peutRattacher: boolean; peutRetirer: boolean;
+};
+export type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null };
+export type Article = { id: string; code: string; designation: string; unite: string };
+type Suivi = { activite: { code: string; libelle: string }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[] };
+type LotDispo = { id: string; numeroLot: string; articleId: string; designation: string; unite: string; date: string; disponible: number };
 type Niveau = { valeur: number; label: string; actif: boolean };
 
 const message = (e: unknown, defaut = "L'opération a échoué.") => (e instanceof ApiError ? e.message : defaut);
 const NATURE: Record<string, string> = {
-  fabrication: "Se fait en rattachant des lots de production (bientôt).",
+  fabrication: "Faite d'elle-même quand les lots conformes rattachés couvrent les quantités prévues.",
   livraison: "Se fait par le bon de livraison (bientôt).",
   pose: "Se fait par le procès-verbal de fin de pose du chef de chantier (bientôt).",
 };
@@ -160,6 +167,9 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
                     lectureSeule={lectureSeule || ez.fait} onChange={onChange} aide={ez.fait ? undefined : "À déposer avant de marquer l'étape faite."} />
                 </div>
               )}
+              {def.nature === "fabrication" && zone.fabrication && (
+                <EditeurFabrication projetId={projetId} zone={zone} articles={suivi.articles} lectureSeule={lectureSeule} onErreur={setErreur} onChange={onChange} />
+              )}
               {ez.courante && ez.peutRealiser && def.nature === "simple" && (
                 <div className="mt-3 flex flex-wrap gap-2 pl-10">
                   <Input className="max-w-sm" placeholder="Remarque (facultative)" value={remarque} onChange={(e) => setRemarque(e.target.value)} aria-label="Remarque" />
@@ -193,5 +203,109 @@ function Defaire({ projetId, ez, libelle, onFermer, onFait }: { projetId: string
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       <Field label="Motif" required><Input value={motif} onChange={(e) => setMotif(e.target.value)} autoFocus /></Field>
     </Modal>
+  );
+}
+
+const nb = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+
+/**
+ * Fabrication d'une zone : quantité prévue de chaque article de l'activité, puis lots conformes rattachés avec la quantité prise sur chacun.
+ * L'étape se fait d'elle-même quand tout est couvert ; retirer un lot la défait.
+ */
+export function EditeurFabrication({ projetId, zone, articles, lectureSeule, onErreur, onChange }: {
+  projetId: string; zone: Zone; articles: Article[]; lectureSeule: boolean; onErreur: (m: string) => void; onChange: () => void;
+}) {
+  const f = zone.fabrication!;
+  const [prevus, setPrevus] = useState<Record<string, string>>({});
+  const [dispos, setDispos] = useState<LotDispo[]>([]);
+  const [choix, setChoix] = useState({ lotId: "", quantite: "" });
+  const [occupe, setOccupe] = useState(false);
+  const base = `/projets/${projetId}/suivi-activite/zones/${zone.dalleId}`;
+  const peutRattacher = f.peutRattacher && !lectureSeule;
+  useEffect(() => {
+    if (!peutRattacher) return;
+    api<LotDispo[]>(`/projets/${projetId}/suivi-activite/lots-disponibles`).then(setDispos).catch(() => setDispos([]));
+  }, [projetId, peutRattacher, f.lots.length]);
+  const appel = async (url: string, init: RequestInit) => {
+    onErreur(""); setOccupe(true);
+    try { await api(url, init); onChange(); return true; } catch (e) { onErreur(message(e)); return false; } finally { setOccupe(false); }
+  };
+  const prevoir = (a: Article) => appel(`${base}/besoins`, { method: "PUT", body: JSON.stringify({ articleId: a.id, quantite: lireNombre(prevus[a.id] ?? "") }) })
+    .then((ok) => ok && setPrevus((p) => { const x = { ...p }; delete x[a.id]; return x; }));
+  const rattacher = () => appel(`${base}/lots`, { method: "POST", body: JSON.stringify({ lotId: choix.lotId, quantite: lireNombre(choix.quantite) }) })
+    .then((ok) => ok && setChoix({ lotId: "", quantite: "" }));
+  // Lots proposés : ceux des articles prévus pour la zone et pas encore couverts.
+  const ouverts = new Set(f.besoins.filter((b) => b.rattache < b.quantite).map((b) => b.articleId));
+  const proposes = dispos.filter((l) => ouverts.has(l.articleId));
+  const lot = proposes.find((l) => l.id === choix.lotId);
+  if (articles.length === 0 && f.besoins.length === 0)
+    return <p className="mt-3 pl-10 text-[13px] text-attenue">Aucun article produit n&apos;est lié à cette activité : Paramétrage, « Activités et étapes ».</p>;
+  const lignes = [...f.besoins.map((b) => ({ id: b.articleId, designation: b.designation, unite: b.unite, besoin: b })),
+    ...articles.filter((a) => !f.besoins.some((b) => b.articleId === a.id)).map((a) => ({ id: a.id, designation: a.designation, unite: a.unite, besoin: null }))];
+  return (
+    <div className="mt-3 space-y-3 pl-10">
+      <table className="w-full text-[13px]">
+        <thead className="text-[11px] text-secondaire">
+          <tr><th className="py-1 text-left font-semibold">Article</th><th className="py-1 text-right font-semibold">Prévu</th><th className="py-1 text-right font-semibold">Rattaché</th><th className="py-1 text-right font-semibold">Reste</th></tr>
+        </thead>
+        <tbody>
+          {lignes.map((l) => {
+            const a = articles.find((x) => x.id === l.id);
+            const saisie = prevus[l.id];
+            return (
+              <tr key={l.id} className="border-t border-bordure">
+                <td className="py-1.5">{l.designation}</td>
+                <td className="py-1.5 text-right">
+                  {f.peutPrevoir && !lectureSeule && a ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Input className="h-8 w-24 text-right" inputMode="decimal" aria-label={`Quantité prévue, ${l.designation}`} placeholder="0"
+                        value={saisie ?? (l.besoin ? String(l.besoin.quantite).replace(".", ",") : "")} onChange={(e) => setPrevus((p) => ({ ...p, [l.id]: filtrerDecimal(e.target.value) }))} />
+                      <span className="w-6 text-left text-secondaire">{l.unite}</span>
+                      {saisie !== undefined && <Button size="sm" variant="outline" disabled={occupe} onClick={() => prevoir(a)}>Enregistrer</Button>}
+                    </span>
+                  ) : l.besoin ? `${nb(l.besoin.quantite)} ${l.unite}` : "Non prévu"}
+                </td>
+                <td className="py-1.5 text-right font-display">{l.besoin ? `${nb(l.besoin.rattache)} ${l.unite}` : ""}</td>
+                <td className={cn("py-1.5 text-right font-display font-bold", l.besoin && l.besoin.rattache >= l.besoin.quantite ? "text-vert-texte" : "")}>
+                  {l.besoin ? (l.besoin.rattache >= l.besoin.quantite ? "Couvert" : `${nb(l.besoin.quantite - l.besoin.rattache)} ${l.unite}`) : ""}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {f.lots.length > 0 && (
+        <ul className="space-y-1">
+          {f.lots.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-md bg-fond px-3 py-1.5 text-[13px]">
+              <span className="font-display font-bold text-marine">{l.numeroLot}</span>
+              <span className="mr-auto text-secondaire">{l.designation} · {nb(l.quantite)} {l.unite} · rattaché par {l.par} le {formatDate(l.le)}</span>
+              {f.peutRetirer && !lectureSeule && (
+                <Button variant="ghost" size="sm" className="text-rouge-texte" disabled={occupe} onClick={() => appel(`${base}/lots/${l.id}`, { method: "DELETE" })}>Retirer</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {peutRattacher && f.besoins.length > 0 && ouverts.size > 0 && (
+        proposes.length === 0 ? <p className="text-[13px] text-attenue">Aucun lot conforme aux essais n&apos;est disponible pour les articles à couvrir.</p> : (
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Lot conforme" className="min-w-64 flex-1">
+              <Select value={choix.lotId} onChange={(e) => setChoix({ lotId: e.target.value, quantite: "" })}>
+                <option value="">Choisir un lot...</option>
+                {proposes.map((l) => <option key={l.id} value={l.id}>{l.numeroLot} · {l.designation} · {nb(l.disponible)} {l.unite} libres</option>)}
+              </Select>
+            </Field>
+            <Field label={`Quantité${lot ? ` (${lot.unite})` : ""}`} className="w-32">
+              <Input inputMode="decimal" value={choix.quantite} onChange={(e) => setChoix((c) => ({ ...c, quantite: filtrerDecimal(e.target.value) }))} />
+            </Field>
+            <Button disabled={occupe || !choix.lotId || lireNombre(choix.quantite) <= 0} onClick={rattacher}>Rattacher le lot</Button>
+          </div>
+        )
+      )}
+      {!f.peutRattacher && f.besoins.length > 0 && f.besoins.some((b) => b.rattache < b.quantite) && !lectureSeule && (
+        <p className="text-[13px] text-attenue">Les lots se rattachent quand la fabrication devient l&apos;étape courante de la zone.</p>
+      )}
+    </div>
   );
 }

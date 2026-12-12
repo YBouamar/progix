@@ -19,6 +19,9 @@ const ITEMS: Record<string, NavItem> = {
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
+/** Pages proposées comme page d'arrivée d'une fonction (écran « Fonctions et droits »). */
+export const pagesArrivee = () => Object.values(ITEMS).map((i) => ({ href: i.href, label: i.id === "tdb" ? "Tableau de bord (accueil)" : i.label }));
+
 /** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
 const MODULES: Record<string, string> = {
   projets: "projets", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
@@ -76,42 +79,24 @@ export function espaceCourant(espaces: Espace[], pathname: string): Espace | und
   return espaces.find((e) => pagesEspace(e).some((m) => m.id === item?.id));
 }
 
-/** Entrées mises en avant dans la barre du bas sur téléphone, par fonction, après l'accueil. */
-const RACCOURCIS: Record<string, string[]> = {
-  chef_chantier: ["chantier", "projets", "logistique"],
-  chef_region: ["chantier", "projets", "logistique"],
-  responsable_chantier: ["chantier", "projets", "logistique"],
-  gestionnaire_stock: ["logistique", "chantier", "projets"],
-  responsable_logistique: ["logistique", "chantier", "projets"],
-  ingenieur: ["etude", "execution", "projets"],
-  ingenieur_chef: ["etude", "execution", "projets"],
-  dessinateur: ["execution", "etude", "projets"],
-  dessinateur_chef: ["execution", "etude", "projets"],
-  agent_commercial: ["projets", "devis", "clients"],
-  administrateur: ["projets", "devis", "facturation"],
-  responsable_administratif: ["projets", "devis", "facturation"],
-};
 const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "etude", "logistique"];
 
 /**
  * Barre du bas sur téléphone : l'accueil puis trois entrées utiles à la fonction, parmi celles qu'elle voit ;
  * le reste du menu s'ouvre par « Plus ».
  */
-export function raccourcisPour(u: Droits & { role?: string }): NavItem[] {
-  const voulus = [...(RACCOURCIS[u.role ?? ""] ?? []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
+export function raccourcisPour(u: Droits & { pageArrivee?: string | null }): NavItem[] {
+  // La page d'arrivée de la fonction d'abord, puis les pages les plus courantes.
+  const arrivee = u.pageArrivee ? itemPour(u.pageArrivee)?.id : undefined;
+  const voulus = [...(arrivee ? [arrivee] : []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
   const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && i !== "param" && visible(u, i)).slice(0, 3);
   return [ITEMS.tdb, ...ids.map((i) => ITEMS[i])];
 }
 
-/** Page d'arrivée après la connexion : la page de travail de la fonction, sinon le tableau de bord. */
-const ARRIVEE: Record<string, string> = {
-  chef_chantier: "chantier", chef_region: "chantier", responsable_chantier: "chantier",
-  ingenieur: "etude", ingenieur_chef: "etude", dessinateur: "execution", dessinateur_chef: "execution",
-  responsable_logistique: "logistique", gestionnaire_stock: "logistique",
-};
-export function arriveePour(u: Droits & { role?: string }): string {
-  const id = ARRIVEE[u.role ?? ""];
-  return id && visible(u, id) ? ITEMS[id].href : "/";
+/** Page d'arrivée après la connexion : celle réglée sur la fonction, si la personne la voit ; sinon le tableau de bord. */
+export function arriveePour(u: Droits & { pageArrivee?: string | null }): string {
+  const item = u.pageArrivee ? itemPour(u.pageArrivee) : undefined;
+  return item && visible(u, item.id) ? item.href : "/";
 }
 
 export function menuPour(u: Droits): NavItem[] {

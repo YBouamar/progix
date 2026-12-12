@@ -3,7 +3,7 @@
 Catalogue validé par Yassine le 2026-12-11, établi à partir du code actuel (environ 230 contrôles par rôle côté API, 290 côté écrans).
 Il est codé dans `backend/src/Progix.SharedKernel/Droits.cs`, qui fait foi en cas d'écart avec ce document.
 
-**Avancement** : étape 1 (socle) et étape 2 (API) faites : l'API ne contrôle plus que les fonctionnalités, les qualités et le périmètre. Restent les écrans (étape 3) et l'écran « Fonctions et droits » (étape 4).
+**Avancement** : les quatre étapes sont faites. Ni l'API ni les écrans ne lisent plus de code de rôle, et les fonctions se créent et se règlent dans Paramétrage, onglet « Utilisateurs et accès », bloc « Fonctions et droits ».
 
 ## Ce qui change
 
@@ -159,5 +159,13 @@ Pages d'arrivée reprises : chantier pour RC, CC, CR ; études pour IC, ING ; ex
 2. **API** : remplacement des contrôles par rôle, module par module.
 3. **Écrans** : menus, boutons et sections suivent les droits ; plus aucun code de rôle dans les écrans.
 4. **Écran « Fonctions et droits »** : créer, renommer, dupliquer une fonction ; grille des fonctionnalités avec les quatre niveaux ; qualités, périmètre, page d'arrivée.
+
+Règles de l'écran (étape 4) :
+
+- Gérer les fonctions demande la fonctionnalité « Fonctions et droits » : consultation pour voir, ajout et modification pour créer et régler, suppression pour supprimer.
+- Une fonction se crée vide ou en copie d'une autre (droits, qualités, périmètre, page d'arrivée). Son code est généré (`fonction_...`), son nom doit être unique.
+- Une fonction réglée à la main n'est plus remise aux droits d'origine quand le catalogue évolue (`ReglageManuel`) : une nouvelle fonctionnalité y arrive à « aucun ».
+- Seule une personne à accès complet modifie une fonction à accès complet ou donne cet accès. Au moins une personne active garde l'accès complet. On ne peut pas retirer à sa propre fonction le droit de gérer les fonctions.
+- Une fonction portée par des utilisateurs ne se supprime pas. Les fonctions d'origine peuvent être renommées ou supprimées comme les autres ; le démarrage ne les recrée plus si la table des fonctions n'est pas vide.
 
 Les nouvelles fonctions décidées (responsable de production, responsable qualité, magasinier) se créeront depuis cet écran ; leurs fonctionnalités arriveront avec les modules production, qualité et stock.

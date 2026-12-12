@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { aQualite, useAuth } from "@/lib/auth";
 import { MapPinned, Search, Users, Wallet, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
@@ -114,7 +114,7 @@ function Chantier() {
           </Select>
         )}
         {data && !data.peutAffecter && (
-          <span className="text-[13px] text-secondaire">{user?.role === "chef_region" ? "Dalles des chantiers des chefs de chantier de votre région." : "Dalles des chantiers où vous êtes affecté."}</span>
+          <span className="text-[13px] text-secondaire">{aQualite(user, "chef_region") ? "Dalles des chantiers des chefs de chantier de votre région." : "Dalles des chantiers où vous êtes affecté."}</span>
         )}
         {data?.peutAffecter && (
           <Link href="/chantier/regions" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-bordure bg-white px-3 py-2 text-[13px] font-semibold hover:bg-fond md:ml-auto">
@@ -220,7 +220,7 @@ function Chantier() {
             <div className="font-display font-bold">Aucune dalle ne correspond</div>
             <div className="text-secondaire">
               {data.peutAffecter ? "Modifiez la recherche ou les filtres."
-                : user?.role === "chef_region" ? "Aucun chantier dans votre région pour l'instant : le responsable des chantiers rattache les chefs de chantier aux régions et les affecte aux projets."
+                : aQualite(user, "chef_region") ? "Aucun chantier dans votre région pour l'instant : le responsable des chantiers rattache les chefs de chantier aux régions et les affecte aux projets."
                 : "Vous n'êtes affecté à aucun chantier pour l'instant : le responsable des chantiers affecte les chefs de chantier aux projets."}
             </div>
           </div>

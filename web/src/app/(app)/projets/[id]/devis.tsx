@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { peut, useAuth } from "@/lib/auth";
 import { formatDate, formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ export function DevisProjet({ projetId, lectureSeule }: { projetId: string; lect
   const router = useRouter();
   // L'administrateur consulte les devis sans en créer.
   const { user } = useAuth();
-  const peutCreer = !lectureSeule && user?.role !== "administrateur";
+  const peutCreer = !lectureSeule && peut(user, "devis", 2);
   const [liste, setListe] = useState<DevisListe["items"]>([]);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);

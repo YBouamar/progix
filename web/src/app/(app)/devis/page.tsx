@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { aQualite, limiteeAffectations, useAuth } from "@/lib/auth";
 import Link from "next/link";
 import { cn, formatDH, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +37,9 @@ export default function DevisPage() {
   const [erreur, setErreur] = useState("");
   // Un ingénieur arrive sur ses devis et ceux qui n'ont pas encore d'ingénieur ; il élargit s'il le veut.
   const { user } = useAuth();
-  const parDefaut: Filtres = user?.role === "ingenieur" ? { ...VIDE, ingenieur: user.id, avecSans: true } : VIDE;
+  // Ingénieur limité à ses affectations : ses devis d'abord.
+  const sesDevis = limiteeAffectations(user) && aQualite(user, "ingenieur");
+  const parDefaut: Filtres = sesDevis && user ? { ...VIDE, ingenieur: user.id, avecSans: true } : VIDE;
   const [f, setF] = useState<Filtres>(parDefaut);
   const [ingenieurs, setIngenieurs] = useState<{ id: string; nom: string }[]>([]);
   const [choix, setChoix] = useState<Choix>({ commerciaux: [], projets: [] });
@@ -135,7 +137,7 @@ export default function DevisPage() {
       </div>
       <div className="mb-5 flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2 max-md:[&_select]:w-full max-md:[&_input]:w-full">
         <Field label="Ingénieur">
-          <Select className="h-9 w-52" value={f.ingenieur} onChange={(e) => filtrer({ ingenieur: e.target.value, avecSans: e.target.value === user?.id && user?.role === "ingenieur" })}>
+          <Select className="h-9 w-52" value={f.ingenieur} onChange={(e) => filtrer({ ingenieur: e.target.value, avecSans: e.target.value === user?.id && sesDevis })}>
             <option value="">Tous</option>
             <option value={SANS}>Sans ingénieur</option>
             {ingenieurs.map((i) => <option key={i.id} value={i.id}>{i.id === user?.id ? `${i.nom} (moi)` : i.nom}</option>)}
@@ -163,7 +165,7 @@ export default function DevisPage() {
         <Field label="au"><Input type="date" className="h-9 w-40" value={f.au} onChange={(e) => filtrer({ au: e.target.value })} /></Field>
         {filtresActifs && <Button size="sm" variant="ghost" className="h-9" onClick={() => { setF(VIDE); setPage(1); }}>Voir tous les devis</Button>}
       </div>
-      {user?.role === "ingenieur" && f.ingenieur === user.id && (
+      {sesDevis && f.ingenieur === user?.id && (
         <p className="-mt-2 mb-4 text-[13px] text-secondaire">Vous voyez vos devis{f.avecSans ? " et ceux qui n'ont pas encore d'ingénieur" : ""}. Pour voir ceux des autres, changez le filtre Ingénieur.</p>
       )}
 

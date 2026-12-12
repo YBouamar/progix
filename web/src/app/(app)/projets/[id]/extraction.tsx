@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
+import { peut, type User } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -15,7 +16,8 @@ const RECEPTION_COFFRAGE = 3;
 export type DalleExtraite = { id: string; reference: string; emplacement?: string; etapesFaites: number };
 
 /** Extraction de dalles : direction, administratif et ingénieurs (contrôlé par le serveur). */
-export const peutExtraire = (role?: string) => !!role && ["directeur", "chef_projet", "responsable_administratif", "ingenieur_chef", "ingenieur"].includes(role);
+/** Extraction de dalles vers un nouveau devis : qui crée et modifie les devis. */
+export const peutExtraire = (u: User | null) => peut(u, "devis", 2);
 
 /**
  * Extraction de dalles vers un nouveau projet (décidé le 2026-12-01) : seulement les dalles dont le chantier n'a pas commencé.

@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, ChevronDown, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { peutDiriger, peutSupprimerProjet, peutEcrire, peutGererCommercial, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
+import { peut, peutSupprimerEngage, peutSupprimerProjet, peutEcrire, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
 import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
 import { sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
 import { Sheet } from "@/components/ui/sheet";
@@ -40,11 +40,10 @@ type Avancement = { nb: number; surface: number; realisees: number; etapes: numb
 export default function ProjetFiche({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { user } = useAuth();
-  const ecriture = peutGererCommercial(user);
-  const direction = peutDiriger(user);
+  const ecriture = peut(user, "equipe_projet", 2);
+  const direction = peutSupprimerEngage(user);
   // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
   // le sommaire du panneau de navigation (écrans larges) ou le sélecteur (téléphone) la change.
-  const role = user?.role ?? "";
   const sections = sectionsProjet(user);
   const [onglet, ouvrir] = useSectionOuverte(sections);
   const [choixSection, setChoixSection] = useState(false);
@@ -164,8 +163,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           {!p.supprime && (
             <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
               {peutGererProjets(user) && <Button variant="outline" onClick={() => setEdition(true)}><Pencil size={15} />Modifier</Button>}
-              {user?.role === "directeur" && !p.bloque && <Button variant="outline" onClick={() => setAction("bloquer")}><Lock size={15} />Bloquer</Button>}
-              {user && ["directeur", "chef_projet", "responsable_administratif", "ingenieur_chef", "ingenieur"].includes(user.role) && <Button variant="outline" onClick={() => setReaffectation(true)}><ArrowLeftRight size={15} />Changer d&apos;entité</Button>}
+              {peut(user, "projets_blocage") && !p.bloque && <Button variant="outline" onClick={() => setAction("bloquer")}><Lock size={15} />Bloquer</Button>}
+              {peut(user, "projets_entite") && <Button variant="outline" onClick={() => setReaffectation(true)}><ArrowLeftRight size={15} />Changer d&apos;entité</Button>}
               {peutSupprimerProjet(user) && <Button variant="outline" onClick={() => setAction("supprimer")}><Trash2 size={15} />Supprimer</Button>}
             </div>
           )}
@@ -204,7 +203,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               <div className="font-semibold">Projet bloqué.</div>
               <div className="text-[13px]">Motif : {p.blocageMotif?.replace(/[.\s]+$/, "")}. Bloqué par {p.blocagePar} le {formatDateHeure(p.blocageLe)}.</div>
             </div>
-            {user?.role === "directeur" && <Button variant="outline" size="sm" disabled={envoi} onClick={() => executer("debloquer")}><Unlock size={14} />Débloquer</Button>}
+            {peut(user, "projets_blocage") && <Button variant="outline" size="sm" disabled={envoi} onClick={() => executer("debloquer")}><Unlock size={14} />Débloquer</Button>}
           </div>
         )}
 
@@ -285,9 +284,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "livraisons" && <LivraisonsFacturesProjet key={`livraisons-${version}`} projetId={p.id} factures={voitMontants(user) && peutLire(user, "facturation")} livraisons={peutLire(user, "livraisons")} />}
       {onglet === "paiements" && (
         <>
-          {peutGererCommercial(user) && voitMontants(user) && <SituationProjet key={`situation-${version}`} projetId={p.id} />}
+          {peut(user, "factures") && <SituationProjet key={`situation-${version}`} projetId={p.id} />}
           {voitMontants(user) && <PaiementsProjet key={`paiements-${version}`} projetId={p.id} onChange={() => setVersion((v) => v + 1)} />}
-          {(peutEcrire(user, "depenses") || ["chef_chantier", "chef_region", "responsable_chantier"].includes(role)) && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
+          {(peutEcrire(user, "depenses") || peut(user, "factures")) && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
         </>
       )}
       {onglet === "documents" && (
@@ -316,7 +315,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           </>
         }>
         <p className="text-[13px] text-secondaire">Les anciens numéros restent tracés dans l&apos;historique des devis, sur les bons de livraison et dans les remarques du projet.</p>
-        {user && ["ingenieur_chef", "ingenieur"].includes(user.role) && (
+        {!peut(user, "projets_entite_libre") && (
           <p className="mt-2 text-[13px] text-secondaire">Un ingénieur change l&apos;entité tant que le contrat n&apos;est pas signé par le client et qu&apos;aucune dalle n&apos;a commencé son chantier (réception du coffrage).</p>
         )}
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}

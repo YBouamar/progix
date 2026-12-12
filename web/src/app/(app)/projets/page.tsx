@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { peutDiriger, peutGererProjets, peutSupprimerProjet, useAuth } from "@/lib/auth";
+import { peutGererProjets, peutSupprimerEngage, peutSupprimerProjet, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -143,7 +143,7 @@ function Projets() {
               </span>
               <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
             </Link>
-            {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutDiriger(user)} onSupprime={charger} /></span>}
+            {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
         ))}
       </ul>
@@ -194,7 +194,7 @@ function Projets() {
                   )}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-display">{formatSurface(p.surface)}</td>
-                {suppression && <td className="w-10 py-3 pr-3">{!p.supprime && <SupprimerProjet projet={p} direction={peutDiriger(user)} onSupprime={charger} />}</td>}
+                {suppression && <td className="w-10 py-3 pr-3">{!p.supprime && <SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} />}</td>}
               </tr>
             ))}
           </tbody>

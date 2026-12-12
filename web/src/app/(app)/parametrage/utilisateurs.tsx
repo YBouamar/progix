@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { peut, useAuth } from "@/lib/auth";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ export function UtilisateursParam() {
   const [inactifs, setInactifs] = useState(false);
 
   const charger = () => api<Utilisateur[]>("/users").then(setListe).catch(() => setListe(null));
-  const gestion = user?.role === "directeur" || user?.role === "chef_projet";
+  const gestion = peut(user, "utilisateurs");
   useEffect(() => { if (gestion) { charger(); api<Role[]>("/roles").then(setRoles).catch(() => undefined); } }, [gestion]);
   if (!gestion || !liste) return null;
   const visibles = liste.filter((u) => inactifs || u.isActive);
@@ -53,7 +53,7 @@ export function UtilisateursParam() {
           <tbody>
             {visibles.map((u) => (
               <tr key={u.id} onClick={() => setFiche(u)} className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", !u.isActive && "text-attenue")}>
-                <td className="py-2.5 pr-4 font-semibold">{u.fullName}{u.id === user.id && <span className="font-normal text-attenue"> · vous</span>}</td>
+                <td className="py-2.5 pr-4 font-semibold">{u.fullName}{u.id === user?.id && <span className="font-normal text-attenue"> · vous</span>}</td>
                 <td className="py-2.5 pr-4 font-display">{u.login}</td>
                 <td className="py-2.5 pr-4">{u.email}</td>
                 <td className="py-2.5 pr-4">{u.roleLabel}</td>
@@ -64,7 +64,7 @@ export function UtilisateursParam() {
           </tbody>
         </table>
       </div>
-      {fiche && <Fiche u={fiche === "nouveau" ? null : fiche} roles={roles} moi={user.id} onClose={() => setFiche(null)} onFait={() => { setFiche(null); charger(); }} />}
+      {fiche && <Fiche u={fiche === "nouveau" ? null : fiche} roles={roles} moi={user?.id ?? ""} onClose={() => setFiche(null)} onFait={() => { setFiche(null); charger(); }} />}
     </div>
   );
 }

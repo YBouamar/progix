@@ -18,21 +18,12 @@ public static class IdentitySeeder
         var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Progix.Identity");
         await db.Database.MigrateAsync(ct);
 
+        // Fonctions d'origine : créées à la première installation seulement. Elles se renomment, se règlent ou se suppriment
+        // ensuite dans l'écran « Fonctions et droits », sans être recréées ni remises à zéro au démarrage.
         var roleManager = sp.GetRequiredService<RoleManager<AppRole>>();
-        foreach (var def in Roles.All)
-        {
-            var role = await roleManager.FindByNameAsync(def.Code);
-            if (role is null)
-            {
+        if (!await db.Roles.AnyAsync(ct))
+            foreach (var def in Roles.All)
                 await roleManager.CreateAsync(new AppRole { Name = def.Code, Label = def.Label, VoitMontants = def.VoitMontants });
-            }
-            else if (role.Label != def.Label || role.VoitMontants != def.VoitMontants)
-            {
-                role.Label = def.Label;
-                role.VoitMontants = def.VoitMontants;
-                await roleManager.UpdateAsync(role);
-            }
-        }
 
         await DroitsFonctions.InitialiserAsync(db, ct);
 
@@ -54,6 +45,8 @@ public static class IdentitySeeder
             // Un compte de démonstration par rôle, pour tester l'adaptation de l'interface.
             foreach (var def in Roles.All.Where(r => r.Code != Roles.Directeur))
             {
+                // Une fonction d'origine supprimée n'a plus de compte de démonstration.
+                if (!await roleManager.RoleExistsAsync(def.Code)) continue;
                 var email = def.Code.Replace('_', '.') + "@progix.local";
                 await EnsureUserAsync(userManager, logger, def.Label + " (démo)", email, adminPassword, def.Code);
             }

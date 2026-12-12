@@ -194,9 +194,9 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
       }} />}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-6">
         <h3 className="text-[15px] font-bold">Dalles <span className="font-display text-attenue">{dalles.length}</span></h3>
-        {(ecriture || (extraction && peutExtraire(user?.role) && dalles.length > 0)) && (
+        {(ecriture || (extraction && peutExtraire(user) && dalles.length > 0)) && (
           <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:h-11 max-md:[&>button]:flex-1">
-            {extraction && peutExtraire(user?.role) && dalles.length > 0 && (
+            {extraction && peutExtraire(user) && dalles.length > 0 && (
               <Button size="sm" variant="outline" onClick={() => setExtraire(true)}><ArrowRightLeft size={14} />Extraire vers un nouveau projet</Button>
             )}
             {ecriture && <>

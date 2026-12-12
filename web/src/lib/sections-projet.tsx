@@ -1,27 +1,25 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { peutEcrire, peutLire, voitMontants, type User } from "@/lib/auth";
+import { peut, peutEcrire, peutLire, voitMontants, type User } from "@/lib/auth";
 
 /** Une section de la fiche projet. `groupe` range les sections dans le sommaire. */
 export type SectionProjet = { code: string; label: string; groupe: "Projet" | "Phases" | "Gestion" | "Partage" };
 
-const ROLES_CHANTIER = ["chef_chantier", "chef_region", "responsable_chantier"];
 
 /** Sections de la fiche projet que la fonction peut consulter, dans l'ordre du sommaire. */
 export function sectionsProjet(user: User | null): SectionProjet[] {
   const montants = voitMontants(user);
-  const role = user?.role ?? "";
-  const depenses = peutEcrire(user, "depenses") || ROLES_CHANTIER.includes(role);
+  const depenses = peutEcrire(user, "depenses");
   return ([
     ["informations", "Informations du projet", "Projet", true],
     ["equipes", "Équipes et partenaires", "Projet", true],
-    ["devis", "Devis", "Phases", montants],
-    ["preexecution", "Pré-exécution", "Phases", montants],
+    ["devis", "Devis", "Phases", peut(user, "devis")],
+    ["preexecution", "Pré-exécution", "Phases", peut(user, "pre_execution")],
     ["execution", "Exécution", "Phases", true],
     ["contrat", "Contrat et courriers", "Gestion", peutLire(user, "contrats") || peutLire(user, "courriers")],
     ["livraisons", "Livraisons et factures", "Gestion", peutLire(user, "livraisons") || (montants && peutLire(user, "facturation"))],
-    ["paiements", "Paiements et dépenses", "Gestion", montants || depenses],
+    ["paiements", "Paiements et dépenses", "Gestion", peut(user, "paiements") || depenses],
     ["documents", "Documents", "Partage", true],
     ["messagerie", "Messagerie", "Partage", true],
   ] as [string, string, SectionProjet["groupe"], boolean][])

@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/input";
 import { AccessoiresParam } from "./accessoires";
 import { EntitesParam } from "./entites";
 import { UtilisateursParam } from "./utilisateurs";
-import { HabilitationsParam } from "./habilitations";
+import { FonctionsParam } from "./fonctions";
 import { CoulisParam, DevisParam } from "./defauts";
 import { CategoriesDepenseParam } from "./categories-depense";
 import { ForfaitsParam } from "./forfaits";
@@ -151,7 +151,7 @@ export default function ParametragePage() {
       <div ref={zone}>
         <div {...panneau("acces")} className={cn("space-y-5", actif !== "acces" && "hidden")}>
           <div className="empty:hidden"><UtilisateursParam /></div>
-          <div className="empty:hidden"><HabilitationsParam /></div>
+          <div className="empty:hidden"><FonctionsParam /></div>
         </div>
         <div {...panneau("entites")} className={cn(actif !== "entites" && "hidden")}>
           <div className="empty:hidden"><EntitesParam /></div>

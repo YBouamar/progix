@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { aQualite, peut, useAuth } from "@/lib/auth";
 import { menuPour } from "@/lib/nav";
 import { TableauDirection } from "./tableau-de-bord/direction";
 import { TableauCommercial } from "./tableau-de-bord/commercial";
@@ -22,12 +22,14 @@ export default function Accueil() {
 function TableauDuRole() {
   const { user } = useAuth();
   if (!user) return null;
-  if (user.role === "directeur" || user.role === "chef_projet") return <TableauDirection />;
-  if (user.role === "responsable_administratif" || user.role === "administrateur") return <TableauCommercial />;
-  if (["ingenieur", "ingenieur_chef", "dessinateur", "dessinateur_chef"].includes(user.role)) return <TableauPersonnel variante="etudes" />;
-  if (user.role === "responsable_chantier" || user.role === "chef_chantier" || user.role === "chef_region") return <TableauPersonnel variante="chantier" />;
-  if (user.role === "agent_commercial") return <TableauPersonnel variante="agent" />;
-  if (user.role === "responsable_logistique" || user.role === "gestionnaire_stock") return <TableauLogistique />;
+  // Tableau d'après les droits : la direction supervise les étapes, le bureau voit le tableau de la direction,
+  // les autres d'après leurs qualités, puis la logistique.
+  if (peut(user, "etape_deverrouillage")) return <TableauDirection />;
+  if (peut(user, "tableau_direction")) return <TableauCommercial />;
+  if (aQualite(user, "ingenieur") || aQualite(user, "dessinateur")) return <TableauPersonnel variante="etudes" />;
+  if (["responsable_chantier", "chef_chantier", "chef_region"].some((q) => aQualite(user, q))) return <TableauPersonnel variante="chantier" />;
+  if (aQualite(user, "commercial")) return <TableauPersonnel variante="agent" />;
+  if (peut(user, "logistique")) return <TableauLogistique />;
   const modules = menuPour(user).filter((m) => m.id !== "tdb");
   return (
     <div>

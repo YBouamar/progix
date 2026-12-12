@@ -35,6 +35,9 @@ public static class DroitsFonctions
     {
         var aReprendre = await db.Roles.Where(r => (!r.DroitsInitialises || r.VersionDroits < Droits.VersionCatalogue) && r.Name != null).ToListAsync(ct);
         if (aReprendre.Count == 0) return;
+        // Une fonction réglée à la main garde ses réglages : seule sa version avance.
+        foreach (var r in aReprendre.Where(r => r.ReglageManuel && r.DroitsInitialises)) r.VersionDroits = Droits.VersionCatalogue;
+        aReprendre = aReprendre.Where(r => !(r.ReglageManuel && r.DroitsInitialises)).ToList();
         var regles = await db.Habilitations.AsNoTracking().ToListAsync(ct);
         foreach (var r in aReprendre)
         {

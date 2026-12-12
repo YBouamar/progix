@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FileDown, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { peut, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ type Journal = { mois: string; kpis: Kpi; precedent: Kpi; compteurs: { type: str
 const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 const MOIS = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return { v: iso(d).slice(0, 7), l: d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) }; });
 const TYPES: Record<string, [string, "vert" | "orange" | "neutre"]> = { enc: ["Encaissement", "vert"], remb: ["Remboursement", "orange"], dep: ["Dépense de dalle", "orange"], gen: ["Dépense générale", "neutre"] };
-const ANNULATION = ["responsable_administratif", "chef_projet", "directeur"];
 const signe = (v: number) => `${v > 0 ? "+ " : v < 0 ? "- " : ""}${formatDH(Math.abs(v))}`;
 
 export default function TresoreriePage() {
@@ -149,7 +148,7 @@ export default function TresoreriePage() {
                 <td className={cn("whitespace-nowrap px-5 py-3 text-right font-display font-bold", m.montant > 0 && "text-vert-texte")}>{signe(m.montant)}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right text-[12px]">
                   {m.recu && <a href={`/api/encaissements/${m.id}/recu`} target="_blank" rel="noreferrer" className="font-semibold text-marine hover:underline">Reçu</a>}
-                  {(m.type === "gen" || m.type === "dep") && user && ANNULATION.includes(user.role) && <button className="cursor-pointer font-semibold text-rouge-texte hover:underline" onClick={() => { setAAnnuler(m); setMotif(""); }}>Annuler</button>}
+                  {(m.type === "gen" || m.type === "dep") && peut(user, "depenses_annulation") && <button className="cursor-pointer font-semibold text-rouge-texte hover:underline" onClick={() => { setAAnnuler(m); setMotif(""); }}>Annuler</button>}
                 </td>
               </tr>
             ))}

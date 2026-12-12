@@ -43,6 +43,9 @@ public class AppRole : IdentityRole<Guid>
 
     /// <summary>Version du catalogue avec laquelle les droits ont été repris (voir Droits.VersionCatalogue).</summary>
     public int VersionDroits { get; set; }
+
+    /// <summary>Vrai dès que la fonction a été réglée dans l'écran « Fonctions et droits » : une nouvelle version du catalogue ne la reprend plus.</summary>
+    public bool ReglageManuel { get; set; }
 }
 
 /// <summary>Niveau d'une fonction sur une fonctionnalité du catalogue (absent : aucun accès).</summary>

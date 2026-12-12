@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import type { User } from "@/lib/auth";
+import { peut, type User } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -16,7 +16,7 @@ const LIBELLES: Record<FonctionPersonnel, { titre: string; nom: string }> = {
 };
 
 /** Ajout rapide d'un ingénieur ou d'un dessinateur depuis la fiche du projet : administrateur et direction (contrôlé par le serveur). */
-export const peutAjouterPersonnel = (u: User | null) => !!u && ["administrateur", "directeur", "chef_projet"].includes(u.role);
+export const peutAjouterPersonnel = (u: User | null) => peut(u, "personnel", 2);
 
 /**
  * Création d'un compte ingénieur ou dessinateur. Le compte n'a pas encore de mot de passe : il se connectera

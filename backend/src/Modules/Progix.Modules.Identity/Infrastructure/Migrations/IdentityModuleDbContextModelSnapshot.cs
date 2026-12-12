@@ -168,6 +168,9 @@ namespace Progix.Modules.Identity.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<bool>("ReglageManuel")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("SeulementAffectations")
                         .HasColumnType("boolean");
 

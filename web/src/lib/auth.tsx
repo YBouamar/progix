@@ -9,9 +9,37 @@ export type User = {
   voitMontants: boolean; isActive: boolean; phoneNumber: string | null;
   /** Code de la fonction de la personne ; `role` en est la fonction de référence, l'une des douze fonctions d'origine. */
   fonction: string;
-  /** Niveau d'accès par module, réglé dans les habilitations : 0 aucun, 1 lecture, 2 écriture. */
+  /** Niveau d'accès par écran (0 aucun, 1 lecture, 2 écriture), déduit des fonctionnalités : sert aux menus. */
   droits: Record<string, number>;
+  /** Fonctions dynamiques : niveau par fonctionnalité (0 aucun, 1 consultation ou action autorisée, 2 ajout et modification, 3 avec suppression). */
+  fonctionnalites?: Record<string, number>;
+  /** Qualités : listes de personnes où la fonction apparaît (ingenieur, dessinateur, chef_chantier, chef_region, responsable_chantier, commercial). */
+  qualites?: string[];
+  /** Limitée aux projets, dalles ou devis qui lui sont affectés. */
+  seulementAffectations?: boolean;
+  accesComplet?: boolean;
+  pageArrivee?: string | null;
 };
+
+/** Écrans des menus et fonctionnalité qui les ouvre. */
+const ECRANS: Record<string, string> = {
+  projets: "projets", gestion_projets: "projets_fiche", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "factures",
+  tresorerie: "tresorerie", etude: "etudes", execution: "execution", chantier: "chantier", logistique: "logistique",
+  performance_dessinateurs: "performance_dessinateurs", performance_ingenieurs: "performance_ingenieurs", niveaux: "niveaux", parametrage: "parametrage",
+  dalles: "dalles", contrats: "contrats", courriers: "courriers", paiements: "paiements", depenses: "depenses", types_construction: "types_construction",
+  forfaits: "forfaits", commerciaux: "commerciaux",
+};
+
+/** Niveaux par écran déduits des fonctionnalités : la lecture dès la consultation, l'écriture dès l'ajout et la modification. */
+function ecrans(f: Record<string, number> = {}): Record<string, number> {
+  const d = Object.fromEntries(Object.entries(ECRANS).map(([ecran, code]) => [ecran, Math.min(2, f[code] ?? 0)]));
+  // Charge des ingénieurs : la consultation, et l'écriture pour qui affecte les ingénieurs.
+  d.repartition_ingenieurs = (f.charge_ingenieurs ?? 0) > 0 ? ((f.etudes_affectation ?? 0) > 0 ? 2 : 1) : 0;
+  return d;
+}
+
+/** Personne telle que l'écran l'utilise : ses écrans suivent ses fonctionnalités. */
+const recue = (u: User): User => (u.fonctionnalites ? { ...u, droits: ecrans(u.fonctionnalites) } : u);
 
 type AuthState = {
   user: User | null;
@@ -27,11 +55,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api<User>("/auth/me").then(setUser).catch(() => setUser(null)).finally(() => setLoading(false));
+    api<User>("/auth/me").then((u) => setUser(recue(u))).catch(() => setUser(null)).finally(() => setLoading(false));
   }, []);
 
   const login = useCallback(async (identifiant: string, password: string) => {
-    setUser(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) }));
+    setUser(recue(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) })));
   }, []);
 
   const logout = useCallback(async () => {
@@ -49,17 +77,21 @@ export function useAuth() {
   return v;
 }
 
-const COMMERCIAL = ["directeur", "chef_projet", "responsable_administratif", "administrateur"];
 /** Niveau d'accès de la personne sur un module : 0 aucun, 1 lecture, 2 écriture. */
 export const niveauSur = (u: User | null, module: string) => u?.droits?.[module] ?? 0;
 export const peutLire = (u: User | null, module: string) => niveauSur(u, module) >= 1;
 export const peutEcrire = (u: User | null, module: string) => niveauSur(u, module) >= 2;
-/** Création et modification des projets et des dalles : fonctions commerciales, si le module Projets leur est ouvert en écriture. */
-export const peutGererCommercial = (u: User | null) => !!u && COMMERCIAL.includes(u.role) && peutEcrire(u, "projets");
+/** Niveau de la personne sur une fonctionnalité du catalogue (voir docs/FONCTIONS_DYNAMIQUES.md). */
+export const niveau = (u: User | null, fonctionnalite: string) => u?.fonctionnalites?.[fonctionnalite] ?? 0;
+/** Vrai si la personne atteint le niveau demandé ; sans niveau, consultation ou action autorisée. */
+export const peut = (u: User | null, fonctionnalite: string, n = 1) => niveau(u, fonctionnalite) >= n;
+export const aQualite = (u: User | null, qualite: string) => !!u?.qualites?.includes(qualite);
+/** Limitée à ses affectations (ses projets, ses dalles, ses devis). */
+export const limiteeAffectations = (u: User | null) => !!u?.seulementAffectations;
 /** Création d'un projet et modification de sa fiche : module « Création des projets » en écriture (fonctions commerciales et ingénieurs par défaut). */
 export const peutGererProjets = (u: User | null) => peutEcrire(u, "gestion_projets");
-export const peutDiriger = (u: User | null) => !!u && ["directeur", "chef_projet"].includes(u.role);
-/** Suppression d'un projet : la direction sans condition, les ingénieurs tant que le projet n'a pas avancé (contrôlé par le serveur). */
-export const peutSupprimerProjet = (u: User | null) => peutDiriger(u) || (!!u && ["ingenieur_chef", "ingenieur"].includes(u.role));
-const MONTANTS = ["directeur", "chef_projet", "responsable_administratif", "administrateur", "ingenieur_chef", "ingenieur"];
-export const voitMontants = (u: User | null) => !!u && MONTANTS.includes(u.role);
+/** Suppression d'un projet : sans condition, ou tant que le projet n'a pas avancé (contrôlé par le serveur). */
+export const peutSupprimerProjet = (u: User | null) => peut(u, "projets_suppression") || peut(u, "projets_suppression_engage");
+/** Suppression d'un projet engagé et restauration. */
+export const peutSupprimerEngage = (u: User | null) => peut(u, "projets_suppression_engage");
+export const voitMontants = (u: User | null) => peut(u, "montants");

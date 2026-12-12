@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileDown, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { peut, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatDH, formatNombre, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,6 @@ type Facture = {
 type Avoir = { id: string; numero: string; ancienNumero: string | null; dateAvoir: string; motif: string; total: boolean; montantHT: number; tva: number; totalTTC: number; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null };
 type AvoirListe = { id: string; numero: string; entite: string; dateAvoir: string; motif: string; total: boolean; totalTTC: number; annule: boolean; factureId: string; factureNumero: string; projet: string; client: string };
 
-const ANNULATION_AVOIR = ["directeur", "chef_projet", "responsable_administratif"];
 type Encaissement = {
   id: string; datePaiement: string; mode: string; modeLabel: string; montant: number; reference: string | null; banque: string | null; numeroRecu: string | null; echeanceEffet: string | null; enAttente: boolean; remboursement: boolean;
   saisiPar: string; annule: boolean; motifAnnulation: string | null; annulePar: string | null; dalles?: { reference: string; montant: number }[];
@@ -416,7 +415,7 @@ function Avoirs({ facture, onChange }: { facture: Facture; onChange: (f: Facture
   const liste = facture.avoirs ?? [];
   const annulee = facture.statut === "annulee";
   const { user } = useAuth();
-  const peutAnnuler = !!user && ANNULATION_AVOIR.includes(user.role);
+  const peutAnnuler = peut(user, "avoirs_annulation");
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
   const [aSigner, setASigner] = useState<string | null>(null);
   const [motifAnnulation, setMotifAnnulation] = useState("");

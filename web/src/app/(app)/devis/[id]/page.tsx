@@ -1,6 +1,6 @@
 "use client";
 
-import { peutEcrire, useAuth } from "@/lib/auth";
+import { peut, peutEcrire, useAuth } from "@/lib/auth";
 import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
 import { Fragment, use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -98,7 +98,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   // Calcul en direct, identique à celui du serveur.
   // Les formules et le détail du calcul du prix sont réservés à la direction et au responsable administratif.
   const { user } = useAuth();
-  const voitFormules = ["directeur", "chef_projet", "responsable_administratif"].includes(user?.role ?? "");
+  // Formules : qui valide les devis (direction et responsable administratif dans les fonctions d'origine).
+  const voitFormules = peut(user, "devis_validation");
   const calcul = useMemo(() => {
     if (!f || !d) return null;
     const lignes = f.lignes.map((l) => ({ l, s: lireNombre(l.surface), ra: lireNombre(l.ra), rp: lireNombre(l.rp) }));

@@ -96,7 +96,7 @@ public class IdentityModule : IModule
     public void MapEndpoints(IEndpointRouteBuilder app)
     {
         AuthEndpoints.Map(app);
-        HabilitationsEndpoints.Map(app);
+        FonctionsEndpoints.Map(app);
         CommerciauxEndpoints.Map(app);
         PersonnelEndpoints.Map(app);
     }

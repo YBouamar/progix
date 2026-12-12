@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
-import { cn, dansIntervalle, formatDate } from "@/lib/utils";
+import { cn, dansIntervalle, filtrerDecimal, formatDate, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { useActualisation } from "@/lib/temps-reel";
 import { ChoixVue, Colonnes, useVue } from "@/components/colonnes";
@@ -261,6 +262,7 @@ function EtatStock() {
         </div>
       </div>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      {peut(user, "negoce_prix_achat", 2) && <RepriseAncienStock onFaite={charger} />}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input className="h-9 w-56" placeholder="Rechercher un article" aria-label="Rechercher un article"
@@ -400,6 +402,86 @@ function SyntheseAnnuelle() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+type LigneReprise = { code: string; article: string; unite: string; initial: number; mouvements: number; consomme: number; restant: number; seuil: number; supprime: boolean };
+type Reprise = { faite: boolean; aReprendre: boolean; commandesEnvoyees: number; entites: { entite: string; libelle: string; lignes: LigneReprise[] }[] };
+
+/**
+ * Reprise de l'ancien stock de la logistique dans le stock unique (décidée le 2026-12-12), une seule fois. Proposée à qui fixe les prix
+ * d'achat : il saisit le coût unitaire de chaque article, puisque l'ancien stock n'en avait pas.
+ */
+function RepriseAncienStock({ onFaite }: { onFaite: () => void }) {
+  const [reprise, setReprise] = useState<Reprise | null>(null);
+  const [ouverte, setOuverte] = useState(false);
+  const [couts, setCouts] = useState<Record<string, string>>({});
+  const [erreur, setErreur] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const charger = useCallback(() => { api<Reprise>("/logistique/reprise-stock").then(setReprise).catch(() => setReprise(null)); }, []);
+  useEffect(() => { charger(); }, [charger]);
+  if (!reprise?.aReprendre) return null;
+
+  // Un coût par article, commun aux deux entités, dans l'unité du stock : la tonne pour le toron.
+  const articles = Array.from(new Map(reprise.entites.flatMap((e) => e.lignes).filter((l) => !l.supprime).map((l) => [l.code, l])).values());
+  const uniteStock = (l: LigneReprise) => (l.code === "toron" ? "t" : l.unite);
+
+  async function reprendre() {
+    setEnvoi(true); setErreur("");
+    try {
+      const corps = Object.fromEntries(Object.entries(couts).filter(([, v]) => v.trim()).map(([k, v]) => [k, lireNombre(v)]));
+      await api("/logistique/reprise-stock", { method: "POST", body: JSON.stringify({ couts: corps }) });
+      setOuverte(false); charger(); onFaite();
+    } catch (e) { setErreur(e instanceof ApiError ? e.message : "Reprise impossible."); }
+    finally { setEnvoi(false); }
+  }
+
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-orange-texte/30 bg-orange-fond px-4 py-3">
+      <div className="flex-1 text-[13px]">
+        <div className="font-semibold">L&apos;ancien stock de la logistique n&apos;est pas encore repris.</div>
+        <div className="text-secondaire">Tant qu&apos;il ne l&apos;est pas, le stock de post-tension est vide et les envois au chantier sont refusés.</div>
+      </div>
+      <Button onClick={() => setOuverte(true)}>Préparer la reprise</Button>
+      <Modal large open={ouverte} onOpenChange={(o) => !o && !envoi && setOuverte(false)} title="Reprise de l'ancien stock"
+        description={`Une seule fois : chaque entité reçoit son restant, et la consommation des ${reprise.commandesEnvoyees} commande(s) déjà envoyée(s) leur est rattachée.`}
+        footer={<><Button variant="outline" disabled={envoi} onClick={() => setOuverte(false)}>Annuler</Button><Button disabled={envoi} onClick={reprendre}>Reprendre le stock</Button></>}>
+        {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-3 py-2 text-[13px] text-rouge-texte">{erreur}</div>}
+        {reprise.entites.map((e) => (
+          <div key={e.entite} className="mb-4">
+            <div className="mb-1.5 text-[13px] font-semibold">{e.libelle}</div>
+            <div className="overflow-x-auto rounded-lg border border-bordure">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
+                  <tr><th className="px-3 py-2 font-semibold">Article</th><th className="px-3 py-2 text-right font-semibold">Ancien restant</th><th className="px-3 py-2 text-right font-semibold">Repris</th><th className="px-3 py-2 text-right font-semibold">Seuil</th></tr>
+                </thead>
+                <tbody>
+                  {e.lignes.length === 0 && <tr><td colSpan={4} className="px-3 py-3 text-attenue">Rien à reprendre.</td></tr>}
+                  {e.lignes.map((l) => (
+                    <tr key={l.code} className="border-b border-bordure last:border-0">
+                      <td className="px-3 py-2">{l.article}{l.supprime && <span className="text-attenue"> (supprimé du paramétrage, non repris)</span>}</td>
+                      <td className={cn("px-3 py-2 text-right font-display", l.restant < 0 && "text-rouge-texte")}>{n0(l.restant)} {l.unite}</td>
+                      <td className="px-3 py-2 text-right font-display">{l.supprime ? "-" : `${n0(Math.max(l.restant, 0))} ${l.unite}`}{l.restant < 0 && !l.supprime && <div className="text-[11px] text-attenue">négatif, ramené à 0</div>}</td>
+                      <td className="px-3 py-2 text-right font-display text-secondaire">{l.seuil > 0 ? `${n0(l.seuil)} ${l.unite}` : "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+        <div className="mb-1.5 text-[13px] font-semibold">Coût unitaire du stock repris (DH)</div>
+        <p className="mb-2 text-[12px] text-attenue">L&apos;ancien stock n&apos;avait pas de coût. Un coût laissé vide vaut 0 : la valeur du stock sera alors fausse jusqu&apos;à épuisement du stock repris.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {articles.map((l) => (
+            <label key={l.code} className="flex items-center gap-2 text-[13px]">
+              <span className="flex-1">{l.article} <span className="text-attenue">(DH / {uniteStock(l)})</span></span>
+              <Input className="h-9 w-28" inputMode="decimal" aria-label={`Coût unitaire, ${l.article}`} value={couts[l.code] ?? ""} onChange={(ev) => setCouts({ ...couts, [l.code]: filtrerDecimal(ev.target.value) })} />
+            </label>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }

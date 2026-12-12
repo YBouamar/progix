@@ -113,6 +113,54 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
         if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
     }
 
+    public const string PieceReprise = "reprise_logistique";
+
+    public Task<bool> RepriseFaiteAsync(CancellationToken ct = default) => db.Mouvements.AnyAsync(m => m.PieceType == PieceReprise, ct);
+
+    public async Task<string?> ReprendreAsync(IReadOnlyList<LigneReprise> lignes, IReadOnlyList<CommandeReprise> commandes, IReadOnlyDictionary<string, decimal> couts,
+        string par, CancellationToken ct = default)
+    {
+        if (await RepriseFaiteAsync(ct)) return "L'ancien stock de la logistique a déjà été repris.";
+        if (couts.Values.Any(c => c < 0)) return "Un coût unitaire ne peut pas être négatif.";
+        if (lignes.All(l => l.Restant <= 0) && commandes.Count == 0) return "Il n'y a rien à reprendre.";
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Tous les articles existent avant les mouvements (accessoires, systèmes rares).
+        await DeclarerAsync([.. lignes.Select(l => l.Article), .. commandes.SelectMany(c => c.Besoins)], ct);
+        var articles = await db.Articles.Include(a => a.Unite).Where(a => a.CodeLogistique != null).ToDictionaryAsync(a => a.CodeLogistique!, ct);
+        decimal Convertir(Article a, decimal q) => a.CodeLogistique == Toron && a.KgParMetre is { } kg ? Valorisation.TonnesDepuisMetres(q, kg) : Math.Round(q, 4);
+
+        // Entrée de départ par entité et article : restant positif + consommation des commandes envoyées, convertie commande par commande
+        // comme le fera la consommation, pour que les arrondis du toron tombent juste.
+        var entrees = new Dictionary<(string Entite, string Code), decimal>();
+        foreach (var l in lignes.Where(l => articles.ContainsKey(l.Article.Code)))
+            entrees[(l.Entite, l.Article.Code)] = entrees.GetValueOrDefault((l.Entite, l.Article.Code)) + Convertir(articles[l.Article.Code], Math.Max(l.Restant, 0));
+        foreach (var c in commandes)
+            foreach (var g in c.Besoins.Where(b => b.Quantite > 0 && articles.ContainsKey(b.Code)).GroupBy(b => b.Code))
+                entrees[(c.Entite, g.Key)] = entrees.GetValueOrDefault((c.Entite, g.Key)) + Convertir(articles[g.Key], g.Sum(b => b.Quantite));
+
+        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var ((entite, code), quantite) in entrees.Where(e => e.Value > 0).OrderBy(e => e.Key.Entite))
+        {
+            var (m, refus) = await stock.EnregistrerAsync(articles[code], entite, TypesMouvement.Entree, quantite, couts.TryGetValue(code, out var c) ? c : null, date,
+                "Reprise du stock de la logistique", par, PieceReprise, null, "Reprise de l'ancien stock", ct);
+            if (m is null) return $"{articles[code].Designation} : {refus}";
+        }
+        // Seuils d'alerte repris, convertis dans l'unité du stock.
+        foreach (var l in lignes.Where(l => l.Seuil > 0 && articles.ContainsKey(l.Article.Code)))
+            (await stock.SituationAsync(articles[l.Article.Code].Id, l.Entite, ct)).SeuilAlerte = Convertir(articles[l.Article.Code], l.Seuil);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var c in commandes)
+            if (await ConsommerAsync(c.Entite, c.CommandeId, c.Reference, c.Besoins, "Reprise : commande envoyée avant le stock unique", par, ct) is { } refus)
+            {
+                await tx.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                return $"Reprise annulée : {refus}";
+            }
+        await tx.CommitAsync(ct);
+        return null;
+    }
+
     private static string Format(decimal q) => q.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
 
     /// <summary>Article du code de la logistique ; un accessoire ou une gaine, un ancrage d'un système inconnu sont créés dans la catégorie Post-tension.</summary>

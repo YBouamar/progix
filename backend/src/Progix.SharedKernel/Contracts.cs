@@ -439,7 +439,24 @@ public interface IStockPostTension
 
     /// <summary>Crée au catalogue les articles qui manquent (accessoires du paramétrage), pour qu'on puisse les approvisionner avant le premier envoi.</summary>
     Task DeclarerAsync(IReadOnlyList<BesoinStock> articles, CancellationToken ct = default);
+
+    /// <summary>Vrai si l'ancien stock de la logistique a déjà été repris dans le stock unique.</summary>
+    Task<bool> RepriseFaiteAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Reprise de l'ancien stock de la logistique (décidée le 2026-12-12), une seule fois, tout ou rien. Pour chaque entité et chaque article,
+    /// une entrée égale au restant (ramené à zéro s'il était négatif) plus la consommation des commandes déjà envoyées, au coût saisi ;
+    /// puis la consommation de chacune de ces commandes, rattachée à elle. Le stock net égale le restant, et les corrections futures
+    /// d'une commande ne font bouger que leur écart. Renvoie le message de refus, ou rien si la reprise est faite.
+    /// </summary>
+    Task<string?> ReprendreAsync(IReadOnlyList<LigneReprise> lignes, IReadOnlyList<CommandeReprise> commandes, IReadOnlyDictionary<string, decimal> couts, string par, CancellationToken ct = default);
 }
+
+/// <param name="Restant">Restant de l'ancien stock, dans l'unité de la logistique (mètres pour le toron) ; <paramref name="Seuil"/> aussi.</param>
+public record LigneReprise(string Entite, BesoinStock Article, decimal Restant, decimal Seuil);
+
+/// <summary>Commande usine envoyée avant le stock unique : sa consommation se rattache à elle à la reprise.</summary>
+public record CommandeReprise(string Entite, Guid CommandeId, string Reference, IReadOnlyList<BesoinStock> Besoins);
 
 /// <summary>Accessoires actifs du paramétrage des commandes usine, sous forme d'articles de stock à déclarer (quantité nulle).</summary>
 public interface IAccessoiresCommande

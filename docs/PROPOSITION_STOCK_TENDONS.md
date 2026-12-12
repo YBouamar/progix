@@ -2,7 +2,7 @@
 
 Rédigée le 2026-12-12. Décision de départ (Yassine, 2026-12-11) : les tendons entrent dans la gestion de stock, le stock de tendons de BECOMAR est distinct de celui d'AFRICA PT, et le stock de la logistique post-tension et celui du négoce ne font plus qu'un, tenu par entité.
 
-Avancement (2026-12-12) : étapes 1 et 2 faites (articles de post-tension, consommation des commandes, logistique branchée sur le stock unique). Reste l'étape 3, la reprise de l'ancien stock de la logistique : à faire avant toute mise en ligne, sinon les envois sont bloqués faute de stock. Les réponses de Yassine (2026-12-12) sont reportées au § 3 ; elles priment sur le reste du texte.
+Avancement (2026-12-12) : les trois étapes sont faites. À la mise en ligne, faire la reprise (onglet « État de stock » de la logistique, par le directeur) avant tout envoi au chantier, et l'essayer d'abord sur la copie de la base de progixx.bacybrains.com. Écart avec le § 3 : pour que les corrections futures soient justes, la consommation des commandes déjà envoyées est rattachée à chacune (l'entrée de départ l'inclut, le stock net reste l'ancien restant) ; ce n'est pas une reprise de l'historique ligne à ligne. Les réponses de Yassine (2026-12-12) sont reportées au § 3 ; elles priment sur le reste du texte.
 
 ## 1. Ce qui existe aujourd'hui
 

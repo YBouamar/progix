@@ -90,7 +90,8 @@ services:
     image: python:3.12-alpine
     profiles: ["demo"]
     environment:
-      API_URL: http://api:8080
+      # Par l'adresse publique : en Production, le cookie de session est « Secure » et ne passe qu'en HTTPS.
+      API_URL: ${PUBLIC_URL}
       DEMO_PASSWORD: ${ADMIN_PASSWORD}
     volumes:
       - ./scripts:/scripts:ro

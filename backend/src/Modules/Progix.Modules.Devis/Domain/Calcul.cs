@@ -35,10 +35,11 @@ public static class Calcul
     public static void Recalculer(DevisEntete d, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre = null)
     {
         d.SurfaceTotale = d.Lignes.Sum(l => l.Surface);
-        d.Forfait = forfaitPropre is > 0 ? forfaitPropre.Value : Forfait(grille, d.SurfaceTotale);
+        // Prix libre (hors post-tension) : ni forfait ni formule, le prix au m² saisi sur chaque zone est gardé tel quel.
+        d.Forfait = d.PrixLibre ? 0 : forfaitPropre is > 0 ? forfaitPropre.Value : Forfait(grille, d.SurfaceTotale);
         foreach (var l in d.Lignes)
         {
-            l.PrixM2 = PrixM2(l, d.Forfait);
+            if (!d.PrixLibre) l.PrixM2 = PrixM2(l, d.Forfait);
             l.MontantHT = Math.Round(l.PrixM2 * l.Surface, 2);
         }
         d.TotalHT = d.Lignes.Sum(l => l.MontantHT);

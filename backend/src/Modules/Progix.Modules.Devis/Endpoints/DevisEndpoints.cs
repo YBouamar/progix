@@ -11,7 +11,7 @@ namespace Progix.Modules.Devis.Endpoints;
 
 public record CreationInput(Guid ProjetId);
 public record SystemeInput(int Torons, decimal Ancrages, decimal Gaine);
-public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true);
+public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true, decimal? PrixM2 = null);
 public record EcheanceInput(string? Label, decimal Pourcentage, bool Retenue);
 public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances);
 public record TrancheInput(decimal APartirDe, decimal Prix);
@@ -225,12 +225,13 @@ public static class DevisEndpoints
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
                 CreePar = user.UserName(), ModalitesContrat = prm.Modalites, DureeValidite = prm.DureeValidite,
                 CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
+                PrixLibre = projet.HorsPostTension, Activite = projet.ActiviteLibelle,
                 Evenements = [new EvenementDevis { Quoi = "Devis créé", Qui = user.UserName() }],
                 Echeances = prm.Echeances.Select(x => new Echeance { Label = x.Label, Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList(),
                 Lignes = projet.Dalles.Select((dalle, i) =>
                 {
                     var l = new LigneDevis { DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface };
-                    RepriseAdapt(l, dalle);
+                    if (!projet.HorsPostTension) RepriseAdapt(l, dalle);
                     return l;
                 }).ToList(),
             };
@@ -267,7 +268,9 @@ public static class DevisEndpoints
             var dejaSaisis = d.Lignes.SelectMany(l => l.Systemes.Select(s => s.Torons)).ToHashSet();
             foreach (var l in input.Lignes ?? [])
             {
-                if (l.RatioPassifMoyen is > 1000)
+                if (d.PrixLibre && l.PrixM2 is < 0 or > 100000)
+                    e["lignes"] = ["Le prix au m² d'une zone est compris entre 0 et 100 000 DH."];
+                else if (l.RatioPassifMoyen is > 1000)
                     e["lignes"] = ["Le ratio passif moyen d'une dalle doit être compris entre 0 et 1 000 kg/m²."];
                 else if (l.RatioActif < 0 || l.RatioPassif < 0 || l.RatioPassifMoyen < 0 || (l.Systemes ?? []).Any(s => s.Torons is < 1 or > 99 || s.Ancrages < 0 || s.Gaine < 0))
                     e["lignes"] = ["Les ratios, ancrages et gaines ne peuvent pas être négatifs."];
@@ -311,6 +314,8 @@ public static class DevisEndpoints
             {
                 var l = d.Lignes.FirstOrDefault(x => x.Id == li.Id);
                 if (l is null) continue;
+                // Prix libre : seul le prix au m² saisi compte, sans ratios ni systèmes d'ancrage.
+                if (d.PrixLibre) { l.PrixM2 = Math.Round(li.PrixM2 ?? 0, 2, MidpointRounding.AwayFromZero); continue; }
                 l.RatioActif = li.RatioActif;
                 l.RatioPassif = li.RatioPassif;
                 // Vide ou zéro : la dalle suit le ratio passif moyen du devis.
@@ -352,6 +357,7 @@ public static class DevisEndpoints
     /// <summary>Brouillon : reprend les données ADAPT de toutes les dalles qui en ont, puis recalcule.</summary>
     internal static async Task<IResult> ReprendreAdapt(Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user)
     {
+        if (await db.Devis.AnyAsync(x => x.Id == id && x.PrixLibre)) return Conflit("Ce devis est à prix libre (activité hors post-tension) : il ne reprend pas de données ADAPT.");
         if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
         var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
         if (d is null) return Results.NotFound();
@@ -403,7 +409,12 @@ public static class DevisEndpoints
             };
         var lus = d.Lignes.Count(l => dallesAvecFichiers?.Contains(l.DalleId) == true);
         var fichiers = lus == 0 ? "Aucun fichier ADAPT" : $"Fichiers ADAPT : {lus} dalle{(lus > 1 ? "s" : "")} sur {d.Lignes.Count}";
-        var chiffre = d.Lignes.Count > 0 && d.Lignes.All(l => l.PrixM2 > 0 && l.RatioActif > 0);
+        var chiffre = d.Lignes.Count > 0 && d.Lignes.All(l => l.PrixM2 > 0 && (d.PrixLibre || l.RatioActif > 0));
+        if (d.PrixLibre)
+            return d.RevueEtat == RevuesDevis.Validee ? new { titre = "Validé en interne, à envoyer", detail = (string?)null, etape = 3 }
+                : d.RevueEtat == RevuesDevis.Refusee ? new { titre = "Refusé à la relecture, à corriger", detail = d.RevueRemarque, etape = 2 }
+                : chiffre ? new { titre = "Chiffré, à faire valider", detail = (string?)null, etape = 3 }
+                : new { titre = "Prix au m² à saisir", detail = (string?)$"{d.Lignes.Count(l => l.PrixM2 > 0)} zone(s) sur {d.Lignes.Count}", etape = 2 };
         if (d.RevueEtat == RevuesDevis.Validee) return new { titre = "Validé en interne, à envoyer", detail = (string?)fichiers, etape = 3 };
         if (d.RevueEtat == RevuesDevis.Refusee) return new { titre = "Refusé à la relecture, à corriger", detail = (string?)d.RevueRemarque, etape = 2 };
         return chiffre ? new { titre = "Chiffré, à faire valider", detail = (string?)fichiers, etape = 3 }
@@ -451,6 +462,7 @@ public static class DevisEndpoints
         return new
         {
             id = d.Id, numero = d.Numero, variante = d.Variante, version = d.Version, etat = d.Etat, etatLabel = EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat),
+            prixLibre = d.PrixLibre, activite = d.Activite,
             projetId = d.ProjetId, projet = p?.Libelle, projetCode = p?.Code, entite = p?.Entite, typeConstruction = p?.TypeConstruction, typeLabel = p?.TypeLabel ?? p?.TypeConstruction,
             client = client?.Nom, exonereTva = d.ExonereTva,
             dateDevis = d.DateDevis, dureeValidite = d.DureeValidite, echeance = d.Echeance,

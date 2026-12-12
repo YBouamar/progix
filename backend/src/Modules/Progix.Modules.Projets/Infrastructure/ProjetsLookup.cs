@@ -47,7 +47,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
                     ResumeAdapt(d.Adapt), commandes.GetValueOrDefault(d.Id), ResumeAdapt(d.AdaptPreExecution))).ToList()
             : [];
-        return Resume(p, dalles);
+        var libelle = p.Activite == Activites.PostTension ? null : await db.Activites.AsNoTracking().Where(a => a.Code == p.Activite).Select(a => a.Libelle).FirstOrDefaultAsync(ct);
+        return Resume(p, dalles, libelle);
     }
 
     private static AdaptResume? ResumeAdapt(AdaptDalle? a) => a is null ? null
@@ -96,7 +97,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
         db.Projets.Where(p => p.Id == projetId && !p.CommercialRepris && p.CommercialId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CommercialId, commercialId).SetProperty(p => p.CommercialNom, commercialNom).SetProperty(p => p.CommercialRepris, true), ct);
 
-    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles) =>
+    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, string? libelleActivite = null) =>
         new(p.Id, p.Code, p.Libelle, p.Entite, p.ClientId, p.TypeConstruction, p.Supprime, dalles, p.Bloque, p.Ville,
-            p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut);
+            p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut,
+            p.Activite, libelleActivite);
 }

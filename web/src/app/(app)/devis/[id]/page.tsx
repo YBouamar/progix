@@ -22,7 +22,7 @@ import type { Adapt } from "../../projets/[id]/adapt";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 
-type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }> };
+type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }>; px: string };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
 type Form = {
   variante: string; dateDevis: string; duree: string; ingenieurId: string; remise: string; motif: string; rpSaisi: string;
@@ -43,6 +43,8 @@ function versForm(d: DevisDetail): Form {
     lignes: d.lignes.map((l) => ({
       id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0), commun: l.etageCommun,
       sys: Object.fromEntries(l.systemes.map((s) => [s.torons, { a: fr(s.ancrages), g: fr(s.gaine) }])),
+      // Prix libre : le prix au m² saisi sur la zone.
+      px: d.prixLibre ? fr(l.prixM2) : "",
     })),
   };
 }
@@ -106,7 +108,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     const surfaceTotale = lignes.reduce((a, x) => a + x.s, 0);
     // Brouillon : forfait de la grille en vigueur selon la surface totale ; devis émis : forfait figé à son calcul.
     // Un forfait propre au projet remplace la grille.
-    const forfait = d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surfaceTotale) : d.forfait;
+    const forfait = d.prixLibre ? 0 : d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surfaceTotale) : d.forfait;
     let totalHT = 0, actif = 0, passif = 0, surfaceCommune = 0;
     const rows = lignes.map(({ l, s, ra, rp }) => {
       let sa = 0, sg = 0;
@@ -119,7 +121,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       const quotient = s > 0 ? (sa + sg) / s : 0;
       const act = ra * 12 * 1.05;
       const brut = quotient + act + forfait;
-      const prix = s > 0 ? Math.floor(brut) + 1 : 0;
+      // Prix libre (activité hors post-tension) : le prix saisi, sans formule.
+      const prix = d.prixLibre ? Math.round(lireNombre(l.px) * 100) / 100 : s > 0 ? Math.floor(brut) + 1 : 0;
       const montant = Math.round(prix * s * 100) / 100;
       totalHT += montant; actif += ra * s;
       // Ratio passif moyen : étages communs seulement, avec le ratio saisi pour l'offre, sinon celui d'ADAPT.
@@ -230,6 +233,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         lignes: f.lignes.map((l) => ({
           id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null, etageCommun: l.commun,
           systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
+          prixM2: d?.prixLibre ? lireNombre(l.px) : null,
         })),
       });
       const r = await api<DevisDetail>(`/devis/${id}`, { method: "PUT", body: corps });
@@ -256,13 +260,14 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const horsCommun = visibles.filter((l) => !l.commun).map((l) => `${l.emplacement || l.reference} : ${ent(lireNombre(l.rpm) || lireNombre(l.rp), 2)}`);
   const ratiosOffre = [...(visibles.some((l) => l.commun) ? [`${ent(rpCommun, 2)} kg/m²`] : []), ...horsCommun].join(" ; ") || "Aucun";
   const brouillon = d.etat === "brouillon";
-  const etapeVue = etape ?? (!brouillon ? 3 : d.actions.modifier && d.totalHT === 0 ? 1 : 2);
+  // Devis à prix libre : pas d'étape des fichiers ADAPT.
+  const etapeVue = etape ?? (!brouillon ? 3 : d.actions.modifier && d.totalHT === 0 && !d.prixLibre ? 1 : 2);
   const nbAdapt = d.lignes.filter((l) => l.adapt).length;
   const etapes: { n: 1 | 2 | 3; titre: string; detail: string }[] = [
     { n: 1, titre: "Fichiers ADAPT", detail: nbAdapt === 0 ? "PTTotal et RebarTotal de chaque dalle" : `${nbAdapt} dalle${nbAdapt > 1 ? "s" : ""} sur ${d.lignes.length} avec des fichiers lus` },
     { n: 2, titre: "Chiffrage", detail: calcul.ttc > 0 ? `${formatDH(calcul.ttc)} TTC` : "Prix, remise, échéances" },
     { n: 3, titre: "Impression et envoi", detail: brouillon ? "Aperçu, contrôles, envoi" : d.signePar ? "Signé, prêt à imprimer" : d.etatLabel },
-  ];
+  ].filter((e) => !d.prixLibre || e.n !== 1) as { n: 1 | 2 | 3; titre: string; detail: string }[];
 
   // Valeur lue dans les fichiers ADAPT quand la saisie s'en écarte, sinon undefined.
   const adaptDe = (l: LigneForm) => adapts[d.lignes.find((x) => x.id === l.id)?.dalleId ?? ""];
@@ -287,14 +292,16 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
 
   // Contrôles avant envoi (étape 3). Les bloquants sont ceux que le serveur refuse aussi.
   const sansSurface = f.lignes.filter((l) => lireNombre(l.surface) <= 0);
-  const sansActif = f.lignes.filter((l) => lireNombre(l.ra) <= 0);
-  const sansRebar = f.lignes.filter((l) => { const a = adaptDe(l); return a ? !a.fichierRebar : lireNombre(l.rp) <= 0; });
+  const sansActif = d.prixLibre ? [] : f.lignes.filter((l) => lireNombre(l.ra) <= 0);
+  const sansRebar = d.prixLibre ? [] : f.lignes.filter((l) => { const a = adaptDe(l); return a ? !a.fichierRebar : lireNombre(l.rp) <= 0; });
+  const sansPrix = d.prixLibre ? f.lignes.filter((l) => lireNombre(l.px) <= 0) : [];
   const refs = (ls: LigneForm[]) => ls.map((l) => l.reference).join(", ");
   const controles: Controle[] = [
-    sansSurface.length === 0 ? { niveau: "bon", texte: "Toutes les dalles ont une surface." } : { niveau: "bloquant", texte: `Surface à renseigner : ${refs(sansSurface)}.` },
+    sansSurface.length === 0 ? { niveau: "bon", texte: d.prixLibre ? "Toutes les zones ont une surface." : "Toutes les dalles ont une surface." } : { niveau: "bloquant", texte: `Surface à renseigner : ${refs(sansSurface)}.` },
+    ...(d.prixLibre ? [sansPrix.length === 0 ? { niveau: "bon", texte: "Chaque zone a un prix au m²." } as Controle : { niveau: "a_voir", texte: `Prix au m² à zéro : ${refs(sansPrix)}. La zone figure quand même sur le devis remis au client, à 0 DH.` } as Controle] : []),
     pctOk ? { niveau: "bon", texte: "Les échéances font 100 %." } : { niveau: "bloquant", texte: `Les échéances font ${ent(calcul.totalPct, calcul.totalPct % 1 ? 2 : 0)} % : il faut 100 % pour envoyer.` },
     ...(modifie ? [{ niveau: "a_voir", texte: "Des modifications ne sont pas enregistrées : l'aperçu et l'envoi portent sur la version enregistrée." } as Controle] : []),
-    sansActif.length === 0 ? { niveau: "bon", texte: "Chaque dalle a un ratio actif." } : { niveau: "a_voir", texte: `Ratio actif à zéro (PTTotal manquant ou non saisi) : ${refs(sansActif)}. Le prix est calculé sans acier actif.` },
+    ...(d.prixLibre ? [] : [sansActif.length === 0 ? { niveau: "bon", texte: "Chaque dalle a un ratio actif." } as Controle : { niveau: "a_voir", texte: `Ratio actif à zéro (PTTotal manquant ou non saisi) : ${refs(sansActif)}. Le prix est calculé sans acier actif.` } as Controle]),
     ...(sansRebar.length > 0 ? [{ niveau: "a_voir", texte: `RebarTotal manquant ou ratio passif à zéro : ${refs(sansRebar)}. Il n'empêche pas l'envoi.` } as Controle] : []),
     ...(nbModifs > 0 ? [{ niveau: "a_voir", texte: `${nbModifs} valeur${nbModifs > 1 ? "s" : ""} du chiffrage modifiée${nbModifs > 1 ? "s" : ""} à la main par rapport aux fichiers ADAPT.` } as Controle] : []),
     ...(!f.ingenieurId ? [{ niveau: "a_voir", texte: "L'ingénieur du devis n'est pas renseigné." } as Controle] : []),
@@ -327,7 +334,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             {lecture && (d.etat === "brouillon" ? " · Consultation seule pour votre rôle" : " · Lecture seule")}
           </span>
           {d.actions.trame && <a href={`/api/devis/${d.id}/import/modele`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond"><FileDown size={14} />Trame de calcul Excel</a>}
-          {d.actions.modifier && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
+          {d.actions.modifier && !d.prixLibre && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
           {d.actions.valider && <Button size="sm" disabled={envoi} onClick={() => setValidation(true)}>Valider le devis</Button>}
           {d.actions.dupliquer && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("dupliquer")}>Dupliquer le devis</Button>}
           {d.actions.nouvelleVersion && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("nouvelle-version")}>Nouvelle version</Button>}
@@ -378,23 +385,23 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             <Input inputMode="numeric" disabled={lecture} value={f.duree} onChange={(e) => maj({ duree: e.target.value })} />
           </Field>
           <Field label="Échéance, calculée"><Input disabled value={echeance} /></Field>
-          <Field label="Type et forfait">
+          {d.prixLibre ? <Field label="Activité"><Input disabled value={d.activite ?? ""} title="Activité hors post-tension : prix au m² saisi par zone, sans forfait." /></Field> : <Field label="Type et forfait">
             <Input disabled value={`${d.typeLabel ?? ""} · ${calcul.forfait} DH/m²${d.forfaitPropre ? " (propre au projet)" : d.forfaitType ? " (fixe pour ce type)" : ""}`} title={d.forfaitPropre ? "Forfait propre au projet : il remplace la grille." : d.forfaitType ? "Forfait fixe du type de construction : même prix quelle que soit la surface." : "Forfait de la grille, selon la surface totale du devis."} />
             {!lecture && peutEcrire(user, "forfaits") && (
               <div className="mt-1.5">
                 <ForfaitProjet projetId={d.projetId} forfaitPropre={d.forfaitPropre} peutGrille onSaved={() => { api<DevisDetail>(`/devis/${id}`).then(setD).catch(() => undefined); }} />
               </div>
             )}
-          </Field>
+          </Field>}
         </div>
       </div>
 
       <ol className="mt-5 flex flex-wrap gap-3">
-        {etapes.map((e) => (
+        {etapes.map((e, rang) => (
           <li key={e.n} className="min-w-[220px] flex-1">
             <button type="button" onClick={() => setEtape(e.n)} aria-current={etapeVue === e.n ? "step" : undefined}
               className={cn("w-full cursor-pointer rounded-xl bg-white px-4 py-3 text-left", etapeVue === e.n ? "border-2 border-marine" : "border border-bordure hover:border-bordure-forte")}>
-              <div className={cn("text-[12px] font-semibold", etapeVue === e.n ? "text-marine" : "text-secondaire")}>Étape {e.n}{etapeVue === e.n ? ", affichée" : ""}</div>
+              <div className={cn("text-[12px] font-semibold", etapeVue === e.n ? "text-marine" : "text-secondaire")}>Étape {rang + 1}{etapeVue === e.n ? ", affichée" : ""}</div>
               <div className="font-display text-[17px] font-bold">{e.titre}</div>
               <div className="text-[13px] text-secondaire">{e.detail}</div>
             </button>
@@ -426,6 +433,50 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             onClick={async () => { if (await transition("adapt")) setMessage({ ok: true, texte: "Chiffrage régénéré depuis les fichiers ADAPT." }); }}>Régénérer depuis les fichiers</Button>}
         </div>
       )}
+      {d.prixLibre ? (
+        <div className="mt-5 rounded-xl border border-bordure bg-white">
+          <div className="px-6 py-4">
+            <h3 className="text-[15px] font-bold">Prix au m² par zone</h3>
+            <p className="text-[13px] text-secondaire">
+              Saisissez le prix au m² hors taxe de chaque zone. La surface modifiée ici est enregistrée sur la zone du projet.
+            </p>
+          </div>
+          <div className="overflow-x-auto border-t border-bordure">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-fond text-[11px] text-secondaire">
+                <tr>
+                  <th className="px-4 py-2 font-semibold">Zone</th>
+                  <th className="px-2 py-2 text-right font-semibold">Surface m²</th>
+                  <th className="px-2 py-2 text-right font-semibold">Prix au m² HT</th>
+                  <th className="px-4 py-2 text-right font-semibold">Montant HT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.lignes.map((l, i) => (
+                  <tr key={l.id} className="border-t border-bordure">
+                    <td className="whitespace-nowrap px-4 py-2">
+                      <div className="font-display font-bold text-marine">{l.reference}</div>
+                      <div className="text-[12px] text-secondaire">{l.emplacement}</div>
+                    </td>
+                    <td className="w-28 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, zone ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
+                    <td className="w-32 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Prix au m², zone ${l.reference}`} value={l.px} onChange={(e) => majLigne(l.id, { px: filtrerDecimal(e.target.value) })} /></td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right font-display font-bold">{formatDH(calcul.rows[i].montant)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-bordure-forte bg-fond font-display font-bold">
+                  <td className="px-4 py-2.5 font-sans">Total</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{ent(calcul.surfaceTotale, 2)}</td>
+                  <td />
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(calcul.totalHT)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {erreurs.lignes?.[0] && <p role="alert" className="border-t border-bordure px-6 py-2 text-[12px] text-rouge-texte">{erreurs.lignes[0]}</p>}
+        </div>
+      ) : (
       <div className="mt-5 rounded-xl border border-bordure bg-white">
         <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
           <div>
@@ -549,6 +600,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           </p>
         )}
       </div>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">

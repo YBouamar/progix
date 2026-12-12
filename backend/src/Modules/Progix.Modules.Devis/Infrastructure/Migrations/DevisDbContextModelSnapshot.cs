@@ -43,6 +43,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Activite")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("AnnuleLe")
                         .HasColumnType("timestamp with time zone");
 
@@ -114,6 +118,9 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("PrixLibre")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
@@ -264,8 +271,9 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<int>("Ordre")
                         .HasColumnType("integer");
 
-                    b.Property<int>("PrixM2")
-                        .HasColumnType("integer");
+                    b.Property<decimal>("PrixM2")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<decimal>("RatioActif")
                         .HasPrecision(8, 3)
@@ -326,6 +334,7 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<int>("PrixM2")
+                        .HasPrecision(10, 2)
                         .HasColumnType("integer");
 
                     b.Property<decimal>("RatioActif")

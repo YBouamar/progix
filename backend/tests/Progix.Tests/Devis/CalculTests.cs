@@ -114,4 +114,18 @@ public class CalculTests
         var d = new DevisEntete { DateDevis = new DateOnly(2026, 10, 1), DureeValidite = 30 };
         Assert.Equal(new DateOnly(2026, 10, 31), d.Echeance);
     }
+
+    [Fact]
+    public void Prix_libre_garde_le_prix_saisi_sans_forfait()
+    {
+        // Activité hors post-tension : 145,50 DH/m² saisis sur 40 m², 120 DH/m² sur 10 m² ; ni forfait ni formule.
+        var d = new DevisEntete { PrixLibre = true, Lignes = [new() { Surface = 40, PrixM2 = 145.50m }, new() { Surface = 10, PrixM2 = 120 }] };
+        Calcul.Recalculer(d, Grille, exonereTva: false, forfaitPropre: 85);
+        Assert.Equal(0, d.Forfait);
+        Assert.Equal(145.50m, d.Lignes[0].PrixM2);
+        Assert.Equal(5820m, d.Lignes[0].MontantHT);
+        Assert.Equal(7020m, d.TotalHT);
+        Assert.Equal(1404m, d.Tva);
+        Assert.Equal(8424m, d.TotalTTC);
+    }
 }

@@ -94,6 +94,15 @@ public class DevisEntete : Entity
     public List<EvenementDevis> Evenements { get; set; } = [];
     public List<LigneDevis> Lignes { get; set; } = [];
 
+    /// <summary>
+    /// Devis d'une activité hors post-tension (lot 4 BECOMAR) : prix au m² saisi librement par zone, sans calcul ni données ADAPT.
+    /// Fixé à la création d'après l'activité du projet, repris par les copies et nouvelles versions.
+    /// </summary>
+    public bool PrixLibre { get; set; }
+
+    /// <summary>Activité du projet au moment du devis, pour l'objet du document (devis à prix libre).</summary>
+    public string? Activite { get; set; }
+
     public DateOnly Echeance => DateDevis.AddDays(DureeValidite);
 }
 
@@ -130,7 +139,8 @@ public class LigneDevis : Entity
     /// </summary>
     public bool EtageCommun { get; set; } = true;
     public List<SystemeLigne> Systemes { get; set; } = [];
-    public int PrixM2 { get; set; }
+    /// <summary>Prix au m² hors taxe : calculé (post-tension, entier) ou saisi (devis à prix libre).</summary>
+    public decimal PrixM2 { get; set; }
     public decimal MontantHT { get; set; }
 }
 

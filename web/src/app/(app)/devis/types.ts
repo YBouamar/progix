@@ -32,6 +32,8 @@ export type DevisDetail = {
   remiseM2: number; remiseMotif: string | null; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
   forfait: number; tranchesForfait: Tranche[]; typesAncrage: number[]; surfaceTotale: number; totalHT: number; remiseTotale: number; netHT: number; tva: number; totalTTC: number;
   signePar: string | null; signeLe: string | null; signable: boolean;
+  /** Activité hors post-tension (lot 4) : prix au m² saisi par zone, sans ADAPT ni formule. */
+  prixLibre: boolean; activite: string | null;
   creePar: string; lignes: Ligne[]; info: string; alerte: string | null; annuleMotif: string | null;
   /** Relecture interne du brouillon (null hors brouillon) : etat vaut null (à faire), « validee » ou « refusee ». */
   revue: { etat: "validee" | "refusee" | null; par: string | null; le: string | null; remarque: string | null } | null;

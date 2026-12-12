@@ -66,8 +66,8 @@ public static class DevisEtatsEndpoints
     public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion) => new
     {
         modifier = d.Etat == EtatsDevis.Brouillon && PeutEcrire(user),
-        // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon.
-        trame = PeutEcrire(user),
+        // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon. Pas de trame pour un devis à prix libre.
+        trame = PeutEcrire(user) && !d.PrixLibre,
         envoyer = d.Etat == EtatsDevis.Brouillon && PeutEcrire(user),
         // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
         envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,
@@ -107,7 +107,8 @@ public static class DevisEtatsEndpoints
                 if (d.Etat != EtatsDevis.Brouillon) return "Seul un brouillon peut être envoyé.";
                 if (ValidationDevis.RefusEnvoi(d) is { } relecture) return relecture;
                 if (d.Lignes.FirstOrDefault(l => l.Surface <= 0) is { } sansSurface)
-                    return $"La dalle {sansSurface.Reference} n'a pas de surface : renseignez-la ou importez ses fichiers ADAPT avant l'envoi.";
+                    return d.PrixLibre ? $"La zone {sansSurface.Reference} n'a pas de surface : renseignez-la dans le projet avant l'envoi."
+                        : $"La dalle {sansSurface.Reference} n'a pas de surface : renseignez-la ou importez ses fichiers ADAPT avant l'envoi.";
                 if (d.Echeances.Sum(e => e.Pourcentage) != 100) return "Le total des modalités de paiement doit faire 100 % avant l'envoi.";
                 if (d.Echeance < Aujourdhui) return "L'échéance du devis est déjà passée : corrigez la date ou la durée de validité.";
                 d.Etat = EtatsDevis.Envoye;
@@ -195,6 +196,7 @@ public static class DevisEtatsEndpoints
                 DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom,
                 RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
+                PrixLibre = d.PrixLibre, Activite = d.Activite,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 Evenements = [new EvenementDevis { Quoi = $"Dupliqué à partir du devis {d.Numero}, version {d.Version}", Qui = user.UserName() }],
                 // Dalles et surfaces à jour du projet ; ratios et systèmes repris du devis copié.
@@ -206,6 +208,7 @@ public static class DevisEtatsEndpoints
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
+                        PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
                     };
                 }).ToList(),
             };
@@ -234,6 +237,7 @@ public static class DevisEtatsEndpoints
             {
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
                 CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
+                PrixLibre = d.PrixLibre, Activite = d.Activite,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Evenements = [new EvenementDevis { Quoi = $"Version {d.Version + 1} créée à partir de la version {d.Version}", Qui = user.UserName() }],
@@ -245,6 +249,7 @@ public static class DevisEtatsEndpoints
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
+                        PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
                     };
                 }).ToList(),
             };

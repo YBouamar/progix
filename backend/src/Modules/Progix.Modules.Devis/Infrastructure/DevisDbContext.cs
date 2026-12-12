@@ -44,6 +44,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(d => d.RemiseMotif).HasMaxLength(500);
             b.Property(d => d.ModalitesContrat).HasMaxLength(4000);
             b.Property(d => d.CreePar).HasMaxLength(200);
+            b.Property(d => d.Activite).HasMaxLength(100);
             foreach (var p in new[] { nameof(DevisEntete.RemiseM2), nameof(DevisEntete.Forfait), nameof(DevisEntete.SurfaceTotale),
                          nameof(DevisEntete.TotalHT), nameof(DevisEntete.RemiseTotale), nameof(DevisEntete.NetHT), nameof(DevisEntete.Tva), nameof(DevisEntete.TotalTTC) })
                 b.Property(p).HasPrecision(14, 2);
@@ -64,6 +65,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.RatioPassifMoyen).HasPrecision(8, 2);
             b.Property(l => l.EtageCommun).HasDefaultValue(true);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
+            b.Property(l => l.PrixM2).HasPrecision(10, 2);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<EvenementDevis>(b =>
@@ -102,6 +104,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.RatioActif).HasPrecision(8, 3);
             b.Property(l => l.RatioPassif).HasPrecision(8, 3);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
+            b.Property(l => l.PrixM2).HasPrecision(10, 2);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<CompteurDevis>(b =>

@@ -211,8 +211,12 @@ public interface IProjetsStatut
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>
 public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string TypeConstruction,
     bool Supprime, IReadOnlyList<DalleResume> Dalles, bool Bloque = false, string? Ville = null,
-    Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null)
+    Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null,
+    string Activite = "post_tension", string? ActiviteLibelle = null)
 {
+    /// <summary>Projet d'une activité hors post-tension (lot 4 BECOMAR) : son devis a un prix au m² saisi par zone, sans données ADAPT.</summary>
+    public bool HorsPostTension => Activite != "post_tension";
+
     /// <summary>Projet lancé : en réalisation ou terminé. Un devis peut encore s'y ajouter, en variante, et être validé par le client.</summary>
     public bool Lance => Statut is "realisation" or "termine";
 
@@ -264,7 +268,8 @@ public interface IDevisDocuments
 
 public record DevisDocument(Guid Id, string Numero, int Version, string Entite, Guid ProjetId, string Etat, string EtatLabel, DateOnly DateDevis, DateOnly Echeance,
     string? Commercial, IReadOnlyList<DevisDocumentLigne> Lignes, decimal SurfaceTotale, decimal TotalHT, decimal RemiseM2, decimal RemiseTotale, decimal NetHT,
-    bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null)
+    bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null,
+    string? Activite = null)
 {
     /// <summary>
     /// Ratio passif moyen calculé, pondéré par la surface, sur les seules dalles des étages communs. Le ratio d'une dalle est
@@ -289,7 +294,7 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
 
 /// <param name="RatioPassifMoyen">Ratio passif saisi pour la dalle dans l'offre ; null : celui d'ADAPT.</param>
 /// <param name="EtageCommun">La dalle entre dans le ratio passif moyen ; sinon elle est annoncée à part.</param>
-public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, int PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true);
+public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, decimal PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true);
 
 /// <summary>Fiches de chantier d'une dalle (auto-contrôle, mise en tension, injection), prêtes à imprimer.</summary>
 public interface IFichesChantier

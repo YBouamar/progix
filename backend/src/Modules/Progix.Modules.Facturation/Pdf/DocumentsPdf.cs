@@ -116,7 +116,8 @@ public static class DocumentsPdf
             avis.Format.Shading.Color = new Color(0xFD, 0xEC, 0xEA); avis.Format.Borders.Distance = 4; avis.Format.SpaceAfter = "0.3cm";
         }
 
-        var objet = s.AddParagraph("Objet : dalles en béton précontraint par post-tension, étude et réalisation.");
+        // Activité hors post-tension (lot 4) : l'objet reprend le libellé de l'activité du projet.
+        var objet = s.AddParagraph(d.Activite is null ? "Objet : dalles en béton précontraint par post-tension, étude et réalisation." : $"Objet : {d.Activite}, étude et réalisation.");
         objet.Format.SpaceAfter = "0.3cm"; objet.Format.Font.Bold = true;
 
         // Les ratios d'acier (actif, passif) servent au chiffrage interne : ils ne figurent pas sur le devis remis au client.
@@ -171,6 +172,8 @@ public static class DocumentsPdf
         }
         Puce("Quantités : mesurées selon le plan ; seules les ouvertures entourées par des supports (voiles ou poutres) seront déduites.");
         Puce("Modification du prix : ces prix peuvent être modifiés en fonction des cours de la matière première.");
+        // Les listes de prestations ci-dessous sont propres à la post-tension : pas de liste type pour les autres activités.
+        if (d.Activite is not null) return Rendu(doc);
 
         Rubrique("Prestations à notre charge :");
         foreach (var x in new[]

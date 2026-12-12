@@ -36,6 +36,7 @@ public static partial class DevisImportEndpoints
         {
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
+            if (d.PrixLibre) return DevisEndpoints.Conflit("Ce devis est à prix libre : pas de trame de calcul.");
             var projet = await projets.ProjetAsync(d.ProjetId);
             var client = projet is null ? null : (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId);
             var grille = (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).ToList();
@@ -48,6 +49,7 @@ public static partial class DevisImportEndpoints
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return DevisEndpoints.Conflit("Seul un devis en brouillon peut recevoir un import.");
+            if (d.PrixLibre) return DevisEndpoints.Conflit("Ce devis est à prix libre (activité hors post-tension) : le prix au m² se saisit sur chaque zone, sans import de trame.");
             return Analyser(fichier, d.Lignes);
         }).DisableAntiforgery();
     }

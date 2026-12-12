@@ -11,14 +11,15 @@ namespace Progix.Modules.Devis.Endpoints;
 
 public record CreationInput(Guid ProjetId);
 public record SystemeInput(int Torons, decimal Ancrages, decimal Gaine);
-public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true, decimal? PrixM2 = null);
+public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true, decimal? PrixM2 = null, string? Unite = null, decimal? Quantite = null);
 public record EcheanceInput(string? Label, decimal Pourcentage, bool Retenue);
 public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances);
 public record TrancheInput(decimal APartirDe, decimal Prix);
 public record ForfaitsInput(List<TrancheInput>? Tranches);
 /// <param name="IngenieurId">Ingénieur qui établit le devis. Le commercial, lui, vient du projet.</param>
 public record DevisInput(DateOnly DateDevis, int DureeValidite, Guid? IngenieurId, decimal RemiseM2, string? RemiseMotif,
-    List<EcheanceInput>? Echeances, string? ModalitesContrat, List<LigneInput>? Lignes, decimal? RatioPassifSaisi = null, string? Variante = null);
+    List<EcheanceInput>? Echeances, string? ModalitesContrat, List<LigneInput>? Lignes, decimal? RatioPassifSaisi = null, string? Variante = null,
+    string? RemiseType = null, decimal? RemiseValeur = null);
 
 public static class DevisEndpoints
 {
@@ -259,7 +260,12 @@ public static class DevisEndpoints
             if (input.Variante?.Trim().Length > 80) e["variante"] = ["Le nom de la variante compte au plus 80 caractères."];
             if (input.RemiseM2 < 0) e["remiseM2"] = ["La remise ne peut pas être négative."];
             if (input.RatioPassifSaisi is < 0 or > 1000) e["ratioPassifSaisi"] = ["Le ratio passif saisi doit être compris entre 0 et 1 000 kg/m²."];
-            if (input.RemiseM2 > 0 && string.IsNullOrWhiteSpace(input.RemiseMotif)) e["remiseMotif"] = ["Le motif est obligatoire dès qu'une remise est saisie."];
+            var typeRemise = input.RemiseType ?? TypesRemise.M2;
+            var valeurRemise = typeRemise == TypesRemise.M2 ? input.RemiseM2 : input.RemiseValeur ?? 0;
+            if (!TypesRemise.Tous.Contains(typeRemise)) e["remiseType"] = ["Forme de remise inconnue."];
+            else if (valeurRemise < 0) e["remiseM2"] = ["La remise ne peut pas être négative."];
+            else if (typeRemise == TypesRemise.Pourcentage && valeurRemise > 100) e["remiseM2"] = ["Une remise en pourcentage ne dépasse pas 100 %."];
+            if (valeurRemise > 0 && string.IsNullOrWhiteSpace(input.RemiseMotif)) e["remiseMotif"] = ["Le motif est obligatoire dès qu'une remise est saisie."];
             var echeances = input.Echeances ?? [];
             if (echeances.Any(x => x.Pourcentage <= 0 || string.IsNullOrWhiteSpace(x.Label))) e["echeances"] = ["Chaque échéance a un libellé et un pourcentage supérieur à 0."];
             else if (echeances.Sum(x => x.Pourcentage) > 100) e["echeances"] = ["Le total des échéances ne peut pas dépasser 100 %."];
@@ -268,8 +274,12 @@ public static class DevisEndpoints
             var dejaSaisis = d.Lignes.SelectMany(l => l.Systemes.Select(s => s.Torons)).ToHashSet();
             foreach (var l in input.Lignes ?? [])
             {
-                if (d.PrixLibre && l.PrixM2 is < 0 or > 100000)
-                    e["lignes"] = ["Le prix au m² d'une zone est compris entre 0 et 100 000 DH."];
+                if (d.PrixLibre && l.PrixM2 is < 0 or > 10_000_000)
+                    e["lignes"] = ["Le prix unitaire d'une zone est compris entre 0 et 10 000 000 DH."];
+                else if (d.PrixLibre && l.Unite is { } u && !UnitesLigne.Symboles.ContainsKey(u))
+                    e["lignes"] = ["Unité inconnue."];
+                else if (d.PrixLibre && l.Quantite is < 0 or > 1_000_000)
+                    e["lignes"] = ["La quantité d'une ligne est comprise entre 0 et 1 000 000."];
                 else if (l.RatioPassifMoyen is > 1000)
                     e["lignes"] = ["Le ratio passif moyen d'une dalle doit être compris entre 0 et 1 000 kg/m²."];
                 else if (l.RatioActif < 0 || l.RatioPassif < 0 || l.RatioPassifMoyen < 0 || (l.Systemes ?? []).Any(s => s.Torons is < 1 or > 99 || s.Ancrages < 0 || s.Gaine < 0))
@@ -306,8 +316,10 @@ public static class DevisEndpoints
             // Le commercial est celui du projet : un brouillon reprend le commercial à jour.
             d.CommercialId = projet.CommercialId; d.CommercialNom = projet.CommercialNom;
             d.RatioPassifSaisi = input.RatioPassifSaisi is > 0 ? Math.Round(input.RatioPassifSaisi.Value, 2) : null;
-            d.RemiseM2 = Math.Round(input.RemiseM2, 2);
-            d.RemiseMotif = d.RemiseM2 > 0 ? input.RemiseMotif!.Trim() : null;
+            d.RemiseType = typeRemise;
+            d.RemiseM2 = typeRemise == TypesRemise.M2 ? Math.Round(input.RemiseM2, 2) : 0;
+            d.RemiseValeur = typeRemise == TypesRemise.M2 ? 0 : Math.Round(valeurRemise, 2);
+            d.RemiseMotif = valeurRemise > 0 ? input.RemiseMotif!.Trim() : null;
             d.Echeances = echeances.Select(x => new Echeance { Label = x.Label!.Trim(), Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList();
             d.ModalitesContrat = string.IsNullOrWhiteSpace(input.ModalitesContrat) ? null : input.ModalitesContrat.Trim();
             foreach (var li in input.Lignes ?? [])
@@ -315,7 +327,14 @@ public static class DevisEndpoints
                 var l = d.Lignes.FirstOrDefault(x => x.Id == li.Id);
                 if (l is null) continue;
                 // Prix libre : seul le prix au m² saisi compte, sans ratios ni systèmes d'ancrage.
-                if (d.PrixLibre) { l.PrixM2 = Math.Round(li.PrixM2 ?? 0, 2, MidpointRounding.AwayFromZero); continue; }
+                if (d.PrixLibre)
+                {
+                    l.PrixM2 = Math.Round(li.PrixM2 ?? 0, 2, MidpointRounding.AwayFromZero);
+                    l.Unite = li.Unite ?? UnitesLigne.M2;
+                    // Forfait : une quantité de 1 par défaut ; m² : la surface de la zone.
+                    l.Quantite = l.Unite == UnitesLigne.M2 ? 0 : Math.Round(li.Quantite ?? (l.Unite == UnitesLigne.Forfait ? 1 : 0), 3);
+                    continue;
+                }
                 l.RatioActif = li.RatioActif;
                 l.RatioPassif = li.RatioPassif;
                 // Vide ou zéro : la dalle suit le ratio passif moyen du devis.
@@ -469,7 +488,7 @@ public static class DevisEndpoints
             // Un brouillon affiche le commercial à jour du projet ; un devis émis garde celui de son émission.
             commercial = brouillon && p is not null ? p.CommercialNom : d.CommercialNom,
             ingenieurId = d.IngenieurId, ingenieur = d.IngenieurNom,
-            forfaitPropre = brouillon ? p?.ForfaitPropre : null, forfaitType = brouillon ? p?.ForfaitType : null, remiseM2 = d.RemiseM2, remiseMotif = d.RemiseMotif, ratioPassifSaisi = d.RatioPassifSaisi,
+            forfaitPropre = brouillon ? p?.ForfaitPropre : null, forfaitType = brouillon ? p?.ForfaitType : null, remiseM2 = d.RemiseM2, remiseMotif = d.RemiseMotif, remiseType = d.RemiseType, remiseValeur = d.RemiseValeur, ratioPassifSaisi = d.RatioPassifSaisi,
             echeances = d.Echeances.Select(x => new { label = x.Label, pourcentage = x.Pourcentage, retenue = x.Retenue }),
             modalitesContrat = d.ModalitesContrat,
             forfait = d.Forfait, surfaceTotale = d.SurfaceTotale, totalHT = d.TotalHT, remiseTotale = d.RemiseTotale, tranchesForfait = grille,
@@ -486,7 +505,7 @@ public static class DevisEndpoints
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {
                 id = l.Id, dalleId = l.DalleId, reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface,
-                ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, ratioPassifMoyen = l.RatioPassifMoyen, etageCommun = l.EtageCommun, prixM2 = l.PrixM2, montantHT = l.MontantHT,
+                ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, ratioPassifMoyen = l.RatioPassifMoyen, etageCommun = l.EtageCommun, prixM2 = l.PrixM2, montantHT = l.MontantHT, unite = l.Unite, quantite = l.Quantite,
                 systemes = l.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                 adapt = p?.Dalles.FirstOrDefault(x => x.Id == l.DalleId)?.Adapt is not null,
             }),

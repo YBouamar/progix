@@ -194,7 +194,7 @@ public static class DevisEtatsEndpoints
             {
                 Entite = d.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{d.Entite}:{jour.Year}"):00000}-{jour.Year}", Version = 1, ProjetId = d.ProjetId, DateDevis = jour,
                 DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom,
-                RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
+                RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RemiseType = d.RemiseType, RemiseValeur = d.RemiseValeur, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
                 PrixLibre = d.PrixLibre, Activite = d.Activite,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
@@ -209,6 +209,7 @@ public static class DevisEtatsEndpoints
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                         PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
+                        Unite = d.PrixLibre ? ancienne?.Unite ?? UnitesLigne.M2 : UnitesLigne.M2, Quantite = d.PrixLibre ? ancienne?.Quantite ?? 0 : 0,
                     };
                 }).ToList(),
             };
@@ -236,7 +237,7 @@ public static class DevisEtatsEndpoints
             var n = new DevisEntete
             {
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
-                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
+                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RemiseType = d.RemiseType, RemiseValeur = d.RemiseValeur, RatioPassifSaisi = d.RatioPassifSaisi,
                 PrixLibre = d.PrixLibre, Activite = d.Activite,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
@@ -250,6 +251,7 @@ public static class DevisEtatsEndpoints
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                         PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
+                        Unite = d.PrixLibre ? ancienne?.Unite ?? UnitesLigne.M2 : UnitesLigne.M2, Quantite = d.PrixLibre ? ancienne?.Quantite ?? 0 : 0,
                     };
                 }).ToList(),
             };

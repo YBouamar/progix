@@ -10,10 +10,16 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
     {
         var rows = await db.Devis.AsNoTracking().Include(d => d.Lignes)
             .Where(d => d.ProjetId == projetId && d.Etat == EtatsDevis.Valide).OrderByDescending(d => d.ValideLe).ToListAsync(ct);
-        // La remise finale au m² s'applique à toute la surface : le prix net d'une dalle est son prix moins la remise.
+        // Remise au m² : elle s'applique à toute la surface, le prix net d'une dalle est son prix moins la remise ; une ligne à prix libre
+        // dans une autre unité (lot 5) n'a pas de remise au m². Remise en pourcentage ou d'un montant : chaque prix baisse dans la même proportion.
         return rows.Select(d => new DevisValide(d.Id, d.Numero, d.Version, d.ValideLe ?? d.CreatedAt, d.NetHT,
-            d.Lignes.ToDictionary(l => l.DalleId, l => Math.Max(0, l.PrixM2 - d.RemiseM2)), d.TotalTTC)).ToList();
+            d.Lignes.ToDictionary(l => l.DalleId, l => PrixNet(d, l)), d.TotalTTC,
+            d.Lignes.Where(l => l.Unite != UnitesLigne.M2).ToDictionary(l => l.DalleId, l => new QuantiteDevis(UnitesLigne.Symboles.GetValueOrDefault(l.Unite, l.Unite), l.Quantite)))).ToList();
     }
+
+    internal static decimal PrixNet(DevisEntete d, LigneDevis l) => d.RemiseType == TypesRemise.M2
+        ? l.Unite == UnitesLigne.M2 ? Math.Max(0, l.PrixM2 - d.RemiseM2) : l.PrixM2
+        : d.TotalHT <= 0 ? l.PrixM2 : Math.Round(l.PrixM2 * d.NetHT / d.TotalHT, 2, MidpointRounding.AwayFromZero);
 
     public async Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default) =>
         await db.Devis.AsNoTracking().Where(d => d.CommercialId == userId && d.Etat != Domain.EtatsDevis.Annule).Select(d => d.ProjetId).Distinct().ToListAsync(ct);

@@ -114,7 +114,11 @@ public interface IUsagesProjet
 
 /// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
-public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0);
+public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0,
+    IReadOnlyDictionary<Guid, QuantiteDevis>? Quantites = null);
+
+/// <summary>Ligne de devis à prix libre chiffrée dans une autre unité que le m² (forfait, ml, u, h) : unité affichée et quantité du devis.</summary>
+public record QuantiteDevis(string Unite, decimal Quantite);
 
 /// <summary>Accès en lecture aux projets et à leurs dalles pour les autres modules.</summary>
 public interface IProjetsLookup
@@ -272,7 +276,7 @@ public interface IDevisDocuments
 public record DevisDocument(Guid Id, string Numero, int Version, string Entite, Guid ProjetId, string Etat, string EtatLabel, DateOnly DateDevis, DateOnly Echeance,
     string? Commercial, IReadOnlyList<DevisDocumentLigne> Lignes, decimal SurfaceTotale, decimal TotalHT, decimal RemiseM2, decimal RemiseTotale, decimal NetHT,
     bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null,
-    string? Activite = null)
+    string? Activite = null, string RemiseType = "m2", decimal RemiseValeur = 0)
 {
     /// <summary>
     /// Ratio passif moyen calculé, pondéré par la surface, sur les seules dalles des étages communs. Le ratio d'une dalle est
@@ -297,7 +301,8 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
 
 /// <param name="RatioPassifMoyen">Ratio passif saisi pour la dalle dans l'offre ; null : celui d'ADAPT.</param>
 /// <param name="EtageCommun">La dalle entre dans le ratio passif moyen ; sinon elle est annoncée à part.</param>
-public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, decimal PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true);
+public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, decimal PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true,
+    string Unite = "m²", decimal? Quantite = null);
 
 /// <summary>Fiches de chantier d'une dalle (auto-contrôle, mise en tension, injection), prêtes à imprimer.</summary>
 public interface IFichesChantier

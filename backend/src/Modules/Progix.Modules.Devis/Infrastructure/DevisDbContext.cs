@@ -44,6 +44,8 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(d => d.RemiseMotif).HasMaxLength(500);
             b.Property(d => d.ModalitesContrat).HasMaxLength(4000);
             b.Property(d => d.CreePar).HasMaxLength(200);
+            b.Property(d => d.RemiseType).HasMaxLength(20).HasDefaultValue(TypesRemise.M2);
+            b.Property(d => d.RemiseValeur).HasPrecision(14, 2);
             b.Property(d => d.Activite).HasMaxLength(100);
             foreach (var p in new[] { nameof(DevisEntete.RemiseM2), nameof(DevisEntete.Forfait), nameof(DevisEntete.SurfaceTotale),
                          nameof(DevisEntete.TotalHT), nameof(DevisEntete.RemiseTotale), nameof(DevisEntete.NetHT), nameof(DevisEntete.Tva), nameof(DevisEntete.TotalTTC) })
@@ -66,6 +68,8 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.EtageCommun).HasDefaultValue(true);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
             b.Property(l => l.PrixM2).HasPrecision(10, 2);
+            b.Property(l => l.Unite).HasMaxLength(10).HasDefaultValue(UnitesLigne.M2);
+            b.Property(l => l.Quantite).HasPrecision(12, 3);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<EvenementDevis>(b =>

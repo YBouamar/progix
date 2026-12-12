@@ -38,7 +38,8 @@ public static class DocumentsPdf
         if (f.AncienNumero is not null) refs.Add(("Ancien numéro", f.AncienNumero));
         Entete(s, f.ClientNom, f.ClientAdresse, f.ClientIdentifiants, acompte ? "FACTURE D'ACOMPTE" : "FACTURE", refs);
 
-        var t = Tableau(s, [(3.6, "Réf.", false), (6.0, "Désignation", false), (1.9, "Qté (m²)", true), (1.9, "P.U. HT", true), (2.6, "Total HT", true), (1.4, "TVA", true)]);
+        var autresUnites = f.Lignes.Any(l => l.Unite is not null);
+        var t = Tableau(s, [(3.6, "Réf.", false), (6.0, "Désignation", false), (1.9, autresUnites ? "Qté" : "Qté (m²)", true), (1.9, "P.U. HT", true), (2.6, "Total HT", true), (1.4, "TVA", true)]);
         var n = 0;
         foreach (var l in f.Lignes.OrderBy(x => x.Ordre))
         {
@@ -47,7 +48,7 @@ public static class DocumentsPdf
             LigneTableau(t,
                 i > 0 ? l.Libelle[..i] : (++n).ToString("000"),
                 i > 0 ? $"{activite ?? "Dalle en béton précontraint par post-tension"}, {l.Libelle[(i + 3)..]}" : l.Libelle,
-                l.Surface is null ? "1" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
+                l.Surface is null ? "1" : autresUnites ? $"{Nb(l.Surface.Value)} {l.Unite ?? "m²"}" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
         }
 
         var totaux = new List<(string, string)>();
@@ -121,12 +122,21 @@ public static class DocumentsPdf
         objet.Format.SpaceAfter = "0.3cm"; objet.Format.Font.Bold = true;
 
         // Les ratios d'acier (actif, passif) servent au chiffrage interne : ils ne figurent pas sur le devis remis au client.
-        var t = Tableau(s, [(4.0, "Réf.", false), (7.4, "Désignation", false), (1.8, "Surface (m²)", true), (1.6, "P.U. HT", true), (2.6, "Total HT", true)]);
+        // Devis à prix libre (autres activités, services) : chaque ligne a son unité (m², forfait, ml, u, h) et sa quantité.
+        var unites = d.Activite is not null && d.Lignes.Any(l => l.Unite != "m²");
+        var t = unites
+            ? Tableau(s, [(3.6, "Réf.", false), (6.2, "Désignation", false), (2.6, "Quantité", true), (2.4, "P.U. HT", true), (2.6, "Total HT", true)])
+            : Tableau(s, [(4.0, "Réf.", false), (7.4, "Désignation", false), (1.8, "Surface (m²)", true), (1.6, "P.U. HT", true), (2.6, "Total HT", true)]);
         foreach (var l in d.Lignes)
-            LigneTableau(t, l.Reference, l.Emplacement, Nb(l.Surface), Nb(l.PrixM2), Nb(l.MontantHT));
+            LigneTableau(t, l.Reference, l.Emplacement, unites ? $"{Nb(l.Quantite ?? l.Surface)} {l.Unite}" : Nb(l.Surface), Nb(l.PrixM2), Nb(l.MontantHT));
 
-        var totaux = new List<(string, string)> { ("Surface totale", Nb(d.SurfaceTotale) + " m²") };
-        if (d.RemiseTotale > 0) { totaux.Add(("Total HT avant remise", DH(d.TotalHT))); totaux.Add(($"Remise de {Nb(d.RemiseM2)} DH par m²", "- " + DH(d.RemiseTotale))); }
+        var totaux = new List<(string, string)>();
+        if (!unites || d.SurfaceTotale > 0) totaux.Add((unites ? "Surface totale des lignes au m²" : "Surface totale", Nb(d.SurfaceTotale) + " m²"));
+        if (d.RemiseTotale > 0)
+        {
+            totaux.Add(("Total HT avant remise", DH(d.TotalHT)));
+            totaux.Add((d.RemiseType switch { "pourcentage" => $"Remise de {Nb(d.RemiseValeur)} %", "montant" => "Remise", _ => $"Remise de {Nb(d.RemiseM2)} DH par m²" }, "- " + DH(d.RemiseTotale)));
+        }
         totaux.Add(("Total hors taxes (HT)", DH(d.NetHT)));
         totaux.Add((d.ExonereTva ? "TVA (0 %, client exonéré)" : "Montant de la TVA (20 %)", DH(d.Tva)));
         Totaux(s, totaux, "Total toutes taxes comprises (TTC)", DH(d.TotalTTC));

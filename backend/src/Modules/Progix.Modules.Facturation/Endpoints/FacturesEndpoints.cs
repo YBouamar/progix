@@ -149,7 +149,7 @@ public static class FacturesEndpoints
                 {
                     var c = Chiffrer(ctx, l);
                     if (c.Prix is null) return Conflit($"La dalle {l.Reference} ne figure dans aucun devis validé : son prix est inconnu.");
-                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = l.Surface, PrixM2 = c.Prix, MontantHT = c.Montant });
+                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = c.Quantite, PrixM2 = c.Prix, MontantHT = c.Montant, Unite = c.Unite });
                     f.AcompteDeduit += c.Acompte;
                 }
                 f.TotalHT = f.Lignes.Sum(x => x.MontantHT);
@@ -216,13 +216,16 @@ public static class FacturesEndpoints
         : null;
 
     /// <summary>Prix d'une dalle livrée : celui du devis validé le plus récent qui la contient. L'acompte de ce devis est déduit au prorata.</summary>
-    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte) Chiffrer(Ctx c, LigneLivraison l)
+    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte, decimal Quantite, string? Unite) Chiffrer(Ctx c, LigneLivraison l)
     {
         var d = c.Devis.FirstOrDefault(x => x.PrixNet.ContainsKey(l.DalleId));
-        if (d is null) return (l, null, 0, 0);
+        if (d is null) return (l, null, 0, 0, l.Surface, null);
         var prix = d.PrixNet[l.DalleId];
-        var montant = Math.Round(prix * l.Surface, 2);
-        return (l, prix, montant, Math.Round(montant * Math.Min(100, c.AcomptePct(d.Id)) / 100m, 2));
+        // Ligne de devis dans une autre unité que le m² (forfait, ml, u, h) : la quantité du devis est facturée, pas la surface livrée.
+        var q = d.Quantites?.GetValueOrDefault(l.DalleId);
+        var quantite = q?.Quantite ?? l.Surface;
+        var montant = Math.Round(prix * quantite, 2);
+        return (l, prix, montant, Math.Round(montant * Math.Min(100, c.AcomptePct(d.Id)) / 100m, 2), quantite, q?.Unite);
     }
 
     internal static DateOnly Jour => Aujourdhui;

@@ -49,9 +49,15 @@ public class DevisEntete : Entity
     /// </summary>
     public decimal? RatioPassifSaisi { get; set; }
 
-    /// <summary>Remise finale au m², appliquée sur la surface totale.</summary>
+    /// <summary>Remise finale au m², appliquée sur la surface totale (type « m2 »).</summary>
     public decimal RemiseM2 { get; set; }
     public string? RemiseMotif { get; set; }
+
+    /// <summary>Forme de la remise finale (décidé le 2026-12-12) : au m², en pourcentage du montant global, ou d'un montant.</summary>
+    public string RemiseType { get; set; } = TypesRemise.M2;
+
+    /// <summary>Pourcentage (type « pourcentage ») ou montant hors taxe (type « montant ») de la remise.</summary>
+    public decimal RemiseValeur { get; set; }
 
     public List<Echeance> Echeances { get; set; } = [];
     public string? ModalitesContrat { get; set; }
@@ -139,8 +145,17 @@ public class LigneDevis : Entity
     /// </summary>
     public bool EtageCommun { get; set; } = true;
     public List<SystemeLigne> Systemes { get; set; } = [];
-    /// <summary>Prix au m² hors taxe : calculé (post-tension, entier) ou saisi (devis à prix libre).</summary>
+    /// <summary>Prix au m² hors taxe : calculé (post-tension, entier) ou saisi (devis à prix libre, alors prix unitaire de l'unité de la ligne).</summary>
     public decimal PrixM2 { get; set; }
+
+    /// <summary>Unité de chiffrage d'une ligne à prix libre (lot 5) : m² (surface de la zone, par défaut), forfait, ml, u, h.</summary>
+    public string Unite { get; set; } = UnitesLigne.M2;
+
+    /// <summary>Quantité dans l'unité de la ligne, hors m² (le m² prend la surface de la zone).</summary>
+    public decimal Quantite { get; set; }
+
+    /// <summary>Quantité chiffrée : la surface pour le m², sinon la quantité saisie.</summary>
+    public decimal Base => Unite == UnitesLigne.M2 ? Surface : Quantite;
     public decimal MontantHT { get; set; }
 }
 
@@ -199,4 +214,22 @@ public class CompteurDevis
 {
     public string Cle { get; set; } = "";
     public int Valeur { get; set; }
+}
+
+/// <summary>Unités de chiffrage d'une ligne de devis à prix libre (lot 5, décidé le 2026-12-12 : forfait, métré ou autre unité, choisie par ligne).</summary>
+public static class UnitesLigne
+{
+    public const string M2 = "m2", Forfait = "forfait", Ml = "ml", Unite = "u", Heure = "h";
+
+    public static readonly IReadOnlyDictionary<string, string> Symboles = new Dictionary<string, string>
+    {
+        [M2] = "m²", [Forfait] = "forfait", [Ml] = "ml", [Unite] = "u", [Heure] = "h",
+    };
+}
+
+/// <summary>Formes de la remise finale d'un devis.</summary>
+public static class TypesRemise
+{
+    public const string M2 = "m2", Pourcentage = "pourcentage", Montant = "montant";
+    public static readonly string[] Tous = [M2, Pourcentage, Montant];
 }

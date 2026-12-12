@@ -128,4 +128,39 @@ public class CalculTests
         Assert.Equal(1404m, d.Tva);
         Assert.Equal(8424m, d.TotalTTC);
     }
+
+    [Fact]
+    public void Prix_libre_par_unite_et_remise_sur_les_lignes_au_m2()
+    {
+        // Service : 40 m² à 100 DH, un forfait de 5 000 DH et 12 ml à 250 DH ; remise de 10 DH/m² sur les seules lignes au m².
+        var d = new DevisEntete
+        {
+            PrixLibre = true, RemiseM2 = 10,
+            Lignes =
+            [
+                new() { Surface = 40, PrixM2 = 100 },
+                new() { Surface = 120, PrixM2 = 5000, Unite = UnitesLigne.Forfait, Quantite = 1 },
+                new() { Surface = 80, PrixM2 = 250, Unite = UnitesLigne.Ml, Quantite = 12 },
+            ],
+        };
+        Calcul.Recalculer(d, [], exonereTva: false);
+        Assert.Equal(40, d.SurfaceTotale);
+        Assert.Equal([4000m, 5000m, 3000m], d.Lignes.Select(l => l.MontantHT));
+        Assert.Equal(12000m, d.TotalHT);
+        Assert.Equal(400m, d.RemiseTotale);
+        Assert.Equal(11600m, d.NetHT);
+    }
+
+    [Theory]
+    [InlineData(TypesRemise.Pourcentage, 10, 1200)]
+    [InlineData(TypesRemise.Montant, 500, 500)]
+    [InlineData(TypesRemise.Montant, 50000, 12000)]
+    public void Remise_en_pourcentage_ou_montant_sur_le_total(string type, double valeur, double attendue)
+    {
+        var d = new DevisEntete { PrixLibre = true, RemiseType = type, RemiseValeur = (decimal)valeur, Lignes = [new() { Surface = 40, PrixM2 = 100 }, new() { Surface = 1, PrixM2 = 8000, Unite = UnitesLigne.Forfait, Quantite = 1 }] };
+        Calcul.Recalculer(d, [], exonereTva: false);
+        Assert.Equal(12000m, d.TotalHT);
+        Assert.Equal((decimal)attendue, d.RemiseTotale);
+        Assert.Equal(12000m - (decimal)attendue, d.NetHT);
+    }
 }

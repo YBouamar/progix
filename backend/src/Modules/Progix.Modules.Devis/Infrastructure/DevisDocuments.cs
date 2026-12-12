@@ -16,10 +16,11 @@ public class DevisDocuments(DevisDbContext db) : IDevisDocuments, IVerificationD
             // Post-tension : une dalle sans surface ou sans prix ne figure pas sur le document remis au client (elle reste sur l'écran du devis).
             // Prix libre (autres activités) : toutes les zones figurent, même à 0 DH.
             d.Lignes.Where(l => d.PrixLibre || (l.Surface > 0 && l.PrixM2 > 0)).OrderBy(l => l.Ordre)
-                .Select(l => new DevisDocumentLigne(l.Reference, l.Emplacement, l.Surface, l.RatioActif, l.RatioPassif, l.PrixM2, l.MontantHT, l.RatioPassifMoyen, l.EtageCommun)).ToList(),
+                .Select(l => new DevisDocumentLigne(l.Reference, l.Emplacement, l.Surface, l.RatioActif, l.RatioPassif, l.PrixM2, l.MontantHT, l.RatioPassifMoyen, l.EtageCommun,
+                    UnitesLigne.Symboles.GetValueOrDefault(l.Unite, "m²"), l.Base)).ToList(),
             d.SurfaceTotale, d.TotalHT, d.RemiseM2, d.RemiseTotale, d.NetHT, d.ExonereTva, d.Tva, d.TotalTTC,
             d.Echeances.Select(e => new KeyValuePair<string, decimal>(e.Label, e.Pourcentage)).ToList(), d.ModalitesContrat, d.SignePar, d.SigneLe, d.Jeton, d.RatioPassifSaisi,
-            d.PrixLibre ? d.Activite ?? "Autre activité" : null);
+            d.PrixLibre ? d.Activite ?? "Autre activité" : null, d.RemiseType, d.RemiseValeur);
     }
 
     public async Task<DocumentVerifie?> TrouverAsync(string jeton, CancellationToken ct = default)

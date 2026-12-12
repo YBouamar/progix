@@ -140,6 +140,17 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<string>("RemiseType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("m2");
+
+                    b.Property<decimal>("RemiseValeur")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
                     b.Property<DateTime?>("RemplaceLe")
                         .HasColumnType("timestamp with time zone");
 
@@ -275,6 +286,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<decimal>("Quantite")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
                     b.Property<decimal>("RatioActif")
                         .HasPrecision(8, 3)
                         .HasColumnType("numeric(8,3)");
@@ -295,6 +310,13 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<decimal>("Surface")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("Unite")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("m2");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

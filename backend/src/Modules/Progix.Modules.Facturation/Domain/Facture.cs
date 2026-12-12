@@ -92,4 +92,7 @@ public class LigneFacture : Entity
     public decimal? Surface { get; set; }
     public decimal? PrixM2 { get; set; }
     public decimal MontantHT { get; set; }
+
+    /// <summary>Unité de la quantité (champ Surface) quand ce n'est pas le m² : forfait, ml, u, h (devis à prix libre, lot 5). Null : m².</summary>
+    public string? Unite { get; set; }
 }

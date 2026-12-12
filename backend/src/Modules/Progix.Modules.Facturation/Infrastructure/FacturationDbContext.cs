@@ -129,6 +129,7 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.Libelle).HasMaxLength(300);
             b.Property(x => x.Surface).HasPrecision(12, 2);
             b.Property(x => x.PrixM2).HasPrecision(10, 2);
+            b.Property(x => x.Unite).HasMaxLength(10);
             b.Property(x => x.MontantHT).HasPrecision(14, 2);
         });
         builder.Entity<Depense>(b =>

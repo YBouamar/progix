@@ -351,4 +351,14 @@ public static class DroitsUtilisateur
 
     /// <summary>Vrai si la personne voit les documents de cette société.</summary>
     public static bool VoitEntite(this ClaimsPrincipal u, string entite) => u.EntiteImposee() is not { } e || e == entite;
+
+    /// <summary>
+    /// Le projet s'il est visible de la personne, sinon null : un projet de l'autre société se traite comme un projet inexistant
+    /// (création d'un devis, d'une facture, d'un bon ou d'une vente directe désignant le projet dans le corps de la demande).
+    /// </summary>
+    public static ProjetResume? SiVisible(this ClaimsPrincipal u, ProjetResume? projet) => projet is not null && u.VoitEntite(projet.Entite) ? projet : null;
+
+    /// <summary>Projet désigné dans le corps d'une création : null s'il n'existe pas ou s'il est d'une société que la personne ne voit pas.</summary>
+    public static async Task<ProjetResume?> ProjetVisibleAsync(this IProjetsLookup projets, ClaimsPrincipal u, Guid id, bool avecDalles = false, CancellationToken ct = default) =>
+        u.SiVisible(await projets.ProjetAsync(id, avecDalles, ct));
 }

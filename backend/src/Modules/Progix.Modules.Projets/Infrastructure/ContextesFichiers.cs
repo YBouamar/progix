@@ -9,6 +9,7 @@ namespace Progix.Modules.Projets.Infrastructure;
 public class FichiersProjet(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => "projet";
+    public string? FamillePiece => IContexteFichiers.FamilleProjet;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
 
@@ -24,6 +25,7 @@ public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
 {
     public const string Nom = "dalle";
     public string Contexte => Nom;
+    public string? FamillePiece => "dalles";
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
 
@@ -44,6 +46,7 @@ public class FichiersEtapeZone(ProjetsDbContext db) : IContexteFichiers
 {
     public const string Nom = "etape_zone";
     public string Contexte => Nom;
+    public string? FamillePiece => EntitesPiecesProjets.EtapeZone;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
 
@@ -79,6 +82,7 @@ public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
     public static bool PeutDeposerPlans(ClaimsPrincipal user) => user.Peut(Droits.Execution, Droits.Modification);
 
     public string Contexte => VersionPlan.Contexte;
+    public string? FamillePiece => "execution/dossiers";
     public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY];
     public bool PeutDeposer(ClaimsPrincipal user) => PeutDeposerPlans(user);
 
@@ -101,6 +105,7 @@ public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
 public abstract class FichiersEtape(ProjetsDbContext db) : IContexteFichiers
 {
     public abstract string Contexte { get; }
+    public string? FamillePiece => "dalles";
     public abstract IReadOnlyList<string> Categories { get; }
     public virtual bool ImagesSeulement => false;
     protected abstract int Etape(string? categorie);
@@ -143,6 +148,7 @@ public class FichiersRapport(ProjetsDbContext db) : IContexteFichiers
     public const int NumeroEtape = 8;
 
     public string Contexte => Nom;
+    public string? FamillePiece => EntitesPiecesProjets.RapportEcrasement;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) =>
         user.Peut(Droits.Etape(NumeroEtape));
@@ -165,6 +171,7 @@ public class FichiersRapport(ProjetsDbContext db) : IContexteFichiers
 public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => EtudeDalle.Contexte;
+    public string? FamillePiece => "dalles";
     public IReadOnlyList<string> Categories => EtudeDalle.Pieces.Select(p => p.Code).ToArray();
     public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.Etudes);
 
@@ -194,6 +201,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 public class FichiersAdapt : IContexteFichiers
 {
     public string Contexte => AdaptDalle.Contexte;
+    public string? FamillePiece => "dalles";
     public IReadOnlyList<string> Categories => [AdaptDalle.CategoriePt, AdaptDalle.CategorieRebar, AdaptDalle.CategoriePtPreExecution, AdaptDalle.CategorieRebarPreExecution];
     public bool PeutDeposer(ClaimsPrincipal user) => false;
     public Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default) =>

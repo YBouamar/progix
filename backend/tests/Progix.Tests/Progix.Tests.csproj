@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Facturation\Progix.Modules.Facturation.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Partenaires\Progix.Modules.Partenaires.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Negoce\Progix.Modules.Negoce.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Progix.Modules.Fichiers\Progix.Modules.Fichiers.csproj" />
   </ItemGroup>
 
 </Project>

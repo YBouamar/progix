@@ -11,6 +11,7 @@ namespace Progix.Modules.Devis.Infrastructure;
 public class FichiersDevisTravail(DevisDbContext db) : IContexteFichiers
 {
     public string Contexte => IDevisDocuments.ContexteTravail;
+    public string? FamillePiece => "devis";
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.DevisEtatsEndpoints.PeutEcrire(user);
 

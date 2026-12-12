@@ -12,6 +12,7 @@ namespace Progix.Modules.Devis.Infrastructure;
 public class FichiersDevisSignes(DevisDbContext db) : IContexteFichiers
 {
     public string Contexte => IDevisDocuments.ContexteSigne;
+    public string? FamillePiece => "devis";
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.DevisEtatsEndpoints.PeutSigner(user);
 

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Negoce.Domain;
@@ -32,11 +33,14 @@ public static class VentesSupport
     /// <summary>
     /// Contexte d'une vente : l'entité est libre (elle peut différer de celle du projet), le client doit exister, le projet est facultatif.
     /// Renvoie le motif de refus à la place du contexte quand un élément est invalide.
+    /// Une personne limitée à une société n'émet que pour la sienne, et un projet de l'autre société lui est refusé (403 commun).
     /// </summary>
-    public static async Task<(ContexteVente? Contexte, IResult? Erreur)> ContexteAsync(string? entite, Guid clientId, Guid? projetId, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets)
+    public static async Task<(ContexteVente? Contexte, IResult? Erreur)> ContexteAsync(string? entite, Guid clientId, Guid? projetId, NegoceDbContext db, IPartenairesLookup partenaires,
+        IProjetsLookup projets, ClaimsPrincipal user)
     {
         var code = (entite ?? "").Trim().ToUpperInvariant();
         if (!Entites.Labels.ContainsKey(code)) return (null, Reponses.Invalide("entite", "Entité inconnue."));
+        if (user.RefusPiece(code) is { } interdit) return (null, interdit);
         var client = (await partenaires.FichesAsync([clientId])).GetValueOrDefault(clientId);
         if (client is null) return (null, Reponses.Invalide("clientId", "Client introuvable."));
         if (Cession.RefusClient(code, client.EntiteGroupe, client.Nom) is { } refus) return (null, Reponses.Conflit(refus));
@@ -44,6 +48,7 @@ public static class VentesSupport
         if (projetId is { } p)
         {
             projet = await projets.ProjetAsync(p);
+            if (user.RefusProjet(projet) is { } interdit2) return (null, interdit2);
             if (projet is null || projet.Supprime) return (null, Reponses.Invalide("projetId", "Projet introuvable."));
         }
         return (new ContexteVente(code, client, projet, await CatalogueEndpoints.GroupeDuClientAsync(db, clientId)), null);

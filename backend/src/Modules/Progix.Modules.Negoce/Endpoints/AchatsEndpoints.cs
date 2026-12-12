@@ -245,7 +245,7 @@ public static class AchatsEndpoints
             lignes.Add(new LigneAchat { ArticleId = article.Id, Code = article.Code, Designation = article.Designation, Unite = article.Unite?.Symbole ?? "", Quantite = l.Quantite, PrixUnitaire = prix.Value });
         }
         // Personne d'une seule société : elle n'achète que pour elle.
-        if (creation && entiteImposee is not null && entite != entiteImposee) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(entiteImposee, entiteImposee)}.");
+        if (creation && entiteImposee is not null && entite != entiteImposee) return RefusEntite.Refuser(RefusEntite.MessagePiece(entite, entiteImposee));
         c.Entite = creation ? entite : c.Entite;
         c.FournisseurId = fournisseur.Id; c.FournisseurNom = fournisseur.Nom;
         c.DateCommande = input.DateCommande ?? (creation ? DateOnly.FromDateTime(DateTime.Today) : c.DateCommande);

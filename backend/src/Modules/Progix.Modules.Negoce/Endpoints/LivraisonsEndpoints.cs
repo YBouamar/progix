@@ -49,7 +49,9 @@ public static class LivraisonsEndpoints
         g.MapPost("/", async (LivraisonInput input, NegoceDbContext db, GestionStock stock, Numeros numeros, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var commande = await DevisEndpoints.Charger(db, input.CommandeId, TypesVente.Commande, suivi: false);
+            // Pièce d'origine de l'autre société (compte limité à une société) : refus 403 commun à toutes les actions.
             if (commande is null) return Invalide("commandeId", "Commande introuvable.");
+            if (user.RefusPiece(commande.Entite) is { } interdit) return interdit;
             if (commande.Etat != EtatsVente.Ouvert) return Conflit("Cette commande est annulée.");
             var reprises = (input.Lignes ?? []).Where(l => l.Quantite != 0).ToList();
             if (reprises.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité à livrer.");

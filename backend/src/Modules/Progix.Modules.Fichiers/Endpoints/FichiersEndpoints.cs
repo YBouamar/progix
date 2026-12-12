@@ -26,10 +26,12 @@ public static class FichiersEndpoints
     {
         var g = app.MapGroup("/api/fichiers").WithTags("Fichiers").RequireAuthorization();
 
-        g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
+        // Liste des fichiers d'une cible : celle d'une pièce ou d'un projet de l'autre société répond comme une cible inexistante.
+        g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, EntitesFichiers entites,
+            ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
-            if (ctx is null) return Results.NotFound();
+            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(contexte, cibleId, ct))) return Results.NotFound();
             var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))
@@ -42,10 +44,12 @@ public static class FichiersEndpoints
         });
 
         // Un fichier s'envoie en trois temps : ouverture, morceaux de 8 Mo, clôture. Rien de volumineux ne transite en une seule requête.
-        g.MapPost("/envois", async (EnvoiInput input, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapPost("/envois", async (EnvoiInput input, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, EntitesFichiers entites,
+            ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == input.Contexte);
-            if (ctx is null) return Results.NotFound();
+            // Dépôt sur une pièce ou un projet de l'autre société : même réponse que pour une cible inexistante.
+            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(input.Contexte, input.CibleId, ct))) return Results.NotFound();
             if (!ctx.PeutDeposer(user)) return Results.Forbid();
             var categorie = string.IsNullOrWhiteSpace(input.Categorie) ? null : input.Categorie;
             if (await ctx.RefusPourAsync(user, input.CibleId, categorie, ct) is { } refus) return Conflit(refus);

@@ -55,6 +55,8 @@ public static class TresorerieEndpoints
         {
             if (!user.Peut(Droits.Tresorerie, Droits.Modification)) return Results.Forbid();
             if (input.Entite is not (Entites.Apt or Entites.Bbr)) return Conflit("Choisissez l'entité qui porte la dépense.");
+            // Personne d'une seule société : elle ne saisit de dépense que pour la sienne.
+            if (user.RefusPiece(input.Entite) is { } interdit) return interdit;
             if (string.IsNullOrWhiteSpace(input.Libelle)) return Conflit("Le libellé est obligatoire.");
             if (input.Montant <= 0) return Conflit("Le montant doit être supérieur à zéro.");
             if (!ModesPaiement.Libelles.ContainsKey(input.Mode)) return Conflit("Mode de paiement inconnu.");

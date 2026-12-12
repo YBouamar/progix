@@ -79,6 +79,8 @@ public static class StockEndpoints
         {
             if (input.Type is null || !TypesMouvement.Tous.Contains(input.Type)) return Invalide("type", "Type de mouvement inconnu.");
             if (!GestionStock.EntiteValide(input.Entite)) return Invalide("entite", "Choisissez l'entité dont le stock bouge.");
+            // Personne d'une seule société : elle ne fait bouger que le stock de la sienne.
+            if (user.RefusPiece(input.Entite) is { } interdit) return interdit;
             var article = await db.Articles.FirstOrDefaultAsync(a => a.Id == input.ArticleId);
             if (article is null) return Invalide("articleId", "Article introuvable.");
             if (!article.Actif) return Conflit("Cet article est désactivé.");

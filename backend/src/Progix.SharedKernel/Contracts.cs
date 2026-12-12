@@ -166,6 +166,16 @@ public interface IContexteFichiers
 
     /// <summary>Même contrôle pour une personne donnée, quand le dépôt est réservé à certaines personnes de la cible. Par défaut : le contrôle général.</summary>
     Task<string?> RefusPourAsync(ClaimsPrincipal user, Guid cibleId, string? categorie, CancellationToken ct = default) => RefusAsync(cibleId, categorie, ct);
+
+    /// <summary>Famille de la cible pour un projet : sa société se lit par <see cref="IProjetsLookup"/>.</summary>
+    const string FamilleProjet = "projets";
+
+    /// <summary>
+    /// Rattachement de la cible, pour retrouver sa société (comptes limités à une société, décidé le 2026-12-12) :
+    /// <see cref="FamilleProjet"/> si la cible est un projet, sinon la famille <see cref="IEntitesPieces"/> qui connaît la cible
+    /// (« devis », « dalles », « encaissements »...). Null : la cible ne porte pas de société, le fichier reste visible de tous.
+    /// </summary>
+    string? FamillePiece => null;
 }
 
 /// <summary>Accès en lecture aux fichiers déposés pour les autres modules.</summary>
@@ -579,4 +589,19 @@ public interface ILivraisonLots
 
     /// <summary>Enregistre les mouvements (et la cession) ; motif de refus, ou null.</summary>
     Task<string?> LivrerAsync(ProjetResume projet, string bonLivraison, DateOnly date, IReadOnlyList<ArticleQuantite> articles, string par, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Société d'une pièce ouverte par son identifiant (devis, facture, avoir, bon, reçu, dépense, contrat, courrier, document de vente...).
+/// Chaque module déclare ses familles de chemins ; le contrôle des droits s'en sert pour qu'une personne limitée à une société
+/// ne puisse pas ouvrir, télécharger ni faire agir une pièce de l'autre société (décidé le 2026-12-12).
+/// Une famille préfixée « cible: » ne vient d'aucun chemin : elle sert seulement à retrouver la société de la cible d'un fichier déposé.
+/// </summary>
+public interface IEntitesPieces
+{
+    /// <summary>
+    /// Société de la pièce <paramref name="id"/> de la famille de chemins <paramref name="famille"/> (« factures », « negoce/devis »...),
+    /// ou null si la famille n'est pas de ce module ou si la pièce n'existe pas.
+    /// </summary>
+    Task<string?> EntiteAsync(string famille, Guid id, CancellationToken ct = default);
 }

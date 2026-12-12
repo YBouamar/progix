@@ -10,6 +10,7 @@ public class FichiersDevis(DevisDbContext db) : IContexteFichiers
 {
     public const string Nom = IDevisDocuments.ContexteDocuments;
     public string Contexte => Nom;
+    public string? FamillePiece => "devis";
     public IReadOnlyList<string> Categories => [];
     // L'administrateur consulte les plans de principe sans en déposer.
     public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.DevisEtatsEndpoints.PeutEcrire(user);

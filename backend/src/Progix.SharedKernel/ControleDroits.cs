@@ -116,6 +116,24 @@ public static class ControleDroits
     public static Guid? ProjetVise(string chemin) =>
         DansUnProjet.Match(chemin) is { Success: true } m && Guid.TryParse(m.Groups["projet"].Value, out var id) ? id : null;
 
+    // Pièce ouverte par son identifiant : la famille est faite des segments qui précèdent le premier identifiant du chemin
+    // (« /api/factures/{id}/pdf » : factures ; « /api/negoce/achats/{id}/paiements » : negoce/achats).
+    private static readonly Regex DansUnePiece = new(@"^/api/(?<famille>[a-z-]+(?:/[a-z-]+)*?)/(?<id>[0-9a-fA-F-]{36})(/|$)", RegexOptions.Compiled);
+
+    /// <summary>Famille de chemins et identifiant de la pièce visée par une requête de l'API, s'il y en a une dans le chemin.</summary>
+    public static (string Famille, Guid Id)? PieceVisee(string chemin) =>
+        DansUnePiece.Match(chemin) is { Success: true } m && Guid.TryParse(m.Groups["id"].Value, out var id) ? (m.Groups["famille"].Value, id) : null;
+
+    /// <summary>Projet désigné par le paramètre « projetId » de la requête (situation, préparation de facture, dalles à livrer...).</summary>
+    public static Guid? ProjetDemande(IQueryCollection parametres) =>
+        parametres.TryGetValue("projetId", out var v) && Guid.TryParse(v.ToString(), out var id) ? id : null;
+
+    /// <summary>
+    /// Vrai si la pièce doit rester cachée à la personne : elle est limitée à une société et la pièce est de l'autre.
+    /// Une pièce introuvable (société inconnue) n'est pas cachée : le point d'accès répond lui-même qu'elle n'existe pas.
+    /// </summary>
+    public static bool PieceCachee(ClaimsPrincipal user, string? entitePiece) => entitePiece is not null && !user.VoitEntite(entitePiece);
+
     /// <summary>Message du refus, prêt à afficher.</summary>
     public static string Refus(string fonctionnalite, int niveau, int requis)
     {
@@ -155,11 +173,25 @@ public static class ControleDroits
             var parametres = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(http.Request.QueryString.Value);
             parametres["entite"] = entite;
             http.Request.QueryString = Microsoft.AspNetCore.Http.QueryString.Create(parametres);
-            if (ProjetVise(chemin) is { } pid && await http.RequestServices.GetRequiredService<IProjetsLookup>().ProjetAsync(pid, ct: http.RequestAborted) is { } p && p.Entite != entite)
+            if ((ProjetVise(chemin) ?? ProjetDemande(http.Request.Query)) is { } pid
+                && await http.RequestServices.GetRequiredService<IProjetsLookup>().ProjetAsync(pid, ct: http.RequestAborted) is { } p && p.Entite != entite)
             {
-                await Refuser(http, $"Ce projet appartient à {Entites.Labels.GetValueOrDefault(p.Entite, p.Entite)} : votre compte est limité à {Entites.Labels.GetValueOrDefault(entite, entite)}.");
+                await Refuser(http, RefusEntite.MessageProjet(p.Entite, entite));
                 return;
             }
+            // Une pièce de l'autre société ouverte par son identifiant (fiche, PDF, modification, action) répond comme une pièce inexistante,
+            // comme le refus de créer un devis sur un projet de l'autre société.
+            if (PieceVisee(chemin) is { } piece)
+                foreach (var source in http.RequestServices.GetServices<IEntitesPieces>())
+                {
+                    if (await source.EntiteAsync(piece.Famille, piece.Id, http.RequestAborted) is not { } entitePiece) continue;
+                    if (PieceCachee(user, entitePiece))
+                    {
+                        http.Response.StatusCode = StatusCodes.Status404NotFound;
+                        return;
+                    }
+                    break;
+                }
         }
         // Sans les projets, une personne limitée à ses affectations n'entre dans un projet que si elle y suit le chantier.
         if (user.Identity?.IsAuthenticated == true && !user.Peut(Droits.Projets) && user.SeulementAffectations() && ProjetVise(chemin) is { } projet

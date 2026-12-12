@@ -10,6 +10,7 @@ public class FichiersJustificatifPaiement(FacturationDbContext db) : IContexteFi
 {
     public const string Nom = "justificatif_paiement";
     public string Contexte => Nom;
+    public string? FamillePiece => "encaissements";
     public IReadOnlyList<string> Categories => [];
     public bool ImagesSeulement => true;
     public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.Paiements, Droits.Modification);

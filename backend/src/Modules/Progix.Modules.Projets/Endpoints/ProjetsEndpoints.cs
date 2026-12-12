@@ -99,7 +99,7 @@ public static class ProjetsEndpoints
             await using var tx = await db.Database.BeginTransactionAsync();
             var date = input.DateCreation ?? DateOnly.FromDateTime(DateTime.UtcNow);
             var annee = date.Year;
-            if (!user.VoitEntite(input.Entite)) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(user.EntiteImposee()!, user.EntiteImposee()!)} : le projet se crée dans cette société.");
+            if (user.RefusPiece(input.Entite) is { } interdit) return interdit;
             var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
             var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
             Appliquer(p, input, commercial);
@@ -157,7 +157,7 @@ public static class ProjetsEndpoints
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (!Entites.Labels.ContainsKey(input.Entite)) return Conflit("Entité inconnue.");
             if (input.Entite == p.Entite) return Conflit("Le projet appartient déjà à cette entité.");
-            if (user.EntiteImposee() is not null) return Conflit("Votre compte est limité à une société : le changement d'entité d'un projet revient à une personne qui voit les deux.");
+            if (user.EntiteImposee() is not null) return RefusEntite.Refuser("Votre compte est limité à une société : le changement d'entité d'un projet revient à une personne qui voit les deux.");
             // Un ingénieur change l'entité tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.
             if (!user.Peut(Droits.ProjetsEntiteLibre)
                 && await VerrouEntiteAsync(p, db, verrous) is { } refus)
@@ -200,6 +200,8 @@ public static class ProjetsEndpoints
             if (!Entites.Labels.ContainsKey(entite)) e["entite"] = ["Entité inconnue."];
             if (libelle.Length is < 2 or > 200) e["libelle"] = ["Le libellé du nouveau projet compte entre 2 et 200 caractères."];
             if (e.Count > 0) return Results.ValidationProblem(e);
+            // Personne d'une seule société : le nouveau projet reste dans sa société, comme à la création d'un projet.
+            if (user.RefusPiece(entite) is { } interdit) return interdit;
             var dalles = await db.Dalles.Where(d => d.ProjetId == id && ids.Contains(d.Id)).OrderBy(d => d.Numero).ToListAsync(ct);
             if (dalles.Count != ids.Count) return Conflit("Une des dalles choisies n'appartient pas à ce projet.");
             if (dalles.FirstOrDefault(d => d.EtapesFaites >= Etapes.ReceptionCoffrage) is { } commencee)

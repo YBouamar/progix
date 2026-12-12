@@ -119,7 +119,9 @@ public static class FacturesEndpoints
         g.MapPost("/", async (FactureInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IDevisLookup devis, ClaimsPrincipal user, IEnumerable<IEspecesClient> autres) =>
         {
             var ctx = await Contexte(input.ProjetId, db, projets, partenaires, devis);
+            // Projet de l'autre société (compte limité à une société) : refus 403 commun à toutes les actions.
             if (ctx is null) return Results.NotFound();
+            if (user.RefusProjet(ctx.Projet) is { } interdit) return interdit;
             if (Refus(ctx) is { } refus) return Conflit(refus);
             if (input.Echeance < input.DateFacture) return Conflit("L'échéance ne peut pas précéder la date de facture.");
             if (input.Echeance.DayNumber - input.DateFacture.DayNumber >= DelaiMaxJours)

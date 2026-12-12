@@ -10,6 +10,7 @@ public class FichiersContratSigne(FacturationDbContext db) : IContexteFichiers
 {
     public const string Nom = "contrat_signe";
     public string Contexte => Nom;
+    public string? FamillePiece => "contrats";
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.ContratsSignes);
 

@@ -13,6 +13,7 @@ public class FichiersPreExecution(DevisDbContext db) : IContexteFichiers
 {
     public const string Code = "pre_execution";
     public string Contexte => Code;
+    public string? FamillePiece => IContexteFichiers.FamilleProjet;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => Endpoints.PreExecutionEndpoints.PeutModifier(user);
 

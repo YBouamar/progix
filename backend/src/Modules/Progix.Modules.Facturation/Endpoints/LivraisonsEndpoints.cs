@@ -101,7 +101,9 @@ public static class LivraisonsEndpoints
     internal static async Task<IResult> EmettreAsync(LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi,
         ILivraisonLots stock, ClaimsPrincipal user, bool interventionSeulement = false)
     {
+            // Projet de l'autre société (compte limité à une société) : refus 403 commun à toutes les actions.
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
+            if (user.RefusProjet(projet) is { } interdit) return interdit;
             if (projet is null) return Results.NotFound();
             if (Refus(projet) is { } refus) return Conflit(refus);
             if (interventionSeulement && !projet.Prestation) return Conflit("Le bon d'intervention concerne les projets de service.");

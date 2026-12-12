@@ -23,6 +23,7 @@ public static class FichiersNegoce
 public class FichiersFactureFournisseur(NegoceDbContext db) : IContexteFichiers
 {
     public string Contexte => FichiersNegoce.FactureFournisseur;
+    public string? FamillePiece => EntitesPiecesNegoce.FactureFournisseur;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => FichiersNegoce.PeutDeposerAchats(user);
 
@@ -34,6 +35,7 @@ public class FichiersFactureFournisseur(NegoceDbContext db) : IContexteFichiers
 public class FichiersPaiementFournisseur(NegoceDbContext db) : IContexteFichiers
 {
     public string Contexte => FichiersNegoce.PaiementFournisseur;
+    public string? FamillePiece => EntitesPiecesNegoce.PaiementFournisseur;
     public IReadOnlyList<string> Categories => [];
     public bool ImagesSeulement => true;
     public bool PeutDeposer(ClaimsPrincipal user) => FichiersNegoce.PeutDeposerAchats(user);
@@ -51,6 +53,7 @@ public class FichiersPaiementFournisseur(NegoceDbContext db) : IContexteFichiers
 public class FichiersPaiementClient(NegoceDbContext db) : IContexteFichiers
 {
     public string Contexte => FichiersNegoce.PaiementClient;
+    public string? FamillePiece => "negoce/encaissements";
     public IReadOnlyList<string> Categories => [];
     public bool ImagesSeulement => true;
     public bool PeutDeposer(ClaimsPrincipal user) => FichiersNegoce.PeutDeposerVentes(user);

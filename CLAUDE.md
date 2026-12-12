@@ -79,6 +79,12 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 - **Frontend** : écrans dans `web/src/app/(app)/`, un fichier par onglet dans `projets/[id]/`. Menus par rôle dans `web/src/lib/nav.ts`. Appels API via `web/src/lib/api.ts`. Formats français via `web/src/lib/utils.ts` (`formatDH`, `formatDate`, `lireNombre`, `filtrerDecimal`).
 - **Commentaires** : brefs, en français, expliquant la règle métier (style `/// <summary>` côté C#).
 
+## Répartition des modèles (règle de Yassine, 2026-12-12, valable pour tout le projet)
+
+- Tâches simples (modification localisée, écran, documentation, vérification) : déléguer à un agent **Sonnet 5.5**, effort moyen.
+- Tâches plus compliquées (règle métier transversale, plusieurs modules, migration délicate) : **Opus 5.5**, effort moyen.
+- Besoin d'un avis (choix d'architecture, arbitrage risqué, revue critique) : demander à **Fable 5.2**, effort de moyen à extra selon la difficulté.
+
 ## Règles strictes
 
 - Ne jamais modifier une migration committée ou appliquée : en ajouter une nouvelle.

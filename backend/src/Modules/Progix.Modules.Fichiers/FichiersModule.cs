@@ -23,6 +23,8 @@ public class FichiersModule : IModule
         services.AddScoped<PurgeFichiers>();
         services.AddScoped<IFichiersLookup, FichiersLookup>();
         services.AddScoped<IFichiersContenu, FichiersContenu>();
+        services.AddScoped<EntitesFichiers>();
+        services.AddScoped<IEntitesPieces, EntitesPiecesFichiers>();
 
     }
 

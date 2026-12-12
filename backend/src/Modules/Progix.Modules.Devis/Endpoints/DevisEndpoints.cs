@@ -215,8 +215,10 @@ public static class DevisEndpoints
         g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
+            // Un projet de l'autre société, pour un compte limité à une société, est refusé (403 commun).
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
-            if (projet is null || !user.VoitEntite(projet.Entite)) return Results.NotFound();
+            if (user.RefusProjet(projet) is { } interdit) return interdit;
+            if (projet is null) return Results.NotFound();
             if (projet.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (projet.Dalles.Count == 0) return Conflit("Ajoutez au moins une dalle au projet avant de créer un devis.");
 

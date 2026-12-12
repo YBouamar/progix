@@ -33,7 +33,7 @@ public static class DevisEndpoints
         d.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var x = new DocumentVente { Type = TypesVente.Devis, CreePar = user.UserName() };
-            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user) is { } erreur) return erreur;
             x.Numero = await numeros.DevisAsync(x.Entite, x.DateDocument.Year);
             db.Documents.Add(x);
             await db.SaveChangesAsync();
@@ -48,7 +48,7 @@ public static class DevisEndpoints
             if (x.Jeton is not null) return Conflit("Ce devis est signé : il ne se modifie plus. Dupliquez-le pour en faire une nouvelle version.");
             if (!string.Equals(input.Entite?.Trim(), x.Entite, StringComparison.OrdinalIgnoreCase)) return Conflit("L'entité d'un devis numéroté ne change pas : dupliquez-le pour changer d'entité.");
             db.LignesVente.RemoveRange(x.Lignes);
-            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user) is { } erreur) return erreur;
             db.LignesVente.AddRange(x.Lignes); // lignes neuves d'un document suivi : à déclarer, sinon EF les croit existantes et échoue
             x.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -74,7 +74,7 @@ public static class DevisEndpoints
         {
             var source = await Charger(db, id, TypesVente.Devis, suivi: false);
             if (source is null) return Results.NotFound();
-            var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite ?? source.Entite, input.ClientId ?? source.ClientId, input.ProjetId ?? (input.ClientId is null ? source.ProjetId : null), db, partenaires, projets);
+            var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite ?? source.Entite, input.ClientId ?? source.ClientId, input.ProjetId ?? (input.ClientId is null ? source.ProjetId : null), db, partenaires, projets, user);
             if (erreur is not null) return erreur;
             var entrees = source.Lignes.OrderBy(l => l.CreatedAt).Select(l => new LigneVenteInput(l.ArticleId, l.Quantite, l.PrixUnitaire));
             var (lignes, erreurLignes) = await VentesSupport.LignesAsync(entrees, contexte!.Entite, contexte.Groupe, db, forcerPrixGroupe: input.RecalculerPrix);
@@ -154,7 +154,7 @@ public static class DevisEndpoints
         c.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var x = new DocumentVente { Type = TypesVente.Commande, CreePar = user.UserName() };
-            if (await Remplir(x, input, db, partenaires, projets, user.EntiteImposee()) is { } erreur) return erreur;
+            if (await Remplir(x, input, db, partenaires, projets, user) is { } erreur) return erreur;
             x.Numero = await numeros.CommandeVenteAsync(x.Entite, x.DateDocument.Year);
             db.Documents.Add(x);
             await db.SaveChangesAsync();
@@ -237,12 +237,11 @@ public static class DevisEndpoints
     }
 
     /// <summary>Reporte la saisie sur un devis ou une commande : contexte, lignes, dates.</summary>
-    private static async Task<IResult?> Remplir(DocumentVente x, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets, string? entiteImposee = null)
+    private static async Task<IResult?> Remplir(DocumentVente x, DocumentVenteInput input, NegoceDbContext db, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user)
     {
-        var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite, input.ClientId, input.ProjetId, db, partenaires, projets);
+        // Personne d'une seule société : elle n'émet que pour elle et ne rattache pas de projet de l'autre société (contrôlé par le contexte).
+        var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite, input.ClientId, input.ProjetId, db, partenaires, projets, user);
         if (erreur is not null) return erreur;
-        // Personne d'une seule société : elle n'émet que pour elle.
-        if (entiteImposee is not null && contexte!.Entite != entiteImposee) return Conflit($"Votre compte est limité à {Entites.Labels.GetValueOrDefault(entiteImposee, entiteImposee)}.");
         var (lignes, erreurLignes) = await VentesSupport.LignesAsync(input.Lignes, contexte!.Entite, contexte.Groupe, db);
         if (erreurLignes is not null) return erreurLignes;
         VentesSupport.Appliquer(x, contexte);

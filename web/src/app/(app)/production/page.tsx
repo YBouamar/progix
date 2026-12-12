@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { Sheet } from "@/components/ui/sheet";
 import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur, useArticles } from "@/components/negoce/commun";
 import { Annulation } from "@/components/negoce/annulation";
 
@@ -17,20 +18,43 @@ type Ligne = { id: string; nom: string; actif: boolean; declarations: number };
 type Declaration = {
   id: string; numero: string; date: string; ligne: string; designation: string; code: string; unite: string; quantiteBonne: number; quantiteRebut: number;
   taux: number | null; numeroLot: string; notes: string | null; par: string; annule: boolean; motifAnnulation: string | null;
+  statutLot: string; statutLotLabel: string; essais: number;
 };
+type TypeEssai = {
+  id: string; nom: string; unite: string | null; ageJours: number | null; minimum: number | null; maximum: number | null; actif: boolean;
+  categorieIds: string[]; categories: string[]; utilise: boolean;
+};
+type Essai = {
+  id: string; typeEssaiId: string; type: string; unite: string | null; minimum: number | null; maximum: number | null; date: string; ageJours: number;
+  valeur: number | null; conforme: boolean; notes: string | null; par: string; annule: boolean; motifAnnulation: string | null;
+};
+type FicheLot = { declaration: Declaration; categorieId: string | null; essais: Essai[] };
+type Categorie = { id: string; libelle: string };
 type Taux = { articleId: string; code: string; designation: string; unite: string; annee: number; mois: number; bonne: number; rebut: number; taux: number | null };
 type Rebut = { annee: number; lignes: Taux[]; tauxAnnuel: number | null };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const pourcent = (t: number | null) => (t === null ? "-" : `${t.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`);
 const aujourdhui = () => new Date().toLocaleDateString("fr-CA");
+const TON_LOT: Record<string, "vert" | "rouge" | "neutre"> = { conforme: "vert", non_conforme: "rouge", sans_essai: "neutre" };
+const nombre = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
+/** Bornes de conformité lisibles : « ≥ 25 MPa », « ≤ 10 % », « entre -5 et 5 mm ». */
+function bornes(min: number | null, max: number | null, unite: string | null) {
+  const u = unite ? ` ${unite}` : "";
+  if (min !== null && max !== null) return `entre ${nombre(min)} et ${nombre(max)}${u}`;
+  if (min !== null) return `≥ ${nombre(min)}${u}`;
+  if (max !== null) return `≤ ${nombre(max)}${u}`;
+  return "appréciation du laboratoire";
+}
 
 /** Production de l'usine BECOMAR : déclarations par jour, ligne et article, taux de rebut, lignes de production. */
 export default function ProductionPage() {
   const { user } = useAuth();
   const lignesEcrit = peutEcrire(user, "production_lignes");
-  const [onglet, setOnglet] = useState<"declarations" | "rebut" | "lignes">("declarations");
-  const onglets = [["declarations", "Déclarations"], ["rebut", "Taux de rebut"], ...(lignesEcrit ? [["lignes", "Lignes de production"]] : [])] as [typeof onglet, string][];
+  const typesEcrit = peutEcrire(user, "production_types_essais");
+  const [onglet, setOnglet] = useState<"declarations" | "rebut" | "lignes" | "types">("declarations");
+  const onglets = [["declarations", "Déclarations et lots"], ["rebut", "Taux de rebut"], ...(lignesEcrit ? [["lignes", "Lignes de production"]] : []),
+    ...(typesEcrit ? [["types", "Types d'essais"]] : [])] as [typeof onglet, string][];
   return (
     <div>
       <div className="mb-5 flex gap-6 border-b border-bordure">
@@ -41,7 +65,7 @@ export default function ProductionPage() {
           </button>
         ))}
       </div>
-      {onglet === "declarations" ? <Declarations /> : onglet === "rebut" ? <TauxRebut /> : <Lignes />}
+      {onglet === "declarations" ? <Declarations /> : onglet === "rebut" ? <TauxRebut /> : onglet === "lignes" ? <Lignes /> : <TypesEssais />}
     </div>
   );
 }
@@ -55,6 +79,7 @@ function Declarations() {
   const [erreur, setErreur] = useState("");
   const [nouvelle, setNouvelle] = useState(false);
   const [annulation, setAnnulation] = useState<Declaration | null>(null);
+  const [lot, setLot] = useState<string | null>(null);
 
   const charger = useCallback(() => {
     const p = new URLSearchParams();
@@ -76,16 +101,17 @@ function Declarations() {
       {liste && liste.length === 0 ? <Vide texte="Aucune production déclarée. Chaque déclaration fait entrer la quantité bonne dans le stock de BECOMAR." /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
-            <thead className={THEAD}><tr><th className={TH}>Déclaration</th><th className={TH}>Article et lot</th><th className={TH}>Ligne</th><th className={`${TH} text-right`}>Bonne</th><th className={`${TH} text-right`}>Rebut</th><th className={TH}></th></tr></thead>
+            <thead className={THEAD}><tr><th className={TH}>Déclaration</th><th className={TH}>Article et lot</th><th className={TH}>Ligne</th><th className={`${TH} text-right`}>Bonne</th><th className={`${TH} text-right`}>Rebut</th><th className={TH}>Essais</th><th className={TH}></th></tr></thead>
             <tbody>
               {(liste ?? []).map((d) => (
-                <tr key={d.id} className={cn("border-b border-bordure last:border-0", d.annule && "opacity-60")}>
+                <tr key={d.id} onClick={() => setLot(d.id)} className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", d.annule && "opacity-60")}>
                   <td className={TD}><div className="font-display font-bold text-marine">{d.numero}</div><div className="text-[12px] text-attenue">{formatDate(d.date)} · {d.par}</div></td>
                   <td className={TD}><div className="font-semibold">{d.designation}</div><div className="font-display text-[12px] text-secondaire">Lot {d.numeroLot}</div></td>
                   <td className={`${TD} text-secondaire`}>{d.ligne}</td>
                   <td className={`${TD} text-right font-display`}>{formatQuantite(d.quantiteBonne)} {d.unite}</td>
                   <td className={`${TD} text-right font-display`}>{formatQuantite(d.quantiteRebut)}<div className="text-[12px] text-attenue">{pourcent(d.taux)}</div></td>
-                  <td className={`${TD} text-right`}>
+                  <td className={TD}>{!d.annule && <Badge ton={TON_LOT[d.statutLot]}>{d.statutLotLabel}</Badge>}{d.essais > 0 && <div className="mt-0.5 text-[12px] text-attenue">{d.essais} essai{d.essais > 1 ? "s" : ""}</div>}</td>
+                  <td className={`${TD} text-right`} onClick={(e) => e.stopPropagation()}>
                     {d.annule ? <span title={d.motifAnnulation ?? undefined}><Badge>Annulée</Badge></span>
                       : annule && <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => setAnnulation(d)}>Annuler</Button>}
                   </td>
@@ -95,6 +121,7 @@ function Declarations() {
           </table>
         </div>
       )}
+      {lot && <FicheLotProduction id={lot} onFermer={() => setLot(null)} onChange={charger} />}
       {nouvelle && <NouvelleDeclaration onFermer={() => setNouvelle(false)} onFait={() => { setNouvelle(false); charger(); }} />}
       {annulation && <Annulation chemin={`/negoce/production/declarations/${annulation.id}/annuler`} titre={`Annuler la déclaration ${annulation.numero}`}
         onFermer={() => setAnnulation(null)} onFait={() => { setAnnulation(null); charger(); }} />}
@@ -211,5 +238,210 @@ function Lignes() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Fiche d'un lot : sa déclaration et les essais du laboratoire, saisis et annulés par qui en a le droit. */
+function FicheLotProduction({ id, onFermer, onChange }: { id: string; onFermer: () => void; onChange: () => void }) {
+  const { user } = useAuth();
+  const saisit = peutEcrire(user, "production_essais");
+  const annuleEssai = peut(user, "production_essais", 3);
+  const [f, setF] = useState<FicheLot | null>(null);
+  const [types, setTypes] = useState<TypeEssai[]>([]);
+  const [erreur, setErreur] = useState("");
+  const [annulation, setAnnulation] = useState<Essai | null>(null);
+  const charger = useCallback(() => {
+    api<FicheLot>(`/negoce/production/declarations/${id}`).then((r) => { setF(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
+  }, [id]);
+  useEffect(() => { charger(); }, [charger]);
+  useEffect(() => { if (saisit) api<TypeEssai[]>("/negoce/production/types-essais").then(setTypes).catch(() => setTypes([])); }, [saisit]);
+  const apres = () => { charger(); onChange(); };
+  if (!f) return <Sheet open onOpenChange={(o) => !o && onFermer()} title="Lot" description=""><Alerte message={erreur} /></Sheet>;
+  const d = f.declaration;
+  const applicables = types.filter((t) => t.actif && (t.categorieIds.length === 0 || (f.categorieId !== null && t.categorieIds.includes(f.categorieId))));
+  return (
+    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Lot ${d.numeroLot}`} description={`${d.designation} · ${formatDate(d.date)} · ${d.ligne} · ${d.numero}`}
+      footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
+      <Alerte message={erreur} />
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        {d.annule ? <Badge>Déclaration annulée</Badge> : <Badge ton={TON_LOT[d.statutLot]}>{d.statutLotLabel}</Badge>}
+        <span className="text-[14px] text-secondaire">{formatQuantite(d.quantiteBonne)} {d.unite} bons · {formatQuantite(d.quantiteRebut)} rebutés ({pourcent(d.taux)})</span>
+        {d.notes && <span className="text-[13px] text-attenue">{d.notes}</span>}
+      </div>
+      <section className="mb-6">
+        <h3 className="mb-2 font-display text-[15px] font-bold">Essais du laboratoire</h3>
+        {f.essais.length === 0 ? <p className="text-secondaire">Aucun essai sur ce lot.</p> : (
+          <ul className="divide-y divide-bordure rounded-lg border border-bordure">
+            {f.essais.map((e) => (
+              <li key={e.id} className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]", e.annule && "opacity-60")}>
+                <div>
+                  <div className="font-semibold">{e.type}</div>
+                  <div className="text-[13px] text-secondaire">
+                    {formatDate(e.date)}, à {e.ageJours} jour{e.ageJours > 1 ? "s" : ""} · attendu {bornes(e.minimum, e.maximum, e.unite)} · {e.par}{e.notes ? ` · ${e.notes}` : ""}
+                  </div>
+                  {e.annule && e.motifAnnulation && <div className="text-[13px] text-rouge-texte">Annulé : {e.motifAnnulation}</div>}
+                </div>
+                <span className="flex items-center gap-3">
+                  {e.valeur !== null && <span className="font-display font-bold">{nombre(e.valeur)}{e.unite ? ` ${e.unite}` : ""}</span>}
+                  {e.annule ? <Badge>Annulé</Badge> : <Badge ton={e.conforme ? "vert" : "rouge"}>{e.conforme ? "Conforme" : "Non conforme"}</Badge>}
+                  {!e.annule && annuleEssai && <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => setAnnulation(e)}>Annuler</Button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {saisit && !d.annule && <NouvelEssai lot={d} types={applicables} onFait={apres} />}
+      {annulation && <Annulation chemin={`/negoce/production/essais/${annulation.id}/annuler`} titre={`Annuler l'essai « ${annulation.type} »`}
+        onFermer={() => setAnnulation(null)} onFait={() => { setAnnulation(null); apres(); }} />}
+    </Sheet>
+  );
+}
+
+function NouvelEssai({ lot, types, onFait }: { lot: Declaration; types: TypeEssai[]; onFait: () => void }) {
+  const [typeId, setTypeId] = useState("");
+  const [date, setDate] = useState(aujourdhui());
+  const [valeur, setValeur] = useState("");
+  const [conforme, setConforme] = useState<"" | "oui" | "non">("");
+  const [notes, setNotes] = useState("");
+  const [erreur, setErreur] = useState("");
+  const type = types.find((t) => t.id === typeId);
+  const avecBornes = !!type && (type.minimum !== null || type.maximum !== null);
+  // Date proposée : celle de l'âge habituel du type, sans dépasser aujourd'hui.
+  const choisir = (id: string) => {
+    setTypeId(id); setValeur(""); setConforme("");
+    const t = types.find((x) => x.id === id);
+    if (t?.ageJours != null) {
+      const j = new Date(lot.date + "T00:00:00"); j.setDate(j.getDate() + t.ageJours);
+      const proposee = j.toLocaleDateString("fr-CA");
+      setDate(proposee > aujourdhui() ? aujourdhui() : proposee);
+    }
+  };
+  const pret = !!type && (avecBornes ? valeur.trim() !== "" : conforme !== "");
+  const enregistrer = async () => {
+    setErreur("");
+    try {
+      await api(`/negoce/production/declarations/${lot.id}/essais`, { method: "POST", body: JSON.stringify({
+        typeEssaiId: typeId, date, valeur: valeur.trim() ? lireNombre(valeur) : null, conforme: avecBornes ? null : conforme === "oui", notes,
+      }) });
+      setTypeId(""); setValeur(""); setConforme(""); setNotes(""); onFait();
+    } catch (e) { setErreur(messageErreur(e)); }
+  };
+  return (
+    <section className="rounded-lg border border-bordure p-4">
+      <h3 className="mb-3 font-display text-[15px] font-bold">Saisir un essai</h3>
+      <Alerte message={erreur} />
+      {types.length === 0 ? <p className="text-secondaire">Aucun type d&apos;essai actif ne s&apos;applique à cet article : réglez-les dans l&apos;onglet « Types d&apos;essais ».</p> : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Type d'essai" required className="sm:col-span-2">
+            <Select value={typeId} onChange={(e) => choisir(e.target.value)}>
+              <option value="">Choisir</option>{types.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
+            </Select>
+          </Field>
+          {type && <p className="-mt-2 text-[13px] text-secondaire sm:col-span-2">Attendu : {bornes(type.minimum, type.maximum, type.unite)}{type.ageJours != null ? `, à ${type.ageJours} jour${type.ageJours > 1 ? "s" : ""}` : ""}.</p>}
+          <Field label="Date de l'essai" required><Input type="date" min={lot.date} max={aujourdhui()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label={`Valeur mesurée${type?.unite ? ` (${type.unite})` : ""}`} required={avecBornes}>
+            <Input inputMode="decimal" value={valeur} onChange={(e) => setValeur(filtrerDecimal(e.target.value, true))} />
+          </Field>
+          {type && !avecBornes && (
+            <Field label="Résultat" required>
+              <Select value={conforme} onChange={(e) => setConforme(e.target.value as "" | "oui" | "non")}>
+                <option value="">Choisir</option><option value="oui">Conforme</option><option value="non">Non conforme</option>
+              </Select>
+            </Field>
+          )}
+          <Field label="Notes" className={type && !avecBornes ? "" : "sm:col-span-2"}><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          <div className="sm:col-span-2"><Button disabled={!pret} onClick={enregistrer}>Enregistrer l&apos;essai</Button>{avecBornes && <span className="ml-3 text-[13px] text-attenue">La conformité se calcule avec les bornes du type.</span>}</div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Configuration des types d'essais : nom, unité, âge habituel, bornes de conformité et catégories d'articles concernées. */
+function TypesEssais() {
+  const [liste, setListe] = useState<TypeEssai[] | null>(null);
+  const [categories, setCategories] = useState<Categorie[]>([]);
+  const [erreur, setErreur] = useState("");
+  const [edition, setEdition] = useState<TypeEssai | "nouveau" | null>(null);
+  const charger = useCallback(() => { api<TypeEssai[]>("/negoce/production/types-essais").then(setListe).catch((e) => setErreur(messageErreur(e, "Chargement impossible."))); }, []);
+  useEffect(() => { charger(); api<Categorie[]>("/negoce/categories").then(setCategories).catch(() => setCategories([])); }, [charger]);
+  const supprimer = async (t: TypeEssai) => { setErreur(""); try { await api(`/negoce/production/types-essais/${t.id}`, { method: "DELETE" }); charger(); } catch (e) { setErreur(messageErreur(e)); } };
+  return (
+    <div>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <p className="max-w-2xl text-[14px] text-secondaire">Les essais proposés sur chaque lot. Modifier un type ne change pas les essais déjà saisis : chacun garde les bornes de son jour.</p>
+        <Button className="ml-auto" onClick={() => setEdition("nouveau")}><Plus size={16} />Nouveau type d&apos;essai</Button>
+      </div>
+      <Alerte message={erreur} />
+      {liste && liste.length === 0 ? <Vide texte="Aucun type d'essai." /> : (
+        <div className={TABLE_BOITE}>
+          <table className="w-full text-left">
+            <thead className={THEAD}><tr><th className={TH}>Essai</th><th className={TH}>Conformité</th><th className={TH}>Âge</th><th className={TH}>Articles</th><th className={TH}></th></tr></thead>
+            <tbody>
+              {(liste ?? []).map((t) => (
+                <tr key={t.id} className={cn("border-b border-bordure last:border-0", !t.actif && "opacity-60")}>
+                  <td className={TD}><span className="font-semibold">{t.nom}</span>{!t.actif && <Badge className="ml-2">Désactivé</Badge>}</td>
+                  <td className={`${TD} text-secondaire`}>{bornes(t.minimum, t.maximum, t.unite)}</td>
+                  <td className={`${TD} text-secondaire`}>{t.ageJours != null ? `${t.ageJours} j` : "-"}</td>
+                  <td className={`${TD} text-secondaire`}>{t.categories.length ? t.categories.join(", ") : "Tous les articles"}</td>
+                  <td className={`${TD} whitespace-nowrap text-right`}>
+                    <Button variant="ghost" size="sm" onClick={() => setEdition(t)}>Modifier</Button>
+                    {!t.utilise && <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => supprimer(t)}>Supprimer</Button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edition && <EditionType type={edition === "nouveau" ? null : edition} categories={categories} onFermer={() => setEdition(null)} onFait={() => { setEdition(null); charger(); }} />}
+    </div>
+  );
+}
+
+function EditionType({ type, categories, onFermer, onFait }: { type: TypeEssai | null; categories: Categorie[]; onFermer: () => void; onFait: () => void }) {
+  const txt = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
+  const [f, setF] = useState({
+    nom: type?.nom ?? "", unite: type?.unite ?? "", age: txt(type?.ageJours ?? null), min: txt(type?.minimum ?? null), max: txt(type?.maximum ?? null),
+    categorieIds: type?.categorieIds ?? [], actif: type?.actif ?? true,
+  });
+  const [erreur, setErreur] = useState("");
+  const maj = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const n = (s: string) => (s.trim() === "" ? null : lireNombre(s));
+  const enregistrer = async () => {
+    setErreur("");
+    try {
+      const corps = JSON.stringify({ nom: f.nom, unite: f.unite, ageJours: f.age.trim() === "" ? null : Math.round(lireNombre(f.age)), minimum: n(f.min), maximum: n(f.max), categorieIds: f.categorieIds, actif: f.actif });
+      await api(type ? `/negoce/production/types-essais/${type.id}` : "/negoce/production/types-essais", { method: type ? "PUT" : "POST", body: corps });
+      onFait();
+    } catch (e) { setErreur(messageErreur(e)); }
+  };
+  return (
+    <Modal open onOpenChange={(o) => !o && onFermer()} title={type ? "Modifier le type d'essai" : "Nouveau type d'essai"}
+      description="Sans borne, le laboratoire indique lui-même si le résultat est conforme. Sans catégorie, l'essai vaut pour tous les articles produits."
+      footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button disabled={!f.nom.trim()} onClick={enregistrer}>Enregistrer</Button></>}>
+      <Alerte message={erreur} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nom de l'essai" required className="sm:col-span-2"><Input value={f.nom} onChange={(e) => maj({ nom: e.target.value })} /></Field>
+        <Field label="Unité"><Input placeholder="MPa, kN, mm, %" value={f.unite} onChange={(e) => maj({ unite: e.target.value })} /></Field>
+        <Field label="Âge habituel (jours)"><Input inputMode="numeric" value={f.age} onChange={(e) => maj({ age: filtrerDecimal(e.target.value) })} /></Field>
+        <Field label="Minimum conforme"><Input inputMode="decimal" value={f.min} onChange={(e) => maj({ min: filtrerDecimal(e.target.value, true) })} /></Field>
+        <Field label="Maximum conforme"><Input inputMode="decimal" value={f.max} onChange={(e) => maj({ max: filtrerDecimal(e.target.value, true) })} /></Field>
+        <fieldset className="sm:col-span-2">
+          <legend className="mb-2 text-[13px] font-semibold">Catégories d&apos;articles concernées</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {categories.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 text-[14px]">
+                <input type="checkbox" className="h-4 w-4 accent-marine" checked={f.categorieIds.includes(c.id)}
+                  onChange={(e) => maj({ categorieIds: e.target.checked ? [...f.categorieIds, c.id] : f.categorieIds.filter((x) => x !== c.id) })} />
+                {c.libelle}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {type && <label className="flex items-center gap-2 text-[14px] sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-marine" checked={f.actif} onChange={(e) => maj({ actif: e.target.checked })} />Type actif (proposé pour un nouvel essai)</label>}
+      </div>
+    </Modal>
   );
 }

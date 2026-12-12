@@ -170,8 +170,10 @@ Lot 3 BECOMAR. Trois fonctions d'origine ajoutées une seule fois, quand la base
 | Déclarations de production et taux de rebut | M : RPROD, CP ; C : RQ, MAG, GS, RACH, RVD, RA, ADM |
 | Annuler une déclaration de production | ✓ RPROD, CP |
 | Lignes de production | S : RPROD, CP |
+| Essais du laboratoire sur les lots (version 5) | S : RQ, CP ; C : RPROD, MAG, GS, RA, ADM |
+| Types d'essais du laboratoire (version 5) | S : RQ, CP |
 
-Sur le négoce, MAG reçoit les mêmes niveaux que GS ; RPROD et RQ consultent les articles, RPROD consulte aussi le stock. Une fonction réglée à la main avant la version 4 reçoit ces fonctionnalités à « aucun ».
+Sur le négoce, MAG reçoit les mêmes niveaux que GS ; RPROD et RQ consultent les articles, RPROD consulte aussi le stock. Une fonction réglée à la main avant la version 4 (ou 5 pour les essais) reçoit ces fonctionnalités à « aucun ». Annuler un essai demande le niveau suppression sur les essais.
 
 ### Qualités et périmètre
 

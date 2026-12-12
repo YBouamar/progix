@@ -41,6 +41,9 @@ const MODULES: Record<string, string> = {
   pProduction: "production_declarations",
 };
 
+/** Écrans qui réunissent plusieurs fonctionnalités : le niveau de la page est le plus haut d'entre elles (pas de bandeau « lecture seule » pour qui écrit sur l'une). */
+const AUSSI: Record<string, string[]> = { pProduction: ["production_essais", "production_types_essais", "production_lignes"] };
+
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
 const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs"];
 
@@ -123,7 +126,9 @@ export function menuPour(u: Droits): NavItem[] {
 export function accesPage(u: Droits, pathname: string): { module: string; label: string; niveau: number; consultation: boolean } | null {
   const item = itemPour(pathname);
   const code = item && item.href !== "/" ? MODULES[item.id] : undefined;
-  return item && code ? { module: code, label: item.label, niveau: u.droits?.[code] ?? 0, consultation: CONSULTATION.includes(code) } : null;
+  if (!item || !code) return null;
+  const niveau = Math.max(u.droits?.[code] ?? 0, ...(AUSSI[item.id] ?? []).map((c) => Math.min(u.droits?.[code] ?? 0, 1) * (u.droits?.[c] ?? 0)));
+  return { module: code, label: item.label, niveau, consultation: CONSULTATION.includes(code) };
 }
 
 export function titrePour(pathname: string): string {

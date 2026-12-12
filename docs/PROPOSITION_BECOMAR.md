@@ -96,7 +96,7 @@ Une cession est donc une vente directe ordinaire de BECOMAR à la fiche « AFRIC
 Étapes, chacune testée avant la suivante :
 
 1. **Lignes et déclarations** : liste des lignes de production (Paramétrage du négoce), déclarations avec numéro PRD par an, entrée en stock, annulation, taux de rebut par article et par mois. Les trois nouvelles fonctions et leurs droits d'origine.
-2. **Essais du laboratoire** : sur chaque lot, des essais (type, âge en jours, valeur mesurée, résultat conforme ou non), saisis par le responsable qualité ; une déclaration qui a des essais ne s'annule plus.
+2. **Essais du laboratoire** (codée le 2026-12-12) : sur chaque lot, des essais d'un type réglable dans la configuration (unité, âge, bornes, catégories d'articles), saisis par le responsable qualité ; conformité calculée avec les bornes ou saisie sans borne ; statut du lot ; une déclaration qui a des essais actifs ne s'annule pas avant eux. Liste de départ inventée, à remplacer par celle de l'usine.
 
 **[décidé 2026-12-12, étape 1 codée]** Le numéro de lot est automatique : code de l'article, date (AAMMJJ) et rang du jour, par exemple HOU-16-261211-1. Droits d'origine validés : le responsable de production déclare, annule et règle les lignes ; le responsable qualité et le magasinier consultent les déclarations ; le magasinier a les droits du gestionnaire de stock sur le négoce (stock, réceptions, livraisons).
 

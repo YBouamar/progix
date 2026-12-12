@@ -20,6 +20,8 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
     public DbSet<MouvementStock> Mouvements => Set<MouvementStock>();
     public DbSet<LigneProduction> LignesProduction => Set<LigneProduction>();
     public DbSet<DeclarationProduction> DeclarationsProduction => Set<DeclarationProduction>();
+    public DbSet<TypeEssai> TypesEssai => Set<TypeEssai>();
+    public DbSet<EssaiLot> EssaisLot => Set<EssaiLot>();
     public DbSet<SituationStock> Situations => Set<SituationStock>();
     public DbSet<CommandeAchat> CommandesAchat => Set<CommandeAchat>();
     public DbSet<LigneAchat> LignesAchat => Set<LigneAchat>();
@@ -127,6 +129,24 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.HasIndex(x => x.Numero).IsUnique();
             b.HasIndex(x => new { x.DateProduction, x.ArticleId });
             b.HasIndex(x => new { x.ArticleId, x.NumeroLot });
+        });
+        builder.Entity<TypeEssai>(b =>
+        {
+            b.ToTable("types_essai");
+            b.Property(x => x.Nom).HasMaxLength(120);
+            b.Property(x => x.Unite).HasMaxLength(20);
+            b.HasIndex(x => x.Nom).IsUnique();
+        });
+        builder.Entity<EssaiLot>(b =>
+        {
+            b.ToTable("essais_lot");
+            b.Property(x => x.TypeNom).HasMaxLength(120);
+            b.Property(x => x.Unite).HasMaxLength(20);
+            b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.Par).HasMaxLength(200);
+            b.Property(x => x.MotifAnnulation).HasMaxLength(500);
+            b.Property(x => x.AnnulePar).HasMaxLength(200);
+            b.HasIndex(x => x.DeclarationId);
         });
         builder.Entity<MouvementStock>(b =>
         {

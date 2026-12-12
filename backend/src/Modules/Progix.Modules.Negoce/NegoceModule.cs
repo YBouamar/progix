@@ -87,6 +87,17 @@ public static class DonneesDeReference
             await db.SaveChangesAsync(ct);
         }
         await ArticlesPostTensionAsync(db, ct);
+        // Types d'essais de départ, posés une seule fois : ils se modifient ensuite dans la configuration.
+        if (!await db.TypesEssai.AnyAsync(ct))
+        {
+            var categories = await db.Categories.ToDictionaryAsync(c => c.Libelle, c => c.Id, ct);
+            db.TypesEssai.AddRange(Essais.Depart.Select((t, i) => new TypeEssai
+            {
+                Nom = t.Nom, Unite = t.Unite, AgeJours = t.Age, Minimum = t.Min, Maximum = t.Max, Ordre = i + 1,
+                CategorieIds = t.Categories.Where(categories.ContainsKey).Select(c => categories[c]).ToList(),
+            }));
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>Articles consommés par les commandes usine : toron, gaine et ancrage de chaque système. Un article désactivé n'est pas recréé.</summary>

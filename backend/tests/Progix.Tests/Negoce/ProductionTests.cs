@@ -48,7 +48,7 @@ public class ProductionTests
     [Fact]
     public void Les_trois_fonctions_de_l_usine_arrivent_avec_la_version_4()
     {
-        Assert.Equal(4, Droits.VersionCatalogue);
+        Assert.True(Droits.VersionCatalogue >= 4);
         foreach (var r in new[] { Roles.ResponsableProduction, Roles.ResponsableQualite, Roles.Magasinier })
         {
             Assert.Equal(4, Droits.FonctionsAjoutees[r]);
@@ -71,4 +71,54 @@ public class ProductionTests
         // La liste des lignes se lit avec la consultation des déclarations (formulaire de déclaration).
         Assert.Equal(Droits.ProductionDeclarations, ControleDroits.Resoudre("GET", "/api/negoce/production/lignes")!.Value.Fonctionnalite);
     }
+}
+
+/// <summary>Lot 3 BECOMAR, étape 2 : essais du laboratoire sur les lots.</summary>
+public class EssaisTests
+{
+    private static TypeEssai T(decimal? min, decimal? max, params Guid[] categories) => new() { Nom = "Essai", Minimum = min, Maximum = max, CategorieIds = [.. categories] };
+
+    [Theory]
+    [InlineData(25.0, null, 30.0, true)]
+    [InlineData(25.0, null, 24.9, false)]
+    [InlineData(-5.0, 5.0, 5.0, true)]
+    [InlineData(-5.0, 5.0, -6.0, false)]
+    [InlineData(null, 10.0, 10.1, false)]
+    public void Avec_des_bornes_la_conformite_se_calcule(double? min, double? max, double valeur, bool attendu)
+    {
+        var (conforme, refus) = Essais.Evaluer(T((decimal?)min, (decimal?)max), (decimal)valeur, conformeSaisi: !attendu);
+        Assert.Null(refus);
+        Assert.Equal(attendu, conforme);
+    }
+
+    [Fact]
+    public void Avec_des_bornes_la_valeur_est_obligatoire() => Assert.Contains("obligatoire", Essais.Evaluer(T(25, null), null, true).Refus);
+
+    [Fact]
+    public void Sans_borne_le_laboratoire_dit_si_c_est_conforme()
+    {
+        Assert.Equal(false, Essais.Evaluer(T(null, null), null, false).Conforme);
+        Assert.Contains("Indiquez", Essais.Evaluer(T(null, null), 3, null).Refus);
+    }
+
+    [Fact]
+    public void Un_type_sans_categorie_s_applique_a_tout_article()
+    {
+        var hourdis = Guid.NewGuid();
+        Assert.True(Essais.SAppliqueA(T(null, null), Guid.NewGuid()));
+        Assert.True(Essais.SAppliqueA(T(null, null, hourdis), hourdis));
+        Assert.False(Essais.SAppliqueA(T(null, null, hourdis), Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void Un_lot_est_non_conforme_des_qu_un_essai_actif_l_est()
+    {
+        Assert.Equal(Essais.SansEssai, Essais.Statut([]));
+        Assert.Equal(Essais.Conforme, Essais.Statut([new EssaiLot { Conforme = true }, new EssaiLot { Conforme = false, Annule = true }]));
+        Assert.Equal(Essais.NonConforme, Essais.Statut([new EssaiLot { Conforme = true }, new EssaiLot { Conforme = false }]));
+    }
+
+    [Fact]
+    public void La_liste_de_depart_a_des_bornes_coherentes() =>
+        Assert.All(Essais.Depart, t => Assert.True(t.Min is null || t.Max is null || t.Min <= t.Max));
 }

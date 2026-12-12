@@ -16,8 +16,9 @@ public static class Droits
     /// 2 : catalogue ajusté à l'accès réellement en vigueur lors du remplacement des contrôles par rôle.
     /// 3 : ventes directes, achats et stock (négoce), et leurs deux fonctions d'origine.
     /// 4 : production de l'usine (lot 3 BECOMAR), et ses trois fonctions d'origine.
+    /// 5 : essais du laboratoire sur les lots et leurs types.
     /// </summary>
-    public const int VersionCatalogue = 4;
+    public const int VersionCatalogue = 5;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -99,7 +100,8 @@ public static class Droits
         NegoceDevis = "negoce_devis", NegoceLivraisons = "negoce_livraisons", NegoceFactures = "negoce_factures", NegoceAnnulationVentes = "negoce_annulation_ventes",
         NegoceFournisseurs = "negoce_fournisseurs", NegoceAchats = "negoce_achats", NegoceReceptions = "negoce_receptions",
         NegocePaiementsFournisseurs = "negoce_paiements_fournisseurs", NegoceAnnulationAchats = "negoce_annulation_achats", NegoceStock = "negoce_stock";
-    public const string ProductionDeclarations = "production_declarations", ProductionAnnulation = "production_annulation", ProductionLignes = "production_lignes";
+    public const string ProductionDeclarations = "production_declarations", ProductionAnnulation = "production_annulation", ProductionLignes = "production_lignes",
+        ProductionEssais = "production_essais", ProductionTypesEssais = "production_types_essais";
 
     /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
     public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int> { [RACH] = 3, [RVD] = 3, [RPROD] = 4, [RQ] = 4, [MAG] = 4 };
@@ -226,6 +228,9 @@ public static class Droits
         N(ProductionDeclarations, "Déclarations de production et taux de rebut", GroupeProduction, Modification, "", M(RPROD, CP), C(RQ, MAG, GS, RACH, RVD, RA, ADM)),
         A(ProductionAnnulation, "Annuler une déclaration de production", GroupeProduction, "", RPROD, CP),
         N(ProductionLignes, "Lignes de production", GroupeProduction, Suppression, "", S(RPROD, CP)),
+        // Essais du laboratoire : saisis par le responsable qualité ; la suppression permet d'annuler un essai.
+        N(ProductionEssais, "Essais du laboratoire sur les lots", GroupeProduction, Suppression, "", S(RQ, CP), C(RPROD, MAG, GS, RA, ADM)),
+        N(ProductionTypesEssais, "Types d'essais du laboratoire", GroupeProduction, Suppression, "", S(RQ, CP)),
     ];
 
     public static Fonctionnalite? Trouver(string code) => Catalogue.FirstOrDefault(f => f.Code == code);

@@ -31,7 +31,8 @@ const ECRANS: Record<string, string> = {
   // Ventes directes, achats et stock : chaque écran porte le nom de sa fonctionnalité.
   ...Object.fromEntries(["articles", "prix_achat", "groupes", "devis", "livraisons", "factures", "fournisseurs", "achats", "receptions", "paiements_fournisseurs", "stock"]
     .map((c) => [`negoce_${c}`, `negoce_${c}`])),
-  production_declarations: "production_declarations", production_lignes: "production_lignes",
+  production_declarations: "production_declarations", production_lignes: "production_lignes", production_essais: "production_essais",
+  production_types_essais: "production_types_essais",
 };
 
 /** Niveaux par écran déduits des fonctionnalités : la lecture dès la consultation, l'écriture dès l'ajout et la modification. */

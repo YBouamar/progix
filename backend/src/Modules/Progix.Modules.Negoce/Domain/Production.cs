@@ -77,3 +77,88 @@ public static class Production
             })
             .OrderBy(t => t.Designation).ThenBy(t => t.Annee).ThenBy(t => t.Mois).ToList();
 }
+
+/// <summary>
+/// Type d'essai du laboratoire, réglable dans la configuration (lot 3, étape 2) : unité, âge habituel, bornes de conformité facultatives
+/// et catégories d'articles concernées (aucune : toutes). Sans borne, le laboratoire dit lui-même si le résultat est conforme.
+/// </summary>
+public class TypeEssai : Entity
+{
+    public string Nom { get; set; } = "";
+    public string? Unite { get; set; }
+    public int? AgeJours { get; set; }
+    public decimal? Minimum { get; set; }
+    public decimal? Maximum { get; set; }
+    public List<Guid> CategorieIds { get; set; } = [];
+    public int Ordre { get; set; }
+    public bool Actif { get; set; } = true;
+}
+
+/// <summary>Essai du laboratoire sur un lot : il garde le type, l'unité et les bornes du moment. Il s'annule avec un motif.</summary>
+public class EssaiLot : Entity
+{
+    public Guid DeclarationId { get; set; }
+    public Guid TypeEssaiId { get; set; }
+    public string TypeNom { get; set; } = "";
+    public string? Unite { get; set; }
+    public decimal? Minimum { get; set; }
+    public decimal? Maximum { get; set; }
+    public DateOnly DateEssai { get; set; }
+    public int AgeJours { get; set; }
+    public decimal? Valeur { get; set; }
+    public bool Conforme { get; set; }
+    public string? Notes { get; set; }
+    public string Par { get; set; } = "";
+    public bool Annule { get; set; }
+    public string? MotifAnnulation { get; set; }
+    public string? AnnulePar { get; set; }
+    public DateTime? AnnuleLe { get; set; }
+}
+
+/// <summary>Règles des essais du laboratoire, testables sans base.</summary>
+public static class Essais
+{
+    public const string SansEssai = "sans_essai", Conforme = "conforme", NonConforme = "non_conforme";
+
+    public static string LabelStatut(string statut) => statut switch { Conforme => "Conforme", NonConforme => "Non conforme", _ => "Sans essai" };
+
+    public static bool AvecBornes(TypeEssai t) => t.Minimum is not null || t.Maximum is not null;
+
+    /// <summary>
+    /// Conformité d'un résultat : avec des bornes, la valeur est obligatoire et la conformité se calcule ; sans borne, le laboratoire la saisit.
+    /// Renvoie le motif de refus, ou la conformité.
+    /// </summary>
+    public static (bool? Conforme, string? Refus) Evaluer(TypeEssai type, decimal? valeur, bool? conformeSaisi)
+    {
+        if (AvecBornes(type))
+        {
+            if (valeur is not { } v) return (null, $"La valeur mesurée de « {type.Nom} » est obligatoire.");
+            return ((type.Minimum is null || v >= type.Minimum) && (type.Maximum is null || v <= type.Maximum), null);
+        }
+        return conformeSaisi is { } c ? (c, null) : (null, $"Indiquez si le résultat de « {type.Nom} » est conforme.");
+    }
+
+    /// <summary>Le type s'applique à l'article si aucune catégorie n'est fixée, ou si l'article est d'une de ses catégories.</summary>
+    public static bool SAppliqueA(TypeEssai type, Guid categorieArticle) => type.CategorieIds.Count == 0 || type.CategorieIds.Contains(categorieArticle);
+
+    /// <summary>Statut d'un lot : non conforme dès qu'un essai actif l'est, conforme s'il a des essais actifs tous conformes.</summary>
+    public static string Statut(IEnumerable<EssaiLot> essais)
+    {
+        var actifs = essais.Where(e => !e.Annule).ToList();
+        return actifs.Count == 0 ? SansEssai : actifs.Any(e => !e.Conforme) ? NonConforme : Conforme;
+    }
+
+    /// <summary>
+    /// Liste de départ (inventée le 2026-12-12 faute de liste de l'usine, à ajuster dans la configuration) : bornes indicatives,
+    /// catégories d'articles concernées par leur libellé.
+    /// </summary>
+    public static readonly (string Nom, string? Unite, int? Age, decimal? Min, decimal? Max, string[] Categories)[] Depart =
+    [
+        ("Compression sur éprouvette à 7 jours", "MPa", 7, 25m, null, []),
+        ("Compression sur éprouvette à 28 jours", "MPa", 28, 35m, null, []),
+        ("Charge de rupture en flexion", "kN", 28, 2.5m, null, ["Hourdis", "Poutrelles"]),
+        ("Écart de longueur", "mm", 0, -5m, 5m, ["Poutrelles"]),
+        ("Absorption d'eau", "%", 28, null, 10m, ["Hourdis", "Agglos"]),
+        ("Aspect visuel (fissures, épaufrures)", null, 0, null, null, []),
+    ];
+}

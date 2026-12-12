@@ -21,7 +21,7 @@ Lancer `/handoff` : réécrit PROGRESS.md, met à jour NEXT_STEPS.md et DECISION
 
 ## Stack réellement en place
 
-- **Backend** : ASP.NET Core 8 (C#, `net8.0`), monolithe modulaire. Hôte `backend/src/Progix.Api`, noyau `backend/src/Progix.SharedKernel`, modules `backend/src/Modules/Progix.Modules.*` (Identity, Partenaires, Projets, Devis, Fichiers, Facturation).
+- **Backend** : ASP.NET Core 8 (C#, `net8.0`), monolithe modulaire. Hôte `backend/src/Progix.Api`, noyau `backend/src/Progix.SharedKernel`, modules `backend/src/Modules/Progix.Modules.*` (Identity, Partenaires, Projets, Devis, Fichiers, Facturation, Negoce).
 - **Données** : PostgreSQL 16, EF Core 8 (Npgsql). Un DbContext et un schéma par module. Migrations appliquées au démarrage de l'API.
 - **Frontend** : Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, composants maison de style shadcn/ui (Radix, cva, `web/src/components/ui/`). PWA lecture seule hors ligne.
 - **Services** : Redis (enregistré, pas encore utilisé dans le code), MinIO (S3, bucket `progix`), Hangfire (purge des fichiers, envoi des courriels), Metabase (profil `analyse`, facultatif), MailKit (SMTP).
@@ -77,6 +77,7 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 - **Numérotation** : toujours côté serveur, par compteur en base, par entité et par an. Jamais côté client.
 - **Documents émis** (facture, avoir, BL, contrat, courrier, reçu) : ne se modifient ni ne se suppriment ; ils s'annulent avec un motif tracé.
 - **Frontend** : écrans dans `web/src/app/(app)/`, un fichier par onglet dans `projets/[id]/`. Menus par rôle dans `web/src/lib/nav.ts`. Appels API via `web/src/lib/api.ts`. Formats français via `web/src/lib/utils.ts` (`formatDH`, `formatDate`, `lireNombre`, `filtrerDecimal`).
+- **Droits** : l'API contrôle les fonctionnalités (`Droits.*`, `user.Peut(...)`, middleware `UseControleDroits`), réglées par fonction dans « Fonctions et droits » ; `Roles.*` ne sert plus qu'aux fonctions d'origine. Un compte peut être limité à une société (claim `entite`) : utiliser `FiltreEntite`, `VoitEntite` et `RefusEntite` pour tout nouvel accès à une pièce.
 - **Commentaires** : brefs, en français, expliquant la règle métier (style `/// <summary>` côté C#).
 
 ## Répartition des modèles (règle de Yassine, 2026-12-12, valable pour tout le projet)

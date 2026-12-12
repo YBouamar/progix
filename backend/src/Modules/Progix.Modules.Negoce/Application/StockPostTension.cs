@@ -138,10 +138,14 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
             foreach (var g in c.Besoins.Where(b => b.Quantite > 0 && articles.ContainsKey(b.Code)).GroupBy(b => b.Code))
                 entrees[(c.Entite, g.Key)] = entrees.GetValueOrDefault((c.Entite, g.Key)) + Convertir(articles[g.Key], g.Sum(b => b.Quantite));
 
+        // Coût obligatoire (décidé le 2026-12-12) pour chaque article qui entre en stock : sans lui, la valeur du stock serait fausse.
+        var sansCout = entrees.Where(e => e.Value > 0 && !couts.ContainsKey(e.Key.Code)).Select(e => articles[e.Key.Code].Designation).Distinct().ToList();
+        if (sansCout.Count > 0) return $"Saisissez le coût unitaire de : {string.Join(", ", sansCout)}.";
+
         var date = DateOnly.FromDateTime(DateTime.UtcNow);
         foreach (var ((entite, code), quantite) in entrees.Where(e => e.Value > 0).OrderBy(e => e.Key.Entite))
         {
-            var (m, refus) = await stock.EnregistrerAsync(articles[code], entite, TypesMouvement.Entree, quantite, couts.TryGetValue(code, out var c) ? c : null, date,
+            var (m, refus) = await stock.EnregistrerAsync(articles[code], entite, TypesMouvement.Entree, quantite, couts[code], date,
                 "Reprise du stock de la logistique", par, PieceReprise, null, "Reprise de l'ancien stock", ct);
             if (m is null) return $"{articles[code].Designation} : {refus}";
         }

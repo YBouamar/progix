@@ -425,6 +425,9 @@ function RepriseAncienStock({ onFaite }: { onFaite: () => void }) {
 
   // Un coût par article, commun aux deux entités, dans l'unité du stock : la tonne pour le toron.
   const articles = Array.from(new Map(reprise.entites.flatMap((e) => e.lignes).filter((l) => !l.supprime).map((l) => [l.code, l])).values());
+  // Coût obligatoire pour chaque article qui entre en stock : restant positif ou consommation de commandes envoyées, dans une entité au moins.
+  const entre = new Set(reprise.entites.flatMap((e) => e.lignes).filter((l) => !l.supprime && Math.max(l.restant, 0) + l.consomme > 0).map((l) => l.code));
+  const manquants = articles.filter((l) => entre.has(l.code) && !(couts[l.code] ?? "").trim());
   const uniteStock = (l: LigneReprise) => (l.code === "toron" ? "t" : l.unite);
 
   async function reprendre() {
@@ -446,7 +449,7 @@ function RepriseAncienStock({ onFaite }: { onFaite: () => void }) {
       <Button onClick={() => setOuverte(true)}>Préparer la reprise</Button>
       <Modal large open={ouverte} onOpenChange={(o) => !o && !envoi && setOuverte(false)} title="Reprise de l'ancien stock"
         description={`Une seule fois : chaque entité reçoit son restant, et la consommation des ${reprise.commandesEnvoyees} commande(s) déjà envoyée(s) leur est rattachée.`}
-        footer={<><Button variant="outline" disabled={envoi} onClick={() => setOuverte(false)}>Annuler</Button><Button disabled={envoi} onClick={reprendre}>Reprendre le stock</Button></>}>
+        footer={<><Button variant="outline" disabled={envoi} onClick={() => setOuverte(false)}>Annuler</Button><Button disabled={envoi || manquants.length > 0} onClick={reprendre}>Reprendre le stock</Button></>}>
         {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-3 py-2 text-[13px] text-rouge-texte">{erreur}</div>}
         {reprise.entites.map((e) => (
           <div key={e.entite} className="mb-4">
@@ -472,15 +475,16 @@ function RepriseAncienStock({ onFaite }: { onFaite: () => void }) {
           </div>
         ))}
         <div className="mb-1.5 text-[13px] font-semibold">Coût unitaire du stock repris (DH)</div>
-        <p className="mb-2 text-[12px] text-attenue">L&apos;ancien stock n&apos;avait pas de coût. Un coût laissé vide vaut 0 : la valeur du stock sera alors fausse jusqu&apos;à épuisement du stock repris.</p>
+        <p className="mb-2 text-[12px] text-attenue">L&apos;ancien stock n&apos;avait pas de coût : saisissez celui de chaque article qui entre en stock (0 accepté s&apos;il est voulu).</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {articles.map((l) => (
             <label key={l.code} className="flex items-center gap-2 text-[13px]">
-              <span className="flex-1">{l.article} <span className="text-attenue">(DH / {uniteStock(l)})</span></span>
+              <span className="flex-1">{l.article} <span className="text-attenue">(DH / {uniteStock(l)})</span>{entre.has(l.code) && <span className="text-rouge-texte"> *</span>}</span>
               <Input className="h-9 w-28" inputMode="decimal" aria-label={`Coût unitaire, ${l.article}`} value={couts[l.code] ?? ""} onChange={(ev) => setCouts({ ...couts, [l.code]: filtrerDecimal(ev.target.value) })} />
             </label>
           ))}
         </div>
+        {manquants.length > 0 && <p className="mt-2 text-[12px] text-secondaire">Coûts à saisir : {manquants.map((l) => l.article).join(", ")}.</p>}
       </Modal>
     </div>
   );

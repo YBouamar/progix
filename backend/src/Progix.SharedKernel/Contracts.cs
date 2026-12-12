@@ -445,7 +445,7 @@ public interface IStockPostTension
 
     /// <summary>
     /// Reprise de l'ancien stock de la logistique (décidée le 2026-12-12), une seule fois, tout ou rien. Pour chaque entité et chaque article,
-    /// une entrée égale au restant (ramené à zéro s'il était négatif) plus la consommation des commandes déjà envoyées, au coût saisi ;
+    /// une entrée égale au restant (ramené à zéro s'il était négatif) plus la consommation des commandes déjà envoyées, au coût saisi (obligatoire) ;
     /// puis la consommation de chacune de ces commandes, rattachée à elle. Le stock net égale le restant, et les corrections futures
     /// d'une commande ne font bouger que leur écart. Renvoie le message de refus, ou rien si la reprise est faite.
     /// </summary>

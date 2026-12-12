@@ -16,7 +16,7 @@ public class NegoceModule : IModule
     public string Name => "Négoce";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<DroitsNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>()
+        services.AddScoped<DroitsNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<IStockPostTension, StockPostTension>()
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
             .AddScoped<IContexteFichiers, FichiersFactureFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementClient>()
             .AddDbContext<NegoceDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
@@ -47,7 +47,10 @@ public class NegoceModule : IModule
     }
 }
 
-/// <summary>Données de départ : unités et catégories usuelles, et le toron T15,7 (stocké en tonnes, 1,18 kg le mètre). Posées une seule fois.</summary>
+/// <summary>
+/// Données de départ : unités et catégories usuelles, le toron T15,7 (stocké en tonnes, 1,18 kg le mètre), et la gaine et l'ancrage de chaque
+/// système. Unités, catégories et toron sont posés une seule fois ; chaque article de post-tension est créé s'il n'a jamais existé.
+/// </summary>
 public static class DonneesDeReference
 {
     public static readonly (string Libelle, string Symbole)[] Unites =
@@ -74,5 +77,35 @@ public static class DonneesDeReference
             db.Articles.Add(new Article { Code = "TOR-T15.7", Designation = "Toron T15,7", CategorieId = categorie.Id, UniteId = tonne.Id, Origine = OriginesArticle.Achete, KgParMetre = 1.18m });
             await db.SaveChangesAsync(ct);
         }
+        await ArticlesPostTensionAsync(db, ct);
+    }
+
+    /// <summary>Articles consommés par les commandes usine : toron, gaine et ancrage de chaque système. Un article désactivé n'est pas recréé.</summary>
+    public static async Task ArticlesPostTensionAsync(NegoceDbContext db, CancellationToken ct)
+    {
+        var existants = await db.Articles.Where(a => a.CodeLogistique != null).Select(a => a.CodeLogistique!).ToListAsync(ct);
+        var toron = await db.Articles.FirstOrDefaultAsync(a => a.Code == "TOR-T15.7", ct);
+        if (!existants.Contains(StockPostTension.Toron) && toron is { CodeLogistique: null })
+        {
+            toron.CodeLogistique = StockPostTension.Toron;
+            existants.Add(StockPostTension.Toron);
+        }
+        var categorie = await db.Categories.FirstOrDefaultAsync(c => c.Libelle == "Post-tension", ct);
+        var metre = await db.Unites.FirstOrDefaultAsync(u => u.Symbole == "m", ct);
+        var piece = await db.Unites.FirstOrDefaultAsync(u => u.Symbole == "u", ct);
+        if (categorie is null || metre is null || piece is null) { await db.SaveChangesAsync(ct); return; }
+        var codes = await db.Articles.Select(a => a.Code).ToListAsync(ct);
+        foreach (var t in SystemesAncrage.Torons)
+            foreach (var (prefixe, nom, unite) in new[] { ("gaine", "Gaine", metre), ("ancrage", "Ancrage", piece) })
+            {
+                var codeLogistique = $"{prefixe}:{t}";
+                var code = $"{nom[..3].ToUpperInvariant()}-S{t}";
+                if (existants.Contains(codeLogistique) || codes.Contains(code)) continue;
+                db.Articles.Add(new Article
+                {
+                    Code = code, Designation = $"{nom} S{t}", CategorieId = categorie.Id, UniteId = unite.Id, Origine = OriginesArticle.Achete, CodeLogistique = codeLogistique,
+                });
+            }
+        await db.SaveChangesAsync(ct);
     }
 }

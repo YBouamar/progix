@@ -101,3 +101,33 @@ public static class Valorisation
         }
     }
 }
+
+/// <summary>
+/// Consommation d'une commande usine (pièce « commande usine ») : ce qui doit encore sortir du stock, ou y revenir, pour que la commande
+/// ait consommé exactement ses besoins dans l'entité de son projet.
+/// </summary>
+public static class ConsommationCommande
+{
+    public const string Piece = "commande_usine";
+
+    /// <summary>Écart en dessous duquel rien ne s'enregistre (précision des quantités en base).</summary>
+    public const decimal Precision = 0.0001m;
+
+    /// <summary>Écart pour un article dans une entité : positif, la quantité à sortir ; négatif, la quantité à remettre au stock.</summary>
+    public record Ecart(string Entite, Guid ArticleId, decimal Quantite);
+
+    /// <summary>
+    /// Écarts entre ce que la commande a déjà consommé (par entité et article, en quantités positives) et ce qu'elle doit consommer
+    /// dans <paramref name="entite"/>. Ce qui a été consommé dans une autre entité y revient en entier.
+    /// </summary>
+    public static IReadOnlyList<Ecart> Ecarts(IEnumerable<(string Entite, Guid ArticleId, decimal Quantite)> dejaConsomme, string entite, IReadOnlyDictionary<Guid, decimal> voulu)
+    {
+        var avant = dejaConsomme.GroupBy(x => (x.Entite, x.ArticleId)).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantite));
+        var cles = avant.Keys.Concat(voulu.Keys.Select(a => (Entite: entite, ArticleId: a))).Distinct();
+        return cles
+            .Select(k => new Ecart(k.Entite, k.ArticleId, (k.Entite == entite ? voulu.GetValueOrDefault(k.ArticleId) : 0) - avant.GetValueOrDefault(k)))
+            .Where(e => Math.Abs(e.Quantite) >= Precision)
+            .OrderBy(e => e.Quantite > 0).ThenBy(e => e.Entite)
+            .ToList();
+    }
+}

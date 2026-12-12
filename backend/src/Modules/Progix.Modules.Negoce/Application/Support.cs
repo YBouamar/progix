@@ -135,7 +135,7 @@ public class GestionStock(NegoceDbContext db)
 
 /// <summary>
 /// Protège le stock des saisies simultanées : si un autre enregistrement a touché le même article entre la lecture et l'écriture,
-/// la base refuse (verrou optimiste sur l'article) et l'utilisateur recommence avec le stock à jour.
+/// la base refuse (verrou optimiste sur le stock de l'article dans l'entité) et l'utilisateur recommence avec le stock à jour.
 /// </summary>
 public class ConcurrenceFilter : IEndpointFilter
 {

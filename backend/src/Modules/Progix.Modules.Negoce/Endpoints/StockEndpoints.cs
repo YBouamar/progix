@@ -71,7 +71,7 @@ public static class StockEndpoints
             {
                 id = x.m.Id, articleId = x.m.ArticleId, entite = x.m.Entite, code = x.Code, designation = x.Designation, type = x.m.Type, quantite = x.m.Quantite,
                 coutUnitaire = voitCouts ? x.m.CoutUnitaire : (decimal?)null, date = x.m.Date, motif = x.m.Motif, pieceType = x.m.PieceType, pieceId = x.m.PieceId,
-                piece = x.m.PieceNumero, par = x.m.Par,
+                piece = x.m.PieceType == ConsommationCommande.Piece ? $"Commande usine {x.m.PieceNumero}" : x.m.PieceNumero, par = x.m.Par,
             }));
         });
 

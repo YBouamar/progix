@@ -40,6 +40,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("CodeLogistique")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -69,6 +73,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("CodeLogistique")
+                        .IsUnique()
+                        .HasFilter("\"CodeLogistique\" IS NOT NULL");
 
                     b.HasIndex("UniteId");
 

@@ -56,6 +56,8 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.Property(x => x.Designation).HasMaxLength(200);
             b.Property(x => x.Origine).HasMaxLength(10);
             b.HasIndex(x => x.Code).IsUnique();
+            b.Property(x => x.CodeLogistique).HasMaxLength(60);
+            b.HasIndex(x => x.CodeLogistique).IsUnique().HasFilter("\"CodeLogistique\" IS NOT NULL");
             b.HasOne(x => x.Categorie).WithMany().HasForeignKey(x => x.CategorieId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(x => x.Unite).WithMany().HasForeignKey(x => x.UniteId).OnDelete(DeleteBehavior.Restrict);
         });

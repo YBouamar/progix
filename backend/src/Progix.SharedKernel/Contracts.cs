@@ -411,3 +411,23 @@ public record DocumentVentePdf(string Type, string Numero, string Entite, DateOn
     string? Notes, bool Annule, string? MotifAnnulation, string SignePar, DateTime SigneLe);
 
 public record LigneVentePdf(string Code, string Designation, string Unite, decimal Quantite, decimal PrixUnitaire, decimal MontantHt);
+
+/// <summary>
+/// Besoin de stock d'une commande usine, désigné par son code de la logistique : « toron » (en mètres de toron), « gaine:4 » (en mètres),
+/// « ancrage:4 » (à l'unité), « accessoire:identifiant » (dans l'unité de l'accessoire). Libellé et unité servent à créer l'article s'il manque.
+/// </summary>
+public record BesoinStock(string Code, decimal Quantite, string? Libelle = null, string? Unite = null);
+
+/// <summary>
+/// Stock unique tenu par le négoce, consommé par les commandes usine de la post-tension (décidé le 2026-12-12 : les tendons dans le stock).
+/// </summary>
+public interface IStockPostTension
+{
+    /// <summary>
+    /// Fixe la consommation d'une commande usine : le stock de <paramref name="entite"/> doit avoir fourni exactement <paramref name="besoins"/>.
+    /// Les écarts avec ce qui est déjà sorti pour cette commande s'enregistrent (sortie si la commande consomme plus, retour au stock sinon,
+    /// y compris d'une autre entité si le projet a changé d'entité). Une hausse que le stock ne couvre pas est refusée en entier : la réponse est
+    /// alors le message de refus, qui nomme chaque article manquant. Une liste vide remet au stock tout ce que la commande avait consommé.
+    /// </summary>
+    Task<string?> ConsommerAsync(string entite, Guid commandeId, string reference, IReadOnlyList<BesoinStock> besoins, string motif, string par, CancellationToken ct = default);
+}

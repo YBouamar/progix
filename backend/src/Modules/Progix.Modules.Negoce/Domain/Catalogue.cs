@@ -39,6 +39,12 @@ public class Article : Entity
 
     /// <summary>Poids d'un mètre, en kilogrammes, pour un article stocké en tonnes et mesuré en mètres (toron T15,7 : 1,18).</summary>
     public decimal? KgParMetre { get; set; }
+
+    /// <summary>
+    /// Article de la post-tension consommé par les commandes usine : « toron », « gaine:4 », « ancrage:4 » ou « accessoire:identifiant ».
+    /// Vide pour les autres articles.
+    /// </summary>
+    public string? CodeLogistique { get; set; }
     public bool Actif { get; set; } = true;
 }
 

@@ -18,6 +18,7 @@ import { DepensesProjet } from "../projets/[id]/depenses";
 import { useActualisation } from "@/lib/temps-reel";
 import { ChoixVue, useVue } from "@/components/colonnes";
 import { ParChantier } from "./par-chantier";
+import { ZonesAPoser } from "./zones-a-poser";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
@@ -91,6 +92,7 @@ function Chantier() {
 
   return (
     <div>
+      <ZonesAPoser />
       <div className="bande mb-4 flex flex-wrap gap-2">
         {onglets.map((o) => (
           <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => filtre(o.etat, setEtat)}

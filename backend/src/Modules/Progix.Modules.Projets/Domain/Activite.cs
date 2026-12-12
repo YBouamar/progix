@@ -140,11 +140,23 @@ public static class SuiviActivite
         if (prochaine.Id != etape.Id) return $"Les étapes se font dans l'ordre : réalisez d'abord « {prochaine.Libelle} ».";
         if (!peut) return $"Votre fonction ne réalise pas l'étape « {etape.Libelle} ».";
         if (etape.Nature == NaturesEtape.Fabrication) return $"« {etape.Libelle} » se fait en rattachant des lots de production à la zone : elle est faite quand ils couvrent les quantités prévues.";
-        if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait par le bon de livraison (étape suivante du lot 4, pas encore disponible).";
-        if (etape.Nature == NaturesEtape.Pose) return $"« {etape.Libelle} » se fait par le procès-verbal de fin de pose du chef de chantier (étape suivante du lot 4, pas encore disponible).";
-        if (etape.DocumentExige is { } doc && documents == 0) return $"Déposez d'abord le document exigé : {doc}.";
+        if (etape.Nature == NaturesEtape.Livraison) return $"« {etape.Libelle} » se fait en émettant le bon de livraison de la zone (Logistique, Livraisons).";
+        if (DocumentExige(etape) is { } doc && documents == 0) return $"Déposez d'abord le document exigé : {doc}.";
         return null;
     }
+
+    public const string ProcesVerbalPose = "Procès-verbal de fin de pose";
+
+    /// <summary>Document à déposer avant de faire l'étape : celui réglé, et toujours un procès-verbal de fin de pose pour la pose (décidé le 2026-12-12).</summary>
+    public static string? DocumentExige(EtapeActivite etape) => etape.Nature == NaturesEtape.Pose ? etape.DocumentExige ?? ProcesVerbalPose : etape.DocumentExige;
+
+    /// <summary>
+    /// La pose se fait par le chef de chantier choisi (décidé le 2026-12-12) : un chef de chantier ou un chef de région nommé par l'étape doit suivre
+    /// le chantier du projet (affectation) ; le responsable des chantiers, le chef de projet et le directeur le peuvent toujours.
+    /// </summary>
+    public static bool PeutPoser(EtapeActivite etape, string? fonction, bool accesComplet, bool responsableChantiers, bool suitLeChantier) =>
+        PeutRealiser(etape, fonction, accesComplet) && (accesComplet || fonction == Roles.ChefProjet || responsableChantiers
+            || (fonction is not Roles.ChefChantier and not Roles.ChefRegion) || suitLeChantier);
 
     /// <summary>Étape à défaire : la dernière faite dans l'ordre des étapes actives ; les étapes se défont à rebours.</summary>
     public static EtapeActivite? Derniere(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>

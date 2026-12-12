@@ -9,6 +9,9 @@ public interface IPartenairesLookup
     Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, PartenaireFiche>> FichesAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
 
+    /// <summary>Fiche client d'une société du groupe (cession), ou null.</summary>
+    Task<PartenaireFiche?> FicheGroupeAsync(string entite, CancellationToken ct = default);
+
     /// <summary>Identité légale d'un client, pour les contrats et les factures.</summary>
     Task<PartenaireLegal?> LegalAsync(Guid id, CancellationToken ct = default);
 
@@ -538,4 +541,33 @@ public record RattachementLot(Guid ProjetId, string Zone, decimal Quantite);
 public interface ILotsRattaches
 {
     Task<IReadOnlyList<RattachementLot>> RattachementsAsync(Guid lotId, CancellationToken ct = default);
+}
+
+/// <summary>Quantité d'un article (unité de l'article).</summary>
+public record ArticleQuantite(Guid ArticleId, decimal Quantite);
+
+/// <summary>Zone d'un projet hors post-tension vue par le bon de livraison : livrable quand la livraison est son étape courante, avec les quantités de ses lots.</summary>
+public record ZoneALivrer(Guid DalleId, bool Livrable, string Etat, IReadOnlyList<ArticleQuantite> Articles);
+
+/// <summary>Suivi par zone des autres activités (module Projets), lu et mis à jour par le bon de livraison (lot 4, étape 5).</summary>
+public interface ISuiviZones
+{
+    /// <summary>Zones du projet et leur situation de livraison ; null pour un projet de post-tension.</summary>
+    Task<IReadOnlyList<ZoneALivrer>?> ZonesALivrerAsync(Guid projetId, CancellationToken ct = default);
+
+    /// <summary>Marque faite l'étape de livraison des zones portées par le bon.</summary>
+    Task MarquerLivreesAsync(Guid projetId, IReadOnlyCollection<Guid> dalles, string bonLivraison, string par, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Sortie du stock des lots livrés aux zones d'un projet (module Négoce) : du stock de l'usine (BECOMAR) ; pour un projet d'AFRICA PT, par une cession
+/// BECOMAR vers AFRICA PT créée automatiquement (commande et bon de livraison au prix de vente BECOMAR), puis la sortie du stock d'AFRICA PT.
+/// </summary>
+public interface ILivraisonLots
+{
+    /// <summary>Motif de refus avant numérotation (stock insuffisant, prix de cession absent), ou null.</summary>
+    Task<string?> VerifierAsync(string entiteProjet, IReadOnlyList<ArticleQuantite> articles, CancellationToken ct = default);
+
+    /// <summary>Enregistre les mouvements (et la cession) ; motif de refus, ou null.</summary>
+    Task<string?> LivrerAsync(ProjetResume projet, string bonLivraison, DateOnly date, IReadOnlyList<ArticleQuantite> articles, string par, CancellationToken ct = default);
 }

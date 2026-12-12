@@ -1,0 +1,98 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "@/lib/api";
+import { cn, formatDate } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet } from "@/components/ui/sheet";
+import { Documents } from "@/components/documents";
+
+type ZonePose = {
+  projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; surface: number;
+  etat: "en_attente" | "a_poser" | "posee"; attente: string | null; chefs: string[];
+  pose: { etapeZoneId: string | null; libelle: string; documentExige: string; faitPar: string | null; faitLe: string | null; remarque: string | null; documents: number; peutPoser: boolean };
+};
+const ETAT: Record<ZonePose["etat"], [string, "neutre" | "violet" | "vert"]> = { en_attente: ["En attente", "neutre"], a_poser: ["À poser", "violet"], posee: ["Posée", "vert"] };
+const surface = (n: number) => `${n.toLocaleString("fr-FR")} m²`;
+
+/**
+ * Zones des projets hors post-tension (dalles alvéolées, plancher réticulé, charpente béton) dont on suit le chantier : leur avancement et la pose,
+ * close par le procès-verbal de fin de pose. Rien d'autre du projet n'est montré au chef de chantier.
+ */
+export function ZonesAPoser() {
+  const [zones, setZones] = useState<ZonePose[] | null>(null);
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  const charger = useCallback(() => { api<ZonePose[]>("/chantier/zones").then(setZones).catch(() => setZones([])); }, []);
+  useEffect(() => { charger(); }, [charger]);
+  if (!zones || zones.length === 0) return null;
+  const zone = zones.find((z) => z.dalleId === ouverte) ?? null;
+  const aPoser = zones.filter((z) => z.etat === "a_poser").length;
+  return (
+    <section className="mb-6 rounded-xl border border-bordure bg-white">
+      <div className="border-b border-bordure px-4 py-3 md:px-5">
+        <h2 className="font-display text-[16px] font-bold">Zones des autres activités</h2>
+        <p className="text-[13px] text-secondaire">{aPoser} zone{aPoser > 1 ? "s" : ""} à poser. La pose se clôt par le procès-verbal de fin de pose.</p>
+      </div>
+      <ul className="divide-y divide-bordure">
+        {zones.map((z) => (
+          <li key={z.dalleId}>
+            <button type="button" onClick={() => setOuverte(z.dalleId)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className="flex-1 font-display font-bold text-marine md:flex-none">{z.reference}</span>
+                  <span className="md:hidden"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
+                </span>
+                <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.activite, z.emplacement, surface(z.surface)].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className="text-[13px] text-secondaire">{z.etat === "en_attente" ? `En attente : ${z.attente}` : z.etat === "posee" ? `Posée le ${formatDate(z.pose.faitLe!)}` : z.chefs.join(", ") || "Aucun chef de chantier"}</span>
+              <span className="hidden md:inline"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {zone && <PoseZone zone={zone} onFermer={() => setOuverte(null)} onChange={charger} />}
+    </section>
+  );
+}
+
+function PoseZone({ zone, onFermer, onChange }: { zone: ZonePose; onFermer: () => void; onChange: () => void }) {
+  const [remarque, setRemarque] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [occupe, setOccupe] = useState(false);
+  const p = zone.pose;
+  const poser = async () => {
+    setErreur(""); setOccupe(true);
+    try { await api(`/chantier/zones/${zone.dalleId}/poser`, { method: "POST", body: JSON.stringify({ remarque }) }); onChange(); onFermer(); }
+    catch (e) { setErreur(e instanceof ApiError ? e.message : "L'opération a échoué."); }
+    finally { setOccupe(false); }
+  };
+  return (
+    <Sheet open onOpenChange={(o) => !o && onFermer()} title={`Zone ${zone.reference}`}
+      description={[zone.projet, zone.ville, zone.activite, zone.emplacement, surface(zone.surface)].filter(Boolean).join(" · ")}
+      footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
+      {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      <div className="mb-4 flex items-center gap-2">
+        <Badge ton={ETAT[zone.etat][1]}>{ETAT[zone.etat][0]}</Badge>
+        <span className="text-[13px] text-secondaire">Chefs de chantier : {zone.chefs.join(", ") || "aucun"}</span>
+      </div>
+      {zone.etat === "en_attente" && <p className="text-secondaire">La pose s&apos;ouvre une fois « {zone.attente} » faite.</p>}
+      {zone.etat === "posee" && (
+        <p className="mb-4 text-[14px]">{p.libelle} faite le {formatDate(p.faitLe!)} par {p.faitPar}{p.remarque ? ` · ${p.remarque}` : ""}.</p>
+      )}
+      {p.etapeZoneId && zone.etat !== "en_attente" && (
+        <Documents contexte="etape_zone" cibleId={p.etapeZoneId} titre={p.documentExige} compact lectureSeule={!p.peutPoser} onChange={onChange}
+          aide={p.peutPoser ? "Déposez le procès-verbal signé avant de clore la pose." : undefined} />
+      )}
+      {p.peutPoser && (
+        <div className={cn("mt-4 flex flex-wrap gap-2")}>
+          <Input className="max-w-sm" placeholder="Remarque (facultative)" aria-label="Remarque" value={remarque} onChange={(e) => setRemarque(e.target.value)} />
+          <Button disabled={occupe || p.documents === 0} onClick={poser}>Clore la pose</Button>
+        </div>
+      )}
+      {zone.etat === "a_poser" && !p.peutPoser && !zone.bloque && <p className="mt-3 text-[13px] text-attenue">La pose est réalisée par un chef de chantier qui suit ce chantier.</p>}
+      {zone.bloque && <p className="mt-3 text-[13px] text-attenue">Projet bloqué : le suivi est suspendu.</p>}
+    </Sheet>
+  );
+}

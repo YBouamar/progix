@@ -36,7 +36,7 @@ public static class ChantierEndpoints
             var chefs = db.Affectations.AsNoTracking().Where(a => a.Fonction == Fonctions.ChefChantier && a.Fin == null);
             var query = from d in db.Dalles.AsNoTracking()
                         join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
-                        where !p.Supprime
+                        where !p.Supprime && p.Activite == Domain.Activites.PostTension
                         select new { d, p, Chefs = chefs.Count(a => a.ProjetId == p.Id) };
             if (!responsable) { var visibles = PerimetreChantier.Projets(db, moi); query = query.Where(x => visibles.Contains(x.p.Id)); }
             if (!string.IsNullOrWhiteSpace(q))

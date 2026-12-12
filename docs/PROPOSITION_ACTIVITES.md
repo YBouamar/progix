@@ -96,5 +96,5 @@ Une étape déjà franchie par une zone ne se supprime pas : elle se désactive.
 2. **Suivi générique par zone** (codée le 2026-12-12) : onglet « Suivi » des autres activités, réalisation des étapes simples (fonctions, document exigé, ordre, déverrouillage).
 3. **Devis des autres activités** (codée le 2026-12-12) : lignes par zone sans les champs de la post-tension, prix au m² saisi librement par zone.
 4. **Fabrication** (codée le 2026-12-12) : articles liés à l'activité, rattachement des lots à la zone, étape « fabrication » faite automatiquement.
-5. **Livraison et pose** : bon de livraison ouvert par l'étape « livraison », sortie du stock et cession automatique si le projet est porté par AFRICA PT ; pose par le chef de chantier choisi, avec procès-verbal de fin de pose ; puis contrat et facturation comme en post-tension.
+5. **Livraison et pose** (codée le 2026-12-12) : bon de livraison ouvert par l'étape « livraison », sortie du stock et cession automatique si le projet est porté par AFRICA PT ; pose par le chef de chantier choisi, avec procès-verbal de fin de pose ; puis contrat et facturation comme en post-tension.
 

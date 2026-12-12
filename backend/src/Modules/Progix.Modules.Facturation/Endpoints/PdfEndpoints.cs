@@ -19,7 +19,7 @@ public static class PdfEndpoints
     {
         var g = app.MapGroup("/api").WithTags("Documents PDF").RequireAuthorization();
 
-        g.MapGet("/factures/{id:guid}/pdf", async (Guid id, FacturationDbContext db, IConfiguration config) =>
+        g.MapGet("/factures/{id:guid}/pdf", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IConfiguration config) =>
         {
             var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (f is null) return Results.NotFound();
@@ -29,7 +29,9 @@ public static class PdfEndpoints
             var dalles = f.Lignes.Where(l => l.DalleId != null).Select(l => l.DalleId!.Value).ToList();
             var livraisons = dalles.Count == 0 ? [] : await db.BonsLivraison.AsNoTracking().Where(b => b.Lignes.Any(l => dalles.Contains(l.DalleId))).Select(b => b.DateLivraison).ToListAsync();
             if (f.Jeton is null) return NonSigne();
-            return Results.File(DocumentsPdf.Facture(f, e, livraisons, Lien(config, f.Jeton)), "application/pdf", $"{f.Numero}.pdf");
+            // Projet d'une autre activité : la désignation des lignes reprend l'activité (lot 4).
+            var activite = f.ProjetId is { } pid && await projets.ProjetAsync(pid) is { HorsPostTension: true } pr ? pr.ActiviteLibelle ?? "Zone" : null;
+            return Results.File(DocumentsPdf.Facture(f, e, livraisons, Lien(config, f.Jeton), activite), "application/pdf", $"{f.Numero}.pdf");
         });
 
         // Reçu de paiement ou de remboursement : imprimable par les rôles qui voient les chiffres financiers.

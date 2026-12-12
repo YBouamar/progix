@@ -39,6 +39,8 @@ public static class SuiviActiviteEndpoints
             var besoins = await db.BesoinsZone.AsNoTracking().Where(b => dalleIds.Contains(b.DalleId)).ToListAsync();
             var lots = await db.LotsZone.AsNoTracking().Where(l => dalleIds.Contains(l.DalleId)).OrderBy(l => l.CreatedAt).ToListAsync();
             var fab = etapes.FirstOrDefault(e => e.Nature == NaturesEtape.Fabrication);
+            var pose = etapes.FirstOrDefault(e => e.Nature == NaturesEtape.Pose);
+            var peutPoser = pose is not null && await PeutPoserAsync(db, pose, p.Id, user);
             var gereFab = fab is not null && !p.Supprime && SuiviActivite.PeutRealiser(fab, fonction, user.AAccesComplet());
             var zones = new List<object>();
             foreach (var d in dalles)
@@ -52,8 +54,9 @@ public static class SuiviActiviteEndpoints
                     detail.Add(new
                     {
                         etapeZoneId = l.Id, etapeId = e.Id, fait = l.Fait, faitPar = l.FaitPar, faitLe = l.FaitLe, remarque = l.Remarque,
-                        documents = e.DocumentExige is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, l.Id),
-                        courante = prochaine?.Id == e.Id, peutRealiser = prochaine?.Id == e.Id && !p.Supprime && SuiviActivite.PeutRealiser(e, fonction, user.AAccesComplet()),
+                        documents = SuiviActivite.DocumentExige(e) is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, l.Id),
+                        courante = prochaine?.Id == e.Id, peutRealiser = prochaine?.Id == e.Id && !p.Supprime
+                            && (e.Nature == NaturesEtape.Pose ? peutPoser : SuiviActivite.PeutRealiser(e, fonction, user.AAccesComplet())),
                     });
                 }
                 // Fabrication : quantités prévues par article et lots rattachés ; ce que la personne peut y faire.
@@ -80,7 +83,7 @@ public static class SuiviActiviteEndpoints
             return Results.Ok(new
             {
                 activite = new { code = activite.Code, libelle = activite.Libelle },
-                etapes = etapes.Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, documentExige = e.DocumentExige, fonctions = e.Fonctions.Select(f => noms.GetValueOrDefault(f, f)) }),
+                etapes = etapes.Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, documentExige = SuiviActivite.DocumentExige(e), fonctions = e.Fonctions.Select(f => noms.GetValueOrDefault(f, f)) }),
                 zones, peutDefaire = !p.Supprime && user.Peut(Droits.EtapeDeverrouillage),
                 articles = fab is null ? [] : (await production.ArticlesProduitsAsync()).Where(a => activite.ArticleIds.Contains(a.Id))
                     .Select(a => new { id = a.Id, code = a.Code, designation = a.Designation, unite = a.Unite }).ToList<object>(),
@@ -177,8 +180,8 @@ public static class SuiviActiviteEndpoints
             if (refusCtx is not null) return refusCtx;
             var etape = etapes.First(e => e.Id == ez!.EtapeActiviteId);
             var faites = await FaitesAsync(db, ez!.DalleId);
-            var documents = etape.DocumentExige is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, ez.Id);
-            var peut = SuiviActivite.PeutRealiser(etape, user.FindFirstValue(ClaimTypes.Role), user.AAccesComplet());
+            var documents = SuiviActivite.DocumentExige(etape) is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, ez.Id);
+            var peut = etape.Nature == NaturesEtape.Pose ? await PeutPoserAsync(db, etape, p!.Id, user) : SuiviActivite.PeutRealiser(etape, user.FindFirstValue(ClaimTypes.Role), user.AAccesComplet());
             if (SuiviActivite.Refus(etape, SuiviActivite.Prochaine(etapes, faites), peut, documents) is { } refus) return ProjetsEndpoints.Conflit(refus);
             ez.FaitLe = DateTime.UtcNow; ez.FaitPar = user.UserName(); ez.Remarque = string.IsNullOrWhiteSpace(input.Remarque) ? null : input.Remarque.Trim();
             ez.UpdatedAt = DateTime.UtcNow;
@@ -198,7 +201,7 @@ public static class SuiviActiviteEndpoints
             if (SuiviActivite.Derniere(etapes, await FaitesAsync(db, ez!.DalleId)) is not { } derniere || derniere.Id != etape.Id)
                 return ProjetsEndpoints.Conflit("Seule la dernière étape faite de la zone se défait.");
             if (etape.Nature == NaturesEtape.Fabrication) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » se défait en retirant un lot de la zone.");
-            if (etape.Nature != NaturesEtape.Simple) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » ne se défait pas ici.");
+            if (etape.Nature is not NaturesEtape.Simple and not NaturesEtape.Pose) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » ne se défait pas ici.");
             var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId);
             db.Remarques.Add(new Remarque
             {
@@ -249,6 +252,11 @@ public static class SuiviActiviteEndpoints
         ez.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
     }
+
+    /// <summary>Pose : la fonction réalise l'étape et, pour un chef de chantier ou de région, suit le chantier du projet.</summary>
+    internal static async Task<bool> PeutPoserAsync(ProjetsDbContext db, EtapeActivite etape, Guid projetId, ClaimsPrincipal user) =>
+        SuiviActivite.PeutPoser(etape, user.FindFirstValue(ClaimTypes.Role), user.AAccesComplet(), user.Peut(Droits.ChantierAffectation),
+            await PerimetreChantier.Projets(db, user.UserId()).AnyAsync(x => x == projetId));
 
     private record ContexteFabrication(Projet? Projet, Activite? Activite, List<EtapeActivite> Etapes, EtapeActivite? Fab, HashSet<Guid> Faites, IResult? Refus);
 

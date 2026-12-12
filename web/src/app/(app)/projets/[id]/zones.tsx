@@ -30,8 +30,8 @@ type Niveau = { valeur: number; label: string; actif: boolean };
 const message = (e: unknown, defaut = "L'opération a échoué.") => (e instanceof ApiError ? e.message : defaut);
 const NATURE: Record<string, string> = {
   fabrication: "Faite d'elle-même quand les lots conformes rattachés couvrent les quantités prévues.",
-  livraison: "Se fait par le bon de livraison (bientôt).",
-  pose: "Se fait par le procès-verbal de fin de pose du chef de chantier (bientôt).",
+  livraison: "Faite à l'émission du bon de livraison de la zone (Logistique, Livraisons).",
+  pose: "Close par le chef de chantier du projet (menu Chantier), après le dépôt du procès-verbal de fin de pose.",
 };
 
 /** Zones d'un projet hors post-tension et leur avancement dans les étapes de l'activité (lot 4 BECOMAR). */
@@ -170,13 +170,13 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
               {def.nature === "fabrication" && zone.fabrication && (
                 <EditeurFabrication projetId={projetId} zone={zone} articles={suivi.articles} lectureSeule={lectureSeule} onErreur={setErreur} onChange={onChange} />
               )}
-              {ez.courante && ez.peutRealiser && def.nature === "simple" && (
+              {ez.courante && ez.peutRealiser && (def.nature === "simple" || def.nature === "pose") && (
                 <div className="mt-3 flex flex-wrap gap-2 pl-10">
                   <Input className="max-w-sm" placeholder="Remarque (facultative)" value={remarque} onChange={(e) => setRemarque(e.target.value)} aria-label="Remarque" />
                   <Button disabled={!!def.documentExige && ez.documents === 0} onClick={() => faire(ez)}>Marquer « {def.libelle} » faite</Button>
                 </div>
               )}
-              {ez.fait && suivi.peutDefaire && derniere?.etapeId === def.id && def.nature === "simple" && (
+              {ez.fait && suivi.peutDefaire && derniere?.etapeId === def.id && (def.nature === "simple" || def.nature === "pose") && (
                 <div className="mt-2 pl-10">
                   <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => setDefaire({ ez, libelle: def.libelle })}>Défaire cette étape</Button>
                 </div>

@@ -14,6 +14,12 @@ public class PartenairesLookup(PartenairesDbContext db) : IPartenairesLookup
         return rows.ToDictionary(p => p.Id, p => p.NomAffiche);
     }
 
+    public async Task<PartenaireFiche?> FicheGroupeAsync(string entite, CancellationToken ct = default)
+    {
+        var id = await db.Partenaires.AsNoTracking().Where(p => p.EntiteGroupe == entite).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
+        return id is { } x ? (await FichesAsync([x], ct)).GetValueOrDefault(x) : null;
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PartenaireFiche>> FichesAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var liste = ids.Distinct().ToList();

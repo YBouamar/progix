@@ -45,7 +45,7 @@ public static class LivraisonsEndpoints
         });
 
         // Dalles d'un projet avec leur situation de livraison, pour préparer un bon.
-        g.MapGet("/dalles", async (Guid projetId, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires) =>
+        g.MapGet("/dalles", async (Guid projetId, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi) =>
         {
             var projet = await projets.ProjetAsync(projetId, avecDalles: true);
             if (projet is null) return Results.NotFound();
@@ -54,6 +54,8 @@ public static class LivraisonsEndpoints
                                  where b.ProjetId == projetId
                                  select new { l.DalleId, b.Numero }).ToDictionaryAsync(x => x.DalleId, x => x.Numero);
             var client = (await partenaires.NomsAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId, "");
+            // Autres activités : une zone se livre quand la livraison est son étape courante (lot 4, étape 5).
+            var zones = (await suivi.ZonesALivrerAsync(projetId))?.ToDictionary(z => z.DalleId);
             return Results.Ok(new
             {
                 projetId = projet.Id, code = projet.Code, libelle = projet.Libelle, entite = projet.Entite, client,
@@ -61,12 +63,13 @@ public static class LivraisonsEndpoints
                 dalles = projet.Dalles.Select(d =>
                 {
                     var bl = livrees.GetValueOrDefault(d.Id);
-                    var prete = d.EtapesFaites >= EtapeCommandeUsine;
+                    var zone = zones?.GetValueOrDefault(d.Id);
+                    var prete = zone?.Livrable ?? d.EtapesFaites >= EtapeCommandeUsine;
                     return new
                     {
                         id = d.Id, reference = d.Reference, emplacement = d.Emplacement, surface = d.Surface, surfaceCommande = d.SurfaceCommande,
                         livrable = bl is null && prete,
-                        etat = bl is not null ? $"Déjà livrée · {bl}" : prete ? "Commande préparée" : "Commande non préparée",
+                        etat = bl is not null ? $"Déjà livrée · {bl}" : zone is not null ? zone.Etat : prete ? "Commande préparée" : "Commande non préparée",
                     };
                 }),
             });
@@ -81,7 +84,7 @@ public static class LivraisonsEndpoints
             return Results.Ok(Dto(b, infos.GetValueOrDefault(b.ProjetId), noms));
         });
 
-        g.MapPost("/", async (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
+        g.MapPost("/", async (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
         {
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
             if (projet is null) return Results.NotFound();
@@ -90,8 +93,17 @@ public static class LivraisonsEndpoints
             if (ids.Count == 0) return Conflit("Sélectionnez au moins une dalle.");
             var dalles = projet.Dalles.Where(d => ids.Contains(d.Id)).ToList();
             if (dalles.Count != ids.Count) return Conflit("Une dalle sélectionnée n'appartient pas à ce projet.");
-            if (dalles.FirstOrDefault(d => d.EtapesFaites < EtapeCommandeUsine) is { } pasPrete)
+            var zones = (await suivi.ZonesALivrerAsync(projet.Id))?.ToDictionary(z => z.DalleId);
+            if (zones is not null)
+            {
+                if (dalles.FirstOrDefault(d => zones.GetValueOrDefault(d.Id)?.Livrable != true) is { } pasPrete)
+                    return Conflit($"La zone {pasPrete.Reference} n'est pas prête à livrer ({zones.GetValueOrDefault(pasPrete.Id)?.Etat}).");
+            }
+            else if (dalles.FirstOrDefault(d => d.EtapesFaites < EtapeCommandeUsine) is { } pasPrete)
                 return Conflit($"La commande usine de la dalle {pasPrete.Reference} n'est pas encore préparée.");
+            // Lots rattachés aux zones livrées : ils sortent du stock (cession automatique pour un projet d'AFRICA PT).
+            var articles = zones is null ? [] : dalles.SelectMany(d => zones[d.Id].Articles).ToList();
+            if (await stock.VerifierAsync(projet.Entite, articles) is { } refusStock) return Conflit(refusStock);
             if (await db.LignesLivraison.AnyAsync(l => ids.Contains(l.DalleId))) return Conflit("Une dalle sélectionnée figure déjà sur un bon de livraison.");
             // La surface livrée et facturée est celle de la dalle, même si les commandes usine en indiquent une autre (décision du 2026-11-22).
             decimal Livree(DalleResume d) => d.Surface;
@@ -104,9 +116,12 @@ public static class LivraisonsEndpoints
                 EmisPar = user.UserName(), Surface = dalles.Sum(Livree),
                 Lignes = dalles.Select((d, i) => new LigneLivraison { DalleId = d.Id, Ordre = i, Reference = d.Reference, Emplacement = d.Emplacement, Surface = Livree(d) }).ToList(),
             };
+            if (articles.Count > 0 && await stock.LivrerAsync(projet, b.Numero, input.DateLivraison, articles, user.UserName()) is { } refusSortie)
+                return Conflit(refusSortie);
             db.BonsLivraison.Add(b);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            if (zones is not null) await suivi.MarquerLivreesAsync(projet.Id, ids, b.Numero, user.UserName());
             var noms = await partenaires.NomsAsync([projet.ClientId]);
             return Results.Ok(Dto(b, projet, noms));
         });

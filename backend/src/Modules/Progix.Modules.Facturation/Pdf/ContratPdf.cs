@@ -85,16 +85,30 @@ public static class ContratPdf
         }
 
         Article("ARTICLE 1 : OBJET DU CONTRAT");
-        P("Les travaux faisant l'objet du présent contrat s'inscrivent dans le cadre de la réalisation des planchers en post-tension du projet de :");
+        // Autre activité (lot 4) : l'objet reprend l'activité ; les missions, charges et étapes propres à la post-tension ne figurent pas.
+        var pt = !p.HorsPostTension;
+        P(pt ? "Les travaux faisant l'objet du présent contrat s'inscrivent dans le cadre de la réalisation des planchers en post-tension du projet de :"
+            : $"Les travaux faisant l'objet du présent contrat ({p.ActiviteLibelle?.ToLowerInvariant() ?? "autre activité"}) s'inscrivent dans le cadre du projet de :");
         P($"« {p.Libelle.ToUpperInvariant()} »", true, "0.2cm", ParagraphAlignment.Center);
 
-        Article("ARTICLE 2 : MISSIONS ET LIMITES DE PRESTATION");
-        P("La mission et les limites de prestation confiées au Fournisseur consistent en :");
-        Puces(Missions);
-        P("Prestations à la charge du client :", true, "0.25cm");
-        Puces(ChargeClient);
+        var n = 2;
+        string Num() => $"ARTICLE {n++}";
+        if (pt)
+        {
+            Article($"{Num()} : MISSIONS ET LIMITES DE PRESTATION");
+            P("La mission et les limites de prestation confiées au Fournisseur consistent en :");
+            Puces(Missions);
+            P("Prestations à la charge du client :", true, "0.25cm");
+            Puces(ChargeClient);
+        }
 
-        Article("ARTICLE 3 : DÉLAIS DE RÉALISATION DES PRESTATIONS");
+        Article($"{Num()} : DÉLAIS DE RÉALISATION DES PRESTATIONS");
+        if (!pt)
+        {
+            P("Le « Fournisseur » définit les dates d'établissement des plans d'exécution, de fabrication, de livraison et de pose de chaque zone. Tout changement de plan par la maîtrise d'œuvre et/ou « Le Client » entraînera un changement des délais.");
+        }
+        else
+        {
         P("Le « Fournisseur » définit les dates d'établissement des plans d'exécution, de fourniture et de pose de chaque plancher. Le respect de ces dates est tributaire des éléments suivants :");
         Puces([
             "Validation par « Le Client » des plans de principe (incluant les réservations) par la maîtrise d'œuvre.",
@@ -102,16 +116,22 @@ public static class ContratPdf
             "Fourniture par le client des résultats de compression des éprouvettes conformes avant la mise en tension.",
         ]);
         P("Il est à noter que tout changement de plan par la maîtrise d'œuvre et/ou « Le Client » entraînera un changement des délais.");
+        }
 
-        Article("ARTICLE 4 : DÉROULEMENT DE LA PRESTATION ET VALIDATION");
+        Article($"{Num()} : DÉROULEMENT DE LA PRESTATION ET VALIDATION");
         P("L'approbation des plans de principe par la maîtrise d'œuvre est préalable à l'établissement des plans d'exécution par le « Fournisseur ». « Le Client » se chargera exclusivement de cette validation.");
         P("Le « Fournisseur » se chargera de la validation des plans d'exécution par le BCT.");
+        if (!pt) P("La fin de pose de chaque zone est sanctionnée par un procès-verbal de fin de pose.");
+        else
+        {
         P("À la mise en place des coffrages, ferraillages, câbles et ancrages, « Le Client » se charge d'aviser la maîtrise d'œuvre et le « Fournisseur » pour assister à la réception de chaque plancher. Cette réception sera sanctionnée par un PV qui sera signé conjointement par « Le Client », le « Fournisseur » et la maîtrise d'œuvre.");
         P("L'absence d'un des intervenants précités le jour des réceptions se traduit par un accord de la réception du plancher.");
+        }
 
-        Article("ARTICLE 5 : PRIX");
+        Article($"{Num()} : PRIX");
         P($"Le prix de ces prestations est défini selon le devis {devis.Numero}, version {devis.Version}, joint en annexe à ce contrat. Ce devis, comprenant plan de principe et conditions de l'offre, doit être signé et cacheté par « Le Client » pour faire effet de bon de commande.");
-        P("Le prix de chaque plancher est défini suivant les plans et charges (réservations, charges, etc.) transmis par « Le Client » au « Fournisseur ». Ces éléments sont récapitulés dans les plans de principe.");
+        P(pt ? "Le prix de chaque plancher est défini suivant les plans et charges (réservations, charges, etc.) transmis par « Le Client » au « Fournisseur ». Ces éléments sont récapitulés dans les plans de principe."
+            : "Le prix de chaque zone est défini suivant les plans et charges transmis par « Le Client » au « Fournisseur ». Ces éléments sont récapitulés dans les plans de principe.");
         P("Tout changement ou modification des plans de la maîtrise d'œuvre entraînera une modification des prix. Le « Fournisseur » transmettra un nouveau devis, y compris plan de principe, au client pour validation ; il fera partie intégrante de ce contrat.");
         P("En cas d'augmentation des prix de la matière première ou des charges sociales, le « Fournisseur » avisera « Le Client » et lui transmettra un nouveau devis pour approbation, qui fera partie intégrante de ce contrat.");
         if (devis.Echeances.Count > 0)
@@ -119,12 +139,14 @@ public static class ContratPdf
             P("Les modalités de paiement sont définies d'un commun accord entre « Le Client » et le « Fournisseur » :");
             Puces(devis.Echeances.Select(x => $"{x.Value:0.##} % : {x.Key}."));
         }
-        P("La facture de chaque plancher sera transmise au client à la mise en tension pour paiement selon les modalités objet d'un accord préalable.");
+        P(pt ? "La facture de chaque plancher sera transmise au client à la mise en tension pour paiement selon les modalités objet d'un accord préalable."
+            : "La facture de chaque zone sera établie à partir de son bon de livraison, pour paiement selon les modalités objet d'un accord préalable.");
 
-        Article("ARTICLE 6 : ARRÊT ET ABANDON");
-        P("En cas d'arrêt ou d'abandon du chantier par « Le Client », le « Fournisseur » sera payé pour les planchers exécutés en totalité, et à hauteur de 20 % (vingt pour cent) pour les planchers dont les plans d'exécution ont été établis.");
+        Article($"{Num()} : ARRÊT ET ABANDON");
+        P(pt ? "En cas d'arrêt ou d'abandon du chantier par « Le Client », le « Fournisseur » sera payé pour les planchers exécutés en totalité, et à hauteur de 20 % (vingt pour cent) pour les planchers dont les plans d'exécution ont été établis."
+            : "En cas d'arrêt ou d'abandon du chantier par « Le Client », le « Fournisseur » sera payé pour les zones exécutées en totalité, et à hauteur de 20 % (vingt pour cent) pour les zones dont les plans d'exécution ont été établis.");
 
-        Article("ARTICLE 7 : CONTESTATIONS ET LITIGES");
+        Article($"{Num()} : CONTESTATIONS ET LITIGES");
         P("« Le Client » et le « Fournisseur » s'engagent à régler à l'amiable les difficultés auxquelles pourraient donner lieu l'interprétation et l'exécution du présent contrat, quelle que soit la nature du différend. Si le conflit ne trouve pas de résolution complète, il sera porté devant le tribunal de commerce de Casablanca.");
 
         P($"Fait à {c.Lieu}, en double exemplaire, le {c.DateContrat:dd/MM/yyyy}.", true, "0.5cm");

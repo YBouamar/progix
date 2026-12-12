@@ -26,7 +26,7 @@ public static class DocumentsPdf
     private static string Nb(decimal v) => v.ToString("N2", Fr).Replace(' ', ' ').Replace(' ', ' ');
     internal static string Date(DateOnly d) => d.ToString("dd/MM/yyyy");
 
-    public static byte[] Facture(Facture f, ParametresEntite e, IReadOnlyList<DateOnly> livraisons, string lienVerification)
+    public static byte[] Facture(Facture f, ParametresEntite e, IReadOnlyList<DateOnly> livraisons, string lienVerification, string? activite = null)
     {
         var acompte = f.Type == TypesFacture.Acompte;
         var (doc, s) = Cadre(e, f.Numero);
@@ -46,7 +46,7 @@ public static class DocumentsPdf
             var i = l.DalleId is null ? -1 : l.Libelle.IndexOf(" · ", StringComparison.Ordinal);
             LigneTableau(t,
                 i > 0 ? l.Libelle[..i] : (++n).ToString("000"),
-                i > 0 ? $"Dalle en béton précontraint par post-tension, {l.Libelle[(i + 3)..]}" : l.Libelle,
+                i > 0 ? $"{activite ?? "Dalle en béton précontraint par post-tension"}, {l.Libelle[(i + 3)..]}" : l.Libelle,
                 l.Surface is null ? "1" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
         }
 
@@ -213,7 +213,7 @@ public static class DocumentsPdf
 
         var t = Tableau(s, [(4.2, "Réf.", false), (10.4, "Dalle livrée", false), (2.8, "Surface (m²)", true)]);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
-            LigneTableau(t, l.Reference, $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
+            LigneTableau(t, l.Reference, p.HorsPostTension ? $"{p.ActiviteLibelle ?? "Zone"}, {l.Emplacement}" : $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
         Totaux(s, [("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.Surface) + " m²");
 
         Signature(s, b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, "ce bon de livraison", "Reçu par le client : nom, date, cachet et signature");

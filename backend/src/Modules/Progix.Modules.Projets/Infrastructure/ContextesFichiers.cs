@@ -55,6 +55,21 @@ public class FichiersEtapeZone(ProjetsDbContext db) : IContexteFichiers
         var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId, ct);
         return await db.Projets.AnyAsync(p => p.Id == dalle.ProjetId && p.Supprime, ct) ? "Un projet supprimé est en lecture seule." : null;
     }
+
+    /// <summary>
+    /// Sans accès aux projets, seul le procès-verbal de fin de pose se dépose, par qui suit le chantier du projet (ou le responsable des chantiers) :
+    /// le chef de chantier ne touche qu'à ce qui le concerne.
+    /// </summary>
+    public async Task<string?> RefusPourAsync(ClaimsPrincipal user, Guid cibleId, string? categorie, CancellationToken ct = default)
+    {
+        if (await RefusAsync(cibleId, categorie, ct) is { } refus) return refus;
+        if (user.Peut(Droits.Projets, Droits.Modification) || user.AAccesComplet()) return null;
+        var ez = await db.EtapesZone.AsNoTracking().FirstAsync(x => x.Id == cibleId, ct);
+        var pose = await db.EtapesActivite.AsNoTracking().AnyAsync(e => e.Id == ez.EtapeActiviteId && e.Nature == NaturesEtape.Pose, ct);
+        var projet = await db.Dalles.AsNoTracking().Where(d => d.Id == ez.DalleId).Select(d => d.ProjetId).FirstAsync(ct);
+        var suit = user.Peut(Droits.ChantierAffectation) || await PerimetreChantier.Projets(db, user.UserId()).AnyAsync(p => p == projet, ct);
+        return pose && suit ? null : "Vous ne suivez pas ce chantier : ce document ne vous est pas ouvert.";
+    }
 }
 
 /// <summary>Plans d'exécution : réservés aux dessinateurs et à leur chef, sur la dernière version de la dalle.</summary>

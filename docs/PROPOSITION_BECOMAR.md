@@ -45,7 +45,7 @@ Chaque lot commence par des maquettes à valider, comme pour le négoce.
 
 ### Lot 1 : réintégrer le négoce avec un stock par entité
 
-Avancement (2026-12-12) : étape 1 faite, le négoce est revenu tel quel (stock encore commun), branché sur les fonctions dynamiques. Restent : stock par entité, prix de vente par entité, tendons dans le stock.
+Avancement (2026-12-12) : étape 1 faite, le négoce est revenu tel quel, branché sur les fonctions dynamiques ; étape 2 faite, le stock est tenu par entité. Restent : prix de vente par entité, tendons dans le stock.
 
 - Le **catalogue reste commun** : un hourdis H16 est le même article pour les deux sociétés. **[hypothèse]**
 - La quantité, le coût moyen, le seuil d'alerte et le verrou de stock passent **par article et par entité** : nouvelle table de situation (article, entité), et chaque mouvement de stock porte son entité. Une nouvelle migration s'ajoute à celles de la branche, sans les modifier.

@@ -104,17 +104,20 @@ public static class TableauDeBordEndpoints
             if (voitStock)
             {
                 var articles = await db.Articles.AsNoTracking().Include(a => a.Unite).Where(a => a.Actif).ToListAsync();
-                var stocks = await stock.StocksAsync();
-                var lignes = articles.Select(a => (a, s: stocks.GetValueOrDefault(a.Id))).ToList();
-                var bas = lignes.Where(t => Indicateurs.SousSeuil(t.s, t.a.SeuilAlerte)).OrderBy(t => t.a.SeuilAlerte > 0 ? t.s / t.a.SeuilAlerte : 0).ToList();
-                var mouvements = await db.Mouvements.AsNoTracking().Where(m => m.Date >= du && m.Date <= au).GroupBy(m => m.Type).Select(g => new { type = g.Key, nb = g.Count() }).ToListAsync();
+                // Stock de l'entité choisie, ou de chaque entité : un article est signalé pour chaque entité où il passe sous son seuil.
+                var stocks = await stock.StocksAsync(articles.Select(a => a.Id), string.IsNullOrWhiteSpace(entite) ? null : entite);
+                var lignes = articles.SelectMany(a => stocks[a.Id].Select(s => (a, s))).ToList();
+                var bas = lignes.Where(t => t.s.SousSeuil).OrderBy(t => t.s.SeuilAlerte > 0 ? t.s.Quantite / t.s.SeuilAlerte : 0).ToList();
+                var mouvementsPeriode = db.Mouvements.AsNoTracking().Where(m => m.Date >= du && m.Date <= au);
+                if (!string.IsNullOrWhiteSpace(entite)) mouvementsPeriode = mouvementsPeriode.Where(m => m.Entite == entite);
+                var mouvements = await mouvementsPeriode.GroupBy(m => m.Type).Select(g => new { type = g.Key, nb = g.Count() }).ToListAsync();
                 stockBloc = new
                 {
                     articles = articles.Count,
-                    sousSeuil = bas.Count, ruptures = bas.Count(t => t.s <= 0),
-                    valeur = voitCouts ? lignes.Where(t => t.s > 0).Sum(t => Math.Round(t.s * t.a.CoutMoyen, 2)) : (decimal?)null,
+                    sousSeuil = bas.Count, ruptures = bas.Count(t => t.s.Quantite <= 0),
+                    valeur = voitCouts ? lignes.Where(t => t.s.Quantite > 0).Sum(t => t.s.Valeur) : (decimal?)null,
                     mouvements = new { total = mouvements.Sum(m => m.nb), entrees = mouvements.Where(m => m.type is TypesMouvement.Entree or TypesMouvement.Production).Sum(m => m.nb), sorties = mouvements.Where(m => m.type == TypesMouvement.Sortie).Sum(m => m.nb) },
-                    aSurveiller = bas.Take(8).Select(t => new { id = t.a.Id, code = t.a.Code, designation = t.a.Designation, unite = t.a.Unite?.Symbole, stock = t.s, seuil = t.a.SeuilAlerte }).ToList(),
+                    aSurveiller = bas.Take(8).Select(t => new { id = t.a.Id, entite = t.s.Entite, code = t.a.Code, designation = t.a.Designation, unite = t.a.Unite?.Symbole, stock = t.s.Quantite, seuil = t.s.SeuilAlerte }).ToList(),
                 };
             }
 

@@ -51,6 +51,6 @@ export type NegoceTdb = {
   };
   stock: null | {
     articles: number; sousSeuil: number; ruptures: number; valeur: number | null; mouvements: { total: number; entrees: number; sorties: number };
-    aSurveiller: { id: string; code: string; designation: string; unite: string | null; stock: number; seuil: number }[];
+    aSurveiller: { id: string; entite: string; code: string; designation: string; unite: string | null; stock: number; seuil: number }[];
   };
 };

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
-import { TYPES_MOUVEMENT, formatQuantite } from "@/lib/negoce";
+import { ENTITES, TYPES_MOUVEMENT, formatQuantite } from "@/lib/negoce";
 import { filtrerDecimal, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,14 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
 
-type LigneStock = { id: string; code: string; designation: string; categorie: string | null; unite: string | null; origine: string; stock: number; seuilAlerte: number; sousSeuil: boolean; kgParMetre: number | null; coutMoyen: number | null; valeur: number | null };
+type StockEntite = { entite: string; stock: number; seuilAlerte: number; sousSeuil: boolean; coutMoyen: number | null; valeur: number | null };
+/** Ligne de l'état du stock : seuil et coût moyen n'existent que pour une entité choisie ; le détail par entité est dans `entites`. */
+type LigneStock = {
+  id: string; code: string; designation: string; categorie: string | null; unite: string | null; origine: string; stock: number; seuilAlerte: number | null; sousSeuil: boolean;
+  kgParMetre: number | null; coutMoyen: number | null; valeur: number | null; entites: StockEntite[];
+};
 type Resume = { articles: LigneStock[]; sousSeuil: number; valeurTotale: number | null };
-type Mouvement = { id: string; code: string; designation: string; type: string; quantite: number; coutUnitaire: number | null; date: string; motif: string | null; piece: string | null; par: string };
+type Mouvement = { id: string; entite: string; code: string; designation: string; type: string; quantite: number; coutUnitaire: number | null; date: string; motif: string | null; piece: string | null; par: string };
 
 export default function StockPage() {
   const { user } = useAuth();
@@ -25,6 +30,8 @@ export default function StockPage() {
   const [recherche, setRecherche] = useState("");
   const [sousSeuil, setSousSeuil] = useState(false);
   const [articleFiltre, setArticleFiltre] = useState<string>("");
+  // Un stock par entité : vide pour voir toutes les entités, chaque article gardant alors son détail par entité.
+  const [entite, setEntite] = useState("");
   const [erreur, setErreur] = useState("");
   const [saisie, setSaisie] = useState<LigneStock | "nouveau" | null>(null);
 
@@ -32,11 +39,13 @@ export default function StockPage() {
     const p = new URLSearchParams();
     if (recherche.trim()) p.set("recherche", recherche.trim());
     if (sousSeuil) p.set("sousSeuil", "true");
+    if (entite) p.set("entite", entite);
     api<Resume>(`/negoce/stock?${p}`).then((x) => { setR(x); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
     const m = new URLSearchParams();
     if (articleFiltre) m.set("articleId", articleFiltre);
+    if (entite) m.set("entite", entite);
     api<Mouvement[]>(`/negoce/mouvements?${m}`).then(setMouvements).catch(() => undefined);
-  }, [recherche, sousSeuil, articleFiltre]);
+  }, [recherche, sousSeuil, articleFiltre, entite]);
   useEffect(() => { const t = setTimeout(charger, 250); return () => clearTimeout(t); }, [charger]);
 
   const voitValeur = r?.valeurTotale !== null && r?.valeurTotale !== undefined;
@@ -49,6 +58,10 @@ export default function StockPage() {
             <Button key={v} size="sm" variant={vue === v ? "default" : "outline"} onClick={() => setVue(v)}>{v === "stock" ? "État du stock" : "Mouvements"}</Button>
           ))}
         </div>
+        <Select className="w-auto" aria-label="Entité" value={entite} onChange={(e) => setEntite(e.target.value)}>
+          <option value="">Toutes les entités</option>
+          {Object.entries(ENTITES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        </Select>
         {vue === "stock" && (
           <>
             <div className="relative w-full max-w-xs">
@@ -65,18 +78,25 @@ export default function StockPage() {
 
       {vue === "stock" && (
         <>
-          {voitValeur && <p className="mb-3 text-[14px] text-secondaire">Valeur du stock au coût moyen pondéré : <span className="font-display font-bold text-marine">{formatDH(r!.valeurTotale!)}</span></p>}
+          {voitValeur && <p className="mb-3 text-[14px] text-secondaire">Valeur du stock{entite ? ` ${ENTITES[entite]}` : " des deux entités"} au coût moyen pondéré : <span className="font-display font-bold text-marine">{formatDH(r!.valeurTotale!)}</span></p>}
           {r && r.articles.length === 0 ? <Vide texte="Aucun article en stock." /> : (
             <div className={TABLE_BOITE}>
               <table className="w-full text-left">
-                <thead className={THEAD}><tr><th className={TH}>Article</th><th className={`${TH} text-right`}>Stock</th><th className={`${TH} text-right`}>Seuil</th>{voitValeur && <><th className={`${TH} text-right`}>Coût moyen</th><th className={`${TH} text-right`}>Valeur</th></>}<th className={TH}></th></tr></thead>
+                <thead className={THEAD}><tr><th className={TH}>Article</th><th className={`${TH} text-right`}>Stock</th>{entite && <th className={`${TH} text-right`}>Seuil</th>}{voitValeur && <>{entite && <th className={`${TH} text-right`}>Coût moyen</th>}<th className={`${TH} text-right`}>Valeur</th></>}<th className={TH}></th></tr></thead>
                 <tbody>
                   {r?.articles.map((a) => (
                     <tr key={a.id} className="border-b border-bordure last:border-0">
                       <td className={TD}><div className="font-semibold">{a.designation}</div><div className="font-display text-[12px] text-attenue">{a.code}{a.categorie ? ` · ${a.categorie}` : ""}</div></td>
-                      <td className={`${TD} text-right font-display font-bold ${a.sousSeuil ? "text-rouge-texte" : ""}`}>{formatQuantite(a.stock)} {a.unite}</td>
-                      <td className={`${TD} text-right font-display text-secondaire`}>{a.seuilAlerte > 0 ? formatQuantite(a.seuilAlerte) : "-"}</td>
-                      {voitValeur && <><td className={`${TD} text-right font-display`}>{formatDH(a.coutMoyen ?? 0)}</td><td className={`${TD} text-right font-display`}>{formatDH(a.valeur ?? 0)}</td></>}
+                      <td className={`${TD} text-right`}>
+                        <div className={`font-display font-bold ${entite && a.sousSeuil ? "text-rouge-texte" : ""}`}>{formatQuantite(a.stock)} {a.unite}</div>
+                        {!entite && (
+                          <div className="text-[12px] text-attenue">
+                            {a.entites.map((e) => <span key={e.entite} className={`ml-2 whitespace-nowrap ${e.sousSeuil ? "text-rouge-texte" : ""}`}>{ENTITES[e.entite] ?? e.entite} {formatQuantite(e.stock)}</span>)}
+                          </div>
+                        )}
+                      </td>
+                      {entite && <td className={`${TD} text-right font-display text-secondaire`}>{a.seuilAlerte ? formatQuantite(a.seuilAlerte) : "-"}</td>}
+                      {voitValeur && <>{entite && <td className={`${TD} text-right font-display`}>{formatDH(a.coutMoyen ?? 0)}</td>}<td className={`${TD} text-right font-display`}>{formatDH(a.valeur ?? 0)}</td></>}
                       <td className={`${TD} text-right`}>
                         {a.sousSeuil && <Badge ton="rouge">Sous le seuil</Badge>}{" "}
                         <Button variant="ghost" size="sm" onClick={() => { setArticleFiltre(a.id); setVue("mouvements"); }}>Historique</Button>
@@ -95,12 +115,13 @@ export default function StockPage() {
         mouvements && mouvements.length === 0 ? <Vide texte="Aucun mouvement de stock." /> : (
           <div className={TABLE_BOITE}>
             <table className="w-full text-left">
-              <thead className={THEAD}><tr><th className={TH}>Date</th><th className={TH}>Article</th><th className={TH}>Type</th><th className={`${TH} text-right`}>Quantité</th><th className={TH}>Origine</th></tr></thead>
+              <thead className={THEAD}><tr><th className={TH}>Date</th><th className={TH}>Article</th>{!entite && <th className={TH}>Entité</th>}<th className={TH}>Type</th><th className={`${TH} text-right`}>Quantité</th><th className={TH}>Origine</th></tr></thead>
               <tbody>
                 {mouvements?.map((m) => (
                   <tr key={m.id} className="border-b border-bordure last:border-0">
                     <td className={TD}>{formatDate(m.date)}</td>
                     <td className={TD}><div className="font-semibold">{m.designation}</div><div className="font-display text-[12px] text-attenue">{m.code}</div></td>
+                    {!entite && <td className={TD}>{ENTITES[m.entite] ?? m.entite}</td>}
                     <td className={TD}>{TYPES_MOUVEMENT[m.type] ?? m.type}</td>
                     <td className={`${TD} text-right font-display font-bold ${m.quantite < 0 ? "text-rouge-texte" : "text-vert-texte"}`}>{m.quantite > 0 ? "+" : ""}{formatQuantite(m.quantite)}</td>
                     <td className={TD}><div>{m.piece ?? m.motif ?? "-"}</div><div className="text-[12px] text-attenue">{m.par}{m.piece && m.motif ? ` · ${m.motif}` : ""}</div></td>
@@ -112,15 +133,16 @@ export default function StockPage() {
         )
       )}
 
-      {saisie && <FormMouvement depart={saisie === "nouveau" ? null : saisie} articles={r?.articles ?? []} onFermer={() => setSaisie(null)} onFait={() => { setSaisie(null); charger(); }} />}
+      {saisie && <FormMouvement depart={saisie === "nouveau" ? null : saisie} entiteDepart={entite} articles={r?.articles ?? []} onFermer={() => setSaisie(null)} onFait={() => { setSaisie(null); charger(); }} />}
     </div>
   );
 }
 
-function FormMouvement({ depart, articles, onFermer, onFait }: { depart: LigneStock | null; articles: LigneStock[]; onFermer: () => void; onFait: () => void }) {
+function FormMouvement({ depart, entiteDepart, articles, onFermer, onFait }: { depart: LigneStock | null; entiteDepart: string; articles: LigneStock[]; onFermer: () => void; onFait: () => void }) {
   const { user } = useAuth();
   const modifieCout = peutEcrire(user, "negoce_prix_achat");
   const [articleId, setArticleId] = useState(depart?.id ?? "");
+  const [entite, setEntite] = useState(entiteDepart);
   const [type, setType] = useState("entree");
   const [quantite, setQuantite] = useState("");
   const [enMetres, setEnMetres] = useState(false);
@@ -138,7 +160,7 @@ function FormMouvement({ depart, articles, onFermer, onFait }: { depart: LigneSt
     setErreur("");
     try {
       const n = lireNombre(quantite);
-      const corps: Record<string, unknown> = { articleId, type, date, motif };
+      const corps: Record<string, unknown> = { articleId, entite, type, date, motif };
       if (enMetres && peutMetres) corps.metres = n; else corps.quantite = n;
       if (modifieCout && cout && (type === "entree" || type === "production")) corps.coutUnitaire = lireNombre(cout);
       await api("/negoce/mouvements", { method: "POST", body: JSON.stringify(corps) });
@@ -148,12 +170,21 @@ function FormMouvement({ depart, articles, onFermer, onFait }: { depart: LigneSt
 
   return (
     <Modal open onOpenChange={(o) => !o && onFermer()} title="Mouvement de stock" description="Un mouvement enregistré ne se modifie pas : corrigez-le par un autre mouvement."
-      footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button disabled={!articleId || !quantite || (motifObligatoire && !motif.trim())} onClick={valider}>Enregistrer</Button></>}>
+      footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button disabled={!articleId || !entite || !quantite || (motifObligatoire && !motif.trim())} onClick={valider}>Enregistrer</Button></>}>
       <Alerte message={erreur} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Article" required className="sm:col-span-2">
           <Select value={articleId} onChange={(e) => { setArticleId(e.target.value); setEnMetres(false); }}>
             <option value="">Choisir un article</option>{articles.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.designation}</option>)}
+          </Select>
+        </Field>
+        <Field label="Stock de l'entité" required className="sm:col-span-2">
+          <Select value={entite} onChange={(e) => setEntite(e.target.value)}>
+            <option value="">Choisir l&apos;entité</option>
+            {Object.entries(ENTITES).map(([code, label]) => {
+              const s = article?.entites.find((x) => x.entite === code);
+              return <option key={code} value={code}>{label}{s ? ` (${formatQuantite(s.stock)} ${article?.unite ?? ""} en stock)` : ""}</option>;
+            })}
           </Select>
         </Field>
         <div className="sm:col-span-2">

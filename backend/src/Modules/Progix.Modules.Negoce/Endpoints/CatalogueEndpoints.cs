@@ -13,8 +13,13 @@ namespace Progix.Modules.Negoce.Endpoints;
 
 public record UniteInput(string? Libelle, string? Symbole, bool? Actif);
 public record CategorieInput(string? Libelle, int? Ordre, bool? Actif);
+/// <param name="SeuilAlerte">Seuil appliqué à toutes les entités ; <paramref name="Entites"/> règle chaque entité à part.</param>
+/// <param name="CoutMoyen">Coût moyen d'un article produit, appliqué à toutes les entités ; <paramref name="Entites"/> le règle par entité.</param>
 public record ArticleInput(string? Code, string? Designation, Guid CategorieId, Guid UniteId, decimal? PrixVente, string? Origine, decimal? CoutMoyen,
-    decimal? SeuilAlerte, decimal? KgParMetre, bool? Actif);
+    decimal? SeuilAlerte, decimal? KgParMetre, bool? Actif, List<SituationInput>? Entites = null);
+
+/// <summary>Réglages du stock d'un article chez une entité.</summary>
+public record SituationInput(string Entite, decimal? SeuilAlerte, decimal? CoutMoyen);
 public record PrixAchatInput(Guid ArticleId, Guid FournisseurId, decimal PrixAchat);
 
 /// <summary>Catalogue : unités, catégories, articles et prix d'achat par fournisseur. Les droits fins (prix de vente, prix d'achat) sont contrôlés ici.</summary>
@@ -97,9 +102,9 @@ public static class CatalogueEndpoints
             if (!string.IsNullOrWhiteSpace(origine)) q = q.Where(a => a.Origine == origine);
             if (actif is { } ac) q = q.Where(a => a.Actif == ac);
             var articles = await q.OrderBy(a => a.Categorie!.Ordre).ThenBy(a => a.Designation).ToListAsync();
-            var stocks = await stock.StocksAsync();
+            var stocks = await stock.StocksAsync(articles.Select(a => a.Id));
             var voitCouts = await droits.VoitPrixAchatAsync(user);
-            var liste = articles.Select(a => Vue(a, stocks.GetValueOrDefault(a.Id), voitCouts));
+            var liste = articles.Select(a => Vue(a, stocks[a.Id], voitCouts));
             if (sousSeuil == true) liste = liste.Where(a => a.sousSeuil);
             return Results.Ok(liste);
         });
@@ -111,21 +116,21 @@ public static class CatalogueEndpoints
             var prix = !voitCouts ? null : await (from p in db.PrixFournisseurs.AsNoTracking() where p.ArticleId == id
                 join f in db.Fournisseurs.AsNoTracking() on p.FournisseurId equals f.Id orderby p.PrixAchat
                 select new { id = p.Id, fournisseurId = f.Id, fournisseur = f.Nom, prixAchat = p.PrixAchat, misAJourLe = p.UpdatedAt ?? p.CreatedAt }).ToListAsync();
-            return Results.Ok(new { article = Vue(a, await stock.StockAsync(id), voitCouts), prixFournisseurs = prix });
+            return Results.Ok(new { article = Vue(a, (await stock.StocksAsync([id]))[id], voitCouts), prixFournisseurs = prix });
         });
-        g.MapPost("/articles", async (ArticleInput input, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
+        g.MapPost("/articles", async (ArticleInput input, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
             var a = new Article();
-            if (await Appliquer(a, input, db, droits, user, creation: true) is { } erreur) return erreur;
+            if (await Appliquer(a, input, db, stock, droits, user, creation: true) is { } erreur) return erreur;
             db.Articles.Add(a);
             await db.SaveChangesAsync();
             return Results.Ok(new { id = a.Id });
         });
-        g.MapPut("/articles/{id:guid}", async (Guid id, ArticleInput input, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
+        g.MapPut("/articles/{id:guid}", async (Guid id, ArticleInput input, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
             var a = await db.Articles.FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
-            if (await Appliquer(a, input, db, droits, user, creation: false) is { } erreur) return erreur;
+            if (await Appliquer(a, input, db, stock, droits, user, creation: false) is { } erreur) return erreur;
             a.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(new { id = a.Id });
@@ -188,16 +193,20 @@ public static class CatalogueEndpoints
         return m is null ? null : await db.Groupes.AsNoTracking().Include(x => x.Regles).FirstOrDefaultAsync(x => x.Id == m.GroupeId && x.Actif);
     }
 
-    private record ArticleVue(Guid id, string code, string designation, Guid categorieId, string? categorie, Guid uniteId, string? unite, string? uniteSymbole,
-        decimal prixVente, string origine, decimal? coutMoyen, decimal? valeurStock, decimal seuilAlerte, decimal? kgParMetre, bool actif, decimal stock, bool sousSeuil);
+    /// <summary>Stock d'un article chez une entité, tel que la fiche l'affiche.</summary>
+    private record StockVue(string entite, decimal stock, decimal seuilAlerte, decimal? coutMoyen, decimal? valeur, bool sousSeuil);
 
-    private static ArticleVue Vue(Article a, decimal stock, bool voitCouts) => new(
+    /// <param name="stock">Stock total, toutes entités confondues ; le détail est dans <paramref name="entites"/>.</param>
+    private record ArticleVue(Guid id, string code, string designation, Guid categorieId, string? categorie, Guid uniteId, string? unite, string? uniteSymbole,
+        decimal prixVente, string origine, decimal? valeurStock, decimal? kgParMetre, bool actif, decimal stock, bool sousSeuil, IReadOnlyList<StockVue> entites);
+
+    private static ArticleVue Vue(Article a, IReadOnlyList<StockEntite> stocks, bool voitCouts) => new(
         a.Id, a.Code, a.Designation, a.CategorieId, a.Categorie?.Libelle, a.UniteId, a.Unite?.Libelle, a.Unite?.Symbole, a.PrixVente, a.Origine,
-        voitCouts ? a.CoutMoyen : null, voitCouts ? Math.Round(stock * a.CoutMoyen, 2) : null, a.SeuilAlerte, a.KgParMetre, a.Actif, stock,
-        a.Actif && a.SeuilAlerte > 0 && stock <= a.SeuilAlerte);
+        voitCouts ? stocks.Sum(s => s.Valeur) : null, a.KgParMetre, a.Actif, stocks.Sum(s => s.Quantite), a.Actif && stocks.Any(s => s.SousSeuil),
+        stocks.Select(s => new StockVue(s.Entite, s.Quantite, s.SeuilAlerte, voitCouts ? s.CoutMoyen : null, voitCouts ? s.Valeur : null, a.Actif && s.SousSeuil)).ToList());
 
     /// <summary>Reporte la saisie sur l'article. Le prix de vente et le coût moyen ne se modifient qu'avec le droit de leur module.</summary>
-    private static async Task<IResult?> Appliquer(Article a, ArticleInput input, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user, bool creation)
+    private static async Task<IResult?> Appliquer(Article a, ArticleInput input, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user, bool creation)
     {
         var code = (input.Code ?? "").Trim();
         var designation = (input.Designation ?? "").Trim();
@@ -212,14 +221,31 @@ public static class CatalogueEndpoints
         if (input.KgParMetre is <= 0) return Invalide("kgParMetre", "Le poids au mètre doit être supérieur à zéro.");
         if (input.PrixVente is < 0) return Invalide("prixVente", "Le prix de vente ne peut pas être négatif.");
         if (input.CoutMoyen is < 0) return Invalide("coutMoyen", "Le coût moyen ne peut pas être négatif.");
+        foreach (var e in input.Entites ?? [])
+        {
+            if (!GestionStock.EntiteValide(e.Entite)) return Invalide("entites", "Entité inconnue.");
+            if (e.SeuilAlerte is < 0) return Invalide("seuilAlerte", "Le seuil ne peut pas être négatif.");
+            if (e.CoutMoyen is < 0) return Invalide("coutMoyen", "Le coût moyen ne peut pas être négatif.");
+        }
 
         a.Code = code; a.Designation = designation; a.CategorieId = input.CategorieId; a.UniteId = input.UniteId; a.Origine = origine;
-        if (input.SeuilAlerte is { } s) a.SeuilAlerte = s;
         if (creation || input.KgParMetre is not null) a.KgParMetre = input.KgParMetre;
         if (input.Actif is { } actif) a.Actif = actif;
         if (input.PrixVente is { } pv && await droits.ModifiePrixVenteAsync(user)) a.PrixVente = pv;
-        // Un article acheté prend son coût moyen des réceptions ; seul l'article produit le reçoit par saisie.
-        if (origine == OriginesArticle.Produit && input.CoutMoyen is { } cm && await droits.ModifiePrixAchatAsync(user)) a.CoutMoyen = cm;
+        // Seuil et coût moyen se tiennent par entité. Un article acheté prend son coût moyen des réceptions ;
+        // seul l'article produit le reçoit par saisie, avec le droit sur les prix d'achat.
+        var saisitCout = origine == OriginesArticle.Produit && await droits.ModifiePrixAchatAsync(user);
+        foreach (var entite in GestionStock.Entites)
+        {
+            var propre = input.Entites?.FirstOrDefault(e => e.Entite == entite);
+            var seuil = propre?.SeuilAlerte ?? input.SeuilAlerte;
+            var cout = saisitCout ? propre?.CoutMoyen ?? input.CoutMoyen : null;
+            if (seuil is null && cout is null) continue;
+            var situation = await stock.SituationAsync(a.Id, entite);
+            if (seuil is { } sa) situation.SeuilAlerte = sa;
+            if (cout is { } cm) situation.CoutMoyen = cm;
+            situation.UpdatedAt = DateTime.UtcNow;
+        }
         return null;
     }
 }

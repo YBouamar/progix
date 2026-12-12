@@ -18,6 +18,7 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
     public DbSet<RegleGroupe> ReglesGroupe => Set<RegleGroupe>();
     public DbSet<MembreGroupe> MembresGroupe => Set<MembreGroupe>();
     public DbSet<MouvementStock> Mouvements => Set<MouvementStock>();
+    public DbSet<SituationStock> Situations => Set<SituationStock>();
     public DbSet<CommandeAchat> CommandesAchat => Set<CommandeAchat>();
     public DbSet<LigneAchat> LignesAchat => Set<LigneAchat>();
     public DbSet<ReceptionAchat> Receptions => Set<ReceptionAchat>();
@@ -55,7 +56,6 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.Property(x => x.Designation).HasMaxLength(200);
             b.Property(x => x.Origine).HasMaxLength(10);
             b.HasIndex(x => x.Code).IsUnique();
-            b.Property(x => x.VersionStock).IsConcurrencyToken();
             b.HasOne(x => x.Categorie).WithMany().HasForeignKey(x => x.CategorieId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(x => x.Unite).WithMany().HasForeignKey(x => x.UniteId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -106,8 +106,18 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.Property(x => x.PieceType).HasMaxLength(20);
             b.Property(x => x.PieceNumero).HasMaxLength(40);
             b.Property(x => x.Par).HasMaxLength(200);
+            b.Property(x => x.Entite).HasMaxLength(10);
             b.HasIndex(x => new { x.ArticleId, x.Date });
+            b.HasIndex(x => new { x.Entite, x.ArticleId });
             b.HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SituationStock>(b =>
+        {
+            b.ToTable("situations_stock");
+            b.Property(x => x.Entite).HasMaxLength(10);
+            b.HasIndex(x => new { x.ArticleId, x.Entite }).IsUnique();
+            b.Property(x => x.VersionStock).IsConcurrencyToken();
+            b.HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<CommandeAchat>(b =>
         {

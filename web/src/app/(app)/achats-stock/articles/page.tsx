@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
-import { type Article, ORIGINES, type Option, filtrerDecimal, formatQuantite, lireNombre } from "@/lib/negoce";
+import { type Article, ENTITES, ORIGINES, type Option, filtrerDecimal, formatQuantite, lireNombre } from "@/lib/negoce";
 import { formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,9 +15,14 @@ import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreu
 
 type Detail = { article: Article; prixFournisseurs: { id: string; fournisseurId: string; fournisseur: string; prixAchat: number }[] | null };
 type Fournisseur = { id: string; nom: string };
-type Form = { code: string; designation: string; categorieId: string; uniteId: string; origine: string; prixVente: string; coutMoyen: string; seuilAlerte: string; kgParMetre: string; actif: boolean };
+/** Seuil d'alerte et coût moyen (article produit) de chaque entité, en texte de saisie. */
+type ReglageEntite = { seuil: string; cout: string };
+type Form = { code: string; designation: string; categorieId: string; uniteId: string; origine: string; prixVente: string; kgParMetre: string; actif: boolean; entites: Record<string, ReglageEntite> };
 
-const VIDE: Form = { code: "", designation: "", categorieId: "", uniteId: "", origine: "achete", prixVente: "", coutMoyen: "", seuilAlerte: "", kgParMetre: "", actif: true };
+const VIDE: Form = {
+  code: "", designation: "", categorieId: "", uniteId: "", origine: "achete", prixVente: "", kgParMetre: "", actif: true,
+  entites: Object.fromEntries(Object.keys(ENTITES).map((e) => [e, { seuil: "", cout: "" }])),
+};
 const texte = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 
 export default function ArticlesPage() {
@@ -43,7 +48,7 @@ export default function ArticlesPage() {
   }, []);
   useEffect(() => { charger(); }, [charger]);
 
-  const voitCouts = articles?.some((a) => a.coutMoyen !== null) ?? false;
+  const voitCouts = articles?.some((a) => a.valeurStock !== null) ?? false;
   const liste = useMemo(() => (articles ?? []).filter((a) =>
     (!categorie || a.categorieId === categorie) && (!origine || a.origine === origine) && (!sousSeuil || a.sousSeuil)
     && (!recherche.trim() || `${a.code} ${a.designation}`.toLowerCase().includes(recherche.trim().toLowerCase()))), [articles, categorie, origine, sousSeuil, recherche]);
@@ -78,7 +83,7 @@ export default function ArticlesPage() {
             <thead className={THEAD}>
               <tr>
                 <th className={TH}>Article</th><th className={TH}>Catégorie</th><th className={TH}>Origine</th>
-                <th className={`${TH} text-right`}>Prix de vente HT</th>{voitCouts && <th className={`${TH} text-right`}>Coût moyen</th>}
+                <th className={`${TH} text-right`}>Prix de vente HT</th>{voitCouts && <th className={`${TH} text-right`}>Valeur du stock</th>}
                 <th className={`${TH} text-right`}>Stock</th>
               </tr>
             </thead>
@@ -89,8 +94,13 @@ export default function ArticlesPage() {
                   <td className={`${TD} text-secondaire`}>{a.categorie}</td>
                   <td className={TD}><Badge ton={a.origine === "produit" ? "violet" : "neutre"}>{ORIGINES[a.origine]}</Badge></td>
                   <td className={`${TD} text-right font-display`}>{a.prixVente > 0 ? formatDH(a.prixVente) : <span className="text-attenue">À fixer</span>}</td>
-                  {voitCouts && <td className={`${TD} text-right font-display`}>{a.coutMoyen ? formatDH(a.coutMoyen) : <span className="text-attenue">-</span>}</td>}
-                  <td className={`${TD} text-right font-display`}>{formatQuantite(a.stock)} <span className="text-[12px] text-attenue">{a.uniteSymbole}</span>{a.sousSeuil && <Badge ton="rouge" className="ml-2">Sous le seuil</Badge>}</td>
+                  {voitCouts && <td className={`${TD} text-right font-display`}>{a.valeurStock ? formatDH(a.valeurStock) : <span className="text-attenue">-</span>}</td>}
+                  <td className={`${TD} text-right`}>
+                    <div className="font-display">{formatQuantite(a.stock)} <span className="text-[12px] text-attenue">{a.uniteSymbole}</span>{a.sousSeuil && <Badge ton="rouge" className="ml-2">Sous le seuil</Badge>}</div>
+                    <div className="text-[12px] text-attenue">
+                      {a.entites.map((e) => <span key={e.entite} className={`ml-2 whitespace-nowrap ${e.sousSeuil ? "text-rouge-texte" : ""}`}>{ENTITES[e.entite] ?? e.entite} {formatQuantite(e.stock)}</span>)}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -106,11 +116,62 @@ export default function ArticlesPage() {
   );
 }
 
+/**
+ * Stock de l'article dans chaque entité : quantité, seuil d'alerte et coût moyen pondéré. Le catalogue est commun aux deux sociétés,
+ * mais chacune tient son stock. Le coût moyen d'un article produit se saisit ; celui d'un article acheté vient des réceptions.
+ */
+function StockParEntite({ f, article, ecrit, fixeCout, unite, onReglage }: {
+  f: Form; article: Article | null; ecrit: boolean; fixeCout: boolean; unite: string | undefined; onReglage: (entite: string, r: Partial<ReglageEntite>) => void;
+}) {
+  const produit = f.origine === "produit";
+  const voitCouts = !article || article.entites.some((e) => e.coutMoyen !== null);
+  return (
+    <div className="sm:col-span-2">
+      <div className="mb-1.5 text-[13px] font-semibold">Stock par entité</div>
+      <div className="overflow-hidden rounded-lg border border-bordure">
+        <table className="w-full text-left text-[14px]">
+          <thead className={THEAD}>
+            <tr>
+              <th className={TH}>Entité</th>{article && <th className={`${TH} text-right`}>En stock</th>}<th className={TH}>Seuil d&apos;alerte</th>
+              {voitCouts && <th className={TH}>Coût moyen pondéré (DH)</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(ENTITES).map(([code, label]) => {
+              const s = article?.entites.find((e) => e.entite === code);
+              return (
+                <tr key={code} className="border-b border-bordure last:border-0">
+                  <td className={`${TD} font-semibold`}>{label}</td>
+                  {article && <td className={`${TD} text-right font-display ${s?.sousSeuil ? "text-rouge-texte" : ""}`}>{formatQuantite(s?.stock ?? 0)} {unite ?? ""}</td>}
+                  <td className={TD}><Input aria-label={`Seuil d'alerte, ${label}`} inputMode="decimal" value={f.entites[code]?.seuil ?? ""} disabled={!ecrit} onChange={(e) => onReglage(code, { seuil: filtrerDecimal(e.target.value) })} /></td>
+                  {voitCouts && (
+                    <td className={TD}>
+                      {produit
+                        ? <Input aria-label={`Coût moyen, ${label}`} inputMode="decimal" value={f.entites[code]?.cout ?? ""} disabled={!ecrit || !fixeCout} onChange={(e) => onReglage(code, { cout: filtrerDecimal(e.target.value) })} />
+                        : <span className="font-display">{s?.coutMoyen ? formatDH(s.coutMoyen) : "-"}</span>}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1 text-[12px] text-attenue">
+        {produit ? "Article produit : pas de prix d'achat. Le stock y entre par une entrée « Production », au coût moyen saisi pour l'entité." : "Le coût moyen d'un article acheté se recalcule à chaque réception, dans le stock de l'entité qui achète."}
+      </p>
+    </div>
+  );
+}
+
 function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCout, onFermer, onChange }: {
   detail: Detail | null; categories: Option[]; unites: Option[]; ecrit: boolean; fixePrixVente: boolean; fixeCout: boolean; onFermer: () => void; onChange: () => void;
 }) {
   const a = detail?.article ?? null;
-  const [f, setF] = useState<Form>(a ? { code: a.code, designation: a.designation, categorieId: a.categorieId, uniteId: a.uniteId, origine: a.origine, prixVente: texte(a.prixVente), coutMoyen: texte(a.coutMoyen), seuilAlerte: texte(a.seuilAlerte), kgParMetre: texte(a.kgParMetre), actif: a.actif }
+  const [f, setF] = useState<Form>(a ? {
+    code: a.code, designation: a.designation, categorieId: a.categorieId, uniteId: a.uniteId, origine: a.origine, prixVente: texte(a.prixVente), kgParMetre: texte(a.kgParMetre), actif: a.actif,
+    entites: Object.fromEntries(Object.keys(ENTITES).map((e) => { const s = a.entites.find((x) => x.entite === e); return [e, { seuil: s?.seuilAlerte ? texte(s.seuilAlerte) : "", cout: texte(s?.coutMoyen) }]; })),
+  }
     : { ...VIDE, categorieId: categories.find((c) => c.actif)?.id ?? "", uniteId: unites.find((u) => u.actif)?.id ?? "" });
   const [prix, setPrix] = useState(detail?.prixFournisseurs ?? null);
   const [fournisseurs, setFournisseurs] = useState<Fournisseur[]>([]);
@@ -127,8 +188,10 @@ function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCo
     try {
       const corps = {
         code: f.code, designation: f.designation, categorieId: f.categorieId, uniteId: f.uniteId, origine: f.origine, actif: f.actif,
-        prixVente: f.prixVente.trim() ? lireNombre(f.prixVente) : null, coutMoyen: f.origine === "produit" && f.coutMoyen.trim() ? lireNombre(f.coutMoyen) : null,
-        seuilAlerte: f.seuilAlerte.trim() ? lireNombre(f.seuilAlerte) : 0, kgParMetre: f.kgParMetre.trim() ? lireNombre(f.kgParMetre) : null,
+        prixVente: f.prixVente.trim() ? lireNombre(f.prixVente) : null, kgParMetre: f.kgParMetre.trim() ? lireNombre(f.kgParMetre) : null,
+        entites: Object.entries(f.entites).map(([entite, r]) => ({
+          entite, seuilAlerte: r.seuil.trim() ? lireNombre(r.seuil) : 0, coutMoyen: f.origine === "produit" && r.cout.trim() ? lireNombre(r.cout) : null,
+        })),
       };
       if (a) await api(`/negoce/articles/${a.id}`, { method: "PUT", body: JSON.stringify(corps) });
       else await api("/negoce/articles", { method: "POST", body: JSON.stringify(corps) });
@@ -167,15 +230,8 @@ function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCo
           <Input inputMode="decimal" value={f.prixVente} disabled={!ecrit || !fixePrixVente} onChange={(e) => maj({ prixVente: filtrerDecimal(e.target.value) })} />
           {!fixePrixVente && <span className="mt-1 block text-[12px] text-attenue">Le prix de vente est fixé par les ventes directes.</span>}
         </Field>
-        {f.origine === "produit" ? (
-          <Field label="Coût moyen pondéré (DH)">
-            <Input inputMode="decimal" value={f.coutMoyen} disabled={!ecrit || !fixeCout} onChange={(e) => maj({ coutMoyen: filtrerDecimal(e.target.value) })} />
-            <span className="mt-1 block text-[12px] text-attenue">Article produit : pas de prix d&apos;achat. Le stock y entre par une entrée « Production ».</span>
-          </Field>
-        ) : a?.coutMoyen !== null && a?.coutMoyen !== undefined ? (
-          <Field label="Coût moyen pondéré"><div className="flex h-10 items-center font-display">{formatDH(a.coutMoyen)}</div></Field>
-        ) : null}
-        <Field label="Seuil d'alerte"><Input inputMode="decimal" value={f.seuilAlerte} disabled={!ecrit} onChange={(e) => maj({ seuilAlerte: filtrerDecimal(e.target.value) })} /></Field>
+        <StockParEntite f={f} article={a} ecrit={ecrit} fixeCout={fixeCout} unite={a?.uniteSymbole ?? unite?.symbole ?? undefined}
+          onReglage={(entite, r) => maj({ entites: { ...f.entites, [entite]: { ...f.entites[entite], ...r } } })} />
         {unite?.libelle === "Tonne" && (
           <Field label="Poids d'un mètre (kg)"><Input inputMode="decimal" value={f.kgParMetre} disabled={!ecrit} placeholder="1,18 pour le toron T15,7" onChange={(e) => maj({ kgParMetre: filtrerDecimal(e.target.value) })} /></Field>
         )}

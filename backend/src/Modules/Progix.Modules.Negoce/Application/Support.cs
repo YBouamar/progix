@@ -41,42 +41,83 @@ public class Numeros(INumerotationDevis devis, INumerotationFacturation facturat
         $"ACH-{await db.NumeroSuivantAsync($"ach:{entite}:{annee}", ct):00000}-{annee}";
 }
 
-/// <summary>Stock : somme des mouvements, valorisée au coût moyen pondéré.</summary>
+/// <summary>Stock d'un article chez une entité : quantité, situation (coût moyen, seuil) ; la situation peut ne pas exister encore.</summary>
+public record StockEntite(string Entite, decimal Quantite, decimal CoutMoyen, decimal SeuilAlerte)
+{
+    public bool SousSeuil => Indicateurs.SousSeuil(Quantite, SeuilAlerte);
+    public decimal Valeur => Math.Round(Quantite * CoutMoyen, 2);
+}
+
+/// <summary>Stock par entité : somme des mouvements de l'entité, valorisée au coût moyen pondéré de l'entité.</summary>
 public class GestionStock(NegoceDbContext db)
 {
-    /// <summary>Stock d'un article, mouvements non encore enregistrés compris : plusieurs lignes d'un même bon se cumulent.</summary>
-    public async Task<decimal> StockAsync(Guid articleId, CancellationToken ct = default)
+    /// <summary>Entités qui tiennent un stock, dans l'ordre d'affichage.</summary>
+    public static IReadOnlyList<string> Entites => [.. SharedKernel.Entites.Labels.Keys];
+
+    public static bool EntiteValide(string? entite) => entite is not null && SharedKernel.Entites.Labels.ContainsKey(entite);
+
+    /// <summary>Stock d'un article chez une entité, mouvements non encore enregistrés compris : plusieurs lignes d'un même bon se cumulent.</summary>
+    public async Task<decimal> StockAsync(Guid articleId, string entite, CancellationToken ct = default)
     {
-        var enBase = await db.Mouvements.Where(m => m.ArticleId == articleId).SumAsync(m => (decimal?)m.Quantite, ct) ?? 0;
-        var enAttente = db.ChangeTracker.Entries<MouvementStock>().Where(e => e.State == EntityState.Added && e.Entity.ArticleId == articleId).Sum(e => e.Entity.Quantite);
+        var enBase = await db.Mouvements.Where(m => m.ArticleId == articleId && m.Entite == entite).SumAsync(m => (decimal?)m.Quantite, ct) ?? 0;
+        var enAttente = db.ChangeTracker.Entries<MouvementStock>()
+            .Where(e => e.State == EntityState.Added && e.Entity.ArticleId == articleId && e.Entity.Entite == entite).Sum(e => e.Entity.Quantite);
         return enBase + enAttente;
     }
 
-    public async Task<Dictionary<Guid, decimal>> StocksAsync(CancellationToken ct = default) =>
-        await db.Mouvements.GroupBy(m => m.ArticleId).Select(g => new { g.Key, Total = g.Sum(m => m.Quantite) }).ToDictionaryAsync(x => x.Key, x => x.Total, ct);
+    /// <summary>Stock de chaque article chez chaque entité (toutes les entités figurent, à zéro si besoin). <paramref name="entite"/> limite à une entité.</summary>
+    public async Task<Dictionary<Guid, List<StockEntite>>> StocksAsync(IEnumerable<Guid> articles, string? entite = null, CancellationToken ct = default)
+    {
+        var ids = articles.ToList();
+        IReadOnlyList<string> entites = entite is null ? Entites : [entite];
+        var quantites = await db.Mouvements.AsNoTracking().Where(m => ids.Contains(m.ArticleId) && entites.Contains(m.Entite))
+            .GroupBy(m => new { m.ArticleId, m.Entite }).Select(g => new { g.Key.ArticleId, g.Key.Entite, Total = g.Sum(m => m.Quantite) }).ToListAsync(ct);
+        var situations = await db.Situations.AsNoTracking().Where(s => ids.Contains(s.ArticleId) && entites.Contains(s.Entite)).ToListAsync(ct);
+        return ids.ToDictionary(id => id, id => entites.Select(e =>
+        {
+            var sit = situations.FirstOrDefault(s => s.ArticleId == id && s.Entite == e);
+            var q = quantites.FirstOrDefault(x => x.ArticleId == id && x.Entite == e)?.Total ?? 0;
+            return new StockEntite(e, q, sit?.CoutMoyen ?? 0, sit?.SeuilAlerte ?? 0);
+        }).ToList());
+    }
+
+    /// <summary>Situation suivie d'un article chez une entité, créée si elle n'existe pas encore.</summary>
+    public async Task<SituationStock> SituationAsync(Guid articleId, string entite, CancellationToken ct = default)
+    {
+        var s = db.Situations.Local.FirstOrDefault(x => x.ArticleId == articleId && x.Entite == entite)
+            ?? await db.Situations.FirstOrDefaultAsync(x => x.ArticleId == articleId && x.Entite == entite, ct);
+        if (s is null)
+        {
+            s = new SituationStock { ArticleId = articleId, Entite = entite };
+            db.Situations.Add(s);
+        }
+        return s;
+    }
 
     /// <summary>
-    /// Ajoute un mouvement au contexte (l'appelant enregistre). Une entrée recalcule le coût moyen de l'article ;
-    /// une sortie est valorisée à ce coût moyen. Renvoie le motif de refus si le mouvement est impossible.
+    /// Ajoute un mouvement au contexte (l'appelant enregistre), dans le stock de <paramref name="entite"/>. Une entrée recalcule le coût moyen
+    /// de l'entité ; une sortie est valorisée à ce coût moyen. Renvoie le motif de refus si le mouvement est impossible.
     /// </summary>
-    public async Task<(MouvementStock? Mouvement, string? Refus)> EnregistrerAsync(Article article, string type, decimal saisie, decimal? coutUnitaire, DateOnly date,
+    public async Task<(MouvementStock? Mouvement, string? Refus)> EnregistrerAsync(Article article, string entite, string type, decimal saisie, decimal? coutUnitaire, DateOnly date,
         string? motif, string par, string? pieceType = null, Guid? pieceId = null, string? pieceNumero = null, CancellationToken ct = default)
     {
-        var stock = await StockAsync(article.Id, ct);
-        article.VersionStock++;
+        if (!EntiteValide(entite)) return (null, "Entité inconnue.");
+        var stock = await StockAsync(article.Id, entite, ct);
+        var situation = await SituationAsync(article.Id, entite, ct);
+        situation.VersionStock++;
         var (quantite, refus) = Valorisation.Signer(type, saisie, stock, motif);
         if (quantite is not { } q) return (null, refus);
-        var cout = article.CoutMoyen;
+        var cout = situation.CoutMoyen;
         if (q > 0)
         {
-            cout = coutUnitaire ?? article.CoutMoyen;
+            cout = coutUnitaire ?? situation.CoutMoyen;
             if (cout < 0) return (null, "Le coût unitaire ne peut pas être négatif.");
-            article.CoutMoyen = Valorisation.NouveauCoutMoyen(stock, article.CoutMoyen, q, cout);
-            article.UpdatedAt = DateTime.UtcNow;
+            situation.CoutMoyen = Valorisation.NouveauCoutMoyen(stock, situation.CoutMoyen, q, cout);
+            situation.UpdatedAt = DateTime.UtcNow;
         }
         var m = new MouvementStock
         {
-            ArticleId = article.Id, Type = type, Quantite = q, CoutUnitaire = cout, Date = date, Motif = motif?.Trim(),
+            ArticleId = article.Id, Entite = entite, Type = type, Quantite = q, CoutUnitaire = cout, Date = date, Motif = motif?.Trim(),
             PieceType = pieceType, PieceId = pieceId, PieceNumero = pieceNumero, Par = par,
         };
         db.Mouvements.Add(m);

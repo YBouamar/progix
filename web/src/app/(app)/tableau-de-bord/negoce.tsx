@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ENTITES } from "@/lib/negoce";
 import { api } from "@/lib/api";
 import { cn, formatDH, formatNombre } from "@/lib/utils";
 import { Field, Select } from "@/components/ui/input";
@@ -123,11 +124,12 @@ export function KpiNegoce({ debut, fin, entite, titre = "Ventes directes, achats
               <div className="font-display font-bold">Stock à surveiller</div><Link href="/achats-stock/stock" className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le stock</Link>
             </div>
             <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire"><tr><th className="px-5 py-2.5 font-semibold">Article</th><th className="px-5 py-2.5 text-right font-semibold">Stock</th><th className="px-5 py-2.5 text-right font-semibold">Seuil</th></tr></thead>
+              <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire"><tr><th className="px-5 py-2.5 font-semibold">Article</th><th className="px-5 py-2.5 font-semibold">Entité</th><th className="px-5 py-2.5 text-right font-semibold">Stock</th><th className="px-5 py-2.5 text-right font-semibold">Seuil</th></tr></thead>
               <tbody>
                 {s.aSurveiller.map((x) => (
-                  <tr key={x.id} className="border-b border-bordure last:border-0">
+                  <tr key={`${x.id}-${x.entite}`} className="border-b border-bordure last:border-0">
                     <td className="px-5 py-2.5 font-semibold">{x.designation}</td>
+                    <td className="px-5 py-2.5 text-secondaire">{ENTITES[x.entite] ?? x.entite}</td>
                     <td className={cn("px-5 py-2.5 text-right font-display font-bold", x.stock <= 0 && "text-rouge-texte")}>{formatNombre(x.stock)} {x.unite}</td>
                     <td className="px-5 py-2.5 text-right font-display">{formatNombre(x.seuil)}</td>
                   </tr>

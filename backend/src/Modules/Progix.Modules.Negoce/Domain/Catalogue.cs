@@ -39,21 +39,9 @@ public class Article : Entity
     public decimal PrixVente { get; set; }
     public string Origine { get; set; } = OriginesArticle.Achete;
 
-    /// <summary>Coût moyen pondéré : recalculé à chaque entrée en stock ; pour un article produit, il se saisit sur la fiche.</summary>
-    public decimal CoutMoyen { get; set; }
-
-    /// <summary>Stock en dessous duquel l'article est signalé.</summary>
-    public decimal SeuilAlerte { get; set; }
-
     /// <summary>Poids d'un mètre, en kilogrammes, pour un article stocké en tonnes et mesuré en mètres (toron T15,7 : 1,18).</summary>
     public decimal? KgParMetre { get; set; }
     public bool Actif { get; set; } = true;
-
-    /// <summary>
-    /// Verrou optimiste du stock : chaque mouvement l'incrémente, et l'enregistrement échoue si une autre saisie a modifié l'article entre-temps.
-    /// Deux sorties simultanées ne peuvent donc pas dépasser le stock.
-    /// </summary>
-    public int VersionStock { get; set; }
 }
 
 /// <summary>Prix d'achat hors taxe d'un article chez un fournisseur. Un seul prix par couple article et fournisseur.</summary>

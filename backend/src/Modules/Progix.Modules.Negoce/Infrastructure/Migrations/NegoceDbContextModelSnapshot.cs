@@ -40,10 +40,6 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
-                    b.Property<decimal>("CoutMoyen")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -65,19 +61,11 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)");
 
-                    b.Property<decimal>("SeuilAlerte")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)");
-
                     b.Property<Guid>("UniteId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("VersionStock")
-                        .IsConcurrencyToken()
-                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -624,6 +612,11 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<string>("Entite")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Motif")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -659,6 +652,8 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ArticleId", "Date");
+
+                    b.HasIndex("Entite", "ArticleId");
 
                     b.ToTable("mouvements", "negoce");
                 });
@@ -899,6 +894,46 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                     b.ToTable("regles_groupe", "negoce");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Negoce.Domain.SituationStock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CoutMoyen")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Entite")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("SeuilAlerte")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("VersionStock")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId", "Entite")
+                        .IsUnique();
+
+                    b.ToTable("situations_stock", "negoce");
+                });
+
             modelBuilder.Entity("Progix.Modules.Negoce.Domain.Unite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1052,6 +1087,15 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                     b.HasOne("Progix.Modules.Negoce.Domain.GroupeClient", null)
                         .WithMany("Regles")
                         .HasForeignKey("GroupeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Negoce.Domain.SituationStock", b =>
+                {
+                    b.HasOne("Progix.Modules.Negoce.Domain.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

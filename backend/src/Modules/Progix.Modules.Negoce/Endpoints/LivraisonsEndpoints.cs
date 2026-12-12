@@ -61,8 +61,8 @@ public static class LivraisonsEndpoints
                 if (r.Quantite <= 0) return Invalide("lignes", "Une quantité à livrer doit être supérieure à zéro.");
                 if (r.Quantite > reste) return Conflit($"« {ligne.Designation} » : {r.Quantite:0.####} à livrer pour {reste:0.####} restant.");
                 var article = await db.Articles.FirstAsync(a => a.Id == ligne.ArticleId);
-                var (m, refus) = await stock.EnregistrerAsync(article, TypesMouvement.Sortie, r.Quantite, null, date, "Livraison", user.UserName(), "bl");
-                if (m is null) return Conflit($"« {ligne.Designation} » : {refus}");
+                var (m, refus) = await stock.EnregistrerAsync(article, bl.Entite, TypesMouvement.Sortie, r.Quantite, null, date, "Livraison", user.UserName(), "bl");
+                if (m is null) return Conflit($"« {ligne.Designation} », stock {Entites.Labels[bl.Entite]} : {refus}");
                 sorties.Add(m);
                 bl.Lignes.Add(new LigneVente
                 {
@@ -97,7 +97,7 @@ public static class LivraisonsEndpoints
             foreach (var l in bl.Lignes)
             {
                 var article = await db.Articles.FirstAsync(a => a.Id == l.ArticleId);
-                var (m, refus) = await stock.EnregistrerAsync(article, TypesMouvement.Correction, l.Quantite, l.CoutUnitaire, DateOnly.FromDateTime(DateTime.Today),
+                var (m, refus) = await stock.EnregistrerAsync(article, bl.Entite, TypesMouvement.Correction, l.Quantite, l.CoutUnitaire, DateOnly.FromDateTime(DateTime.Today),
                     $"Annulation du bon de livraison {bl.Numero}", user.UserName(), "bl", bl.Id, bl.Numero);
                 if (m is null) return Conflit(refus!);
             }

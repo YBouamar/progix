@@ -13,7 +13,8 @@ namespace Progix.Modules.Negoce.Endpoints;
 
 /// <param name="Quantite">Quantité en unité de stock (la quantité comptée pour un inventaire, signée pour une correction).</param>
 /// <param name="Metres">Pour un article stocké en tonnes et mesuré en mètres (toron) : le métrage, converti selon le poids au mètre de l'article.</param>
-public record MouvementInput(Guid ArticleId, string? Type, decimal? Quantite, decimal? Metres, decimal? CoutUnitaire, DateOnly? Date, string? Motif);
+/// <param name="Entite">Entité dont le stock bouge.</param>
+public record MouvementInput(Guid ArticleId, string? Entite, string? Type, decimal? Quantite, decimal? Metres, decimal? CoutUnitaire, DateOnly? Date, string? Motif);
 
 public static class StockEndpoints
 {
@@ -21,22 +22,30 @@ public static class StockEndpoints
     {
         var g = app.MapGroup("/api/negoce").WithTags("Négoce - stock").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        g.MapGet("/stock", async (string? recherche, Guid? categorieId, bool? sousSeuil, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user) =>
+        // État du stock d'une entité, ou de toutes : chaque article garde alors le détail par entité, et n'a de coût moyen que par entité.
+        g.MapGet("/stock", async (string? entite, string? recherche, Guid? categorieId, bool? sousSeuil, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
+            if (entite is not null && !GestionStock.EntiteValide(entite)) return Invalide("entite", "Entité inconnue.");
             var q = db.Articles.AsNoTracking().Include(a => a.Categorie).Include(a => a.Unite).Where(a => a.Actif);
             if (!string.IsNullOrWhiteSpace(recherche)) { var t = recherche.Trim().ToLower(); q = q.Where(a => a.Code.ToLower().Contains(t) || a.Designation.ToLower().Contains(t)); }
             if (categorieId is { } c) q = q.Where(a => a.CategorieId == c);
             var articles = await q.OrderBy(a => a.Categorie!.Ordre).ThenBy(a => a.Designation).ToListAsync();
-            var stocks = await stock.StocksAsync();
+            var stocks = await stock.StocksAsync(articles.Select(a => a.Id), entite);
             var voitCouts = await droits.VoitPrixAchatAsync(user);
             var lignes = articles.Select(a =>
             {
-                var s = stocks.GetValueOrDefault(a.Id);
+                var parEntite = stocks[a.Id];
+                var une = entite is null ? null : parEntite[0];
                 return new
                 {
                     id = a.Id, code = a.Code, designation = a.Designation, categorie = a.Categorie?.Libelle, unite = a.Unite?.Symbole, origine = a.Origine,
-                    stock = s, seuilAlerte = a.SeuilAlerte, sousSeuil = a.SeuilAlerte > 0 && s <= a.SeuilAlerte, kgParMetre = a.KgParMetre,
-                    coutMoyen = voitCouts ? a.CoutMoyen : (decimal?)null, valeur = voitCouts ? Math.Round(s * a.CoutMoyen, 2) : (decimal?)null,
+                    stock = parEntite.Sum(s => s.Quantite), seuilAlerte = une?.SeuilAlerte, sousSeuil = parEntite.Any(s => s.SousSeuil), kgParMetre = a.KgParMetre,
+                    coutMoyen = voitCouts ? une?.CoutMoyen : null, valeur = voitCouts ? parEntite.Sum(s => s.Valeur) : (decimal?)null,
+                    entites = parEntite.Select(s => new
+                    {
+                        entite = s.Entite, stock = s.Quantite, seuilAlerte = s.SeuilAlerte, sousSeuil = s.SousSeuil,
+                        coutMoyen = voitCouts ? s.CoutMoyen : (decimal?)null, valeur = voitCouts ? s.Valeur : (decimal?)null,
+                    }),
                 };
             }).Where(l => sousSeuil != true || l.sousSeuil).ToList();
             return Results.Ok(new
@@ -46,9 +55,10 @@ public static class StockEndpoints
             });
         });
 
-        g.MapGet("/mouvements", async (Guid? articleId, string? type, DateOnly? du, DateOnly? au, int? limite, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
+        g.MapGet("/mouvements", async (Guid? articleId, string? entite, string? type, DateOnly? du, DateOnly? au, int? limite, NegoceDbContext db, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
             var q = db.Mouvements.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(entite)) q = q.Where(m => m.Entite == entite);
             if (articleId is { } a) q = q.Where(m => m.ArticleId == a);
             if (!string.IsNullOrWhiteSpace(type)) q = q.Where(m => m.Type == type);
             if (du is { } d) q = q.Where(m => m.Date >= d);
@@ -59,7 +69,7 @@ public static class StockEndpoints
                                select new { m, art.Code, art.Designation }).Take(Math.Clamp(limite ?? 200, 1, 1000)).ToListAsync();
             return Results.Ok(liste.Select(x => new
             {
-                id = x.m.Id, articleId = x.m.ArticleId, code = x.Code, designation = x.Designation, type = x.m.Type, quantite = x.m.Quantite,
+                id = x.m.Id, articleId = x.m.ArticleId, entite = x.m.Entite, code = x.Code, designation = x.Designation, type = x.m.Type, quantite = x.m.Quantite,
                 coutUnitaire = voitCouts ? x.m.CoutUnitaire : (decimal?)null, date = x.m.Date, motif = x.m.Motif, pieceType = x.m.PieceType, pieceId = x.m.PieceId,
                 piece = x.m.PieceNumero, par = x.m.Par,
             }));
@@ -68,6 +78,7 @@ public static class StockEndpoints
         g.MapPost("/mouvements", async (MouvementInput input, NegoceDbContext db, GestionStock gestion, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
             if (input.Type is null || !TypesMouvement.Tous.Contains(input.Type)) return Invalide("type", "Type de mouvement inconnu.");
+            if (!GestionStock.EntiteValide(input.Entite)) return Invalide("entite", "Choisissez l'entité dont le stock bouge.");
             var article = await db.Articles.FirstOrDefaultAsync(a => a.Id == input.ArticleId);
             if (article is null) return Invalide("articleId", "Article introuvable.");
             if (!article.Actif) return Conflit("Cet article est désactivé.");
@@ -82,10 +93,10 @@ public static class StockEndpoints
             else return Invalide("quantite", "La quantité est obligatoire.");
             // Le coût d'une entrée ne se saisit qu'avec le droit sur les prix d'achat ; sinon l'entrée se fait au coût moyen en cours.
             var cout = await droits.ModifiePrixAchatAsync(user) ? input.CoutUnitaire : null;
-            var (m, refus) = await gestion.EnregistrerAsync(article, input.Type, saisie, cout, input.Date ?? DateOnly.FromDateTime(DateTime.Today), input.Motif, user.UserName());
-            if (m is null) return Conflit(refus!);
+            var (m, refus) = await gestion.EnregistrerAsync(article, input.Entite!, input.Type, saisie, cout, input.Date ?? DateOnly.FromDateTime(DateTime.Today), input.Motif, user.UserName());
+            if (m is null) return Conflit($"Stock {Entites.Labels[input.Entite!]} : {refus}");
             await db.SaveChangesAsync();
-            return Results.Ok(new { id = m.Id, quantite = m.Quantite, stock = await gestion.StockAsync(article.Id) });
+            return Results.Ok(new { id = m.Id, quantite = m.Quantite, stock = await gestion.StockAsync(article.Id, input.Entite!) });
         });
     }
 }

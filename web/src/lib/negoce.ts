@@ -27,8 +27,12 @@ export type Option = { id: string; libelle: string; symbole?: string; actif: boo
 
 export type Article = {
   id: string; code: string; designation: string; categorieId: string; categorie: string | null; uniteId: string; unite: string | null; uniteSymbole: string | null;
-  prixVente: number; origine: string; coutMoyen: number | null; valeurStock: number | null; seuilAlerte: number; kgParMetre: number | null; actif: boolean; stock: number; sousSeuil: boolean;
+  prixVente: number; origine: string; valeurStock: number | null; kgParMetre: number | null; actif: boolean; stock: number; sousSeuil: boolean;
+  /** Stock de chaque entité : chaque société a sa quantité, son coût moyen et son seuil (le catalogue est commun). */
+  entites: StockEntiteArticle[];
 };
+
+export type StockEntiteArticle = { entite: string; stock: number; seuilAlerte: number; coutMoyen: number | null; valeur: number | null; sousSeuil: boolean };
 
 export type LigneEdition = { cle: string; articleId: string; quantite: string; prix: string };
 

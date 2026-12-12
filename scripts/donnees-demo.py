@@ -602,10 +602,12 @@ def negoce(demo):
     d.post(f"/negoce/achats/{achat['id']}/factures", {"numero": "AN-2026-114", "date": jour(15), "montantTtc": round(400 * 62 * 1.2, 2)})
     d.post(f"/negoce/achats/{achat['id']}/paiements", {"date": jour(10), "montant": 15000, "mode": "virement", "reference": "VIR-0042"})
     achat2 = d.post("/negoce/achats", {"entite": "APT", "fournisseurId": f2, "dateCommande": jour(3), "lignes": [{"articleId": agg, "quantite": 2000}]})
-    d.post("/negoce/mouvements", {"articleId": hou, "type": "production", "quantite": 800, "coutUnitaire": 7, "motif": "Production du lot démo"})
-    d.post("/negoce/mouvements", {"articleId": agg, "type": "inventaire", "quantite": 300, "motif": "Inventaire de départ"})
+    # Un stock par entité : la vente de démonstration se fait chez Africa PT ; BECOMAR a aussi son propre stock de hourdis.
+    d.post("/negoce/mouvements", {"articleId": hou, "entite": "APT", "type": "production", "quantite": 800, "coutUnitaire": 7, "motif": "Production du lot démo"})
+    d.post("/negoce/mouvements", {"articleId": hou, "entite": "BBR", "type": "production", "quantite": 400, "coutUnitaire": 6.5, "motif": "Production de l'usine de Berrechid (démo)"})
+    d.post("/negoce/mouvements", {"articleId": agg, "entite": "APT", "type": "inventaire", "quantite": 300, "motif": "Inventaire de départ"})
     toron = next(x for x in d.get("/negoce/articles") if x["code"] == "TOR-T15.7")
-    d.post("/negoce/mouvements", {"articleId": toron["id"], "type": "entree", "metres": 50000, "motif": "Réception de toron (démo)"})
+    d.post("/negoce/mouvements", {"articleId": toron["id"], "entite": "APT", "type": "entree", "metres": 50000, "motif": "Réception de toron (démo)"})
     clients = [p for p in d.get("/partenaires?pageSize=20")["items"]][:2]
     if len(clients) < 2: dire("  pas assez de clients pour la vente démo"); return
     g = d.post("/negoce/groupes", {"nom": "Revendeurs (démo)", "description": "Remise de 8 % sur les poutrelles, hourdis à prix fixé", "regles": [

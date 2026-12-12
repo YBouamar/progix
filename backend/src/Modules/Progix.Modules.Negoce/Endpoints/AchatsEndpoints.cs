@@ -137,7 +137,7 @@ public static class AchatsEndpoints
                 if (ligne is null) return Invalide("lignes", "Une ligne reçue n'appartient pas à cette commande.");
                 if (Reception.Refus(ligne, r.Quantite) is { } refus) return Conflit(refus);
                 var article = await db.Articles.FirstAsync(a => a.Id == ligne.ArticleId);
-                var (m, motif) = await stock.EnregistrerAsync(article, TypesMouvement.Entree, r.Quantite, ligne.PrixUnitaire, date, $"Réception {c.Numero}", user.UserName(), "reception", reception.Id, c.Numero);
+                var (m, motif) = await stock.EnregistrerAsync(article, c.Entite, TypesMouvement.Entree, r.Quantite, ligne.PrixUnitaire, date, $"Réception {c.Numero}", user.UserName(), "reception", reception.Id, c.Numero);
                 if (m is null) return Conflit(motif!);
                 ligne.QuantiteRecue += r.Quantite;
                 reception.Lignes.Add(new LigneReception { ReceptionId = reception.Id, LigneAchatId = ligne.Id, ArticleId = ligne.ArticleId, Quantite = r.Quantite });

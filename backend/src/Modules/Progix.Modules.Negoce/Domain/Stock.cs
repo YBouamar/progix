@@ -17,10 +17,35 @@ public static class TypesMouvement
     public static readonly string[] Tous = [Entree, Production, Sortie, Inventaire, Correction];
 }
 
+/// <summary>
+/// Stock d'un article chez une entité (décidé le 2026-12-11 : un stock par entité). Le catalogue est commun ;
+/// la quantité, le coût moyen, le seuil d'alerte et le verrou sont propres à chaque société.
+/// </summary>
+public class SituationStock : Entity
+{
+    public Guid ArticleId { get; set; }
+    public string Entite { get; set; } = "";
+
+    /// <summary>Coût moyen pondéré : recalculé à chaque entrée en stock ; pour un article produit, il se saisit sur la fiche.</summary>
+    public decimal CoutMoyen { get; set; }
+
+    /// <summary>Stock en dessous duquel l'article est signalé.</summary>
+    public decimal SeuilAlerte { get; set; }
+
+    /// <summary>
+    /// Verrou optimiste du stock : chaque mouvement l'incrémente, et l'enregistrement échoue si une autre saisie a modifié ce stock entre-temps.
+    /// Deux sorties simultanées ne peuvent donc pas dépasser le stock.
+    /// </summary>
+    public int VersionStock { get; set; }
+}
+
 /// <summary>Mouvement de stock : on ne le modifie pas, une erreur se corrige par un mouvement de sens contraire.</summary>
 public class MouvementStock : Entity
 {
     public Guid ArticleId { get; set; }
+
+    /// <summary>Entité dont le stock bouge : celle du document (vente, achat) ou celle choisie pour un mouvement saisi.</summary>
+    public string Entite { get; set; } = "";
     public string Type { get; set; } = TypesMouvement.Entree;
 
     /// <summary>Quantité signée : positive pour une entrée, négative pour une sortie.</summary>

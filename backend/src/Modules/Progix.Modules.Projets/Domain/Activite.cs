@@ -33,6 +33,12 @@ public class Activite : Entity
     public bool Actif { get; set; } = true;
     public List<EtapeActivite> Etapes { get; set; } = [];
 
+    /// <summary>
+    /// Prestation de service (lot 5 : renforcement, réparation, inspection) : l'étape de nature « livraison » donne un bon d'intervention,
+    /// et l'ingénieur en charge du projet pilote l'opération : il réalise toutes les étapes, sans répartition par fonction (décidé le 2026-12-12).
+    /// </summary>
+    public bool Prestation { get; set; }
+
     /// <summary>Articles produits à l'usine pour cette activité : seuls leurs lots se rattachent aux zones (étape de fabrication).</summary>
     public List<Guid> ArticleIds { get; set; } = [];
 }
@@ -132,6 +138,13 @@ public static class SuiviActivite
     /// <summary>La fonction de la personne réalise l'étape si l'étape la nomme ; le chef de projet et l'accès complet (directeur) le peuvent toujours.</summary>
     public static bool PeutRealiser(EtapeActivite etape, string? fonction, bool accesComplet) =>
         accesComplet || fonction == Roles.ChefProjet || (fonction is not null && etape.Fonctions.Contains(fonction));
+
+    /// <summary>
+    /// Prestation de service (lot 5, décidé le 2026-12-12) : l'ingénieur en charge du projet (ingénieur de réalisation affecté) pilote l'opération et
+    /// réalise toutes les étapes, sans répartition par fonction ; le chef de projet et le directeur le peuvent toujours.
+    /// </summary>
+    public static bool PeutRealiserPrestation(string? fonction, bool accesComplet, bool ingenieurEnCharge) =>
+        accesComplet || fonction == Roles.ChefProjet || ingenieurEnCharge;
 
     /// <summary>Motif de refus de la réalisation d'une étape par une personne, ou null.</summary>
     public static string? Refus(EtapeActivite etape, EtapeActivite? prochaine, bool peut, int documents)

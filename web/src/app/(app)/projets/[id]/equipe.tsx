@@ -11,12 +11,12 @@ import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
 type Personne = { id: string; nom: string };
 type Equipe = {
-  ingenieurs: Membre[]; chefsChantier: Membre[];
-  candidats: { ingenieurs: Personne[]; chefsChantier: Personne[] };
+  ingenieurs: Membre[]; chefsChantier: Membre[]; techniciens: Membre[];
+  candidats: { ingenieurs: Personne[]; chefsChantier: Personne[]; techniciens: Personne[] };
   droits: { ingenieurs: boolean; chefsChantier: boolean };
 };
 
-export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
+export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { projetId: string; lectureSeule: boolean; prestation?: boolean }) {
   const [equipe, setEquipe] = useState<Equipe | null>(null);
   const [erreur, setErreur] = useState("");
   const [info, setInfo] = useState("");
@@ -104,6 +104,13 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
           <p className="mt-2 text-[12px] text-attenue">Un seul à la fois : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique. L&apos;ingénieur qui établit un devis se choisit sur le devis.</p>
         </div>
         <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} />
+        {/* Services (lot 5) : ingénieurs et techniciens affectés réalisent les étapes ; plusieurs techniciens à la fois. */}
+        {(prestation || equipe.techniciens.some((m) => !m.fin)) && (
+          <div>
+            <Bloc titre="Techniciens" fonction="technicien" membres={equipe.techniciens} candidats={equipe.candidats.techniciens} droit={equipe.droits.ingenieurs} />
+            <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de réalisation (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
+          </div>
+        )}
       </div>
     </div>
   );

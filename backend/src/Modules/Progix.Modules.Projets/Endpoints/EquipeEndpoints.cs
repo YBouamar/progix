@@ -36,6 +36,7 @@ public static class EquipeEndpoints
             {
                 Fonctions.Ingenieur => (Droits.QualiteIngenieur, peutIngenieurs),
                 Fonctions.ChefChantier => (Droits.QualiteChefChantier, PeutChefsChantier(user)),
+                Fonctions.Technicien => (Droits.QualiteTechnicien, peutIngenieurs),
                 _ => ("", false),
             };
             if (qualite.Length == 0) return Results.NotFound();
@@ -67,7 +68,7 @@ public static class EquipeEndpoints
             var peutIngenieurs = PeutIngenieurs(user);
             var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
             if (a is null) return Results.NotFound();
-            if (!(a.Fonction == Fonctions.Ingenieur ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
+            if (!(a.Fonction is Fonctions.Ingenieur or Fonctions.Technicien ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
             a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
             a.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -105,8 +106,11 @@ public static class EquipeEndpoints
         {
             ingenieurs = Liste(Fonctions.Ingenieur),
             chefsChantier = Liste(Fonctions.ChefChantier),
+            // Techniciens de l'équipe des services (lot 5) : plusieurs à la fois.
+            techniciens = Liste(Fonctions.Technicien),
             candidats = new
             {
+                techniciens = await Candidats(Droits.QualiteTechnicien),
                 ingenieurs = await Candidats(Droits.QualiteIngenieur),
                 chefsChantier = await Candidats(Droits.QualiteChefChantier),
                 dessinateurs = await Candidats(Droits.QualiteDessinateur),

@@ -121,7 +121,7 @@ Il s'agit des dalles alvéolées, des planchers réticulés et de la charpente b
 Il s'agit du renforcement, de la réparation et de l'inspection.
 
 - C'est un projet de type « prestation » : devis au forfait ou au métré, intervention planifiée, rapport remis au client, facture.
-- **[question]** Quelles étapes et quels documents (rapport d'inspection, procès-verbal de fin de travaux) ? Qui intervient (équipes internes, partenaires BBR et Aquila) ?
+- [décidé 2026-12-12] Les services sont des activités du lot 4 : devis au forfait, au m² ou dans une autre unité ; équipe dédiée (ingénieurs et techniciens) et partenaires BBR, Aquila désignés sur le projet ; rapport d'inspection, procès-verbal de fin de travaux et documents réglables ; bon d'intervention pour facturer ; date prévue par zone. Conception : `docs/PROPOSITION_SERVICES.md`.
 
 ### Points transversaux
 

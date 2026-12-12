@@ -22,6 +22,7 @@ public static class Roles
     public const string ResponsableProduction = "responsable_production";
     public const string ResponsableQualite = "responsable_qualite";
     public const string Magasinier = "magasinier";
+    public const string Technicien = "technicien";
 
     public sealed record Definition(string Code, string Label, bool VoitMontants);
 
@@ -46,6 +47,7 @@ public static class Roles
         new(ResponsableProduction, "Responsable de production", false),
         new(ResponsableQualite, "Responsable qualité", false),
         new(Magasinier, "Magasinier", false),
+        new(Technicien, "Technicien", false),
     ];
 
     public static Definition? Find(string code) => All.FirstOrDefault(r => r.Code == code);

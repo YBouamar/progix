@@ -30,7 +30,7 @@ import { PaiementsProjet } from "./paiements";
 import { LivraisonsFacturesProjet } from "./livraisons";
 import { ParcoursProjet, type PreExecutionResume, type DevisResume } from "./parcours";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
-import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
+import { POST_TENSION, estPrestation, libelleActivite, useActivites } from "@/lib/activites";
 import { sectionsMasquees } from "@/lib/sections-projet";
 import { ZonesActivite } from "./zones";
 
@@ -288,7 +288,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "equipes" && (
         <>
-          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} prestation={estPrestation(activites, p.activite)} />
           <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
         </>
       )}

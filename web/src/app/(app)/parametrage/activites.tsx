@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 
 type Etape = { id: string | null; libelle: string; nature: string; fonctions: string[]; documentExige: string | null; actif: boolean };
-type Activite = { code: string | null; libelle: string; actif: boolean; postTension: boolean; projets: number; etapes: Etape[]; articleIds: string[] };
+type Activite = { code: string | null; libelle: string; actif: boolean; postTension: boolean; projets: number; etapes: Etape[]; articleIds: string[]; prestation: boolean };
 type ArticleProduit = { id: string; code: string; designation: string; unite: string; actif: boolean };
 type Vue = { modifiable: boolean; activites: Activite[]; fonctions: { code: string; label: string }[]; natures: { code: string; label: string }[]; articles: ArticleProduit[] };
 
@@ -36,7 +36,7 @@ export function ActivitesParam() {
 
   async function enregistrer() {
     try {
-      charger(await api<Vue>("/parametres/activites", { method: "PUT", body: JSON.stringify({ activites: liste.map(({ code, libelle, actif, etapes, articleIds }) => ({ code, libelle, actif, etapes, articleIds })) }) }));
+      charger(await api<Vue>("/parametres/activites", { method: "PUT", body: JSON.stringify({ activites: liste.map(({ code, libelle, actif, etapes, articleIds, prestation }) => ({ code, libelle, actif, etapes, articleIds, prestation })) }) }));
       setMessage({ ok: true, texte: "Activités enregistrées." });
     } catch (e) { setMessage({ ok: false, texte: e instanceof ApiError ? e.message : "Enregistrement impossible." }); }
   }
@@ -78,6 +78,10 @@ export function ActivitesParam() {
             </div>
             {ouverte === i && !a.postTension && (
               <div className="border-t border-bordure bg-fond/60 px-3 py-3">
+                <label className="mb-3 flex cursor-pointer items-start gap-2 text-[13px]">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={!ecrit} checked={a.prestation} onChange={(x) => majActivite(i, { prestation: x.target.checked })} />
+                  <span><span className="font-semibold">Prestation de service</span> <span className="text-secondaire">(renforcement, réparation, inspection) : l&apos;étape de livraison donne un bon d&apos;intervention. L&apos;ingénieur en charge du projet pilote l&apos;opération et réalise toutes les étapes ; le bon d&apos;intervention est émis par le responsable administratif, l&apos;ingénieur en charge, le chef de projet ou le directeur.</span></span>
+                </label>
                 <div className="mb-3">
                   <div className="text-[13px] font-semibold">Articles produits</div>
                   <p className="text-[12px] text-secondaire">Seuls les lots de ces articles, conformes aux essais, se rattachent aux zones à l&apos;étape de fabrication.</p>
@@ -102,6 +106,11 @@ export function ActivitesParam() {
                         title={vue.natures.find((n) => n.code === e.nature)?.label}>
                         {vue.natures.map((n) => <option key={n.code} value={n.code}>{NATURE_COURTE[n.code] ?? n.code}</option>)}
                       </Select>
+                      {a.prestation ? (
+                        <span className="flex h-9 items-center px-1 text-[12px] text-secondaire" title="Projet de service : l'ingénieur en charge pilote l'opération.">
+                          {e.nature === "livraison" ? "Responsable administratif, ingénieur en charge" : "Ingénieur en charge du projet"}
+                        </span>
+                      ) : (
                       <details className="group relative">
                         <summary className="flex h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-bordure-forte bg-white px-3 text-[13px]">
                           <span className="truncate">{e.fonctions.length ? e.fonctions.map(nomFonction).join(", ") : "Chef de projet seulement"}</span>
@@ -117,6 +126,7 @@ export function ActivitesParam() {
                           ))}
                         </div>
                       </details>
+                      )}
                       <Input className="h-9" disabled={!ecrit} placeholder="Document exigé (facultatif)" aria-label={`Document exigé de l'étape ${k + 1}`} value={e.documentExige ?? ""}
                         onChange={(x) => majEtape(i, k, { documentExige: x.target.value })} />
                       <span className="flex items-center gap-1">
@@ -147,7 +157,7 @@ export function ActivitesParam() {
       </div>
       {ecrit ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={() => { maj([...liste, { code: null, libelle: "", actif: true, postTension: false, projets: 0, etapes: [], articleIds: [] }]); setOuverte(liste.length); }}>
+          <Button variant="outline" onClick={() => { maj([...liste, { code: null, libelle: "", actif: true, postTension: false, projets: 0, etapes: [], articleIds: [], prestation: false }]); setOuverte(liste.length); }}>
             <Plus size={15} />Ajouter une activité
           </Button>
           <Button onClick={enregistrer}>Enregistrer</Button>

@@ -85,6 +85,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Property<int>("Ordre")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("Prestation")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -408,6 +411,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DatePrevue")
+                        .HasColumnType("date");
 
                     b.Property<Guid?>("DessinateurId")
                         .HasColumnType("uuid");

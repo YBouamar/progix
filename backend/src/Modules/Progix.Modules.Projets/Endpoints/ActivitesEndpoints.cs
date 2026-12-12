@@ -10,7 +10,7 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Endpoints;
 
 public record EtapeActiviteInput(Guid? Id, string? Libelle, string? Nature, List<string>? Fonctions, string? DocumentExige, bool Actif = true);
-public record ActiviteInput(string? Code, string? Libelle, bool Actif, List<EtapeActiviteInput>? Etapes, List<Guid>? ArticleIds = null);
+public record ActiviteInput(string? Code, string? Libelle, bool Actif, List<EtapeActiviteInput>? Etapes, List<Guid>? ArticleIds = null, bool Prestation = false);
 public record ActivitesInput(List<ActiviteInput>? Activites);
 
 /// <summary>
@@ -62,6 +62,7 @@ public static class ActivitesEndpoints
                 if (a.Code == Activites.PostTension) { a.Actif = true; continue; }
                 a.Libelle = entree.Libelle!.Trim(); a.Actif = entree.Actif;
                 a.ArticleIds = (entree.ArticleIds ?? []).Distinct().ToList();
+                a.Prestation = entree.Prestation;
                 var gardees = (entree.Etapes ?? []).Where(e => e.Id is not null).Select(e => e.Id!.Value).ToHashSet();
                 db.EtapesActivite.RemoveRange(a.Etapes.Where(e => !gardees.Contains(e.Id)));
                 var etapes = entree.Etapes ?? [];
@@ -91,7 +92,7 @@ public static class ActivitesEndpoints
             modifiable,
             activites = activites.Select(a => new
             {
-                code = a.Code, libelle = a.Libelle, actif = a.Actif, articleIds = a.ArticleIds, postTension = a.Code == Activites.PostTension, projets = projets.GetValueOrDefault(a.Code),
+                code = a.Code, libelle = a.Libelle, actif = a.Actif, articleIds = a.ArticleIds, prestation = a.Prestation, postTension = a.Code == Activites.PostTension, projets = projets.GetValueOrDefault(a.Code),
                 etapes = a.Etapes.OrderBy(e => e.Ordre).Select(e => new { id = e.Id, libelle = e.Libelle, nature = e.Nature, fonctions = e.Fonctions, documentExige = e.DocumentExige, actif = e.Actif }),
             }),
             fonctions = fonctions.Select(f => new { code = f.Code, label = f.Label }),

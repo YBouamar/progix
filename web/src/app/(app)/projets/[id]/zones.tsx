@@ -21,9 +21,9 @@ type Fabrication = {
   lots: { id: string; lotId: string; numeroLot: string; designation: string; unite: string; quantite: number; par: string; le: string }[];
   peutPrevoir: boolean; peutRattacher: boolean; peutRetirer: boolean;
 };
-export type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null };
+export type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null; datePrevue?: string | null };
 export type Article = { id: string; code: string; designation: string; unite: string };
-type Suivi = { activite: { code: string; libelle: string }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[] };
+type Suivi = { activite: { code: string; libelle: string; prestation?: boolean }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[]; peutPlanifier?: boolean };
 type LotDispo = { id: string; numeroLot: string; articleId: string; designation: string; unite: string; date: string; disponible: number };
 type Niveau = { valeur: number; label: string; actif: boolean };
 
@@ -71,7 +71,7 @@ export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: 
             <li key={z.dalleId} className="flex flex-wrap items-center gap-4 px-5 py-3">
               <button type="button" onClick={() => setOuverte(z.dalleId)} className="min-w-0 flex-1 cursor-pointer text-left">
                 <div className="font-display font-bold text-marine">{z.reference}</div>
-                <div className="text-[13px] text-secondaire">{[z.emplacement, `${z.surface.toLocaleString("fr-FR")} m²`].filter(Boolean).join(" · ")}</div>
+                <div className="text-[13px] text-secondaire">{[z.emplacement, `${z.surface.toLocaleString("fr-FR")} m²`, suivi.activite.prestation ? (z.datePrevue ? `intervention prévue le ${formatDate(z.datePrevue)}` : "date d'intervention à prévoir") : ""].filter(Boolean).join(" · ")}</div>
               </button>
               <button type="button" onClick={() => setOuverte(z.dalleId)} className="w-64 cursor-pointer text-left" aria-label={`Suivi de la zone ${z.reference}`}>
                 <span className="flex items-center gap-0.5">
@@ -141,6 +141,7 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
       description={`${suivi.activite.libelle} · ${[zone.emplacement, `${zone.surface.toLocaleString("fr-FR")} m²`].filter(Boolean).join(" · ")} · ${zone.faites}/${zone.total} étapes`}
       footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      {suivi.activite.prestation && <DatePrevue projetId={projetId} zone={zone} modifiable={!!suivi.peutPlanifier && !lectureSeule} onErreur={setErreur} onChange={onChange} />}
       <ol className="space-y-3">
         {suivi.etapes.map((def, i) => {
           const ez = zone.etapes.find((x) => x.etapeId === def.id)!;
@@ -155,6 +156,7 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
                   <div className="font-semibold">{def.libelle}</div>
                   <div className="text-[13px] text-secondaire">
                     {ez.fait ? `Faite le ${formatDate(ez.faitLe!)} par ${ez.faitPar}${ez.remarque ? ` · ${ez.remarque}` : ""}`
+                      : suivi.activite.prestation ? "Réalisée par l'ingénieur en charge du projet, ou le chef de projet"
                       : `Réalisée par : ${def.fonctions.length ? def.fonctions.join(", ") : "chef de projet"}${def.fonctions.length ? ", ou le chef de projet" : ""}`}
                   </div>
                   {!ez.fait && NATURE[def.nature] && <div className="mt-1 text-[13px] text-attenue">{NATURE[def.nature]}</div>}
@@ -306,6 +308,23 @@ export function EditeurFabrication({ projetId, zone, articles, lectureSeule, onE
       {!f.peutRattacher && f.besoins.length > 0 && f.besoins.some((b) => b.rattache < b.quantite) && !lectureSeule && (
         <p className="text-[13px] text-attenue">Les lots se rattachent quand la fabrication devient l&apos;étape courante de la zone.</p>
       )}
+    </div>
+  );
+}
+
+/** Date d'intervention prévue d'une zone d'un projet de service (lot 5). */
+function DatePrevue({ projetId, zone, modifiable, onErreur, onChange }: { projetId: string; zone: Zone; modifiable: boolean; onErreur: (m: string) => void; onChange: () => void }) {
+  const [date, setDate] = useState(zone.datePrevue ?? "");
+  const enregistrer = async (valeur: string) => {
+    setDate(valeur); onErreur("");
+    try { await api(`/projets/${projetId}/suivi-activite/zones/${zone.dalleId}/date`, { method: "PUT", body: JSON.stringify({ date: valeur || null }) }); onChange(); }
+    catch (e) { onErreur(message(e)); }
+  };
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <Field label="Intervention prévue le" className="w-52">
+        <Input type="date" disabled={!modifiable} value={date} onChange={(e) => enregistrer(e.target.value)} />
+      </Field>
     </div>
   );
 }

@@ -19,6 +19,9 @@ public class Dalle : Entity
     /// <summary>Niveau : négatif pour les sous-sols, 0 pour le rez-de-chaussée, positif pour les étages.</summary>
     public int Niveau { get; set; }
     public string? Detail { get; set; }
+
+    /// <summary>Date d'intervention prévue sur la zone d'un projet de service (lot 5), facultative.</summary>
+    public DateOnly? DatePrevue { get; set; }
     /// <summary>Surface en m² ; 0 tant qu'elle reste à renseigner (dalle créée par niveaux, en attente des fichiers ADAPT).</summary>
     public decimal Surface { get; set; }
 

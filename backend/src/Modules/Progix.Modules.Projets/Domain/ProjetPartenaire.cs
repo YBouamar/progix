@@ -11,6 +11,7 @@ public static class RolesPartenaire
         ("bct", "Bureau de contrôle"),
         ("architecte", "Architecte"),
         ("laboratoire", "Laboratoire"),
+        ("sous_traitant", "Sous-traitant (intervention)"),
     ];
 }
 

@@ -41,6 +41,7 @@ public class ProjetsModule : IModule
         SuiviActiviteEndpoints.Map(app);
         FabricationEndpoints.Map(app);
         ChantierZonesEndpoints.Map(app);
+        InterventionsEndpoints.Map(app);
         EtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         ChantierEndpoints.Map(app);
@@ -57,9 +58,10 @@ public class ProjetsModule : IModule
         // Commandes usine d'avant le modèle « un tendon par ligne » : converties une fois, avec leurs fiches de tension et d'injection.
         await Infrastructure.RepriseTendons.ExecuterAsync(db, ct);
         // Activités et étapes de départ (lot 4 BECOMAR), posées une seule fois, réglables ensuite dans « Activités et étapes ».
-        if (!await db.Activites.AnyAsync(ct))
+        if (!await db.Activites.AnyAsync(a => a.Code == Domain.Activites.PostTension, ct))
         {
             var fonctions = scope.ServiceProvider.GetService<IUtilisateursLookup>() is { } u ? (await u.FonctionsAsync(ct)).Select(f => f.Code).ToHashSet() : null;
+            // Les activités de service (lot 5), ajoutées par la migration ActivitesServices, passent après celles-ci.
             db.Activites.AddRange(Domain.Activites.Depart.Select((a, i) => new Domain.Activite
             {
                 Code = a.Code, Libelle = a.Libelle, Ordre = i,
@@ -69,6 +71,10 @@ public class ProjetsModule : IModule
                     Fonctions = e.Fonctions.Where(f => fonctions is null || fonctions.Contains(f)).ToList(),
                 }).ToList(),
             }));
+            await db.SaveChangesAsync(ct);
+            // Base neuve : les activités de service posées par la migration passent après celles-ci.
+            var prestations = await db.Activites.Where(x => x.Prestation).OrderBy(x => x.Ordre).ToListAsync(ct);
+            for (var k = 0; k < prestations.Count; k++) prestations[k].Ordre = Domain.Activites.Depart.Length + k;
             await db.SaveChangesAsync(ct);
         }
         // Accessoires de commande proposés au premier démarrage, modifiables ensuite dans le Paramétrage.

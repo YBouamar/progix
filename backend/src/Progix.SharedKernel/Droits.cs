@@ -18,8 +18,9 @@ public static class Droits
     /// 4 : production de l'usine (lot 3 BECOMAR), et ses trois fonctions d'origine.
     /// 5 : essais du laboratoire sur les lots et leurs types.
     /// 6 : activités hors post-tension et leurs étapes (lot 4 BECOMAR).
+    /// 7 : fonction Technicien (services, lot 5 BECOMAR).
     /// </summary>
-    public const int VersionCatalogue = 6;
+    public const int VersionCatalogue = 7;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -77,7 +78,7 @@ public static class Droits
         IC = Roles.IngenieurChef, ING = Roles.Ingenieur, DC = Roles.DessinateurChef, DES = Roles.Dessinateur, RL = Roles.ResponsableLogistique,
         RC = Roles.ResponsableChantier, CC = Roles.ChefChantier, CR = Roles.ChefRegion, GS = Roles.GestionnaireStock,
         RACH = Roles.ResponsableAchats, RVD = Roles.ResponsableVentesDirectes,
-        RPROD = Roles.ResponsableProduction, RQ = Roles.ResponsableQualite, MAG = Roles.Magasinier;
+        RPROD = Roles.ResponsableProduction, RQ = Roles.ResponsableQualite, MAG = Roles.Magasinier, TECH = Roles.Technicien;
 
     // Codes des fonctionnalités, utilisés par les contrôles.
     public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
@@ -106,7 +107,7 @@ public static class Droits
         ProductionEssais = "production_essais", ProductionTypesEssais = "production_types_essais";
 
     /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
-    public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int> { [RACH] = 3, [RVD] = 3, [RPROD] = 4, [RQ] = 4, [MAG] = 4 };
+    public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int> { [RACH] = 3, [RVD] = 3, [RPROD] = 4, [RQ] = 4, [MAG] = 4, [TECH] = 7 };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -132,7 +133,7 @@ public static class Droits
     public static readonly IReadOnlyList<Fonctionnalite> Catalogue =
     [
         // Projets : la consultation ouvre la liste et les fiches ; la modification, les éléments du projet qui n'ont pas leur propre fonctionnalité.
-        N(Projets, "Projets : liste, fiches et éléments du projet", GroupeProjets, Modification, Habilitations.Projets, M(CP, RA, ADM, COM, IC, ING, DC, DES, RL)),
+        N(Projets, "Projets : liste, fiches et éléments du projet", GroupeProjets, Modification, Habilitations.Projets, M(CP, RA, ADM, COM, IC, ING, DC, DES, RL, TECH)),
         N(ProjetsFiche, "Fiche du projet : création et modification", GroupeProjets, Modification, Habilitations.GestionProjets, M(CP, RA, ADM, IC, ING)),
         A(ProjetsSuppression, "Supprimer un projet non engagé", GroupeProjets, Habilitations.GestionProjets, CP, IC, ING),
         A(ProjetsSuppressionEngage, "Supprimer un projet engagé, restaurer un projet", GroupeProjets, Habilitations.GestionProjets, CP),
@@ -240,7 +241,7 @@ public static class Droits
 
     // Qualités : listes de personnes où la fonction apparaît.
     public const string QualiteIngenieur = "ingenieur", QualiteDessinateur = "dessinateur", QualiteChefChantier = "chef_chantier",
-        QualiteChefRegion = "chef_region", QualiteResponsableChantier = "responsable_chantier", QualiteCommercial = "commercial";
+        QualiteChefRegion = "chef_region", QualiteResponsableChantier = "responsable_chantier", QualiteCommercial = "commercial", QualiteTechnicien = "technicien";
 
     public static readonly IReadOnlyList<Qualite> Qualites =
     [
@@ -250,16 +251,17 @@ public static class Droits
         new(QualiteChefRegion, "Proposé comme chef de région", [CR]),
         new(QualiteResponsableChantier, "Proposé comme responsable des chantiers", [RC]),
         new(QualiteCommercial, "Proposé comme commercial", [COM]),
+        new(QualiteTechnicien, "Proposé comme technicien (services)", [TECH]),
     ];
 
     /// <summary>Fonctions d'origine limitées à leurs affectations (projets, dalles ou devis qui leur sont affectés).</summary>
-    public static readonly IReadOnlyList<string> PerimetreOrigine = [ING, DES, CC, CR, COM];
+    public static readonly IReadOnlyList<string> PerimetreOrigine = [ING, DES, CC, CR, COM, TECH];
 
     /// <summary>Page d'arrivée des fonctions d'origine ; les autres arrivent sur l'accueil.</summary>
     public static readonly IReadOnlyDictionary<string, string> PagesOrigine = new Dictionary<string, string>
     {
         [RC] = "/chantier", [CC] = "/chantier", [CR] = "/chantier", [IC] = "/etudes", [ING] = "/etudes",
-        [DC] = "/execution", [DES] = "/execution", [RL] = "/logistique", [GS] = "/logistique",
+        [DC] = "/execution", [DES] = "/execution", [RL] = "/logistique", [GS] = "/logistique", [TECH] = "/interventions",
     };
 
     /// <summary>Droits d'une fonction.</summary>

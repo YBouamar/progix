@@ -10,6 +10,7 @@ const ITEMS: Record<string, NavItem> = {
   tresorerie: { id: "tresorerie", label: "Trésorerie", href: "/tresorerie", pret: true, icon: "M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" },
   etude: { id: "etude", label: "Études de devis", href: "/etudes", pret: true, icon: "M3 17l10-10 4 4L7 21H3zM14 6l2-2 4 4-2 2M9 11l4 4" },
   execution: { id: "execution", label: "Plans d'exécution", href: "/execution", pret: true, icon: "M4 4h12l4 4v12H4zM16 4v4h4M8 13h8M8 17h5M8 9h3" },
+  interventions: { id: "interventions", label: "Interventions", href: "/interventions", pret: true, icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" },
   chantier: { id: "chantier", label: "Mes chantiers", href: "/chantier", pret: true, icon: "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01" },
   logistique: { id: "logistique", label: "Commandes usine", href: "/logistique", pret: true, icon: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   repIng: { id: "repIng", label: "Charge des ingénieurs", href: "/repartition/ingenieurs", pret: true, icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z" },
@@ -33,7 +34,7 @@ export const pagesArrivee = () => Object.values(ITEMS).map((i) => ({ href: i.hre
 
 /** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
 const MODULES: Record<string, string> = {
-  projets: "projets", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
+  projets: "projets", interventions: "projets", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
   niveaux: "niveaux", param: "parametrage",
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
@@ -57,7 +58,7 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
  */
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
   { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
-  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets"] }] },
+  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "interventions"] }] },
   { id: "commercial", label: "Commercial", icon: ITEMS.devis.icon, groupes: [{ titre: "", ids: ["devis", "clients"] }] },
   { id: "technique", label: "Technique", icon: ITEMS.etude.icon, groupes: [{ titre: "Ingénieurs", ids: ["etude"] }, { titre: "Dessinateurs", ids: ["execution"] }, { titre: "", ids: ["niveaux"] }] },
   { id: "chantier", label: "Chantier", icon: ITEMS.chantier.icon, groupes: [{ titre: "", ids: ["chantier"] }] },

@@ -10,6 +10,8 @@ public static class TypesPartenaire
     public const string Architecte = "architecte";
     public const string Laboratoire = "laboratoire";
     public const string EntrepriseConstruction = "entreprise_construction";
+    /// <summary>Partenaire qui intervient sur les services (lot 5) : BBR, Aquila...</summary>
+    public const string SousTraitant = "sous_traitant";
 
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
@@ -19,6 +21,7 @@ public static class TypesPartenaire
         [Architecte] = "Architecte",
         [Laboratoire] = "Laboratoire",
         [EntrepriseConstruction] = "Entreprise de construction",
+        [SousTraitant] = "Sous-traitant",
     };
 }
 

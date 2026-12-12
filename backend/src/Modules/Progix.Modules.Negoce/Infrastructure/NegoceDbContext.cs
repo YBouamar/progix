@@ -169,6 +169,7 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
             b.Property(x => x.NumeroFournisseur).HasMaxLength(60);
             b.Property(x => x.Notes).HasMaxLength(1000);
             b.Property(x => x.Par).HasMaxLength(200);
+            b.HasIndex(x => x.CessionFactureId);
         });
         builder.Entity<PaiementFournisseur>(b =>
         {

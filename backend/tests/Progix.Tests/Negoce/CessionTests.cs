@@ -59,3 +59,40 @@ public class CessionTests
         Assert.Contains("n'a pas de ligne", Cession.Recues(achat, etrangere).Refus);
     }
 }
+
+/// <summary>Lot 2 BECOMAR, étape 3 : la facture de cession et sa facture fournisseur.</summary>
+public class FactureCessionTests
+{
+    private static (CommandeAchat Achat, FactureFournisseur Reflet) Achat(decimal paye, params decimal[] autres)
+    {
+        var achat = new CommandeAchat { Numero = "ACH-00001-2026", Entite = Entites.Apt };
+        var reflet = new FactureFournisseur { NumeroFournisseur = "FAC-00002-2026", MontantTTC = 120, CessionFactureId = Guid.NewGuid() };
+        achat.Factures.Add(reflet);
+        foreach (var m in autres) achat.Factures.Add(new FactureFournisseur { MontantTTC = m });
+        if (paye > 0) achat.Paiements.Add(new PaiementFournisseur { Montant = paye });
+        return (achat, reflet);
+    }
+
+    [Fact]
+    public void Sans_paiement_la_facture_de_cession_s_annule()
+    {
+        var (achat, reflet) = Achat(0);
+        Assert.Null(Cession.RefusAnnulationFacture(achat, reflet));
+    }
+
+    [Fact]
+    public void Un_paiement_couvert_par_les_autres_factures_ne_bloque_pas()
+    {
+        var (achat, reflet) = Achat(100, 150);
+        Assert.Null(Cession.RefusAnnulationFacture(achat, reflet));
+    }
+
+    [Fact]
+    public void Un_paiement_qui_couvre_cette_facture_bloque_l_annulation()
+    {
+        var (achat, reflet) = Achat(100);
+        Assert.Contains("annulez d'abord ce paiement", Cession.RefusAnnulationFacture(achat, reflet));
+        achat.Paiements[0].Annule = true;
+        Assert.Null(Cession.RefusAnnulationFacture(achat, reflet));
+    }
+}

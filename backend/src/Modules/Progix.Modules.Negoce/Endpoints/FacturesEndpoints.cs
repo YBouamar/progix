@@ -69,11 +69,18 @@ public static class FacturesEndpoints
             detail["encaisse"] = x.Encaisse;
             detail["reste"] = x.Annule ? 0 : reste;
             detail["statut"] = VentesSupport.StatutPaiement(x, reste);
+            // Cession : la facture fournisseur de l'acheteur qui reprend celle-ci.
+            var reflet = await db.FacturesFournisseur.AsNoTracking().FirstOrDefaultAsync(r => r.CessionFactureId == id);
+            if (reflet is not null)
+            {
+                var achat = await db.CommandesAchat.AsNoTracking().FirstAsync(c => c.Id == reflet.CommandeId);
+                detail["cession"] = new { entite = achat.Entite, commandeAchatId = achat.Id, commandeAchatNumero = achat.Numero };
+            }
             return Results.Ok(detail);
         });
 
         // On ne facture que ce qui est livré, moins ce qui est déjà facturé.
-        f.MapPost("/", async (FactureVenteInput input, NegoceDbContext db, Numeros numeros, ClaimsPrincipal user) =>
+        f.MapPost("/", async (FactureVenteInput input, NegoceDbContext db, Numeros numeros, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var commande = await DevisEndpoints.Charger(db, input.CommandeId, TypesVente.Commande, suivi: false);
             if (commande is null) return Invalide("commandeId", "Commande introuvable.");
@@ -99,19 +106,24 @@ public static class FacturesEndpoints
                 if (r.Quantite > reste) return Conflit($"« {ligne.Designation} » : {r.Quantite:0.####} à facturer pour {Math.Max(0, reste):0.####} livré et non facturé.");
                 facture.Lignes.Add(new LigneVente { ArticleId = ligne.ArticleId, Code = ligne.Code, Designation = ligne.Designation, Unite = ligne.Unite, Quantite = r.Quantite, PrixUnitaire = ligne.PrixUnitaire, SourceLigneId = ligne.Id });
             }
+            var (achat, refusCession) = await cessions.AchatAFacturerAsync(commande);
+            if (refusCession is not null) return Conflit(refusCession);
             facture.Numero = await numeros.FacturationAsync(TypesNumero.Facture, facture.Entite, date.Year);
+            // Cession au sein du groupe : la facture fournisseur de l'acheteur s'enregistre avec la facture.
+            if (achat is not null) cessions.Facturer(achat, facture, user.UserName());
             db.Documents.Add(facture);
             await db.SaveChangesAsync();
             return Results.Ok(new { id = facture.Id, numero = facture.Numero });
         });
 
-        f.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        f.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, CessionsGroupe cessions, ClaimsPrincipal user) =>
         {
             var x = await DevisEndpoints.Charger(db, id, TypesVente.Facture, suivi: true);
             if (x is null) return Results.NotFound();
             if (x.Etat == EtatsVente.Annule) return Conflit("Cette facture est déjà annulée.");
             if (x.Paiements.Any(p => !p.Annule)) return Conflit("Annulez d'abord les paiements de cette facture.");
             if (await db.Documents.AnyAsync(a => a.Type == TypesVente.Avoir && a.ParentId == id && a.Etat != EtatsVente.Annule)) return Conflit("Annulez d'abord les avoirs de cette facture.");
+            if (!string.IsNullOrWhiteSpace(input.Motif) && await cessions.AnnulerFactureAsync(x) is { } refusCession) return Conflit(refusCession);
             return await DevisEndpoints.Annuler(x, input, db, user);
         }).Exige(Droits.NegoceAnnulationVentes);
 

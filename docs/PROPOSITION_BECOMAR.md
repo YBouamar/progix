@@ -71,13 +71,13 @@ Avancement (2026-12-12) : **lot terminé**. Négoce revenu et branché sur les f
 
 Une cession est donc une vente directe ordinaire de BECOMAR à la fiche « AFRICA PT » ; chaque pièce émise chez BECOMAR a son reflet chez AFRICA PT. AFRICA PT revend ensuite par une vente directe ordinaire.
 
-Étapes, chacune testée avant la suivante (étapes 1 et 2 codées le 2026-12-12) :
+Étapes, chacune testée avant la suivante (les trois codées le 2026-12-12) :
 
 1. **Fiches « société du groupe »** : la fiche client AFRICA PT et la fiche fournisseur BECOMAR sont créées au démarrage (ou une fiche existante de même ICE est adoptée) et suivent l'identité saisie dans Paramétrage > Entités. Leur identité ne se modifie pas ailleurs ; elles ne s'archivent pas et ne se désactivent pas. Badge « Société du groupe » dans les listes et les fiches.
 2. **Bon de livraison** : un BL de BECOMAR à la fiche AFRICA PT crée chez AFRICA PT, dans la même opération, une commande d'achat à BECOMAR (une par commande BECOMAR) et sa réception, qui fait entrer les articles dans le stock d'AFRICA PT au prix du BL. Annuler le BL annule la réception et sort les articles du stock d'AFRICA PT (refus si ce stock ne les a plus). La commande d'achat ainsi créée ne se modifie pas à la main.
 3. **Facture** : la facture de BECOMAR à AFRICA PT crée la facture fournisseur correspondante (même numéro, même montant TTC). L'annuler la supprime, refus si un paiement fournisseur la couvre déjà. Liens croisés entre les pièces des deux côtés.
 
-**[hypothèse]** Les règlements restent saisis de chaque côté : le paiement d'AFRICA PT à BECOMAR (paiement fournisseur) et l'encaissement de BECOMAR (paiement client) ne se créent pas l'un l'autre.
+**[décidé 2026-12-12]** Un avoir de BECOMAR sur une facture de cession n'a pas de reflet chez AFRICA PT ; le reste à payer d'AFRICA PT se calcule sur le total de la commande d'achat, comme pour tout achat. Les règlements restent saisis de chaque côté : le paiement d'AFRICA PT à BECOMAR (paiement fournisseur) et l'encaissement de BECOMAR (paiement client) ne se créent pas l'un l'autre.
 
 ### Lot 3 : production de l'usine
 

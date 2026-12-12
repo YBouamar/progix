@@ -327,6 +327,9 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CessionFactureId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CommandeId")
                         .HasColumnType("uuid");
 
@@ -358,6 +361,8 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CessionFactureId");
 
                     b.HasIndex("CommandeId");
 

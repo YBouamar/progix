@@ -77,6 +77,32 @@ public class CessionsGroupe(NegoceDbContext db, GestionStock stock, Numeros nume
         return null;
     }
 
+    /// <summary>Commande d'achat de cession où porter la facture du vendeur ; contrôlé avant la numérotation de la facture. Null si ce n'est pas une cession.</summary>
+    public async Task<(CommandeAchat? Achat, string? Refus)> AchatAFacturerAsync(DocumentVente commande, CancellationToken ct = default)
+    {
+        if (!await EstCessionAsync(commande, ct)) return (null, null);
+        var achat = await db.CommandesAchat.FirstOrDefaultAsync(c => c.CessionCommandeId == commande.Id && !c.Annule, ct);
+        return achat is null ? (null, $"La commande d'achat de cession de {Entites.Labels[CessionGroupe.Acheteur]} est introuvable : livrez avant de facturer.") : (achat, null);
+    }
+
+    /// <summary>Facture du vendeur : la facture fournisseur de l'acheteur reprend son numéro, sa date et son montant TTC, et reste à payer.</summary>
+    public void Facturer(CommandeAchat achat, DocumentVente facture, string par) =>
+        db.FacturesFournisseur.Add(new FactureFournisseur
+        {
+            CommandeId = achat.Id, NumeroFournisseur = facture.Numero, DateFacture = facture.DateDocument, MontantTTC = facture.TotalTTC, Par = par, CessionFactureId = facture.Id,
+        });
+
+    /// <summary>Annulation de la facture du vendeur : sa facture fournisseur est supprimée chez l'acheteur, sauf si un paiement la couvre déjà.</summary>
+    public async Task<string?> AnnulerFactureAsync(DocumentVente facture, CancellationToken ct = default)
+    {
+        var reflet = await db.FacturesFournisseur.FirstOrDefaultAsync(f => f.CessionFactureId == facture.Id, ct);
+        if (reflet is null) return null;
+        var achat = await db.CommandesAchat.Include(c => c.Factures).Include(c => c.Paiements).FirstAsync(c => c.Id == reflet.CommandeId, ct);
+        if (Cession.RefusAnnulationFacture(achat, reflet) is { } refus) return refus;
+        db.FacturesFournisseur.Remove(reflet);
+        return null;
+    }
+
     /// <summary>Annulation de la commande du vendeur : sa commande d'achat de cession s'annule aussi (aucune réception active, aucun paiement).</summary>
     public async Task<string?> AnnulerCommandeAsync(DocumentVente commande, string motif, string par, CancellationToken ct = default)
     {

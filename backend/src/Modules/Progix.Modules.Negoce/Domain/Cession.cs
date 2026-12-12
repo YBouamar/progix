@@ -1,3 +1,4 @@
+using System.Globalization;
 using Progix.SharedKernel;
 
 namespace Progix.Modules.Negoce.Domain;
@@ -24,6 +25,19 @@ public static class Cession
         {
             ArticleId = l.ArticleId, Code = l.Code, Designation = l.Designation, Unite = l.Unite, Quantite = l.Quantite, PrixUnitaire = l.PrixUnitaire, CessionLigneId = l.Id,
         }).ToList();
+
+    /// <summary>
+    /// Annulation d'une facture de cession : sa facture fournisseur disparaît chez l'acheteur, sauf si les paiements déjà faits dépassent alors
+    /// le total des autres factures fournisseur de la commande (le paiement couvrait cette facture).
+    /// </summary>
+    public static string? RefusAnnulationFacture(CommandeAchat achat, FactureFournisseur reflet)
+    {
+        var autres = achat.Factures.Where(f => f.Id != reflet.Id).Sum(f => f.MontantTTC);
+        var fr = CultureInfo.GetCultureInfo("fr-FR");
+        return achat.Paye > autres
+            ? $"{Entites.Labels[achat.Entite]} a déjà payé {achat.Paye.ToString("N2", fr)} DH sur la commande d'achat {achat.Numero}, plus que ses autres factures ({autres.ToString("N2", fr)} DH) : annulez d'abord ce paiement."
+            : null;
+    }
 
     /// <summary>Lignes de la commande d'achat reçues par un bon de livraison du vendeur, ou le motif de refus.</summary>
     public static (List<(LigneAchat Ligne, decimal Quantite)>? Recues, string? Refus) Recues(CommandeAchat achat, DocumentVente livraison)

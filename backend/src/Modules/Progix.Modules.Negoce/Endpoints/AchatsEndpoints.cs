@@ -56,7 +56,7 @@ public static class AchatsEndpoints
             {
                 var f = new List<object>();
                 foreach (var x in c.Factures.OrderBy(x => x.DateFacture))
-                    f.Add(new { id = x.Id, numero = x.NumeroFournisseur, date = x.DateFacture, montantTtc = x.MontantTTC, notes = x.Notes, par = x.Par, fichiers = await fichiers.NombreAsync(FichiersNegoce.FactureFournisseur, x.Id) });
+                    f.Add(new { id = x.Id, numero = x.NumeroFournisseur, date = x.DateFacture, montantTtc = x.MontantTTC, notes = x.Notes, par = x.Par, cession = x.CessionFactureId is not null, fichiers = await fichiers.NombreAsync(FichiersNegoce.FactureFournisseur, x.Id) });
                 factures = f;
                 var r = new List<object>();
                 foreach (var x in c.Paiements.OrderBy(x => x.DatePaiement).ThenBy(x => x.CreatedAt))
@@ -157,6 +157,7 @@ public static class AchatsEndpoints
             var c = await db.CommandesAchat.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
             if (c.Annule) return Conflit("Cette commande est annulée.");
+            if (RefusCession(c, "reçoit ses factures avec celles de cette commande") is { } cession) return cession;
             if (string.IsNullOrWhiteSpace(input.Numero)) return Invalide("numero", "Le numéro de la facture du fournisseur est obligatoire.");
             if (input.MontantTtc <= 0) return Invalide("montantTtc", "Le montant doit être supérieur à zéro.");
             var numero = input.Numero.Trim();
@@ -171,6 +172,7 @@ public static class AchatsEndpoints
         {
             var f = await db.FacturesFournisseur.FirstOrDefaultAsync(x => x.Id == factureId && x.CommandeId == id);
             if (f is null) return Results.NotFound();
+            if (f.CessionFactureId is not null) return Conflit($"Facture de cession : elle suit la facture {f.NumeroFournisseur} de {Entites.Labels[CessionGroupe.Vendeur]} et s'annule avec elle.");
             db.FacturesFournisseur.Remove(f);
             await db.SaveChangesAsync();
             return Results.NoContent();

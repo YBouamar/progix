@@ -124,6 +124,9 @@ public class FactureFournisseur : Entity
     public decimal MontantTTC { get; set; }
     public string? Notes { get; set; }
     public string Par { get; set; } = "";
+
+    /// <summary>Facture du vendeur du groupe dont celle-ci est le reflet (cession) : elle suit cette facture et ne se supprime pas à la main.</summary>
+    public Guid? CessionFactureId { get; set; }
 }
 
 public class PaiementFournisseur : Entity

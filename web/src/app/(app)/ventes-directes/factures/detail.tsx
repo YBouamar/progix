@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { peut, peutEcrire, useAuth } from "@/lib/auth";
-import { LABEL_STATUT_FACTURE, MODES_PAIEMENT, avecImage, formatQuantite, tonEtatVente, tonStatutFacture } from "@/lib/negoce";
+import { ENTITES, LABEL_STATUT_FACTURE, MODES_PAIEMENT, avecImage, formatQuantite, tonEtatVente, tonStatutFacture } from "@/lib/negoce";
 import { filtrerDecimal, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ type DetailF = {
   lignes: { id: string; code: string; designation: string; unite: string; quantite: number; prixUnitaire: number; montantHt: number; resteACrediter: number }[];
   paiements: { id: string; date: string; montant: number; mode: string; reference: string | null; par: string; annule: boolean; motifAnnulation: string | null; avecImage: boolean }[];
   avoirs: Avoir[];
+  cession?: { entite: string; commandeAchatId: string; commandeAchatNumero: string };
 };
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -80,6 +81,11 @@ export function DetailFacture({ id, onFermer, onChange }: { id: string; onFermer
         {d.echeance && <span className="text-[13px] text-secondaire">Échéance {formatDate(d.echeance)}</span>}
         {d.motifAnnulation && <span className="text-[13px] text-rouge-texte">Motif : {d.motifAnnulation}</span>}
       </div>
+      {d.cession && (
+        <p className="mb-5 rounded-lg bg-fond px-4 py-3 text-[14px] text-secondaire">
+          Cession : cette facture est reprise chez {ENTITES[d.cession.entite] ?? d.cession.entite} comme facture fournisseur, sur sa commande d&apos;achat <strong className="font-display text-texte">{d.cession.commandeAchatNumero}</strong>, où elle reste à payer. Annuler cette facture la retire.
+        </p>
+      )}
       <div className="overflow-x-auto rounded-lg border border-bordure">
         <table className="w-full text-left text-[14px]">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire"><tr><th className="px-4 py-2 font-semibold">Article</th><th className="px-4 py-2 text-right font-semibold">Quantité</th><th className="px-4 py-2 text-right font-semibold">Prix HT</th><th className="px-4 py-2 text-right font-semibold">Montant HT</th></tr></thead>

@@ -20,7 +20,7 @@ type Detail = {
   totalHt: number | null; totalTva: number | null; totalTtc: number | null; paye: number | null; reste: number | null; lignes: Ligne[];
   cession: { commandeId: string; commandeNumero: string; entite: string } | null;
   receptions: { id: string; date: string; par: string; notes: string | null; livraisonNumero: string | null; annule: boolean; motifAnnulation: string | null; lignes: { designation: string; unite: string; quantite: number }[] }[];
-  factures: { id: string; numero: string; date: string; montantTtc: number; notes: string | null; fichiers: number }[] | null;
+  factures: { id: string; numero: string; date: string; montantTtc: number; notes: string | null; fichiers: number; cession: boolean }[] | null;
   paiements: { id: string; date: string; montant: number; mode: string; reference: string | null; par: string; annule: boolean; motifAnnulation: string | null; avecImage: boolean; fichiers: number }[] | null;
 };
 
@@ -167,20 +167,20 @@ function FacturesFournisseur({ d, peutEcrire: ecrit, onChange }: { d: Detail; pe
     <section className="mb-8">
       <h3 className="mb-2 font-display text-[15px] font-bold">Factures du fournisseur</h3>
       <Alerte message={erreur} />
-      {d.factures!.length === 0 ? <p className="mb-3 text-secondaire">Aucune facture reçue.</p> : (
+      {d.factures!.length === 0 ? <p className="mb-3 text-secondaire">{d.cession ? "Aucune facture : elle arrivera avec la facture de la commande " + d.cession.commandeNumero + "." : "Aucune facture reçue."}</p> : (
         <ul className="mb-3 space-y-3">
           {d.factures!.map((x) => (
             <li key={x.id} className="rounded-lg border border-bordure p-4">
               <div className="mb-2 flex items-center justify-between">
-                <span><span className="font-display font-bold">{x.numero}</span> <span className="text-[13px] text-secondaire">{formatDate(x.date)}</span></span>
-                <span className="flex items-center gap-3"><span className="font-display font-semibold">{formatDH(x.montantTtc)}</span>{ecrit && <Button variant="ghost" size="sm" onClick={() => retirer(x.id)}>Retirer</Button>}</span>
+                <span><span className="font-display font-bold">{x.numero}</span> <span className="text-[13px] text-secondaire">{formatDate(x.date)}</span>{x.cession && <span className="ml-2 text-[12px] text-attenue">reprise de la facture {d.fournisseur}</span>}</span>
+                <span className="flex items-center gap-3"><span className="font-display font-semibold">{formatDH(x.montantTtc)}</span>{ecrit && !x.cession && <Button variant="ghost" size="sm" onClick={() => retirer(x.id)}>Retirer</Button>}</span>
               </div>
               <Documents contexte="negoce_facture_fournisseur" cibleId={x.id} titre="Facture jointe" compact lectureSeule={!ecrit} aide="PDF ou image de la facture reçue." />
             </li>
           ))}
         </ul>
       )}
-      {ecrit && (
+      {ecrit && !d.cession && (
         <div className="grid gap-2 sm:grid-cols-[1fr_150px_140px_auto]">
           <Input aria-label="Numéro de la facture" placeholder="Numéro de facture" value={f.numero} onChange={(e) => setF({ ...f, numero: e.target.value })} />
           <Input aria-label="Date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />

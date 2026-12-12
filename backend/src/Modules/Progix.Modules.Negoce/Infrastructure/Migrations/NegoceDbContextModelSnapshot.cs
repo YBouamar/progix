@@ -57,10 +57,6 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
-                    b.Property<decimal>("PrixVente")
-                        .HasPrecision(14, 4)
-                        .HasColumnType("numeric(14,4)");
-
                     b.Property<Guid>("UniteId")
                         .HasColumnType("uuid");
 
@@ -914,6 +910,10 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("PrixVente")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)");
 
                     b.Property<decimal>("SeuilAlerte")
                         .HasPrecision(14, 4)

@@ -30,6 +30,8 @@ public static class GroupesEndpoints
             var x = await db.Groupes.AsNoTracking().Include(y => y.Regles).Include(y => y.Membres).FirstOrDefaultAsync(y => y.Id == id);
             if (x is null) return Results.NotFound();
             var articles = await db.Articles.AsNoTracking().Where(a => x.Regles.Select(r => r.ArticleId).Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+            // Prix public de chaque entité : une remise du groupe s'applique au prix de l'entité qui vend.
+            var publics = await db.Situations.AsNoTracking().Where(s => articles.Keys.Contains(s.ArticleId)).ToListAsync();
             var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Libelle);
             var noms = await partenaires.NomsAsync(x.Membres.Select(m => m.ClientId));
             return Results.Ok(new
@@ -38,7 +40,7 @@ public static class GroupesEndpoints
                 regles = x.Regles.Select(r => new
                 {
                     id = r.Id, articleId = r.ArticleId, article = r.ArticleId is { } a && articles.TryGetValue(a, out var art) ? $"{art.Code} {art.Designation}" : null,
-                    prixPublic = r.ArticleId is { } a2 && articles.TryGetValue(a2, out var art2) ? art2.PrixVente : (decimal?)null,
+                    prixPublics = r.ArticleId is { } a2 ? publics.Where(s => s.ArticleId == a2).OrderBy(s => s.Entite).Select(s => new { entite = s.Entite, prix = s.PrixVente }) : null,
                     categorieId = r.CategorieId, categorie = r.CategorieId is { } c && categories.TryGetValue(c, out var lib) ? lib : null, type = r.Type, valeur = r.Valeur,
                 }).OrderBy(r => r.articleId is null ? 0 : 1).ThenBy(r => r.categorie).ThenBy(r => r.article),
                 membres = x.Membres.Select(m => new { clientId = m.ClientId, nom = noms.GetValueOrDefault(m.ClientId, "Client supprimé") }).OrderBy(m => m.nom),

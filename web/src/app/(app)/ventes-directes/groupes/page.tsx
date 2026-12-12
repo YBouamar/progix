@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
-import { type Option } from "@/lib/negoce";
+import { type Option, ENTITES } from "@/lib/negoce";
 import { filtrerDecimal, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,7 +108,8 @@ function GroupeSheet({ id, ecrit, onFermer, onChange }: { id: string | null; ecr
   const retirerClient = async (cid: string) => {
     try { await api(`/negoce/groupes/${idCourant}/membres/${cid}`, { method: "DELETE" }); charger(idCourant!); onChange(); } catch (e) { setErreur(messageErreur(e)); }
   };
-  const prixPublic = (aid: string) => articles.find((a) => a.id === aid)?.prixVente;
+  // Prix public de chaque entité : une remise du groupe s'applique au prix de l'entité qui vend, un prix fixé vaut pour toutes.
+  const prixPublics = (aid: string) => articles.find((a) => a.id === aid)?.entites ?? [];
 
   return (
     <Sheet open onOpenChange={(o) => !o && onFermer()} large title={idCourant ? nom || "Groupe" : "Nouveau groupe"} description="Tarifs spéciaux et clients du groupe"
@@ -140,7 +141,9 @@ function GroupeSheet({ id, ecrit, onFermer, onChange }: { id: string | null; ecr
               <Select aria-label="Type de règle" disabled={!ecrit} value={r.type} onChange={(e) => maj(r.cle, { type: e.target.value })}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
               <Input aria-label="Valeur" inputMode="decimal" disabled={!ecrit} value={r.valeur} onChange={(e) => maj(r.cle, { valeur: filtrerDecimal(e.target.value) })} />
               {ecrit && <Button variant="ghost" size="sm" aria-label="Retirer la règle" onClick={() => setRegles((rs) => rs.filter((x) => x.cle !== r.cle))}><Trash2 size={16} /></Button>}
-              {r.portee === "article" && r.articleId && prixPublic(r.articleId) !== undefined && <span className="text-[12px] text-attenue sm:col-span-5">Prix public : {formatDH(prixPublic(r.articleId)!)}</span>}
+              {r.portee === "article" && r.articleId && prixPublics(r.articleId).length > 0 && (
+                <span className="text-[12px] text-attenue sm:col-span-5">Prix public : {prixPublics(r.articleId).map((e) => `${ENTITES[e.entite] ?? e.entite} ${formatDH(e.prixVente)}`).join(", ")}</span>
+              )}
             </li>
           ))}
         </ul>

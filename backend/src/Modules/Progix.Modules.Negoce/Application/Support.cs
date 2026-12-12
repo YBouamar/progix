@@ -42,7 +42,7 @@ public class Numeros(INumerotationDevis devis, INumerotationFacturation facturat
 }
 
 /// <summary>Stock d'un article chez une entité : quantité, situation (coût moyen, seuil) ; la situation peut ne pas exister encore.</summary>
-public record StockEntite(string Entite, decimal Quantite, decimal CoutMoyen, decimal SeuilAlerte)
+public record StockEntite(string Entite, decimal Quantite, decimal CoutMoyen, decimal SeuilAlerte, decimal PrixVente = 0)
 {
     public bool SousSeuil => Indicateurs.SousSeuil(Quantite, SeuilAlerte);
     public decimal Valeur => Math.Round(Quantite * CoutMoyen, 2);
@@ -77,8 +77,16 @@ public class GestionStock(NegoceDbContext db)
         {
             var sit = situations.FirstOrDefault(s => s.ArticleId == id && s.Entite == e);
             var q = quantites.FirstOrDefault(x => x.ArticleId == id && x.Entite == e)?.Total ?? 0;
-            return new StockEntite(e, q, sit?.CoutMoyen ?? 0, sit?.SeuilAlerte ?? 0);
+            return new StockEntite(e, q, sit?.CoutMoyen ?? 0, sit?.SeuilAlerte ?? 0, sit?.PrixVente ?? 0);
         }).ToList());
+    }
+
+    /// <summary>Prix de vente public de chaque article chez une entité (zéro s'il n'est pas encore fixé).</summary>
+    public static async Task<Dictionary<Guid, decimal>> PrixVenteAsync(NegoceDbContext db, IEnumerable<Guid> articles, string entite, CancellationToken ct = default)
+    {
+        var ids = articles.Distinct().ToList();
+        var prix = await db.Situations.AsNoTracking().Where(s => ids.Contains(s.ArticleId) && s.Entite == entite).ToDictionaryAsync(s => s.ArticleId, s => s.PrixVente, ct);
+        return ids.ToDictionary(id => id, id => prix.GetValueOrDefault(id));
     }
 
     /// <summary>Situation suivie d'un article chez une entité, créée si elle n'existe pas encore.</summary>

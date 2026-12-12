@@ -49,14 +49,15 @@ public static class VentesSupport
     }
 
     /// <summary>
-    /// Lignes d'un devis ou d'une commande. Sans prix saisi, le prix est celui du groupe du client (ou le prix public) ;
+    /// Lignes d'un devis ou d'une commande. Sans prix saisi, le prix est celui du groupe du client, appliqué au prix public de l'entité qui vend ;
     /// avec <paramref name="forcerPrixGroupe"/>, le prix saisi est ignoré (duplication avec recalcul).
     /// </summary>
-    public static async Task<(List<LigneVente>? Lignes, IResult? Erreur)> LignesAsync(IEnumerable<LigneVenteInput>? entrees, GroupeClient? groupe, NegoceDbContext db, bool forcerPrixGroupe = false)
+    public static async Task<(List<LigneVente>? Lignes, IResult? Erreur)> LignesAsync(IEnumerable<LigneVenteInput>? entrees, string entite, GroupeClient? groupe, NegoceDbContext db, bool forcerPrixGroupe = false)
     {
         var liste = entrees?.ToList() ?? [];
         if (liste.Count == 0) return (null, Reponses.Invalide("lignes", "Ajoutez au moins une ligne."));
         var lignes = new List<LigneVente>();
+        var prixPublics = await GestionStock.PrixVenteAsync(db, liste.Select(e => e.ArticleId), entite);
         foreach (var e in liste)
         {
             if (e.Quantite <= 0) return (null, Reponses.Invalide("lignes", "Chaque quantité doit être supérieure à zéro."));
@@ -64,7 +65,7 @@ public static class VentesSupport
             var a = await db.Articles.AsNoTracking().Include(x => x.Unite).FirstOrDefaultAsync(x => x.Id == e.ArticleId);
             if (a is null) return (null, Reponses.Invalide("lignes", "Un article est introuvable."));
             if (!a.Actif) return (null, Reponses.Conflit($"L'article « {a.Designation} » est désactivé."));
-            var prixGroupe = Tarification.PrixPour(a.PrixVente, groupe is null ? null : Tarification.RegleApplicable(groupe.Regles, a.Id, a.CategorieId));
+            var prixGroupe = Tarification.PrixPour(prixPublics.GetValueOrDefault(a.Id), groupe is null ? null : Tarification.RegleApplicable(groupe.Regles, a.Id, a.CategorieId));
             lignes.Add(new LigneVente
             {
                 ArticleId = a.Id, Code = a.Code, Designation = a.Designation, Unite = a.Unite?.Symbole ?? "", Quantite = e.Quantite,

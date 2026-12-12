@@ -27,12 +27,15 @@ export type Option = { id: string; libelle: string; symbole?: string; actif: boo
 
 export type Article = {
   id: string; code: string; designation: string; categorieId: string; categorie: string | null; uniteId: string; unite: string | null; uniteSymbole: string | null;
-  prixVente: number; origine: string; valeurStock: number | null; kgParMetre: number | null; actif: boolean; stock: number; sousSeuil: boolean;
-  /** Stock de chaque entité : chaque société a sa quantité, son coût moyen et son seuil (le catalogue est commun). */
+  origine: string; valeurStock: number | null; kgParMetre: number | null; actif: boolean; stock: number; sousSeuil: boolean;
+  /** Chaque entité a son prix de vente public, sa quantité, son coût moyen et son seuil (le catalogue est commun). */
   entites: StockEntiteArticle[];
 };
 
-export type StockEntiteArticle = { entite: string; stock: number; seuilAlerte: number; coutMoyen: number | null; valeur: number | null; sousSeuil: boolean };
+/** Prix de vente public d'un article chez une entité (zéro : à fixer). */
+export const prixEntite = (a: Pick<Article, "entites"> | undefined, entite: string) => a?.entites.find((e) => e.entite === entite)?.prixVente ?? 0;
+
+export type StockEntiteArticle = { entite: string; prixVente: number; stock: number; seuilAlerte: number; coutMoyen: number | null; valeur: number | null; sousSeuil: boolean };
 
 export type LigneEdition = { cle: string; articleId: string; quantite: string; prix: string };
 

@@ -16,12 +16,12 @@ import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreu
 type Detail = { article: Article; prixFournisseurs: { id: string; fournisseurId: string; fournisseur: string; prixAchat: number }[] | null };
 type Fournisseur = { id: string; nom: string };
 /** Seuil d'alerte et coût moyen (article produit) de chaque entité, en texte de saisie. */
-type ReglageEntite = { seuil: string; cout: string };
-type Form = { code: string; designation: string; categorieId: string; uniteId: string; origine: string; prixVente: string; kgParMetre: string; actif: boolean; entites: Record<string, ReglageEntite> };
+type ReglageEntite = { prix: string; seuil: string; cout: string };
+type Form = { code: string; designation: string; categorieId: string; uniteId: string; origine: string; kgParMetre: string; actif: boolean; entites: Record<string, ReglageEntite> };
 
 const VIDE: Form = {
-  code: "", designation: "", categorieId: "", uniteId: "", origine: "achete", prixVente: "", kgParMetre: "", actif: true,
-  entites: Object.fromEntries(Object.keys(ENTITES).map((e) => [e, { seuil: "", cout: "" }])),
+  code: "", designation: "", categorieId: "", uniteId: "", origine: "achete", kgParMetre: "", actif: true,
+  entites: Object.fromEntries(Object.keys(ENTITES).map((e) => [e, { prix: "", seuil: "", cout: "" }])),
 };
 const texte = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 
@@ -93,7 +93,14 @@ export default function ArticlesPage() {
                   <td className={TD}><div className="font-semibold">{a.designation}</div><div className="font-display text-[12px] text-attenue">{a.code}{!a.actif && " · désactivé"}</div></td>
                   <td className={`${TD} text-secondaire`}>{a.categorie}</td>
                   <td className={TD}><Badge ton={a.origine === "produit" ? "violet" : "neutre"}>{ORIGINES[a.origine]}</Badge></td>
-                  <td className={`${TD} text-right font-display`}>{a.prixVente > 0 ? formatDH(a.prixVente) : <span className="text-attenue">À fixer</span>}</td>
+                  <td className={`${TD} text-right`}>
+                    {a.entites.map((e) => (
+                      <div key={e.entite} className="whitespace-nowrap text-[13px]">
+                        <span className="text-[12px] text-attenue">{ENTITES[e.entite] ?? e.entite} </span>
+                        {e.prixVente > 0 ? <span className="font-display">{formatDH(e.prixVente)}</span> : <span className="text-attenue">À fixer</span>}
+                      </div>
+                    ))}
+                  </td>
                   {voitCouts && <td className={`${TD} text-right font-display`}>{a.valeurStock ? formatDH(a.valeurStock) : <span className="text-attenue">-</span>}</td>}
                   <td className={`${TD} text-right`}>
                     <div className="font-display">{formatQuantite(a.stock)} <span className="text-[12px] text-attenue">{a.uniteSymbole}</span>{a.sousSeuil && <Badge ton="rouge" className="ml-2">Sous le seuil</Badge>}</div>
@@ -112,6 +119,37 @@ export default function ArticlesPage() {
           onFermer={() => setOuvert(null)} onChange={() => { charger(); }} />
       )}
       {reglages && <Reglages categories={categories} unites={unites} onFermer={() => setReglages(false)} onChange={charger} />}
+    </div>
+  );
+}
+
+/**
+ * Prix de vente public hors taxe de l'article chez chaque entité (décidé le 2026-12-11). Chaque société fixe le sien ;
+ * « Appliquer à toutes les entités » recopie un prix chez les autres en un clic. Les remises des groupes de clients s'y appliquent.
+ */
+function PrixParEntite({ f, modifiable, onPrix }: { f: Form; modifiable: boolean; onPrix: (prix: Record<string, string>) => void }) {
+  const codes = Object.keys(ENTITES);
+  return (
+    <div className="sm:col-span-2">
+      <div className="mb-1.5 text-[13px] font-semibold">Prix de vente HT par entité (DH)</div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {codes.map((code) => {
+          const valeur = f.entites[code]?.prix ?? "";
+          const autresDifferents = codes.some((c) => c !== code && (f.entites[c]?.prix ?? "") !== valeur);
+          return (
+            <div key={code}>
+              <label className="mb-1 block text-[13px] text-secondaire" htmlFor={`prix-${code}`}>{ENTITES[code]}</label>
+              <Input id={`prix-${code}`} inputMode="decimal" value={valeur} disabled={!modifiable} placeholder="À fixer" onChange={(e) => onPrix({ [code]: filtrerDecimal(e.target.value) })} />
+              {modifiable && valeur.trim() && autresDifferents && (
+                <button type="button" className="mt-1 text-[12px] font-semibold text-marine hover:underline" onClick={() => onPrix(Object.fromEntries(codes.map((c) => [c, valeur])))}>
+                  Appliquer {valeur} DH à toutes les entités
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!modifiable && <p className="mt-1 text-[12px] text-attenue">Les prix de vente sont fixés par les ventes directes.</p>}
     </div>
   );
 }
@@ -169,8 +207,11 @@ function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCo
 }) {
   const a = detail?.article ?? null;
   const [f, setF] = useState<Form>(a ? {
-    code: a.code, designation: a.designation, categorieId: a.categorieId, uniteId: a.uniteId, origine: a.origine, prixVente: texte(a.prixVente), kgParMetre: texte(a.kgParMetre), actif: a.actif,
-    entites: Object.fromEntries(Object.keys(ENTITES).map((e) => { const s = a.entites.find((x) => x.entite === e); return [e, { seuil: s?.seuilAlerte ? texte(s.seuilAlerte) : "", cout: texte(s?.coutMoyen) }]; })),
+    code: a.code, designation: a.designation, categorieId: a.categorieId, uniteId: a.uniteId, origine: a.origine, kgParMetre: texte(a.kgParMetre), actif: a.actif,
+    entites: Object.fromEntries(Object.keys(ENTITES).map((e) => {
+      const s = a.entites.find((x) => x.entite === e);
+      return [e, { prix: s?.prixVente ? texte(s.prixVente) : "", seuil: s?.seuilAlerte ? texte(s.seuilAlerte) : "", cout: texte(s?.coutMoyen) }];
+    })),
   }
     : { ...VIDE, categorieId: categories.find((c) => c.actif)?.id ?? "", uniteId: unites.find((u) => u.actif)?.id ?? "" });
   const [prix, setPrix] = useState(detail?.prixFournisseurs ?? null);
@@ -188,9 +229,9 @@ function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCo
     try {
       const corps = {
         code: f.code, designation: f.designation, categorieId: f.categorieId, uniteId: f.uniteId, origine: f.origine, actif: f.actif,
-        prixVente: f.prixVente.trim() ? lireNombre(f.prixVente) : null, kgParMetre: f.kgParMetre.trim() ? lireNombre(f.kgParMetre) : null,
+        kgParMetre: f.kgParMetre.trim() ? lireNombre(f.kgParMetre) : null,
         entites: Object.entries(f.entites).map(([entite, r]) => ({
-          entite, seuilAlerte: r.seuil.trim() ? lireNombre(r.seuil) : 0, coutMoyen: f.origine === "produit" && r.cout.trim() ? lireNombre(r.cout) : null,
+          entite, prixVente: fixePrixVente ? (r.prix.trim() ? lireNombre(r.prix) : 0) : null, seuilAlerte: r.seuil.trim() ? lireNombre(r.seuil) : 0, coutMoyen: f.origine === "produit" && r.cout.trim() ? lireNombre(r.cout) : null,
         })),
       };
       if (a) await api(`/negoce/articles/${a.id}`, { method: "PUT", body: JSON.stringify(corps) });
@@ -226,10 +267,8 @@ function FicheArticle({ detail, categories, unites, ecrit, fixePrixVente, fixeCo
         <Field label="Origine">
           <Select value={f.origine} disabled={!ecrit} onChange={(e) => maj({ origine: e.target.value })}>{Object.entries(ORIGINES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         </Field>
-        <Field label="Prix de vente HT (DH)">
-          <Input inputMode="decimal" value={f.prixVente} disabled={!ecrit || !fixePrixVente} onChange={(e) => maj({ prixVente: filtrerDecimal(e.target.value) })} />
-          {!fixePrixVente && <span className="mt-1 block text-[12px] text-attenue">Le prix de vente est fixé par les ventes directes.</span>}
-        </Field>
+        <PrixParEntite f={f} modifiable={ecrit && fixePrixVente}
+          onPrix={(prix) => maj({ entites: Object.fromEntries(Object.entries(f.entites).map(([e, r]) => [e, { ...r, prix: prix[e] ?? r.prix }])) })} />
         <StockParEntite f={f} article={a} ecrit={ecrit} fixeCout={fixeCout} unite={a?.uniteSymbole ?? unite?.symbole ?? undefined}
           onReglage={(entite, r) => maj({ entites: { ...f.entites, [entite]: { ...f.entites[entite], ...r } } })} />
         {unite?.libelle === "Tonne" && (

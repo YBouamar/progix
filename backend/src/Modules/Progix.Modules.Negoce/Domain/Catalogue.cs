@@ -35,8 +35,6 @@ public class Article : Entity
     public Guid UniteId { get; set; }
     public Unite? Unite { get; set; }
 
-    /// <summary>Prix de vente public, hors taxe.</summary>
-    public decimal PrixVente { get; set; }
     public string Origine { get; set; } = OriginesArticle.Achete;
 
     /// <summary>Poids d'un mètre, en kilogrammes, pour un article stocké en tonnes et mesuré en mètres (toron T15,7 : 1,18).</summary>

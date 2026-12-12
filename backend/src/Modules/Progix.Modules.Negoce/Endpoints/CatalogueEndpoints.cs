@@ -13,13 +13,14 @@ namespace Progix.Modules.Negoce.Endpoints;
 
 public record UniteInput(string? Libelle, string? Symbole, bool? Actif);
 public record CategorieInput(string? Libelle, int? Ordre, bool? Actif);
+/// <param name="PrixVente">Prix de vente public appliqué à toutes les entités ; <paramref name="Entites"/> règle chaque entité à part.</param>
 /// <param name="SeuilAlerte">Seuil appliqué à toutes les entités ; <paramref name="Entites"/> règle chaque entité à part.</param>
 /// <param name="CoutMoyen">Coût moyen d'un article produit, appliqué à toutes les entités ; <paramref name="Entites"/> le règle par entité.</param>
 public record ArticleInput(string? Code, string? Designation, Guid CategorieId, Guid UniteId, decimal? PrixVente, string? Origine, decimal? CoutMoyen,
     decimal? SeuilAlerte, decimal? KgParMetre, bool? Actif, List<SituationInput>? Entites = null);
 
-/// <summary>Réglages du stock d'un article chez une entité.</summary>
-public record SituationInput(string Entite, decimal? SeuilAlerte, decimal? CoutMoyen);
+/// <summary>Réglages d'un article chez une entité : prix de vente public, seuil d'alerte, coût moyen d'un article produit.</summary>
+public record SituationInput(string Entite, decimal? SeuilAlerte, decimal? CoutMoyen, decimal? PrixVente = null);
 public record PrixAchatInput(Guid ArticleId, Guid FournisseurId, decimal PrixAchat);
 
 /// <summary>Catalogue : unités, catégories, articles et prix d'achat par fournisseur. Les droits fins (prix de vente, prix d'achat) sont contrôlés ici.</summary>
@@ -136,18 +137,21 @@ public static class CatalogueEndpoints
             return Results.Ok(new { id = a.Id });
         });
 
-        // Prix de vente d'un client : prix public et prix de son groupe pour chaque article actif.
-        g.MapGet("/articles/prix", async (Guid? clientId, NegoceDbContext db) =>
+        // Prix de vente d'un client chez une entité : prix public de l'entité et prix de son groupe pour chaque article actif.
+        g.MapGet("/articles/prix", async (Guid? clientId, string? entite, NegoceDbContext db) =>
         {
+            entite ??= Entites.Apt;
+            if (!GestionStock.EntiteValide(entite)) return Invalide("entite", "Entité inconnue.");
             var groupe = clientId is { } c ? await GroupeDuClientAsync(db, c) : null;
             var articles = await db.Articles.AsNoTracking().Where(a => a.Actif).ToListAsync();
+            var publics = await GestionStock.PrixVenteAsync(db, articles.Select(a => a.Id), entite);
             return Results.Ok(new
             {
                 groupe = groupe is null ? null : new { id = groupe.Id, nom = groupe.Nom },
                 prix = articles.Select(a =>
                 {
                     var regle = groupe is null ? null : Tarification.RegleApplicable(groupe.Regles, a.Id, a.CategorieId);
-                    return new { articleId = a.Id, prixPublic = a.PrixVente, prixClient = Tarification.PrixPour(a.PrixVente, regle), regle = regle?.Type };
+                    return new { articleId = a.Id, prixPublic = publics[a.Id], prixClient = Tarification.PrixPour(publics[a.Id], regle), regle = regle?.Type };
                 }),
             });
         });
@@ -194,16 +198,16 @@ public static class CatalogueEndpoints
     }
 
     /// <summary>Stock d'un article chez une entité, tel que la fiche l'affiche.</summary>
-    private record StockVue(string entite, decimal stock, decimal seuilAlerte, decimal? coutMoyen, decimal? valeur, bool sousSeuil);
+    private record StockVue(string entite, decimal prixVente, decimal stock, decimal seuilAlerte, decimal? coutMoyen, decimal? valeur, bool sousSeuil);
 
     /// <param name="stock">Stock total, toutes entités confondues ; le détail est dans <paramref name="entites"/>.</param>
     private record ArticleVue(Guid id, string code, string designation, Guid categorieId, string? categorie, Guid uniteId, string? unite, string? uniteSymbole,
-        decimal prixVente, string origine, decimal? valeurStock, decimal? kgParMetre, bool actif, decimal stock, bool sousSeuil, IReadOnlyList<StockVue> entites);
+        string origine, decimal? valeurStock, decimal? kgParMetre, bool actif, decimal stock, bool sousSeuil, IReadOnlyList<StockVue> entites);
 
     private static ArticleVue Vue(Article a, IReadOnlyList<StockEntite> stocks, bool voitCouts) => new(
-        a.Id, a.Code, a.Designation, a.CategorieId, a.Categorie?.Libelle, a.UniteId, a.Unite?.Libelle, a.Unite?.Symbole, a.PrixVente, a.Origine,
+        a.Id, a.Code, a.Designation, a.CategorieId, a.Categorie?.Libelle, a.UniteId, a.Unite?.Libelle, a.Unite?.Symbole, a.Origine,
         voitCouts ? stocks.Sum(s => s.Valeur) : null, a.KgParMetre, a.Actif, stocks.Sum(s => s.Quantite), a.Actif && stocks.Any(s => s.SousSeuil),
-        stocks.Select(s => new StockVue(s.Entite, s.Quantite, s.SeuilAlerte, voitCouts ? s.CoutMoyen : null, voitCouts ? s.Valeur : null, a.Actif && s.SousSeuil)).ToList());
+        stocks.Select(s => new StockVue(s.Entite, s.PrixVente, s.Quantite, s.SeuilAlerte, voitCouts ? s.CoutMoyen : null, voitCouts ? s.Valeur : null, a.Actif && s.SousSeuil)).ToList());
 
     /// <summary>Reporte la saisie sur l'article. Le prix de vente et le coût moyen ne se modifient qu'avec le droit de leur module.</summary>
     private static async Task<IResult?> Appliquer(Article a, ArticleInput input, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user, bool creation)
@@ -224,6 +228,7 @@ public static class CatalogueEndpoints
         foreach (var e in input.Entites ?? [])
         {
             if (!GestionStock.EntiteValide(e.Entite)) return Invalide("entites", "Entité inconnue.");
+            if (e.PrixVente is < 0) return Invalide("prixVente", "Le prix de vente ne peut pas être négatif.");
             if (e.SeuilAlerte is < 0) return Invalide("seuilAlerte", "Le seuil ne peut pas être négatif.");
             if (e.CoutMoyen is < 0) return Invalide("coutMoyen", "Le coût moyen ne peut pas être négatif.");
         }
@@ -231,17 +236,20 @@ public static class CatalogueEndpoints
         a.Code = code; a.Designation = designation; a.CategorieId = input.CategorieId; a.UniteId = input.UniteId; a.Origine = origine;
         if (creation || input.KgParMetre is not null) a.KgParMetre = input.KgParMetre;
         if (input.Actif is { } actif) a.Actif = actif;
-        if (input.PrixVente is { } pv && await droits.ModifiePrixVenteAsync(user)) a.PrixVente = pv;
-        // Seuil et coût moyen se tiennent par entité. Un article acheté prend son coût moyen des réceptions ;
-        // seul l'article produit le reçoit par saisie, avec le droit sur les prix d'achat.
+        // Prix de vente, seuil et coût moyen se tiennent par entité ; une valeur donnée pour l'article vaut pour toutes les entités.
+        // Le prix de vente se fixe avec le droit sur les groupes de clients. Un article acheté prend son coût moyen des réceptions ;
+        // seul l'article produit le reçoit par saisie, avec le droit sur les prix d'achat. Chaque entité a sa ligne dès la création.
         var saisitCout = origine == OriginesArticle.Produit && await droits.ModifiePrixAchatAsync(user);
+        var saisitPrix = await droits.ModifiePrixVenteAsync(user);
         foreach (var entite in GestionStock.Entites)
         {
             var propre = input.Entites?.FirstOrDefault(e => e.Entite == entite);
+            var prix = saisitPrix ? propre?.PrixVente ?? input.PrixVente : null;
             var seuil = propre?.SeuilAlerte ?? input.SeuilAlerte;
             var cout = saisitCout ? propre?.CoutMoyen ?? input.CoutMoyen : null;
-            if (seuil is null && cout is null) continue;
+            if (!creation && prix is null && seuil is null && cout is null) continue;
             var situation = await stock.SituationAsync(a.Id, entite);
+            if (prix is { } pv) situation.PrixVente = pv;
             if (seuil is { } sa) situation.SeuilAlerte = sa;
             if (cout is { } cm) situation.CoutMoyen = cm;
             situation.UpdatedAt = DateTime.UtcNow;

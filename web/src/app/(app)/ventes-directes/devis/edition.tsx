@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, type Paged } from "@/lib/api";
-import { ENTITES, type LigneEdition, nouvelleLigne } from "@/lib/negoce";
+import { ENTITES, type LigneEdition, nouvelleLigne, prixEntite } from "@/lib/negoce";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
@@ -32,10 +32,12 @@ export function EditionDocument({ type, existant, onFermer, onFait }: { type: "d
   // Les projets ne sont proposés qu'aux profils qui y ont accès ; une vente directe n'en exige pas.
   useEffect(() => { api<Paged<ProjetOption>>("/projets?pageSize=200&supprimes=false").then((r) => setProjets(r.items)).catch(() => setProjets([])); }, []);
   useEffect(() => {
-    api<PrixClient>(`/negoce/articles/prix${client.id ? `?clientId=${client.id}` : ""}`).then(setPrix).catch(() => setPrix(null));
-  }, [client.id]);
+    // Prix public de l'entité qui vend, puis règle du groupe du client.
+    const q = new URLSearchParams({ entite }); if (client.id) q.set("clientId", client.id);
+    api<PrixClient>(`/negoce/articles/prix?${q}`).then(setPrix).catch(() => setPrix(null));
+  }, [client.id, entite]);
 
-  const prixPar = (id: string) => { const p = prix?.prix.find((x) => x.articleId === id); return p ? p.prixClient : articles.find((a) => a.id === id)?.prixVente; };
+  const prixPar = (id: string) => { const p = prix?.prix.find((x) => x.articleId === id); return p ? p.prixClient : prixEntite(articles.find((a) => a.id === id), entite); };
   const ht = totalHT(lignes, prixPar);
   const taux = existant?.tauxTva ?? 20;
   const tva = Math.round(ht * taux) / 100;

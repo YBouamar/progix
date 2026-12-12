@@ -18,13 +18,16 @@ public static class TypesMouvement
 }
 
 /// <summary>
-/// Stock d'un article chez une entité (décidé le 2026-12-11 : un stock par entité). Le catalogue est commun ;
-/// la quantité, le coût moyen, le seuil d'alerte et le verrou sont propres à chaque société.
+/// Article chez une entité (décidé le 2026-12-11 : un stock et un prix de vente par entité). Le catalogue est commun ;
+/// le prix de vente public, la quantité, le coût moyen, le seuil d'alerte et le verrou sont propres à chaque société.
 /// </summary>
 public class SituationStock : Entity
 {
     public Guid ArticleId { get; set; }
     public string Entite { get; set; } = "";
+
+    /// <summary>Prix de vente public hors taxe de l'article chez cette entité ; les règles des groupes de clients s'y appliquent.</summary>
+    public decimal PrixVente { get; set; }
 
     /// <summary>Coût moyen pondéré : recalculé à chaque entrée en stock ; pour un article produit, il se saisit sur la fiche.</summary>
     public decimal CoutMoyen { get; set; }

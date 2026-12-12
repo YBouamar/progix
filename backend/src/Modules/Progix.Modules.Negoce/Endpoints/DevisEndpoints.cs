@@ -77,7 +77,7 @@ public static class DevisEndpoints
             var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite ?? source.Entite, input.ClientId ?? source.ClientId, input.ProjetId ?? (input.ClientId is null ? source.ProjetId : null), db, partenaires, projets);
             if (erreur is not null) return erreur;
             var entrees = source.Lignes.OrderBy(l => l.CreatedAt).Select(l => new LigneVenteInput(l.ArticleId, l.Quantite, l.PrixUnitaire));
-            var (lignes, erreurLignes) = await VentesSupport.LignesAsync(entrees, contexte!.Groupe, db, forcerPrixGroupe: input.RecalculerPrix);
+            var (lignes, erreurLignes) = await VentesSupport.LignesAsync(entrees, contexte!.Entite, contexte.Groupe, db, forcerPrixGroupe: input.RecalculerPrix);
             if (erreurLignes is not null) return erreurLignes;
             var copie = new DocumentVente { Type = TypesVente.Devis, DateDocument = DateOnly.FromDateTime(DateTime.Today), Notes = source.Notes, CreePar = user.UserName(), Lignes = lignes! };
             VentesSupport.Appliquer(copie, contexte);
@@ -238,7 +238,7 @@ public static class DevisEndpoints
     {
         var (contexte, erreur) = await VentesSupport.ContexteAsync(input.Entite, input.ClientId, input.ProjetId, db, partenaires, projets);
         if (erreur is not null) return erreur;
-        var (lignes, erreurLignes) = await VentesSupport.LignesAsync(input.Lignes, contexte!.Groupe, db);
+        var (lignes, erreurLignes) = await VentesSupport.LignesAsync(input.Lignes, contexte!.Entite, contexte.Groupe, db);
         if (erreurLignes is not null) return erreurLignes;
         VentesSupport.Appliquer(x, contexte);
         x.DateDocument = input.DateDocument ?? (x.DateDocument == default ? DateOnly.FromDateTime(DateTime.Today) : x.DateDocument);

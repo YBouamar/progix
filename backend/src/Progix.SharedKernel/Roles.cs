@@ -19,6 +19,9 @@ public static class Roles
     public const string GestionnaireStock = "gestionnaire_stock";
     public const string ResponsableAchats = "responsable_achats";
     public const string ResponsableVentesDirectes = "responsable_ventes_directes";
+    public const string ResponsableProduction = "responsable_production";
+    public const string ResponsableQualite = "responsable_qualite";
+    public const string Magasinier = "magasinier";
 
     public sealed record Definition(string Code, string Label, bool VoitMontants);
 
@@ -40,6 +43,9 @@ public static class Roles
         new(GestionnaireStock, "Gestionnaire de stock", false),
         new(ResponsableAchats, "Responsable d'achats", false),
         new(ResponsableVentesDirectes, "Responsable de ventes directes", false),
+        new(ResponsableProduction, "Responsable de production", false),
+        new(ResponsableQualite, "Responsable qualité", false),
+        new(Magasinier, "Magasinier", false),
     ];
 
     public static Definition? Find(string code) => All.FirstOrDefault(r => r.Code == code);

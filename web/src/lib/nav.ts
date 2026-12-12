@@ -24,6 +24,7 @@ const ITEMS: Record<string, NavItem> = {
   aFournisseurs: { id: "aFournisseurs", label: "Fournisseurs", href: "/achats-stock/fournisseurs", pret: true, icon: "M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 13v.01M9 17v.01" },
   aCommandes: { id: "aCommandes", label: "Commandes d'achat", href: "/achats-stock/commandes", pret: true, icon: "M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" },
   aStock: { id: "aStock", label: "Stock", href: "/achats-stock/stock", pret: true, icon: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
+  pProduction: { id: "pProduction", label: "Production de l'usine", href: "/production", pret: true, icon: "M2 20h20M4 20V10l5 3V10l5 3V6l6 4v10M8 16h.01M12 16h.01M16 16h.01" },
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
@@ -37,6 +38,7 @@ const MODULES: Record<string, string> = {
   niveaux: "niveaux", param: "parametrage",
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
   aArticles: "negoce_articles", aFournisseurs: "negoce_fournisseurs", aCommandes: "negoce_achats", aStock: "negoce_stock",
+  pProduction: "production_declarations",
 };
 
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
@@ -60,7 +62,7 @@ const ESPACES: { id: string; label: string; icon: string; groupes: { titre: stri
   { id: "finance", label: "Finance", icon: ITEMS.tresorerie.icon, groupes: [{ titre: "", ids: ["facturation", "tresorerie"] }] },
   {
     id: "negoce", label: "Négoce", icon: ITEMS.aCommandes.icon,
-    groupes: [{ titre: "Ventes directes", ids: ["vDevis", "vLivraisons", "vFactures", "vGroupes"] }, { titre: "Achats et stock", ids: ["aArticles", "aFournisseurs", "aCommandes", "aStock"] }],
+    groupes: [{ titre: "Ventes directes", ids: ["vDevis", "vLivraisons", "vFactures", "vGroupes"] }, { titre: "Achats et stock", ids: ["aArticles", "aFournisseurs", "aCommandes", "aStock"] }, { titre: "Usine", ids: ["pProduction"] }],
   },
   { id: "pilotage", label: "Pilotage", icon: ITEMS.perfDes.icon, groupes: [{ titre: "", ids: ["perfDes", "perfIng", "repIng"] }] },
 ];

@@ -29,6 +29,7 @@ public class NegoceModule : IModule
         GroupesEndpoints.Map(app);
         FournisseursEndpoints.Map(app);
         StockEndpoints.Map(app);
+        ProductionEndpoints.Map(app);
         SignaturesEndpoints.Map(app);
         AchatsEndpoints.Map(app);
         DevisEndpoints.Map(app);

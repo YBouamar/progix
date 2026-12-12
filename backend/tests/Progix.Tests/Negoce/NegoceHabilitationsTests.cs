@@ -23,7 +23,8 @@ public class NegoceHabilitationsTests
     [InlineData(Roles.ResponsableVentesDirectes)]
     public void Les_fonctions_du_negoce_n_ont_aucune_fonctionnalite_de_post_tension(string role)
     {
-        var horsNegoce = Droits.Catalogue.Where(f => f.Groupe != Droits.GroupeNegoce);
+        // La production de l'usine (lot 3) n'est pas de la post-tension : elle peut être consultée par les fonctions du négoce.
+        var horsNegoce = Droits.Catalogue.Where(f => f.Groupe != Droits.GroupeNegoce && f.Groupe != Droits.GroupeProduction);
         Assert.All(horsNegoce, f => Assert.Equal(Droits.Aucun, Niveau(role, f.Code)));
         Assert.False(Roles.Find(role)!.VoitMontants);
     }

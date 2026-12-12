@@ -161,6 +161,18 @@ Reprise telle quelle de la grille du négoce validée le 2026-11-22. Les annulat
 
 Une fonction réglée à la main avant la version 3 reçoit ces fonctionnalités à « aucun » : elles se règlent dans « Fonctions et droits ».
 
+### Production de l'usine (version 4 du catalogue, 2026-12-12)
+
+Lot 3 BECOMAR. Trois fonctions d'origine ajoutées une seule fois, quand la base passe à la version 4 : responsable de production (RPROD), responsable qualité (RQ) et magasinier (MAG). Niveaux d'origine validés le 2026-12-12, réglables dans « Fonctions et droits ».
+
+| Fonctionnalité | Niveaux d'origine |
+|---|---|
+| Déclarations de production et taux de rebut | M : RPROD, CP ; C : RQ, MAG, GS, RACH, RVD, RA, ADM |
+| Annuler une déclaration de production | ✓ RPROD, CP |
+| Lignes de production | S : RPROD, CP |
+
+Sur le négoce, MAG reçoit les mêmes niveaux que GS ; RPROD et RQ consultent les articles, RPROD consulte aussi le stock. Une fonction réglée à la main avant la version 4 reçoit ces fonctionnalités à « aucun ».
+
 ### Qualités et périmètre
 
 | Qualité | Fonctions d'origine |

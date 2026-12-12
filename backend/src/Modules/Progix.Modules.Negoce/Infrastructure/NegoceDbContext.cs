@@ -18,6 +18,8 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
     public DbSet<RegleGroupe> ReglesGroupe => Set<RegleGroupe>();
     public DbSet<MembreGroupe> MembresGroupe => Set<MembreGroupe>();
     public DbSet<MouvementStock> Mouvements => Set<MouvementStock>();
+    public DbSet<LigneProduction> LignesProduction => Set<LigneProduction>();
+    public DbSet<DeclarationProduction> DeclarationsProduction => Set<DeclarationProduction>();
     public DbSet<SituationStock> Situations => Set<SituationStock>();
     public DbSet<CommandeAchat> CommandesAchat => Set<CommandeAchat>();
     public DbSet<LigneAchat> LignesAchat => Set<LigneAchat>();
@@ -101,6 +103,30 @@ public class NegoceDbContext(DbContextOptions<NegoceDbContext> options) : DbCont
         {
             b.ToTable("membres_groupe");
             b.HasKey(x => x.ClientId);
+        });
+        builder.Entity<LigneProduction>(b =>
+        {
+            b.ToTable("lignes_production");
+            b.Property(x => x.Nom).HasMaxLength(100);
+            b.HasIndex(x => x.Nom).IsUnique();
+        });
+        builder.Entity<DeclarationProduction>(b =>
+        {
+            b.ToTable("declarations_production");
+            b.Property(x => x.Numero).HasMaxLength(20);
+            b.Property(x => x.Entite).HasMaxLength(5);
+            b.Property(x => x.LigneNom).HasMaxLength(100);
+            b.Property(x => x.Code).HasMaxLength(40);
+            b.Property(x => x.Designation).HasMaxLength(200);
+            b.Property(x => x.Unite).HasMaxLength(60);
+            b.Property(x => x.NumeroLot).HasMaxLength(40);
+            b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.Par).HasMaxLength(200);
+            b.Property(x => x.MotifAnnulation).HasMaxLength(500);
+            b.Property(x => x.AnnulePar).HasMaxLength(200);
+            b.HasIndex(x => x.Numero).IsUnique();
+            b.HasIndex(x => new { x.DateProduction, x.ArticleId });
+            b.HasIndex(x => new { x.ArticleId, x.NumeroLot });
         });
         builder.Entity<MouvementStock>(b =>
         {

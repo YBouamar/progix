@@ -81,22 +81,30 @@ Une cession est donc une vente directe ordinaire de BECOMAR à la fiche « AFRIC
 
 ### Lot 3 : production de l'usine
 
-**Version 1 :**
+**Version 1**, décisions du 2026-12-11 et du 2026-12-12 :
 
-- Une déclaration de production par jour et par article : quantité produite, quantité rebutée et numéro de lot.
-- L'entrée en stock se fait chez BECOMAR au coût moyen saisi sur l'article, comme dans la branche.
+| Sujet | Décision |
+|---|---|
+| Déclaration | Une par jour, par ligne et par article produit : quantité bonne, quantité rebutée, numéro de lot. |
+| Stock | La quantité bonne entre dans le stock de BECOMAR au coût moyen saisi sur l'article. |
+| Rebut | Suivi hors stock : il sert au taux de rebut par article et par mois. |
+| Lignes de production | Une liste de lignes ou d'ateliers réglable, choisie sur chaque déclaration. |
+| Correction | Annulation avec motif : les articles ressortent du stock (refus si le stock ne les a plus), puis une nouvelle déclaration. |
+| Essais du laboratoire | Rattachés aux lots dès la version 1 (traçabilité pour la marque NM). |
+| Fonctions | Responsable de production, responsable qualité et magasinier ; qui déclare quoi se règle dans « Fonctions et accès ». |
+
+Étapes, chacune testée avant la suivante :
+
+1. **Lignes et déclarations** : liste des lignes de production (Paramétrage du négoce), déclarations avec numéro PRD par an, entrée en stock, annulation, taux de rebut par article et par mois. Les trois nouvelles fonctions et leurs droits d'origine.
+2. **Essais du laboratoire** : sur chaque lot, des essais (type, âge en jours, valeur mesurée, résultat conforme ou non), saisis par le responsable qualité ; une déclaration qui a des essais ne s'annule plus.
+
+**[décidé 2026-12-12, étape 1 codée]** Le numéro de lot est automatique : code de l'article, date (AAMMJJ) et rang du jour, par exemple HOU-16-261211-1. Droits d'origine validés : le responsable de production déclare, annule et règle les lignes ; le responsable qualité et le magasinier consultent les déclarations ; le magasinier a les droits du gestionnaire de stock sur le négoce (stock, réceptions, livraisons).
 
 **Version 2, si besoin :**
 
 - Ordres de fabrication planifiés.
 - Nomenclatures (ciment, gravette, acier, torons) et consommation des matières premières.
 - Coût de revient calculé plutôt que saisi.
-
-[décidé 2026-12-11] Nouvelles fonctions : responsable de production, responsable qualité et magasinier. Qui déclare quoi se règle dans « Fonctions et accès ».
-
-**[question]** Les essais du laboratoire doivent-ils être rattachés aux lots ? La traçabilité compte pour la marque NM.
-
-**[question]** Faut-il suivre les lignes ou les ateliers de production ?
 
 ### Lot 4 : projets sur plan hors post-tension
 

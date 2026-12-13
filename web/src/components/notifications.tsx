@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte"; le: string; titre: string; texte: string; par: string | null; lien: string };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "alerte"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
@@ -47,12 +47,17 @@ export function Notifications({ userId }: { userId: string }) {
   }, [userId]);
 
   const relire = useCallback(async () => {
-    let r: Reponse;
-    try { r = await api<Reponse>("/notifications/etapes"); } catch { return; }
-    setAvis(r.items);
+    // Deux sources : les étapes des projets et l'activité commerciale (une panne de l'une ne masque pas l'autre).
+    const [etapes, commercial] = await Promise.all([
+      api<Reponse>("/notifications/etapes").catch(() => null),
+      api<Reponse>("/notifications/commercial").catch(() => null),
+    ]);
+    if (!etapes && !commercial) return;
+    const items = [...(etapes?.items ?? []), ...(commercial?.items ?? []).map((a) => ({ ...a, commercial: true }))].sort((a, b) => (a.le < b.le ? 1 : -1));
+    setAvis(items);
     // Première lecture de la session : ce qui existe déjà ne sonne pas, seuls les avis apparus ensuite déclenchent une notification.
-    if (dejaMontres.current === null) { dejaMontres.current = new Set(r.items.map((a) => a.id)); return; }
-    const nouveaux = r.items.filter((a) => !dejaMontres.current!.has(a.id));
+    if (dejaMontres.current === null) { dejaMontres.current = new Set(items.map((a) => a.id)); return; }
+    const nouveaux = items.filter((a) => !dejaMontres.current!.has(a.id));
     nouveaux.forEach((a) => dejaMontres.current!.add(a.id));
     if (typeof Notification !== "undefined" && Notification.permission === "granted")
       for (const a of nouveaux.slice(0, 5).reverse()) await afficher(a, (lien) => router.push(lien));
@@ -65,8 +70,17 @@ export function Notifications({ userId }: { userId: string }) {
     return () => clearInterval(t);
   }, [relire, userId]);
 
-  const nonLus = avis.filter((a) => !vu || a.le > vu).length;
+  // Un avis commercial lu (ouvert ou « tout lu ») ne compte plus, même s'il est plus récent que la dernière ouverture de la cloche.
+  const nonLu = (a: Avis) => (!vu || a.le > vu) && !a.lu;
+  const nonLus = avis.filter(nonLu).length;
   const marquerVus = () => { const t = new Date().toISOString(); ecrire(cleVu(userId), t); setVu(t); };
+  const ouvrirAvis = (a: Avis) => {
+    if (a.commercial && !a.lu) {
+      setAvis((l) => l.map((x) => (x.id === a.id ? { ...x, lu: true } : x)));
+      api(`/notifications/commercial/${a.id}/lu`, { method: "POST" }).catch(() => undefined);
+    }
+    router.push(a.lien);
+  };
   const activer = async () => setPermission(await Notification.requestPermission());
   const Icone = permission === "granted" ? (nonLus > 0 ? BellRing : Bell) : BellOff;
 
@@ -84,7 +98,7 @@ export function Notifications({ userId }: { userId: string }) {
         <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
             <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction et vos nouvelles affectations, depuis sept jours.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, et vos nouvelles affectations, depuis sept jours.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
@@ -102,7 +116,7 @@ export function Notifications({ userId }: { userId: string }) {
             {avis.map((a) => (
               <li key={a.id} className="border-b border-bordure last:border-0">
                 <Dialog.Close asChild>
-                  <button type="button" onClick={() => router.push(a.lien)} className={cn("block w-full cursor-pointer px-4 py-3 text-left hover:bg-fond", (!vu || a.le > vu) && "bg-orange-fond/40")}>
+                  <button type="button" onClick={() => ouvrirAvis(a)} className={cn("block w-full cursor-pointer px-4 py-3 text-left hover:bg-fond", nonLu(a) && "bg-orange-fond/40")}>
                     <div className="text-[13px] font-bold text-marine">{a.titre}</div>
                     <div className="text-[13px]">{a.texte}</div>
                     <div className="mt-0.5 text-[12px] text-secondaire">{formatDateHeure(a.le)}{a.par ? ` · ${a.par}` : ""}</div>

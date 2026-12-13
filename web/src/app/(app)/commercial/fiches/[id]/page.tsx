@@ -13,9 +13,10 @@ import type { OptionsProspect, Referentiels } from "../../prospects/types";
 import { Affaires } from "./affaires";
 import { Chronologie } from "./chronologie";
 import { Conditions } from "./conditions";
+import { Credit } from "./credit";
 import { Actions, CompleterCoordonnees, type DetailFiche, EditionFiche, Identite, Qualification } from "./identite";
 
-/** Fiche commerciale : identité et coordonnées, qualification, conditions par société, affaires, comptes rendus. */
+/** Fiche commerciale : identité et coordonnées, qualification, conditions par société, crédit (ouverture de compte, plafond), affaires, comptes rendus. */
 export default function FichePage() {
   const { id } = useParams<{ id: string }>();
   const [vue, setVue] = useState<DetailFiche | null>(null);
@@ -78,6 +79,7 @@ export default function FichePage() {
         <Qualification vue={vue} recharger={recharger} />
         <Identite vue={vue} options={listes} onModifier={() => setEdition(true)} onCompleter={() => setCoordonnees(true)} />
         <Conditions vue={vue} referentiels={referentiels} recharger={recharger} />
+        <Credit ficheId={f.id} recharger={recharger} />
         <Affaires vue={vue} />
         <Chronologie vue={vue} recharger={recharger} />
         <Actions vue={vue} recharger={recharger} />

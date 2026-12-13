@@ -56,7 +56,7 @@ public static class DevisEndpoints
         });
 
         // Un devis ouvert non signé est un brouillon : il se supprime. Signé ou devenu commande, il s'annule avec un motif.
-        d.MapDelete("/{id:guid}", async (Guid id, NegoceDbContext db, ILogger<DocumentVente> journal, ClaimsPrincipal user) =>
+        d.MapDelete("/{id:guid}", async (Guid id, NegoceDbContext db, ILogger<DocumentVente> journal, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: true);
             if (x is null) return Results.NotFound();
@@ -65,6 +65,7 @@ public static class DevisEndpoints
             db.Documents.Remove(x);
             await db.SaveChangesAsync();
             journal.LogInformation("Devis {Numero} supprimé par {Qui}", x.Numero, user.UserName());
+            await affaires.DevisAsync(x, EvenementsPiece.Supprime);
             return Results.Ok(new { id });
         });
 
@@ -87,27 +88,30 @@ public static class DevisEndpoints
             return Results.Ok(new { id = copie.Id, numero = copie.Numero });
         });
 
-        d.MapPost("/{id:guid}/refuser", async (Guid id, NegoceDbContext db) =>
+        d.MapPost("/{id:guid}/refuser", async (Guid id, NegoceDbContext db, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: true);
             if (x is null) return Results.NotFound();
             if (x.Etat != EtatsVente.Ouvert) return Conflit("Seul un devis ouvert peut être refusé.");
             x.Etat = EtatsVente.Refuse; x.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
+            await affaires.DevisAsync(x, EvenementsPiece.Rejete);
             return Results.Ok(new { id = x.Id, etat = x.Etat });
         });
 
-        d.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        d.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: true);
             if (x is null) return Results.NotFound();
             if (x.Etat == EtatsVente.Annule) return Conflit("Ce devis est déjà annulé.");
             if (x.Etat == EtatsVente.Accepte) return Conflit("Ce devis est devenu une commande : annulez la commande.");
-            return await Annuler(x, input, db, user);
+            var r = await Annuler(x, input, db, user);
+            if (x.Annule) await affaires.DevisAsync(x, EvenementsPiece.Annule);
+            return r;
         }).Exige(Droits.NegoceAnnulationVentes);
 
         // Le client accepte : le devis devient une commande qui reprend ses lignes et ses prix.
-        d.MapPost("/{id:guid}/commande", async (Guid id, NegoceDbContext db, Numeros numeros, ClaimsPrincipal user) =>
+        d.MapPost("/{id:guid}/commande", async (Guid id, NegoceDbContext db, Numeros numeros, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Devis, suivi: true);
             if (x is null) return Results.NotFound();
@@ -126,6 +130,7 @@ public static class DevisEndpoints
             x.Etat = EtatsVente.Accepte; x.UpdatedAt = DateTime.UtcNow;
             db.Documents.Add(c);
             await db.SaveChangesAsync();
+            await affaires.CommandeAsync(c, EvenementsPiece.CommandeCreee);
             return Results.Ok(new { id = c.Id, numero = c.Numero });
         });
 
@@ -151,18 +156,19 @@ public static class DevisEndpoints
         });
 
         // Commande reçue directement, sans devis.
-        c.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user) =>
+        c.MapPost("/", async (DocumentVenteInput input, NegoceDbContext db, Numeros numeros, IPartenairesLookup partenaires, IProjetsLookup projets, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = new DocumentVente { Type = TypesVente.Commande, CreePar = user.UserName() };
             if (await Remplir(x, input, db, partenaires, projets, user) is { } erreur) return erreur;
             x.Numero = await numeros.CommandeVenteAsync(x.Entite, x.DateDocument.Year);
             db.Documents.Add(x);
             await db.SaveChangesAsync();
+            await affaires.CommandeAsync(x, EvenementsPiece.CommandeCreee);
             return Results.Ok(new { id = x.Id, numero = x.Numero });
         });
 
         // Une commande jamais livrée ni facturée se supprime ; le devis d'origine redevient ouvert (ou, sans devis, rien ne reste).
-        c.MapDelete("/{id:guid}", async (Guid id, NegoceDbContext db, ILogger<DocumentVente> journal, ClaimsPrincipal user) =>
+        c.MapDelete("/{id:guid}", async (Guid id, NegoceDbContext db, ILogger<DocumentVente> journal, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Commande, suivi: true);
             if (x is null) return Results.NotFound();
@@ -176,17 +182,20 @@ public static class DevisEndpoints
             db.Documents.Remove(x);
             await db.SaveChangesAsync();
             journal.LogInformation("Commande {Numero} supprimée par {Qui}", x.Numero, user.UserName());
+            await affaires.CommandeAsync(x, EvenementsPiece.Supprime);
             return Results.Ok(new { id });
         });
 
-        c.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, CessionsGroupe cessions, ClaimsPrincipal user) =>
+        c.MapPost("/{id:guid}/annuler", async (Guid id, MotifInput input, NegoceDbContext db, CessionsGroupe cessions, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var x = await Charger(db, id, TypesVente.Commande, suivi: true);
             if (x is null) return Results.NotFound();
             if (x.Etat == EtatsVente.Annule) return Conflit("Cette commande est déjà annulée.");
             if ((await Enfants(db, id)).Any()) return Conflit("Cette commande a des bons de livraison ou des factures : annulez-les d'abord.");
             if (!string.IsNullOrWhiteSpace(input.Motif) && await cessions.AnnulerCommandeAsync(x, input.Motif.Trim(), user.UserName()) is { } refus) return Conflit(refus);
-            return await Annuler(x, input, db, user);
+            var r = await Annuler(x, input, db, user);
+            if (x.Annule) await affaires.CommandeAsync(x, EvenementsPiece.Annule);
+            return r;
         }).Exige(Droits.NegoceAnnulationVentes);
     }
 

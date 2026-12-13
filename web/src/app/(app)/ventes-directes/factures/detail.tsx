@@ -7,7 +7,8 @@ import { ENTITES, LABEL_STATUT_FACTURE, MODES_PAIEMENT, avecImage, formatQuantit
 import { filtrerDecimal, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Field, Input, Select } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { Alerte, Totaux, messageErreur } from "@/components/negoce/commun";
@@ -20,12 +21,37 @@ type DetailF = {
   signePar: string | null; signeLe: string | null; id: string; numero: string; entite: string; client: string; date: string; echeance: string | null; etat: string; etatLabel: string; notes: string | null; motifAnnulation: string | null; parentNumero: string | null;
   totalHt: number; totalTva: number; totalTtc: number; encaisse: number; reste: number; statut: string;
   lignes: { id: string; code: string; designation: string; unite: string; quantite: number; prixUnitaire: number; montantHt: number; resteACrediter: number }[];
-  paiements: { id: string; date: string; montant: number; mode: string; reference: string | null; par: string; annule: boolean; motifAnnulation: string | null; avecImage: boolean }[];
+  paiements: { id: string; date: string; montant: number; mode: string; reference: string | null; par: string; annule: boolean; motifAnnulation: string | null; retourneImpaye: boolean; retourneLe: string | null; avecImage: boolean }[];
   avoirs: Avoir[];
   cession?: { entite: string; commandeAchatId: string; commandeAchatNumero: string };
 };
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Chèque ou effet retourné impayé par la banque (mêmes règles qu'en post-tension) : date du retour et motif obligatoires.
+ * Le paiement ne compte plus dans l'encaissé : la facture redevient due, et le paiement reste visible comme impayé.
+ */
+function RetourImpaye({ id, mode, date: dateInitiale, onFermer, onFait }: { id: string; mode: string; date: string; onFermer: () => void; onFait: () => void }) {
+  const [date, setDate] = useState(dateInitiale);
+  const [motif, setMotif] = useState("");
+  const [erreur, setErreur] = useState("");
+  const quoi = mode === "cheque" ? "chèque" : "effet";
+  const valider = async () => {
+    try { await api(`/negoce/encaissements/${id}/retour-impaye`, { method: "POST", body: JSON.stringify({ date, motif }) }); onFait(); } catch (e) { setErreur(messageErreur(e)); }
+  };
+  return (
+    <Modal open onOpenChange={(o) => !o && onFermer()} title={`${mode === "cheque" ? "Chèque" : "Effet"} retourné impayé`}
+      description={`Le ${quoi} ne comptera plus dans l'encaissé : la facture redevient due. Il reste visible comme impayé.`}
+      footer={<><Button variant="outline" onClick={onFermer}>Retour</Button><Button variant="danger" disabled={!motif.trim() || !date} onClick={valider}>Déclarer impayé</Button></>}>
+      <Alerte message={erreur} />
+      <div className="space-y-3">
+        <Field label="Date du retour" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Motif" required><Input autoFocus placeholder="Provision insuffisante, signature non conforme..." value={motif} onChange={(e) => setMotif(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  );
+}
 
 /** Détail d'une facture (lignes, paiements, avoirs) : ouvert depuis la liste des factures ou depuis la fiche du projet. */
 export function DetailFacture({ id, onFermer, onChange }: { id: string; onFermer: () => void; onChange: () => void }) {
@@ -37,6 +63,8 @@ export function DetailFacture({ id, onFermer, onChange }: { id: string; onFermer
   const [erreur, setErreur] = useState("");
   const [mode, setMode] = useState<"avoir" | "annulation" | null>(null);
   const [annulePaiement, setAnnulePaiement] = useState<string | null>(null);
+  // Chèque ou effet en cours de déclaration comme retourné impayé.
+  const [retour, setRetour] = useState<{ id: string; mode: string; date: string } | null>(null);
   const [annuleAvoir, setAnnuleAvoir] = useState<string | null>(null);
   const [p, setP] = useState({ date: aujourdhui(), montant: "", mode: "virement", reference: "" });
 
@@ -126,8 +154,14 @@ export function DetailFacture({ id, onFermer, onChange }: { id: string; onFermer
               <li key={x.id} className="rounded-lg border border-bordure p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className={x.annule ? "text-attenue line-through" : ""}><span className="font-display font-bold">{formatDH(x.montant)}</span> <span className="text-[13px] text-secondaire">{MODES_PAIEMENT[x.mode]} · {formatDate(x.date)}{x.reference ? ` · ${x.reference}` : ""}</span></span>
-                  {x.annule ? <Badge ton="rouge">Annulé : {x.motifAnnulation}</Badge> : annule && !annulee && <Button variant="ghost" size="sm" onClick={() => setAnnulePaiement(x.id)}>Annuler</Button>}
+                  {x.retourneImpaye ? <Badge ton="rouge">Retourné impayé</Badge> : x.annule ? <Badge ton="rouge">Annulé : {x.motifAnnulation}</Badge> : annule && !annulee && (
+                    <span className="flex items-center gap-1">
+                      {x.avecImage && <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => setRetour({ id: x.id, mode: x.mode, date: aujourdhui() })}>Retourné impayé</Button>}
+                      <Button variant="ghost" size="sm" onClick={() => setAnnulePaiement(x.id)}>Annuler</Button>
+                    </span>
+                  )}
                 </div>
+                {x.retourneImpaye && <p className="mt-1 text-[12px] text-rouge-texte">{x.motifAnnulation}</p>}
                 {!x.annule && x.avecImage && <div className="mt-3"><Documents contexte="negoce_paiement_client" cibleId={x.id} titre={`Image du ${x.mode === "cheque" ? "chèque" : "l'effet"}`} compact lectureSeule={!ecrit} aide="Photo du chèque ou de l'effet reçu du client." /></div>}
               </li>
             ))}
@@ -148,6 +182,7 @@ export function DetailFacture({ id, onFermer, onChange }: { id: string; onFermer
       {mode === "avoir" && <Reprise titre="Nouvel avoir" description="Reprenez les lignes à créditer, dans la limite de ce qui a été facturé." chemin="/negoce/avoirs" corpsDe={{ factureId: d.id }} motif libelleReste="Reste à créditer" lignes={acrediter} onFermer={() => setMode(null)} onFait={() => { setMode(null); apres(); }} />}
       {mode === "annulation" && <Annulation chemin={`/negoce/factures/${d.id}/annuler`} titre="Annuler la facture" onFermer={() => setMode(null)} onFait={() => { setMode(null); apres(); }} />}
       {annulePaiement && <Annulation chemin={`/negoce/encaissements/${annulePaiement}/annuler`} titre="Annuler l'encaissement" onFermer={() => setAnnulePaiement(null)} onFait={() => { setAnnulePaiement(null); apres(); }} />}
+      {retour && <RetourImpaye id={retour.id} mode={retour.mode} date={retour.date} onFermer={() => setRetour(null)} onFait={() => { setRetour(null); apres(); }} />}
       {annuleAvoir && <Annulation chemin={`/negoce/avoirs/${annuleAvoir}/annuler`} titre="Annuler l'avoir" onFermer={() => setAnnuleAvoir(null)} onFait={() => { setAnnuleAvoir(null); apres(); }} />}
     </Sheet>
   );

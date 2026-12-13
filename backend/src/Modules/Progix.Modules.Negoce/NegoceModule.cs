@@ -18,6 +18,9 @@ public class NegoceModule : IModule
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
         services.AddScoped<IEntitesPieces, EntitesPiecesNegoce>().AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<CessionsGroupe>().AddScoped<IStockPostTension, StockPostTension>().AddScoped<ILotsProductionLookup, LotsProductionLookup>().AddScoped<ILivraisonLots, LivraisonLots>()
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
+            // Activité commerciale (lot 3) : ventes directes lues par contrats, avancement des affaires signalé après chaque pièce.
+            .AddScoped<IChiffreAffairesClients, ChiffreAffairesNegoce>().AddScoped<ICreancesClients, CreancesNegoce>().AddScoped<ICarnetVentes, CarnetVentesNegoce>()
+            .AddScoped<IPiecesAffaire, PiecesAffaireNegoce>().AddScoped<SuiviVentes>()
             .AddScoped<IContexteFichiers, FichiersFactureFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementClient>()
             .AddDbContext<NegoceDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
                 configuration.GetConnectionString("Postgres"),

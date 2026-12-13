@@ -15,6 +15,9 @@ public record FactureVenteInput(Guid CommandeId, DateOnly? DateDocument, DateOnl
 public record AvoirVenteInput(Guid FactureId, DateOnly? DateDocument, string? Motif, List<LigneRepriseInput>? Lignes);
 public record EncaissementVenteInput(Guid FactureId, DateOnly? Date, decimal Montant, string? Mode, string? Reference, string? Notes);
 
+/// <summary>Retour d'un chèque ou d'un effet impayé : date du retour par la banque et motif.</summary>
+public record RetourImpayeVenteInput(DateOnly? Date, string? Motif);
+
 /// <summary>Factures de vente directe (une ou plusieurs par commande), avoirs et encaissements. Jamais mélangées à la facturation de la post-tension.</summary>
 public static class FacturesEndpoints
 {
@@ -62,7 +65,7 @@ public static class FacturesEndpoints
             foreach (var p in x.Paiements.OrderBy(p => p.DatePaiement).ThenBy(p => p.CreatedAt))
                 paiements.Add(new
                 {
-                    id = p.Id, date = p.DatePaiement, montant = p.Montant, mode = p.Mode, reference = p.Reference, notes = p.Notes, par = p.Par, annule = p.Annule, motifAnnulation = p.MotifAnnulation,
+                    id = p.Id, date = p.DatePaiement, montant = p.Montant, mode = p.Mode, reference = p.Reference, notes = p.Notes, par = p.Par, annule = p.Annule, motifAnnulation = p.MotifAnnulation, retourneImpaye = p.RetourneImpaye, retourneLe = p.RetourneLe,
                     avecImage = ModesPaiementNegoce.AvecImage(p.Mode), fichiers = await fichiers.NombreAsync(FichiersNegoce.PaiementClient, p.Id),
                 });
             detail["paiements"] = paiements;
@@ -205,7 +208,7 @@ public static class FacturesEndpoints
                 liste.Add(new
                 {
                     id = x.p.Id, factureId = x.p.FactureId, facture = x.Numero, client = x.ClientNom, entite = x.p.Entite, date = x.p.DatePaiement, montant = x.p.Montant, mode = x.p.Mode,
-                    reference = x.p.Reference, annule = x.p.Annule, avecImage = ModesPaiementNegoce.AvecImage(x.p.Mode), fichiers = await fichiers.NombreAsync(FichiersNegoce.PaiementClient, x.p.Id),
+                    reference = x.p.Reference, annule = x.p.Annule, retourneImpaye = x.p.RetourneImpaye, retourneLe = x.p.RetourneLe, avecImage = ModesPaiementNegoce.AvecImage(x.p.Mode), fichiers = await fichiers.NombreAsync(FichiersNegoce.PaiementClient, x.p.Id),
                 });
             return Results.Ok(liste);
         });
@@ -260,6 +263,18 @@ public static class FacturesEndpoints
             p.Annule = true; p.MotifAnnulation = input.Motif.Trim(); p.AnnulePar = user.UserName(); p.AnnuleLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(new { id = p.Id, annule = true });
+        }).Exige(Droits.NegoceAnnulationVentes);
+
+        // Chèque ou effet retourné impayé par la banque : le paiement est annulé et marqué impayé, avec la date du retour et le motif
+        // (mêmes règles qu'en post-tension ; même droit que l'annulation d'un paiement de vente directe).
+        e.MapPost("/{id:guid}/retour-impaye", async (Guid id, RetourImpayeVenteInput input, NegoceDbContext db, ClaimsPrincipal user) =>
+        {
+            var p = await db.PaiementsClient.FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            if (RetourImpayeVente.Refus(p, input.Date, input.Motif, DateOnly.FromDateTime(DateTime.UtcNow)) is { } refus) return Conflit(refus);
+            RetourImpayeVente.Appliquer(p, input.Date!.Value, input.Motif!, user.UserName());
+            await db.SaveChangesAsync();
+            return Results.Ok(new { id = p.Id, factureId = p.FactureId, annule = true, retourneImpaye = true });
         }).Exige(Droits.NegoceAnnulationVentes);
     }
 }

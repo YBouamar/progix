@@ -13,3 +13,5 @@
 | Lot 5 | Index unique sur `fiches.CleDoublon` (créations simultanées). | À ajouter (migration du schéma commercial). |
 | Lot 5 | Doublon par téléphone : ne pas nommer le partenaire à un technico-commercial (cohérent avec le masquage des coordonnées). | À appliquer. |
 | Lot 5 | Passage client à la première facture : l'appeler aussi depuis la tâche de nuit (lot 6). | Lot 6. |
+| Lot 11 | Rattachement d'une fiche à un partenaire : `PartenaireCombo` lit `/partenaires` (droit Clients exigé). Utiliser l'option `clients` (`/api/clients/recherche`) ou une recherche de partenaires tous types en lecture seule pour les commerciaux. | À traiter (lot 1 ou passe Bastion). |
+| Lot 11 | Libellés des types de partenaire absents des réponses (écrits en dur dans 3 écrans). | Ajouter `typeLabel` aux réponses. |

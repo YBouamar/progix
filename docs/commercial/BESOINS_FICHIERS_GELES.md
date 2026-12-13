@@ -15,3 +15,5 @@
 | Lot 5 | Passage client à la première facture : l'appeler aussi depuis la tâche de nuit (lot 6). | Lot 6. |
 | Lot 11 | Rattachement d'une fiche à un partenaire : `PartenaireCombo` lit `/partenaires` (droit Clients exigé). Utiliser l'option `clients` (`/api/clients/recherche`) ou une recherche de partenaires tous types en lecture seule pour les commerciaux. | À traiter (lot 1 ou passe Bastion). |
 | Lot 11 | Libellés des types de partenaire absents des réponses (écrits en dur dans 3 écrans). | Ajouter `typeLabel` aux réponses. |
+| Lot 7 | `PartenaireLegal` : champs dédiés (RC, IF) au lieu de la chaîne `Identifiants`. | À ajouter. |
+| Lot 7 | Noms et dates des validateurs dans `OuvertureCompte` et `DemandePlafond` (migration commerciale). | À ajouter. |

@@ -52,7 +52,7 @@ public sealed class Preparation(BaseDeTest bd, Session dir)
                 echeances = dv["echeances"], modalitesContrat = (string?)null,
                 lignes = dv["lignes"]!.AsArray().Select(l => new
                 {
-                    id = l!.Id(), surface = l.Nombre("surface"), ratioActif = 0, ratioPassif = 0, systemes = Array.Empty<object>(),
+                    id = l!.Id(), surface = l!.Nombre("surface"), ratioActif = 0, ratioPassif = 0, systemes = Array.Empty<object>(),
                     unite = forfait ? "forfait" : "m2", quantite = forfait ? 1m : (decimal?)null, prixM2 = prix,
                 }),
             });

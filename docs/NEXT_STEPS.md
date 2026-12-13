@@ -51,9 +51,9 @@ Critère de fin : chaque ligne « [hypothèse] » ou « [à confirmer] » de BUS
 
 ## 4. Tests d'intégration avec base (en grande partie fait le 2026-12-13)
 
-Projet `backend/tests/Progix.IntegrationTests` (13 tests sur une vraie base PostgreSQL, base unique créée puis supprimée ; ignorés sans la variable `PROGIX_TEST_PG`) : numérotation par entité et par an (FAC, BL, BI, PRD, CMD, ACH), plafond des espèces, contrôle de société, fonctions dynamiques, stock par entité et cession, réaffectation. Service PostgreSQL ajouté au job backend de `.github/workflows/ci.yml`.
+Projet `backend/tests/Progix.IntegrationTests` (17 tests sur une vraie base PostgreSQL, base unique créée puis supprimée ; ignorés sans la variable `PROGIX_TEST_PG`) : numérotation par entité et par an (FAC, BL, BI, PRD, CMD, ACH), plafond des espèces, contrôle de société, fonctions dynamiques, stock par entité et cession, réaffectation. Service PostgreSQL ajouté au job backend de `.github/workflows/ci.yml`.
 
-Reste : vérifier le premier passage du job CI sur GitHub ; ajouter le refus de modification de surface, la situation financière et la reprise du stock. Critère de fin : CI verte avec les tests d'intégration exécutés.
+Fait le 2026-12-13 : 17 tests, dont refus de modification de surface, situation financière et reprise du stock ; CI lancée aussi sur `refonte-interface`, verte, tests d'intégration exécutés. Reste éventuel : le « tout ou rien » de la reprise et le rattachement des commandes envoyées.
 
 ## 5. Décisions à prendre (aucun code avant réponse)
 

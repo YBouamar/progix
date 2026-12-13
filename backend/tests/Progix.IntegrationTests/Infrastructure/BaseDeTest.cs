@@ -100,6 +100,23 @@ public sealed class BaseDeTest : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Raccourci de mise en place, hors API : l'ancien stock de la logistique n'a plus d'écran de saisie (le stock est unique), il ne
+    /// s'alimente donc que par la base. Insère un stock initial pour un article (code logistique) d'une entité.
+    /// </summary>
+    public async Task InsererAncienStockAsync(string entite, string code, decimal stockInitial)
+    {
+        await using var c = new NpgsqlConnection(Chaine(NomBase).ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO projets.articles_stock (\"Id\", \"Entite\", \"Code\", \"StockInitial\", \"Seuil\", \"CreatedAt\", \"UpdatedAt\") VALUES (@id, @e, @c, @q, 0, now(), now())", c);
+        cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("e", entite);
+        cmd.Parameters.AddWithValue("c", code);
+        cmd.Parameters.AddWithValue("q", stockInitial);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private async Task ExecuterAsync(string sql)
     {
         await using var c = new NpgsqlConnection(Chaine("postgres").ConnectionString);

@@ -93,7 +93,6 @@ Voir `git log` et BUSINESS_RULES.md : six modules d'origine, devis en trois éta
 
 ## Écarts entre règles décidées et code
 
-- BUSINESS_RULES §14 : la ligne « Accessoires de post-tension : pas intégrés au catalogue d'articles, à confirmer, non fait » est périmée depuis le lot « Tendons dans le stock » (accessoires, toron, gaines et ancrages sont au catalogue). À corriger dans BUSINESS_RULES lors d'une prochaine session.
 - CLAUDE.md : cite six modules (le Négoce est le septième), des contrôles par `Roles.*` et politiques (l'API passe par les fonctionnalités depuis le 2026-12-11) et « Redis non utilisé ». Fichier non modifié par le handoff : à proposer.
 - Rien d'autre de connu : le code suit les règles décidées. Aucun écart tranché seul pendant cette session.
 

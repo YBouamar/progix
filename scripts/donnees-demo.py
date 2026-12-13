@@ -3,14 +3,17 @@
 
 Usage : docker compose --profile demo run --rm demo
    ou : python3 scripts/donnees-demo.py [http://localhost:8080]
-Variables d'environnement : API_URL (adresse de l'API), DEMO_PASSWORD (mot de passe des comptes de démonstration).
+Variables d'environnement : API_URL (adresse de l'API), DEMO_PASSWORD (mot de passe des comptes de démonstration),
+DEMO_PSQL (facultatif, connexion psql à la base : sert à antidater l'échéance d'une réclamation pour montrer un cas hors délai,
+aucune route de l'API ne permet de fixer une échéance passée).
 Toutes les sociétés, personnes et montants sont inventés.
 
 Le script se relance sans risque : chaque partie vérifie d'abord si ses données sont déjà là (projets, articles,
 lignes de production...) et ne les recrée pas. Parties, dans l'ordre :
 comptes et fonctions, partenaires, régions, stock de post-tension, projets de post-tension et leurs pièces,
 négoce par entité, ventes entre sociétés, production de l'usine, projets des autres activités (lot 4),
-projets de service (lot 5), pré-exécution, compte limité à BECOMAR, puis un récapitulatif par module.
+projets de service (lot 5), pré-exécution, compte limité à BECOMAR, activité commerciale (équipe, prospects, crédit, affaires,
+réclamations, impayés, objectifs et CA), puis un récapitulatif par module.
 """
 import json, os, struct, sys, zlib, urllib.request, urllib.error, http.cookiejar
 from datetime import date, timedelta
@@ -1206,6 +1209,640 @@ def compte_limite(demo):
     dire(f"  admin.becomar : {vus['total']} projets visibles, société(s) {', '.join(entites) or 'aucune'}")
 
 
+# --------------------------------------------------------------------------- activité commerciale (lot 17)
+
+# Fonctions d'origine : niveau minimal attendu sur quelques droits commerciaux (1 consultation, 2 modification, 3 suppression).
+# Le script s'arrête si une fonction n'a pas ses droits (base mise à jour sans le catalogue commercial, fonction réglée à la main).
+DROITS_COMMERCIAUX = {
+    "technico_commercial": {"com_prospects": 2, "com_tiers": 2, "com_affaires": 2, "com_carnet": 2, "com_reclamations": 2},
+    "directeur_commercial": {"com_prospects": 3, "com_portefeuille": 1, "com_affaires": 3, "com_objectifs": 2, "com_ca": 2, "com_parametres": 2, "com_plafond_avis": 1},
+    "manager_commercial": {"com_prospects": 3, "com_ouverture_validation": 1, "com_ca": 1, "com_affaires": 3},
+    "secretariat_commercial": {"com_prospects": 2, "com_import_prospects": 1, "com_reclamations": 2},
+    "comptabilite_client": {"com_ouverture_saisie": 1, "com_recouvrement": 1, "com_impayes_suivi": 1},
+    "responsable_administratif": {"com_ouverture_revue": 1, "com_recouvrement": 1, "com_tableau": 1},
+    "responsable_qualite": {"com_reclamations_qualite": 1},
+    "responsable_logistique": {"com_carnet": 2},
+    "chef_projet": {"com_tableau": 1, "com_parametres": 2},
+    "administrateur": {"com_tableau": 1, "com_tiers": 1},
+}
+
+# Comptes nommés du module commercial : (prénom, nom, fonction, société à laquelle le compte est limité).
+COMPTES_COMMERCIAUX = [
+    ("Nabil", "Fassi", "directeur_commercial", None), ("Hind", "Alami", "manager_commercial", None),
+    ("Omar", "Bennani", "technico_commercial", "BBR"), ("Karim", "Lahlou", "technico_commercial", "BBR"), ("Salma", "Rami", "technico_commercial", "APT"),
+    ("Khadija", "Senhaji", "comptabilite_client", None), ("Meryem", "Bouzid", "secretariat_commercial", "BBR"),
+]
+
+REGIONS_COMMERCIALES = ["Casablanca-Settat", "Rabat-Kénitra", "Tanger-Tétouan", "Fès-Meknès", "Marrakech-Safi", "Souss et Sud"]
+VILLES_REGION = {"Casablanca": 0, "Bouskoura": 0, "Dar Bouazza": 0, "Tit Mellil": 0, "Berrechid": 0, "Settat": 0, "Had Soualem": 0,
+                 "Rabat": 1, "Tanger": 2, "Fès": 3, "Marrakech": 4, "Agadir": 5, "Ouarzazate": 5}
+
+# Équipe commerciale : login -> (région, initiales, présent dans les statistiques).
+EQUIPE = {"nabil.fassi": (0, "NF", False), "hind.alami": (1, "HA", False), "omar.bennani": (0, "OB", True), "karim.lahlou": (3, "KL", True),
+          "salma.rami": (2, "SR", True), "rim.sqalli": (4, "RS", True), "technico.commercial": (5, "TC", True)}
+
+CONCURRENTS = [("Prefa Atlas Industries", "Casablanca"), ("Béton Précontraint du Nord", "Tanger"), ("Structures Maghreb Dalles", "Rabat"), ("PostTension Services", "Marrakech")]
+
+# Valeurs ajoutées aux listes de départ (liste, libellé) et service de réclamation ajouté (libellé, fonctions).
+VALEURS_LISTES = [("source", "Réseau professionnel"), ("segment", "Promoteur hôtelier"), ("produit", "Dalle précontrainte sur mesure"),
+                  ("motif_perte", "Projet reporté par le client"), ("nature_service", "Écart de planning sur chantier")]
+SERVICE_AJOUTE = ("Direction commerciale", ["directeur_commercial", "manager_commercial"])
+
+# Prospects : (nom, source, segment, ville, contact, fonction, téléphone, courriel, produits, statut, créateur, société, ICE).
+# Le créateur est un compte : un technico-commercial se garde ce qu'il saisit, le secrétariat laisse « à affecter ».
+PROSPECTS = [
+    ("Bati Nord Promotion SARL", "terrain", "promoteur", "Tanger", "Hamid Alaoui", "Gérant", "0661 41 22 08", "h.alaoui@batinord.example", ["post_tension", "dab"], "qualifie", "omar.bennani", "BBR", None),
+    ("Domaine des Palmiers SA", "salon", "promoteur", "Marrakech", "Sofia Benkirane", "Directrice des travaux", "0662 18 90 31", "s.benkirane@domaine-palmiers.example", ["post_tension"], "a_qualifier", "salma.rami", "APT", None),
+    ("Centrale du Béton Chaouia", "appel_entrant", "bpe", "Settat", "Mustapha Zaki", "Directeur d'exploitation", "0523 40 87 12", "contact@centrale-chaouia.example", ["poutrelles", "hourdis"], "nouveau", "karim.lahlou", "BBR", None),
+    ("Cabinet d'architecture Amrani", "prescripteur", "autres", "Rabat", "Zineb Amrani", "Architecte", "0537 70 12 45", "z.amrani@cabinet-amrani.example", ["post_tension"], "qualifie", "salma.rami", "APT", None),
+    ("Résidence Les Cèdres Immobilier", "recommandation", "promoteur", "Fès", "Karim Sebti", "Gérant", "0661 90 15 37", "k.sebti@lescedres.example", ["reticule_cassettones"], "a_qualifier", "karim.lahlou", "BBR", None),
+    ("Hôtellerie du Souss SARL", "appel_offres", "promoteur", "Agadir", "Aicha Boutaleb", "Maître d'ouvrage délégué", "0528 22 41 60", "a.boutaleb@hotellerie-souss.example", ["post_tension", "dab"], "qualifie", "rim.sqalli", "APT", None),
+    ("Négoce Matériaux Doukkala", "terrain", "negociant", "El Jadida", "Redouane Fennich", "Gérant", "0523 34 70 21", None, ["agglos", "bordures", "paves"], "nouveau", "omar.bennani", "BBR", None),
+    ("Lotissement Al Wifaq", "site_web", "promoteur", "Dar Bouazza", "Salah Bennis", "Gérant", "0662 73 05 84", "contact@alwifaq.example", ["poutrelles", "hourdis"], "nouveau", "technico.commercial", "APT", None),
+    ("Préfabrication Moderne du Gharb", "salon", "prefabricant", "Kénitra", "Nadia Lamrini", "Responsable achats", "0537 37 62 18", "n.lamrini@prefa-gharb.example", ["dab", "pp"], "a_qualifier", "karim.lahlou", "BBR", None),
+    ("Ferme Solaire Atlas Invest", "prescripteur", "autres", "Ouarzazate", "Hassan Ouchen", "Directeur technique", "0524 88 30 45", "h.ouchen@fermesolaire.example", ["post_tension"], "abandonne", "rim.sqalli", "APT", None),
+    ("Coopérative Immobilière Annakhil", "recommandation", "promoteur", "Rabat", "Latifa Ghazi", "Présidente", "0661 28 40 93", "l.ghazi@annakhil.example", ["poutrelles", "hourdis", "poteaux"], "a_qualifier", "hind.alami", "BBR", None),
+    ("Maison Zahra Construction", "appel_entrant", "particulier", "Casablanca", "Mme Zahra Tounsi", "Particulier", "0662 55 19 70", "zahra.tounsi@courriel.example", ["poutrelles"], "nouveau", "omar.bennani", "BBR", None),
+    ("Technopark Industrie SA", "appel_offres", "btp", "Casablanca", "Amine Cherkaoui", "Directeur projets", "0522 77 31 09", "a.cherkaoui@technopark-industrie.example", ["post_tension", "reticule_blocs_polystyrene"], "qualifie", "nabil.fassi", "APT", None),
+    ("Sud Aménagement Foncier", "terrain", "promoteur", "Laâyoune", "Brahim Ouali", "Gérant", "0528 99 02 14", "b.ouali@sud-amenagement.example", ["agglos", "paves"], "nouveau", "salma.rami", "APT", None),
+    ("Dalles et Sols de l'Oriental", "salon", "btp", "Oujda", "Samira El Idrissi", "Responsable commerciale", "0536 70 55 28", "s.elidrissi@dalles-oriental.example", ["dab", "pts"], "a_qualifier", "karim.lahlou", "BBR", None),
+]
+# Prospects laissés « à affecter » par le secrétariat (compte limité à BECOMAR).
+PROSPECTS_A_AFFECTER = [
+    ("Entreprise Générale Kettani", "appel_entrant", "btp", "Casablanca", "Idriss Kettani", "Gérant", "0661 62 14 50", "i.kettani@eg-kettani.example", ["poutrelles", "hourdis"]),
+    ("Résidence Océan Bleu", "site_web", "promoteur", "Casablanca", "Meriem Slaoui", "Directrice", "0662 40 18 73", "m.slaoui@ocean-bleu.example", ["post_tension"]),
+    ("Atelier Béton Berrada", "terrain", "prefabricant", "Berrechid", "Taoufik Berrada", "Gérant", "0523 53 62 90", None, ["pp", "poteaux"]),
+]
+# Prospects dont la fiche porte l'identité légale (RC et identifiant fiscal) : nécessaire à une ouverture de compte.
+PROSPECTS_CREDIT = [
+    # nom, créateur, société, ICE, RC, IF, ville, étape visée (terminee, revue, validation, refusee)
+    ("Nouvelle Vague Construction SARL", "omar.bennani", "BBR", "002412587000031", "412901", "40112587", "Casablanca", "terminee"),
+    ("Horizon Béton Armé SARL", "salma.rami", "APT", "002874521000048", "387412", "30987412", "Marrakech", "revue"),
+    ("Delta Préfa Maroc SARL", "karim.lahlou", "BBR", "001965478000052", "29874", "15874123", "Fès", "validation"),
+    ("Sahara Promotion Immobilière SARL", "rim.sqalli", "APT", "003014785000067", "51236", "60247851", "Agadir", "refusee"),
+]
+# Fichier d'import au format de l'application salon (nom complet, société, téléphone WhatsApp, prestations, saisi par, remarque).
+IMPORT_SALON = [
+    ("Youssef Mernissi", "Mernissi Promotion", "0661 11 20 31", "youssef@mernissi-promotion.example", "Poutrelles, hourdis", "Salma Rami", "Veut un devis pour 400 m2 de plancher"),
+    ("Imane Chraïbi", "Chraïbi Habitat", "0662 22 30 41", "imane@chraibi-habitat.example", "Post-tension", "Salma Rami", "Visite de chantier à prévoir"),
+    ("Anouar Tahiri", "Tahiri Matériaux", "0663 33 40 51", "", "Agglos, bordures", "Omar Bennani", ""),
+    ("Hajar Lazrak", "Lazrak Travaux Publics", "0664 44 50 61", "hajar@lazrak-tp.example", "Pavés, bordures", "Omar Bennani", "Appel d'offres commune de Mohammedia"),
+    ("Mehdi Squalli", "Squalli Immobilier", "0665 55 60 71", "mehdi@squalli-immo.example", "Réticulé cassettones", "Karim Lahlou", ""),
+    ("Nadia Fassi Fihri", "Fassi Fihri Bâtiment", "0666 66 70 81", "nadia@fassifihri-batiment.example", "DAB, PTS", "Karim Lahlou", "Intéressée par les dalles alvéolées"),
+    ("Réda Bouazza", "Bouazza Préfabriqués", "0667 77 80 91", "", "Poutres PP, poteaux", "", "Remis au stand par un visiteur"),
+    ("Souad Naciri", "", "0668 88 91 02", "souad.naciri@courriel.example", "Poutrelles", "", "Particulier : maison de 120 m2"),
+    ("Tarik El Alami", "El Alami Construction", "0669 99 01 12", "t.elalami@alami-construction.example", "Hourdis", "Technico-commercial démo", ""),
+    ("Kenza Berrada", "Berrada Lotissements", "0660 10 12 23", "kenza@berrada-lotissements.example", "Post-tension, DAB", "Salma Rami", "Tour de 8 étages à Rabat"),
+    # Doublons volontaires : un nom déjà dans le fichier, un nom déjà prospect.
+    ("Youssef Mernissi", "Mernissi Promotion", "0661 11 20 31", "youssef@mernissi-promotion.example", "Poutrelles", "Salma Rami", "Même fiche saisie deux fois au salon"),
+    ("Hamid Alaoui", "Bati Nord Promotion SARL", "0661 41 22 08", "h.alaoui@batinord.example", "Post-tension", "Omar Bennani", "Déjà prospect dans PROGIX"),
+]
+
+
+def multipart(champs, fichier):
+    """Corps multipart/form-data : champs texte et un fichier (nom du champ, nom du fichier, contenu, type)."""
+    limite = "----progixdemo" + os.urandom(8).hex()
+    corps = b""
+    for k, v in champs.items():
+        if v is None: continue
+        corps += f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    champ, nom, contenu, type_ = fichier
+    corps += f'--{limite}\r\nContent-Disposition: form-data; name="{champ}"; filename="{nom}"\r\nContent-Type: {type_}\r\n\r\n'.encode() + contenu + b"\r\n"
+    corps += f"--{limite}--\r\n".encode()
+    return corps, f"multipart/form-data; boundary={limite}"
+
+
+def verifier_droits_commerciaux(demo):
+    """Chaque fonction d'origine doit avoir ses droits commerciaux : sinon le script s'arrête avec la liste de ce qui manque."""
+    fonctions = {f["code"]: f.get("niveaux") or {} for f in demo.dir.get("/fonctions")["fonctions"]}
+    manques = []
+    for code, attendus in DROITS_COMMERCIAUX.items():
+        if code not in fonctions: manques.append(f"fonction {code} absente"); continue
+        for droit, niveau in attendus.items():
+            if fonctions[code].get(droit, 0) < niveau: manques.append(f"{code} : {droit} niveau {fonctions[code].get(droit, 0)} au lieu de {niveau} au moins")
+    if manques:
+        sys.exit("Droits commerciaux manquants (base non mise à jour au catalogue 9, ou fonction réglée à la main) :\n  - " + "\n  - ".join(manques))
+    dire(f"  droits commerciaux des {len(DROITS_COMMERCIAUX)} fonctions contrôlées")
+
+
+def comptes_commerciaux(demo):
+    avant = len(demo.users)
+    for prenom, nom, role, entite in COMPTES_COMMERCIAUX: demo.creer_compte(prenom, nom, role, entite)
+    demo.charger_utilisateurs()
+    dire(f"  comptes nommés : {len(demo.users) - avant} ajoutés ; " + ", ".join(f"{p}.{n}".lower() + (f" ({e})" if e else "") for p, n, _, e in COMPTES_COMMERCIAUX))
+
+
+def parametres_commerciaux(demo):
+    dc = demo.de("directeur.commercial")
+    vue = dc.get("/commercial/parametres")
+    # Régions commerciales
+    regions = {r["nom"]: r["id"] for r in vue["regions"]}
+    for nom in REGIONS_COMMERCIALES:
+        if nom not in regions: regions[nom] = dc.post("/commercial/parametres/regions", {"nom": nom})["id"]
+    demo.regions_com = [regions[n] for n in REGIONS_COMMERCIALES]
+    # Équipe
+    membres = {m["userId"] for m in vue["equipe"]["membres"]}
+    nouveaux = 0
+    for login, (reg, initiales, stats) in EQUIPE.items():
+        uid = demo.users.get(login)
+        if uid is None: continue
+        dc.put(f"/commercial/parametres/equipe/{uid}", {"regionId": demo.regions_com[reg], "initiales": initiales, "dansStatistiques": stats})
+        nouveaux += uid not in membres
+    # Listes : une valeur de plus par liste (les valeurs de départ sont posées par le serveur)
+    ajoutees = 0
+    for type_, libelle in VALEURS_LISTES:
+        if not any(v["libelle"] == libelle for v in vue["listes"].get(type_, [])):
+            dc.post(f"/commercial/parametres/listes/{type_}", {"libelle": libelle}); ajoutees += 1
+    # Service de réclamation supplémentaire
+    if not any(s["libelle"] == SERVICE_AJOUTE[0] for s in vue["services"]):
+        dc.post("/commercial/parametres/services", {"libelle": SERVICE_AJOUTE[0], "fonctions": SERVICE_AJOUTE[1]}); ajoutees += 1
+    # Concurrents
+    connus = {c["nom"] for c in vue["concurrents"]}
+    for nom, ville in CONCURRENTS:
+        if nom not in connus: dc.post("/commercial/parametres/concurrents", {"nom": nom, "ville": ville}); ajoutees += 1
+    dire(f"  {len(REGIONS_COMMERCIALES)} régions, équipe de {len(EQUIPE)} (dont {nouveaux} ajoutés), {len(CONCURRENTS)} concurrents, {ajoutees} valeurs de listes, services et concurrents ajoutés")
+
+
+TITULAIRES = {(0, "BBR"): "omar.bennani", (0, "APT"): "technico.commercial", (1, "APT"): "salma.rami", (2, "BBR"): "omar.bennani", (3, "APT"): "salma.rami",
+              (4, "BBR"): "karim.lahlou", (5, "APT"): "rim.sqalli", (6, "BBR"): "karim.lahlou", (7, "APT"): "salma.rami", (9, "APT"): "rim.sqalli"}
+POOLS = {"BBR": ["omar.bennani", "karim.lahlou"], "APT": ["salma.rami", "rim.sqalli", "technico.commercial"]}
+
+
+def fiche_par_nom(demo, nom):
+    """Identifiant de la fiche commerciale portant ce nom (prospect ou client), ou None."""
+    dc = demo.de("directeur.commercial")
+    q = urllib.request.quote(nom)
+    for f in dc.get(f"/commercial/prospects?q={q}&statut=tous&taille=50")["items"]:
+        if f["raisonSociale"].lower() == nom.lower(): return f["id"]
+    for c in dc.get(f"/commercial/clients?q={q}&taille=50")["items"]:
+        if (c.get("nom") or "").lower() == nom.lower() and c.get("ficheId"): return c["ficheId"]
+    return None
+
+
+def fiche_client(demo, indice):
+    """Fiche commerciale d'un client de démonstration (créée à la première demande)."""
+    return demo.dir.post(f"/commercial/fiches/partenaire/{demo.clients[indice]}")["id"]
+
+
+def portefeuille(demo):
+    """Rattache les clients existants aux technico-commerciaux, société par société, avec région et conditions : balance âgée et carnet en ont besoin."""
+    dc = demo.de("directeur.commercial")
+    couples = dict.fromkeys(TITULAIRES)
+    noms = {p: i for i, p in enumerate(demo.clients)}
+    for p in demo.dir.get("/projets?pageSize=100")["items"]:
+        idx = noms.get(demo.dir.get(f"/projets/{p['id']}")["clientId"])
+        if idx is not None and (idx, p["entite"]) not in couples: couples[(idx, p["entite"])] = None
+    rotation = {"BBR": 0, "APT": 0}
+    faits = 0
+    for (idx, entite), _ in sorted(couples.items(), key=lambda x: (x[0][0], x[0][1])):
+        login = TITULAIRES.get((idx, entite))
+        if login is None:
+            login = POOLS[entite][rotation[entite] % len(POOLS[entite])]; rotation[entite] += 1
+        fid = fiche_client(demo, idx)
+        ville = CLIENTS[idx].get("ville")
+        region = demo.regions_com[VILLES_REGION.get(ville, 0)]
+        dc.post(f"/commercial/fiches/{fid}/affecter", {"entite": entite, "commercialId": demo.users[login], "date": jour(120)})
+        dc.put(f"/commercial/fiches/{fid}/conditions/{entite}", {"codeTarifaire": "TAR-" + "ABC"[idx % 3], "modePaiement": ["Virement", "Chèque", "Effet"][idx % 3],
+                                                                  "delaiPaiement": ["30 jours", "45 jours", "60 jours"][idx % 3], "regionId": region, "assuranceCredit": 500000 if idx in (1, 4) else None})
+        faits += 1
+    dire(f"  {faits} fiches clientes rattachées à un titulaire (région et conditions réglées), dont {len(TITULAIRES)} couples client et société nommés")
+
+
+def creer_prospect(demo, createur, nom, source, segment, ville, contact, fonction, tel, mail, produits, entite, statut=None, identite=None, commercial=None, confirmer=False):
+    s = demo.de(createur)
+    corps = {"raisonSociale": nom, "source": source, "segment": segment, "ville": ville, "contactNom": contact, "contactFonction": fonction, "telephone": tel, "email": mail,
+             "produitsInteret": produits, "entite": entite, "commercialId": commercial, **(identite or {})}
+    if confirmer: corps["malgreDoublonsProbables"] = True
+    fid = s.post("/commercial/prospects", corps)["id"]
+    if statut and statut != "nouveau": s.post(f"/commercial/fiches/{fid}/statut-prospect", {"statut": statut})
+    return fid
+
+
+def prospects(demo):
+    dc = demo.de("directeur.commercial")
+    if fiche_par_nom(demo, PROSPECTS[0][0]) is not None:
+        dire("  prospects déjà présents"); return
+    n = 0
+    for nom, source, segment, ville, contact, fonction, tel, mail, produits, statut, createur, entite, _ in PROSPECTS:
+        if createur in ("nabil.fassi", "hind.alami") and createur not in demo.users: createur = "directeur.commercial"
+        creer_prospect(demo, createur, nom, source, segment, ville, contact, fonction, tel, mail, produits, entite, statut); n += 1
+    # À affecter : saisis par le secrétariat de BECOMAR, puis un seul affecté par la direction commerciale
+    ids = []
+    for nom, source, segment, ville, contact, fonction, tel, mail, produits in PROSPECTS_A_AFFECTER:
+        ids.append(creer_prospect(demo, "meryem.bouzid", nom, source, segment, ville, contact, fonction, tel, mail, produits, "BBR")); n += 1
+    dc.post(f"/commercial/fiches/{ids[2]}/affecter", {"entite": "BBR", "commercialId": demo.users["karim.lahlou"], "date": jour(2)})
+    # Doublon par téléphone : refus confirmable, puis création confirmée (le téléphone est celui du client Logis Trans Maroc)
+    tel = CLIENTS[3]["telephone"]
+    try:
+        creer_prospect(demo, "salma.rami", "Logistrans Tit Mellil", "recommandation", "btp", "Tit Mellil", "Omar Lahlou", "Directeur technique", tel, None, ["dab"], "APT")
+        raise Erreur("le doublon par téléphone n'a pas été signalé")
+    except Erreur as e:
+        if "409" not in str(e): raise
+        dire("  doublon par téléphone signalé : " + str(e).split("-> 409 ")[1][:100])
+    logis = creer_prospect(demo, "salma.rami", "Logistrans Tit Mellil", "recommandation", "btp", "Tit Mellil", "Omar Lahlou", "Directeur technique", tel, None, ["dab"], "APT", "qualifie", confirmer=True)
+    # Un ICE déjà connu bloque la création, sans contournement possible
+    try:
+        creer_prospect(demo, "karim.lahlou", "Marina Dev Tanger", "terrain", "promoteur", "Tanger", "Hicham Tazi", "Responsable achats", None, None, ["post_tension"], "BBR", identite={"ice": CLIENTS[1]["ice"]})
+        raise Erreur("le doublon par ICE n'a pas été signalé")
+    except Erreur as e:
+        if "409" not in str(e): raise
+        dire("  ICE déjà connu refusé : " + str(e).split("-> 409 ")[1][:100])
+    marina = creer_prospect(demo, "salma.rami", "Marina Dev Tanger", "terrain", "promoteur", "Tanger", "Hicham Tazi", "Responsable achats", None, None, ["post_tension"], "APT", "qualifie")
+    # Rattachements : réunion avec la fiche d'un partenaire existant, puis création d'un partenaire neuf
+    r1 = demo.de("salma.rami").post(f"/commercial/fiches/{logis}/rattacher", {"partenaireId": demo.clients[3]})
+    r2 = demo.de("salma.rami").post(f"/commercial/fiches/{marina}/rattacher", {"partenaireId": demo.clients[1]})
+    neuf = creer_prospect(demo, "omar.bennani", "Tamesna Bâtiment SARL", "salon", "btp", "Rabat", "Anis Moutawakkil", "Gérant", "0661 30 52 17", "a.moutawakkil@tamesna-batiment.example", ["poutrelles"], "BBR", "qualifie",
+                          identite={"ice": "002587412000039", "rc": "158742", "identifiantFiscal": "50124785"})
+    r3 = demo.de("omar.bennani").post(f"/commercial/fiches/{neuf}/rattacher", {"type": "client_final"})
+    dire(f"  {n} prospects créés ; rattachements : fiche réunie {r1['reunie']} et {r2['reunie']}, partenaire neuf {not r3['existant']}")
+    # Import au format de l'application salon
+    lignes = ["Nom complet;Société;Téléphone WhatsApp;Email;Prestations;Saisi par;Remarque"] + [";".join(l) for l in IMPORT_SALON]
+    corps, type_c = multipart({"source": "salon", "sourceDetail": "Salon International du Bâtiment", "entite": "BBR", "confirmer": "true"},
+                              ("fichier", "prospects-salon.csv", "\n".join(lignes).encode("utf-8"), "text/csv"))
+    r = dc.appel("POST", "/commercial/prospects/import", brut=corps, type_contenu=type_c)
+    dire(f"  import « salon » : {json.dumps({k: v for k, v in r.items() if k != 'lignes' and not isinstance(v, (list, dict))}, ensure_ascii=False)}")
+
+
+def credit(demo):
+    """Ouvertures de compte à chaque étape, puis demandes de plafond (accordée, en attente de la direction, en attente du directeur commercial)."""
+    dc = demo.de("directeur.commercial")
+    manager, ra, cc = demo.de("manager.commercial"), demo.de("responsable.administratif"), demo.de("comptabilite.client")
+    if fiche_par_nom(demo, PROSPECTS_CREDIT[0][0]) is not None:
+        dire("  crédit déjà joué"); return
+    codes = {}
+    for nom, createur, entite, ice, rc, idf, ville, etape in PROSPECTS_CREDIT:
+        fid = creer_prospect(demo, createur, nom, "salon" if entite == "BBR" else "appel_offres", "promoteur", ville, "Responsable achats", "Responsable achats",
+                             "0661 7" + ice[-2:] + " 4" + ice[-3:-1], f"contact@{nom.split()[0].lower()}.example", ["post_tension"], entite, "qualifie",
+                             identite={"ice": ice, "rc": rc, "identifiantFiscal": idf})
+        o = demo.de(createur).post("/commercial/ouvertures", {"ficheId": fid, "entite": entite, "commentaire": "Ouverture demandée après visite de chantier."})
+        oid = o["id"]
+        if etape == "refusee":
+            manager.post(f"/commercial/ouvertures/{oid}/traiter", {"decision": "refuser", "commentaire": "Garanties insuffisantes : demandez un chèque de caution."})
+        elif etape in ("revue", "terminee"):
+            manager.post(f"/commercial/ouvertures/{oid}/traiter", {"decision": "valider", "commentaire": "Dossier complet."})
+            if etape == "terminee":
+                ra.post(f"/commercial/ouvertures/{oid}/traiter", {"decision": "valider", "commentaire": "Revue des ressources faite."})
+                code = "BBR-C0042"
+                cc.post(f"/commercial/ouvertures/{oid}/traiter", {"decision": "valider", "code": code})
+                codes[nom] = code
+        dire(f"  ouverture {etape} : {nom} ({entite})")
+    # Plafonds
+    def plafond(login, fid, entite, montant, garantie, motif, decision=None):
+        pid = demo.de(login).post("/commercial/plafonds", {"ficheId": fid, "entite": entite, "montantDemande": montant, "modaliteDemandee": "Paiement à 60 jours fin de mois",
+                                                           "garantie": garantie, "garantieDetail": None if garantie == "aucune" else "Garantie fournie par le client", "motif": motif})["id"]
+        if decision in ("avis", "accorde"):
+            dc.post(f"/commercial/plafonds/{pid}/avis", {"decision": "favorable", "avis": "Client sérieux, paiements réguliers."})
+        if decision == "accorde":
+            demo.dir.post(f"/commercial/plafonds/{pid}/decision", {"decision": "accorder", "montantAccorde": montant, "modaliteAccordee": "Paiement à 60 jours fin de mois", "conditions": "Revue annuelle du plafond."})
+        return pid
+    nouvelle = fiche_par_nom(demo, PROSPECTS_CREDIT[0][0])
+    plafond("omar.bennani", nouvelle, "BBR", 500000, "caution_bancaire", "Premier marché de 40 logements.", "accorde")
+    plafond("technico.commercial", fiche_client(demo, 0), "APT", 5000, "aucune", "Fournitures ponctuelles de négoce.", "accorde")
+    plafond("omar.bennani", fiche_client(demo, 0), "BBR", 3000000, "hypotheque", "Deuxième tranche de la résidence.", "accorde")
+    plafond("salma.rami", fiche_client(demo, 1), "APT", 2000000, "coface", "Tour de bureaux, plusieurs dalles.", "avis")
+    plafond("salma.rami", fiche_client(demo, 3), "APT", 800000, "nantissement_fonds", "Extension de la plateforme.")
+    dire("  plafonds : trois accordés (dont un dépassé chez APT), un en attente de la direction, un en attente de l'avis du directeur commercial")
+
+
+
+
+def article_par_code(demo, code):
+    return next(a for a in demo.dir.get("/negoce/articles") if a["code"] == code)["id"]
+
+
+def vente_demo(demo, entite, indice, marque, via_devis, age, quantite, paiements=()):
+    """Vente directe jouée jusqu'au bout (devis signé si demandé, commande, bon de livraison complet, facture, encaissements) ; relue par sa marque en notes.
+    paiements : (mode, jours depuis aujourd'hui, retour impayé après n jours ou None, part du total)."""
+    d = demo.dir
+    client = demo.clients[indice]
+    for c in d.get(f"/negoce/commandes?clientId={client}"):
+        if c["entite"] == entite and (d.get(f"/negoce/commandes/{c['id']}").get("notes") or "") == marque:
+            return c["id"]
+    art = article_par_code(demo, "HOU-12")
+    lignes = [{"articleId": art, "quantite": quantite}]
+    corps = {"entite": entite, "clientId": client, "dateDocument": jour(age), "notes": marque, "lignes": lignes}
+    if via_devis:
+        dv = d.post("/negoce/devis", corps)
+        d.post(f"/negoce/devis/{dv['id']}/signer")
+        cmd = d.post(f"/negoce/devis/{dv['id']}/commande")
+    else:
+        cmd = d.post("/negoce/commandes", corps)   # commande sans devis
+    c = d.get("/negoce/commandes/" + cmd["id"])
+    tout = [{"ligneId": l["id"], "quantite": l["quantite"]} for l in c["lignes"]]
+    bl = d.post("/negoce/livraisons", {"commandeId": cmd["id"], "dateDocument": jour(age - 2), "lignes": tout})
+    d.post(f"/negoce/livraisons/{bl['id']}/signer")
+    if paiements:
+        fa = d.post("/negoce/factures", {"commandeId": cmd["id"], "dateDocument": jour(age - 3), "lignes": tout})
+        d.post(f"/negoce/factures/{fa['id']}/signer")
+        total = d.get("/negoce/factures/" + fa["id"])["totalTtc"]
+        for k, (mode, depuis, retour, part) in enumerate(paiements):
+            pid = d.post("/negoce/encaissements", {"factureId": fa["id"], "date": jour(depuis), "montant": round(total * part, 2), "mode": mode,
+                                                   "reference": f"{mode.upper()[:3]} {7100 + age + k}"})["id"]
+            if retour is not None:
+                d.post(f"/negoce/encaissements/{pid}/retour-impaye", {"date": jour(depuis - retour), "motif": "Provision insuffisante (démo commercial)"})
+    return cmd["id"]
+
+
+def ventes_commerciales(demo):
+    """Deux ventes directes livrées, qui concrétisent des affaires ; leurs chèques sont retournés impayés (un régularisé, l'autre non)."""
+    # BECOMAR : commande sans devis, chèque retourné et jamais remplacé.
+    bbr = vente_demo(demo, "BBR", 13, "Hourdis résidence Al Andalous (démo commercial)", False, 30, 150, [("cheque", 22, 6, 1.0)])
+    # Africa PT : devis puis commande, chèque retourné puis remplacé par un virement (retour régularisé).
+    apt = vente_demo(demo, "APT", 3, "Hourdis plateforme Tit Mellil, lot 1 (démo commercial)", True, 34, 60, [("cheque", 26, 8, 1.0), ("virement", 15, None, 1.0)])
+    # Deux anciennes factures de BECOMAR, partiellement payées : de quoi remplir les tranches de 90 à 180 jours de la balance âgée.
+    vente_demo(demo, "BBR", 6, "Hourdis résidence Riad Salam (démo commercial)", False, 100, 100, [("virement", 80, None, 0.3)])
+    vente_demo(demo, "BBR", 4, "Hourdis hôtel Agdal (démo commercial)", True, 170, 80, [("cheque", 140, None, 0.4)])
+    dire("  quatre ventes directes livrées (dont deux anciennes, pour la balance âgée), chèques retournés impayés sur deux d'entre elles")
+    return bbr, apt
+
+
+def impayes_projets(demo):
+    """Chèques de projets retournés impayés : un remplacé par un virement (régularisé), l'autre non."""
+    ra = demo.de("responsable.administratif")
+    cc = demo.de("comptabilite.client")
+    deja = ra.get("/commercial/recouvrement/impayes?regularises=true")
+    if any("démo commercial" in (x.get("motif") or "") and x.get("source") == "projets" for x in deja.get("items", deja.get("impayes", []))):
+        dire("  retours impayés de projets déjà présents"); return
+    def projet(libelle): return next(p["id"] for p in demo.dir.get("/projets?pageSize=100")["items"] if p["libelle"] == libelle)
+    def cheque(pid, montant, depuis, reference, mode="cheque"):
+        vue = ra.get(f"/projets/{pid}/paiements")
+        x = next(x for x in vue["dalles"] if x["aCouvrir"] >= montant)
+        r = ra.post(f"/projets/{pid}/paiements", {"datePaiement": jour(depuis), "mode": mode, "reference": reference, "dalles": [{"dalleId": x["dalleId"], "montant": montant}],
+                                                  "banque": "Attijariwafa bank", "echeanceEffet": None, "motDePasse": MDP})
+        return r["recuId"]
+    # Régularisé : chèque de 20 000 DH retourné, remplacé par un virement du même montant sur la même dalle
+    p1 = projet("Résidence Al Massira")
+    r1 = cheque(p1, 20000, 35, "CHQ 9100 01")
+    ra.post(f"/encaissements/{r1}/retour-impaye", {"date": jour(28), "motif": "Provision insuffisante (démo commercial)"})
+    cheque(p1, 20000, 26, "VIR 2026-9101", "virement")
+    # Non régularisé : chèque de 30 000 DH retourné, jamais remplacé
+    p2 = projet("Radier Hôtel Agdal")
+    r2 = cheque(p2, 30000, 20, "CHQ 9200 07")
+    ra.post(f"/encaissements/{r2}/retour-impaye", {"date": jour(12), "motif": "Compte clôturé (démo commercial)"})
+    dire("  retours impayés de projets : un régularisé (Al Massira), un non régularisé (Radier Hôtel Agdal)")
+
+
+
+
+# Affaires : (projet, client, société, créateur, commercial si la direction crée, statut visé, CA estimé, produits, ville, source, pièce liée).
+# client : ("p", n°) client existant ou ("f", nom) prospect ; pièce : ("projet", libellé) ou ("commande", clé de vente) ; None pour une affaire sans pièce.
+AFFAIRES = [
+    ("Résidence Les Jardins d'Anfa, tranche 2", ("p", 0), "BBR", "omar.bennani", None, "concretisee", 1400000, ["post_tension"], "Casablanca", "prescripteur", ("projet", "Résidence Les Jardins d'Anfa")),
+    ("Clinique Atlas Santé, blocs opératoires", ("p", 2), "BBR", "omar.bennani", None, "accrochee", 950000, ["post_tension"], "Marrakech", "appel_offres", ("projet", "Clinique Atlas Santé")),
+    ("Radier de l'Hôtel Agdal", ("p", 4), "BBR", "karim.lahlou", None, "accrochee", 2100000, ["post_tension"], "Rabat", "prescripteur", ("projet", "Radier Hôtel Agdal")),
+    ("Tour Marina Business Center", ("p", 1), "APT", "salma.rami", None, "accrochee", 1900000, ["post_tension"], "Tanger", "appel_offres", ("projet", "Tour Marina Business Center")),
+    ("Plateforme logistique de Tit Mellil", ("p", 3), "APT", "salma.rami", None, "accrochee", 1500000, ["post_tension", "dab"], "Tit Mellil", "recommandation", ("projet", "Plateforme logistique Tit Mellil")),
+    ("Villa Bouskoura Golf, planchers", ("p", 7), "APT", "salma.rami", None, "concretisee", 220000, ["post_tension"], "Bouskoura", "site_web", ("projet", "Villa Bouskoura Golf")),
+    ("Résidence Al Massira, 32 logements", ("p", 5), "APT", "rim.sqalli", None, "accrochee", 750000, ["post_tension"], "Agadir", "terrain", ("projet", "Résidence Al Massira")),
+    ("Immeuble Riad Salam", ("p", 6), "BBR", "karim.lahlou", None, "devis_remis", 600000, ["post_tension"], "Fès", "terrain", ("projet", "Immeuble Riad Salam")),
+    ("Centre commercial Oasis, galerie sur parking", ("p", 9), "APT", "rim.sqalli", None, "negociation", 1100000, ["post_tension"], "Casablanca", "salon", ("projet", "Centre commercial Oasis")),
+    ("Hourdis de la résidence Al Andalous", ("p", 13), "BBR", "directeur.commercial", "omar.bennani", "concretisee", 30000, ["hourdis"], "Casablanca", "appel_entrant", ("commande", "bbr")),
+    ("Hourdis de la plateforme de Tit Mellil, lot 1", ("p", 3), "APT", "salma.rami", None, "concretisee", 12000, ["hourdis"], "Tit Mellil", "appel_entrant", ("commande", "apt")),
+    ("Plancher réticulé du Technopark", ("f", "Technopark Industrie SA"), "APT", "directeur.commercial", "rim.sqalli", "ratee", 1300000, ["reticule_blocs_polystyrene"], "Casablanca", "appel_offres", None),
+    ("Villa Idrissi, Dar Bouazza", ("p", 8), "APT", "directeur.commercial", "technico.commercial", "ratee", 295000, ["post_tension"], "Dar Bouazza", "recommandation", None),
+    ("Hôtel du Souss, planchers", ("f", "Hôtellerie du Souss SARL"), "APT", "rim.sqalli", None, "ratee", 1600000, ["post_tension", "dab"], "Agadir", "appel_offres", None),
+    ("Résidence Les Cèdres, 24 appartements", ("f", "Résidence Les Cèdres Immobilier"), "BBR", "karim.lahlou", None, "ratee", 520000, ["reticule_cassettones"], "Fès", "recommandation", None),
+    ("Lotissement Al Wifaq, 120 villas", ("f", "Lotissement Al Wifaq"), "APT", "technico.commercial", None, "accrochee", 2400000, ["poutrelles", "hourdis"], "Dar Bouazza", "site_web", None),
+    ("Tour de bureaux Bati Nord", ("f", "Bati Nord Promotion SARL"), "BBR", "omar.bennani", None, "negociation", 1800000, ["post_tension", "dab"], "Tanger", "terrain", None),
+    ("Villa Amrani, Rabat", ("f", "Cabinet d'architecture Amrani"), "APT", "salma.rami", None, "devis_remis", 650000, ["post_tension"], "Rabat", "prescripteur", None),
+    ("Résidence du Domaine des Palmiers", ("f", "Domaine des Palmiers SA"), "APT", "salma.rami", None, "en_etude", 1700000, ["post_tension"], "Marrakech", "salon", None),
+    ("Silo béton de la Centrale Chaouia", ("f", "Centrale du Béton Chaouia"), "BBR", "karim.lahlou", None, "contact", 400000, ["poutrelles", "hourdis"], "Settat", "appel_entrant", None),
+    ("Programme Annakhil, 60 logements", ("f", "Coopérative Immobilière Annakhil"), "BBR", "hind.alami", None, "en_etude", 900000, ["poutrelles", "hourdis", "poteaux"], "Rabat", "recommandation", None),
+    ("Extension du showroom, Hôtel Palmeraie", ("p", 15), "BBR", "directeur.commercial", "karim.lahlou", "accrochee", 350000, ["pp", "poteaux"], "Ouarzazate", "autre", None),
+    ("Atelier Berrada, poutres PP", ("f", "Atelier Béton Berrada"), "BBR", "karim.lahlou", None, "negociation", 250000, ["pp", "poteaux"], "Berrechid", "terrain", None),
+]
+# Pertes : projet de l'affaire -> (motif, précision, concurrent existant ou nouveau).
+PERTES = {"Plancher réticulé du Technopark": ("prix", "Offre concurrente inférieure de 9 %.", "Prefa Atlas Industries"),
+          "Villa Idrissi, Dar Bouazza": ("delai_livraison", "Délai de six semaines jugé trop long.", "Dalles Express"),
+          "Hôtel du Souss, planchers": ("modalite_paiement", "Le client voulait un paiement à 120 jours.", "Béton Précontraint du Nord"),
+          "Résidence Les Cèdres, 24 appartements": ("relation_prescripteur", "L'architecte prescrivait un autre fournisseur.", "Structures Maghreb Dalles")}
+# Comptes rendus : projet -> [(type, texte, il y a n jours)] ; prochaines actions : projet -> (texte, dans n jours, négatif pour une action en retard).
+COMPTES_RENDUS = {
+    "Tour Marina Business Center": [("visite_chantier", "Visite du chantier avec le bureau d'études : trame de 16 m confirmée.", 40), ("appel", "Le client confirme le démarrage des dalles hautes.", 6)],
+    "Plateforme logistique de Tit Mellil": [("rendez_vous", "Réunion de planning avec le directeur technique, trois zones à livrer.", 20)],
+    "Tour de bureaux Bati Nord": [("appel", "Premier appel : projet de 8 étages, plans demandés.", 25), ("email", "Envoi de la plaquette et des références.", 18), ("relance", "Relance du devis sans réponse.", 5)],
+    "Villa Amrani, Rabat": [("devis", "Devis remis à l'architecte, en attente du retour du maître d'ouvrage.", 12)],
+    "Lotissement Al Wifaq, 120 villas": [("rendez_vous", "Accord de principe du gérant, commande à confirmer après le financement.", 9)],
+    "Radier de l'Hôtel Agdal": [("visite_chantier", "Visite du terrassement : radier prêt à couler.", 15)],
+    "Atelier Berrada, poutres PP": [("appel", "Le gérant compare avec un préfabricant local.", 3)],
+}
+PROCHAINES_ACTIONS = {"Tour de bureaux Bati Nord": ("Relancer le décideur pour la décision du comité", -6), "Tour Marina Business Center": ("Confirmer le planning des dalles hautes", 7),
+                      "Villa Amrani, Rabat": ("Relancer l'architecte sur le devis", -3), "Lotissement Al Wifaq, 120 villas": ("Obtenir la confirmation du financement", 14),
+                      "Atelier Berrada, poutres PP": ("Proposer une visite de l'usine", 5), "Résidence du Domaine des Palmiers": ("Planifier l'étude avec le bureau d'études", 2)}
+
+
+def affaires(demo, ventes):
+    dc = demo.de("directeur.commercial")
+    existantes = {a["projet"] for a in dc.get("/commercial/affaires")["items"]}
+    pieces = {"bbr": ventes[0], "apt": ventes[1]}
+    projets = {p["libelle"]: p["id"] for p in demo.dir.get("/projets?pageSize=100")["items"]}
+    mois = AUJ.replace(day=1)
+    faites = 0
+    for projet, client, entite, par, commercial, statut, ca, produits, ville, source, piece in AFFAIRES:
+        if projet in existantes: continue
+        s = demo.de(par)
+        fid = fiche_client(demo, client[1]) if client[0] == "p" else fiche_par_nom(demo, client[1])
+        corps = {"ficheId": fid, "entite": entite, "commercialId": demo.users[commercial] if commercial else None, "projet": projet, "ville": ville, "caEstime": ca,
+                 "produits": produits, "source": source, "typeProjet": "Immeuble" if "Résidence" in projet or "Tour" in projet else None, "surface": round(ca / 1400, 0) if ca > 300000 else None}
+        aid = s.post("/commercial/affaires", corps)["id"]
+        base = f"/commercial/affaires/{aid}"
+        # Le pipeline avance étape par étape ; la clôture « ratée » a son propre point d'accès
+        ordre = StatutsOrdre = ["en_etude", "devis_remis", "negociation"]
+        cible = "negociation" if statut in ("accrochee", "concretisee") else statut
+        if cible in ordre:
+            for st in ordre[: ordre.index(cible) + 1]: s.post(f"{base}/statut", {"statut": st})
+        if piece and piece[0] == "projet":
+            s.post(f"{base}/liens", {"type": "projet", "cibleId": projets[piece[1]]})
+        elif piece:
+            s.post(f"{base}/liens", {"type": "commande_vente", "cibleId": pieces[piece[1]]})
+        elif statut == "accrochee":
+            s.post(f"{base}/statut", {"statut": "accrochee"})
+        if statut == "ratee":
+            motif, detail, concurrent = PERTES[projet]
+            connus = {c["nom"]: c["id"] for c in dc.get("/commercial/parametres/referentiels")["concurrents"]}
+            s.post(f"{base}/perte", {"motif": motif, "detail": detail, "concurrentId": connus.get(concurrent), "concurrentNom": None if concurrent in connus else concurrent,
+                                     "produitPerdu": "Planchers", "justificatif": "Information donnée par le client au téléphone."})
+        for type_, texte, il_y_a in COMPTES_RENDUS.get(projet, []):
+            s.post(f"{base}/activites", {"type": type_, "contenu": texte, "date": f"{jour(il_y_a)}T09:30:00Z"})
+        if projet in PROCHAINES_ACTIONS and statut != "ratee":
+            action, delta = PROCHAINES_ACTIONS[projet]
+            s.put(f"{base}/prochaine-action", {"action": action, "date": (AUJ + timedelta(days=delta)).isoformat()})
+        faites += 1
+    dire(f"  {faites} affaires créées")
+    # Livraisons prévues des affaires accrochées (trois mois à venir) et étude demandée à un technicien d'étude
+    carnet = 0
+    for a in dc.get("/commercial/affaires")["items"]:
+        if a["statut"] != "accrochee": continue
+        ligne = next(x for x in AFFAIRES if x[0] == a["projet"])
+        par = ligne[3]
+        lignes = []
+        for k in range(3):
+            m = (mois.month - 1 + k) % 12 + 1; y = mois.year + (mois.month - 1 + k) // 12
+            lignes.append({"annee": y, "mois": m, "montant": round(ligne[6] * (0.1, 0.15, 0.1)[k], -2)})
+        demo.de(par if par != "directeur.commercial" else "directeur.commercial").put(f"/commercial/affaires/{a['id']}/livraisons-prevues", {"lignes": lignes}); carnet += 1
+    palmiers = next((a for a in dc.get("/commercial/affaires")["items"] if a["projet"] == "Résidence du Domaine des Palmiers"), None)
+    if palmiers and demo.de("salma.rami").get(f"/commercial/affaires/{palmiers['id']}").get("etudeDemandeeLe") is None:
+        demo.de("salma.rami").post(f"/commercial/affaires/{palmiers['id']}/demande-etude", {"commentaire": "Plans d'architecte reçus, étude de trame à lancer."})
+        dc.put(f"/commercial/affaires/{palmiers['id']}/etude", {"planArchiRecu": True, "planArchiFormat": "PDF", "planBARecu": False, "planBAFormat": None, "optimisationEtude": True,
+                                                                 "etudeComparative": False, "etudeParasismique": True, "planDePose": False, "priseDeCotes": False, "devisUnite": "m2",
+                                                                 "technicienId": demo.users["yasmine.cherkaoui"], "debutEtude": jour(3), "dateOffre": None})
+    dire(f"  livraisons prévues saisies sur {carnet} affaires accrochées, étude demandée sur une affaire")
+
+
+
+
+# Réclamations : (client, société, créateur, service, responsable, délai, support, origine, nature produits, nature services, description, étape visée).
+RECLAMATIONS = [
+    (0, "BBR", "omar.bennani", "commercial", "hind.alami", "h48", "telephone", "decideur", [], ["relation_commercial"],
+     "Le client signale un défaut de suivi sur la tranche 2 : personne n'a rappelé après la visite.", "traitement"),
+    (4, "BBR", "karim.lahlou", "logistique", "responsable.logistique", "h24", "mail", "rc", [], ["retard_livraison"],
+     "Les palettes d'ancrages sont arrivées avec deux jours de retard sur le radier.", "retard"),
+    (1, "APT", "salma.rami", "logistique", "responsable.logistique", "h48", "ecrit", "ts", ["post_tension"], ["nc_quantite"],
+     "Dix gaines manquent sur la livraison du plateau 4 de la tour.", "verification"),
+    (3, "APT", "salma.rami", "qualite", "responsable.qualite", "plus_48h", "verbal", "tc", ["dab"], ["autre"],
+     "Fissures de retrait constatées sur la première zone de dallage.", "analyse"),
+    (5, "APT", "rim.sqalli", "facturation", "khadija.senhaji", "h48", "mail", "decideur", [], ["qualite_factures"],
+     "La facture reprend un acompte déjà réglé : le montant à payer est faux.", "cloturee"),
+    (2, "BBR", "omar.bennani", "production", "responsable.production", "h48", "fax", "rc", ["poutrelles"], ["non_remplacement_casse"],
+     "Poutrelles cassées au déchargement, remplacement promis mais non fait.", "renvoyee"),
+    (0, "BBR", "directeur.commercial", "bureau_etudes", "ingenieur.chef", "plus_48h", "mail", "decideur", ["post_tension"], ["retard_plans_pose"],
+     "Plans de pose de la tranche 2 transmis après le démarrage du coffrage.", "reaffectee"),
+]
+
+
+def antidater_echeance(numero, heures=5):
+    """Une échéance dépassée ne s'obtient qu'avec le temps : si DEMO_PSQL (chaîne de connexion psql) est donnée, l'échéance est reculée en base."""
+    connexion = os.environ.get("DEMO_PSQL")
+    if not connexion: return False
+    import subprocess
+    r = subprocess.run(["psql", connexion, "-q", "-c", f"UPDATE commercial.reclamations SET \"Echeance\" = now() - interval '{heures} hours' WHERE \"Numero\" = '{numero}'"],
+                       capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def reclamations(demo):
+    dc = demo.de("directeur.commercial")
+    qualite = demo.de("responsable.qualite")
+    deja = {(x["ficheId"], tuple(x["natureProduits"]), tuple(x["natureServices"])) for etape in ("", "?etape=cloturee") for x in dc.get("/commercial/reclamations" + etape)["items"]}
+    faites, retard = 0, None
+    for client, entite, createur, service, resp, delai, support, origine, produits, natures, description, etape in RECLAMATIONS:
+        if (fiche_client(demo, client), tuple(produits), tuple(natures)) in deja: continue
+        s = demo.de(createur)
+        r = s.post("/commercial/reclamations", {"ficheId": fiche_client(demo, client), "entite": entite, "serviceCode": service, "responsableId": demo.users[resp], "delai": delai,
+                                                "support": support, "origine": origine, "description": description, "natureProduits": produits, "natureServices": natures,
+                                                "natureAutre": "Fissures de retrait" if natures == ["autre"] else None, "dateReception": jour(4), "projet": None})
+        base = f"/commercial/reclamations/{r['id']}"
+        if etape == "retard": retard = r["numero"]
+        if etape in ("verification", "analyse", "cloturee", "renvoyee"):
+            demo.de(resp).post(base + "/traiter", {"typeTraitement": {"verification": "remplacer", "analyse": "corriger", "cloturee": "corriger", "renvoyee": "remplacer"}[etape],
+                                                  "actionMenee": "Action menée avec le client : " + {"verification": "dix gaines livrées le lendemain.", "analyse": "ragréage des fissures et contrôle.",
+                                                  "cloturee": "facture annulée par un avoir puis réémise.", "renvoyee": "retrait de la casse sans remplacement."}[etape],
+                                                  "verificationPrevueLe": (AUJ + timedelta(days=3)).isoformat()})
+        if etape in ("analyse", "cloturee"): qualite.post(base + "/verifier", {"resultat": "efficace", "commentaire": "Traitement vérifié sur place."})
+        if etape == "cloturee": qualite.post(base + "/analyser", {"commentaire": "Erreur de reprise de l'acompte dans le modèle de facture.", "actionCorrective": True, "ficheProgresNumero": "FP-2026-014"})
+        if etape == "renvoyee": qualite.post(base + "/verifier", {"resultat": "non_efficace", "commentaire": "La casse n'a pas été remplacée : le client attend toujours ses poutrelles."})
+        if etape == "reaffectee": dc.post(base + "/reaffecter", {"responsableId": demo.users["yasmine.cherkaoui"], "serviceCode": "bureau_etudes", "delai": "h48"})
+        faites += 1
+    if retard and not antidater_echeance(retard):
+        dire(f"  {retard} : échéance de 24 h, elle sera hors délai demain (DEMO_PSQL permet de la reculer tout de suite)")
+    dire(f"  {faites} réclamations enregistrées, à chaque étape (traitement, hors délai, vérification, analyse, clôturée, renvoyée, réaffectée)")
+
+
+def suivi_impayes(demo):
+    """Commentaires de suivi de la comptabilité client sur les retours impayés non régularisés."""
+    cc = demo.de("khadija.senhaji")
+    n = 0
+    for x in cc.get("/commercial/recouvrement/impayes")["items"]:
+        if x["suivis"] == 0:
+            cc.post(f"/commercial/impayes/{x['source']}/{x['id']}/suivi", {"commentaire": "Client relancé par téléphone : nouveau chèque promis sous huit jours."}); n += 1
+    dire(f"  {n} commentaires de suivi sur les retours impayés non régularisés")
+
+
+def pilotage(demo):
+    """Objectifs de l'année, CA prévu par région et décade, import du CA historique de deux années."""
+    dc = demo.de("directeur.commercial")
+    an = AUJ.year
+    for entite, parts in (("BBR", {"omar.bennani": 6000000, "karim.lahlou": 5000000, "hind.alami": 2000000}),
+                          ("APT", {"salma.rami": 9000000, "rim.sqalli": 6500000, "technico.commercial": 4000000})):
+        dc.put("/commercial/objectifs", {"annee": an, "entite": entite, "lignes": [{"commercialId": demo.users[l], "montant": m} for l, m in parts.items()]})
+    prevus = 0
+    for entite, base in (("BBR", 450000), ("APT", 650000)):
+        for decalage in (0, -1):
+            m = AUJ.month + decalage
+            if m < 1: continue
+            lignes = [{"regionId": demo.regions_com[r], "decade": dec, "montant": base * (r + 2) // 3 + dec * 20000} for r in range(4) for dec in (1, 2, 3)]
+            dc.put("/commercial/chiffre-affaires/previsions", {"annee": an, "mois": m, "entite": entite, "lignes": lignes}); prevus += len(lignes)
+    # CA historique : clients reconnus par leur nom, deux années avant l'année en cours
+    for entite, clients in (("APT", [(0, 1800000, 2300000), (1, 900000, 1400000), (3, 1200000, 1100000)]), ("BBR", [(2, 700000, 950000), (4, 1500000, 2200000), (13, 150000, 210000)])):
+        lignes = [f"Client;CA {an - 2};CA {an - 1}"] + [f"{CLIENTS[i].get('raisonSociale')};{a};{b}" for i, a, b in clients]
+        corps, type_c = multipart({"entite": entite, "confirmer": "true"}, ("fichier", f"ca-historique-{entite}.csv", "\n".join(lignes).encode("utf-8"), "text/csv"))
+        dc.appel("POST", "/commercial/chiffre-affaires/historique", brut=corps, type_contenu=type_c)
+    dire(f"  objectifs {an} pour six commerciaux, {prevus} prévisions de CA, CA historique importé pour six clients ({an - 2} et {an - 1})")
+
+
+
+
+def recapitulatif_commercial(demo):
+    """Relit le module commercial par l'API, avec les comptes qui le servent, et affiche ce qu'on peut y essayer."""
+    dc = demo.de("directeur.commercial")
+    def lire(chemin, session=dc):
+        try: return session.get(chemin)
+        except Erreur: return None
+    lignes = []
+    ref = lire("/commercial/parametres/referentiels") or {}
+    lignes.append(("Équipe et paramètres", f"{len(ref.get('regions', []))} régions, {len(ref.get('equipe', []))} membres d'équipe, {len(ref.get('concurrents', []))} concurrents, "
+                                           f"{len(ref.get('services', []))} services de réclamation, {sum(len(v) for v in (ref.get('listes') or {}).values())} valeurs de listes"))
+    p = lire("/commercial/prospects?statut=tous&taille=1") or {}
+    c = p.get("compteurs") or {}
+    lignes.append(("Prospects", f"{p.get('total', '?')} prospects (actifs {c.get('actifs', '?')}, nouveaux du mois {c.get('nouveauxMois', '?')}), par source : "
+                                + ", ".join(f"{x['source']} {x['nombre']}" for x in c.get("parSource", []))))
+    cl = lire("/commercial/clients?taille=1") or {}
+    lignes.append(("Clients", f"{cl.get('total', '?')} clients de PROGIX, dont {nombre(demo.de('technico.commercial'), '/commercial/clients')} dans le portefeuille de technico.commercial"))
+    af = lire("/commercial/affaires") or {}
+    lignes.append(("Affaires", f"{af.get('total', '?')} affaires : " + ", ".join(f"{k['libelle'].lower()} {k['nombre']}" for k in af.get("colonnes", [])) + f" ; CA en cours {dh(af.get('caEnCours') or 0)} HT"))
+    etapes, plafonds = {}, {}
+    fiches = [fiche_par_nom(demo, x[0]) for x in PROSPECTS_CREDIT] + [fiche_client(demo, i) for i in (0, 1, 3)]
+    for fid in filter(None, fiches):
+        for o in (lire(f"/commercial/ouvertures?ficheId={fid}") or {}).get("items", []): etapes[o["etapeLibelle"]] = etapes.get(o["etapeLibelle"], 0) + 1
+        for x in (lire(f"/commercial/plafonds?ficheId={fid}") or {}).get("items", []): plafonds[x["statut"]] = plafonds.get(x["statut"], 0) + 1
+    lignes.append(("Crédit client", "ouvertures : " + (", ".join(f"{k.lower()} {n}" for k, n in sorted(etapes.items())) or "aucune") + " ; plafonds : "
+                                    + (", ".join(f"{k} {n}" for k, n in sorted(plafonds.items())) or "aucun")))
+    rc = lire("/commercial/reclamations?etape=cloturee") or {}
+    rr = lire("/commercial/reclamations") or {}
+    i = rr.get("indicateurs") or {}
+    lignes.append(("Réclamations", f"{i.get('ouvertes', '?')} ouvertes dont {i.get('horsDelai', '?')} hors délai, {len(rc.get('items', []))} clôturée(s), {i.get('verifiees', '?')} vérifiées"))
+    rec = lire("/commercial/recouvrement") or {}
+    ind = rec.get("indicateurs") or rec.get("totaux") or {}
+    lignes.append(("Balance âgée", f"{len(rec.get('lignes', []))} lignes client et société, total {dh(ind.get('total') or 0)}, dont plus de 60 jours {dh(ind.get('plus60') or ind.get('plus60j') or 0)}, "
+                                    f"plafonds dépassés {ind.get('plafondsDepasses', ind.get('depassements', '?'))}"))
+    im = lire("/commercial/recouvrement/impayes?regularises=true") or {}
+    its = im.get("items", [])
+    lignes.append(("Retours impayés", f"{len(its)} retours ({sum(1 for x in its if x['regularise'])} régularisés, {sum(1 for x in its if not x['regularise'])} non), "
+                                      f"côté projets {sum(1 for x in its if x['source'] == 'projets')}, côté vente directe {sum(1 for x in its if x['source'] == 'negoce')}"))
+    ca = lire(f"/commercial/chiffre-affaires/realise?annee={AUJ.year}&mois={AUJ.month}") or {}
+    ob = lire(f"/commercial/objectifs?annee={AUJ.year}") or {}
+    lignes.append(("Chiffre d'affaires", f"réalisé du mois {dh(ca.get('total') or 0)} HT ; objectifs {AUJ.year} : {len(ob.get('commerciaux', []))} commerciaux, "
+                                          f"{dh(sum(x['objectif'] or 0 for x in ob.get('commerciaux', [])))}"))
+    cr = lire("/commercial/carnet") or {}
+    lignes.append(("Carnet", f"{len(cr.get('lignes', []))} affaires à livrer, reste à livrer {dh((cr.get('totaux') or {}).get('reste') or 0)} HT"))
+    for titre, texte in lignes: dire(f"  {titre:<24}{texte}")
+    dire("  Comptes à essayer : nabil.fassi et hind.alami (direction commerciale), omar.bennani et karim.lahlou (BECOMAR), salma.rami (Africa PT), khadija.senhaji (comptabilité client), meryem.bouzid (secrétariat BECOMAR)")
+
+
+def commercial(demo):
+    """Remplit toute l'activité commerciale par l'API, sans recréer ce qui existe."""
+    etapes = [("Droits des fonctions", verifier_droits_commerciaux), ("Comptes nommés", comptes_commerciaux), ("Équipe, régions, listes, services et concurrents", parametres_commerciaux),
+              ("Portefeuille des clients", portefeuille), ("Prospects", prospects), ("Crédit client", credit), ("Ventes directes livrées et retours impayés", None),
+              ("Retours impayés des projets", impayes_projets), ("Affaires", None), ("Objectifs, CA prévu et CA historique", pilotage), ("Réclamations", reclamations),
+              ("Suivi des impayés", suivi_impayes), ("Récapitulatif commercial", recapitulatif_commercial)]
+    ventes = None
+    for titre, fn in etapes:
+        dire(f" {titre}")
+        if titre.startswith("Ventes"): ventes = ventes_commerciales(demo)
+        elif titre == "Affaires": affaires(demo, ventes)
+        else: fn(demo)
+
+
 # --------------------------------------------------------------------------- récapitulatif
 
 def nombre(s, chemin):
@@ -1269,6 +1906,7 @@ def main():
     partie("Projets de service", services, demo)
     partie("Pré-exécution", pre_execution, demo)
     partie("Compte limité à une société", compte_limite, demo)
+    partie("Activité commerciale", commercial, demo)
     partie("Récapitulatif", recapitulatif, demo)
     dire("Terminé. Connexion : directeur, ou tout autre compte, avec le mot de passe de démonstration.")
 

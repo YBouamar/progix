@@ -68,6 +68,17 @@ Comptes ajoutés par `scripts/donnees-demo.py` (voir plus bas), en plus de ceux 
 | Chef de région | adil.benjelloun |
 | Chef de chantier | mounir.alaoui |
 | Administrateur limité à BECOMAR | admin.becomar |
+| Directeur commercial | nabil.fassi |
+| Manager commercial | hind.alami |
+| Technico-commercial limité à BECOMAR | omar.bennani |
+| Technico-commercial limité à BECOMAR | karim.lahlou |
+| Technico-commercial limité à Africa PT | salma.rami |
+| Comptabilité client (saisie du code client) | khadija.senhaji |
+| Secrétariat commercial limité à BECOMAR | meryem.bouzid |
+
+Pour essayer l'activité commerciale : `nabil.fassi` voit tout le module (équipe, objectifs, CA, plafonds) ; `hind.alami` valide les ouvertures de compte ;
+`omar.bennani` et `karim.lahlou` (BECOMAR) ou `salma.rami` (Africa PT) ont leur portefeuille de prospects, clients et affaires, limité à leur société ;
+`khadija.senhaji` saisit les codes client ; `responsable.qualite` traite les réclamations ; `directeur` tranche les plafonds de crédit.
 
 ## Données fictives
 
@@ -77,10 +88,20 @@ Une fois PROGIX démarré, cette commande remplit la base de données inventées
 docker compose --profile demo run --rm demo
 ```
 
-Elle crée 10 clients, 10 partenaires, 5 comptes de plus, 10 projets à tous les stades (du devis en brouillon au projet terminé), leurs dalles et leur suivi de chantier,
+Elle crée 10 clients, 10 partenaires, 12 comptes de plus, 10 projets à tous les stades (du devis en brouillon au projet terminé), leurs dalles et leur suivi de chantier,
 les devis, contrats, bons de livraison, factures, règlements, avoirs, dépenses, bordereaux et attestations, ainsi que le stock.
+Elle remplit aussi l'activité commerciale, pour en essayer toutes les fonctions : équipe par région avec initiales, listes et services de réclamation,
+concurrents ; une trentaine de prospects de sources variées (dont un import au format de l'application des salons, avec doublons) ;
+des prospects qualifiés, un devenu client avec son ouverture de compte terminée et d'autres en cours (revue, validation, refus) ;
+des demandes de plafond de crédit (accordées, en attente d'avis, favorable) ; 23 affaires dans tous les statuts (accrochées à un projet de post-tension
+avec devis validé, concrétisées par une vente directe livrée, ratées avec motif et concurrent, accrochées sans pièce) avec comptes rendus, prochaines actions
+et livraisons prévues ; objectifs par commercial et par société, prévisions de CA et import du CA historique ; des réclamations à chaque étape
+dont une hors délai ; des retours impayés régularisés ou non, côté projets comme côté vente directe ; des clients rattachés aux commerciaux
+(balance âgée et carnet de commandes remplis).
 Tout passe par l'API, avec les comptes de démonstration : les règles métier et les numérotations s'appliquent comme à l'écran.
-La commande s'ajoute aux données existantes et ne s'exécute qu'une fois (elle s'arrête si le premier projet fictif existe déjà).
+La commande s'ajoute aux données existantes et peut être relancée : chaque partie vérifie d'abord ce qui existe déjà.
+Seule la réclamation hors délai a besoin d'un accès direct à la base, car l'API ne permet pas de fixer une échéance passée :
+sans la variable `DEMO_PSQL` (connexion psql, par exemple `host=postgres user=progix dbname=progix`), le script l'ignore et le signale.
 Les documents portent des dates étalées sur cinq mois ; les étapes de chantier, elles, sont horodatées au moment de l'exécution.
 
 ## Tableaux d'analyse (Metabase, facultatif)

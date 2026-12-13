@@ -17,3 +17,5 @@
 | Lot 11 | Libellés des types de partenaire absents des réponses (écrits en dur dans 3 écrans). | Ajouter `typeLabel` aux réponses. |
 | Lot 7 | `PartenaireLegal` : champs dédiés (RC, IF) au lieu de la chaîne `Identifiants`. | À ajouter. |
 | Lot 7 | Noms et dates des validateurs dans `OuvertureCompte` et `DemandePlafond` (migration commerciale). | À ajouter. |
+| Lot 13 | `GET /commercial/validations` : ajouter `modaliteDemandee` des plafonds. | Petit ajout (lot 7). |
+| Lot 13 | Cloche : bouton « Tout marquer comme lu » (`/notifications/commercial/tout-lu` existe). | Souhaitable. |

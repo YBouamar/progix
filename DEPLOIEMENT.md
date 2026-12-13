@@ -171,6 +171,25 @@ docker compose -f docker-compose.test.yml --env-file .env.test --profile demo ru
 
 Elles passent par l'adresse publique, car en Production le cookie de session est `Secure`.
 
+**Activité commerciale** (déployée le 2026-12-14, commit `4999776`). Avant la mise à jour, sauvegarder la base de test :
+
+```
+cd /opt/apps/progix-test && docker exec progix-test-postgres-1 pg_dump -U progix -d progix -Fc > sauvegarde-avant-commercial-$(date +%Y%m%d-%H%M).dump
+```
+
+Au démarrage, l'API applique les migrations (schéma `commercial`, retour impayé du négoce), passe le catalogue des droits en version 9 (comptes agent commercial devenus technico-commerciaux, fonction retirée) et crée les comptes des cinq fonctions commerciales. `/api/health` liste alors `Commercial`.
+
+Les données commerciales (équipe, prospects, crédit, affaires, réclamations, impayés, objectifs et CA) viennent du même script ; il se relance sans risque et complète ce qui manque. La réclamation hors délai a besoin de `DEMO_PSQL` (connexion psql à la base, par le réseau du projet) : le service installe alors `postgresql-client`. La construire sur le serveur depuis `.env.test`, sans jamais l'afficher ni l'écrire dans un fichier suivi :
+
+```
+cd /opt/apps/progix-test
+PW=$(grep -E '^POSTGRES_PASSWORD=' .env.test | cut -d= -f2-)
+DEMO_PSQL="host=postgres port=5432 user=progix dbname=progix password='$PW'" \
+  docker compose -f docker-compose.test.yml --env-file .env.test -p progix-test --profile demo run --rm -T -e DEMO_PSQL demo
+```
+
+Le script dure plusieurs minutes : par SSH, le lancer en arrière-plan (`setsid nohup ... > /tmp/progix-test-demo.log 2>&1 < /dev/null &`) et lire la fin du journal (récapitulatif « Activité commerciale », dont « 1 hors délai » pour les réclamations). Une copie de ces commandes est sur le serveur : `/opt/apps/progix-test/.demo-commercial.sh` (non suivie).
+
 Mot de passe de tous les comptes de test : la valeur de `ADMIN_PASSWORD` dans `.env.test` (`grep ADMIN_PASSWORD /opt/apps/progix-test/.env.test`). Ne jamais l'écrire dans un fichier suivi. Liste des comptes : README.
 
 ## Ce qui change par rapport à votre poste

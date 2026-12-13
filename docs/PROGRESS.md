@@ -72,24 +72,11 @@ Voir `git log` et BUSINESS_RULES.md : six modules d'origine, devis en trois éta
 ## Bloquants
 
 - Aucun bloquant technique. Sur ce poste : pas de SDK .NET 8 ni de Python, build et tests backend par Docker (voir CLAUDE.md).
-- Listes du métier manquantes : étapes des activités (dalles alvéolées, plancher réticulé, charpente, services) et types d'essais du laboratoire (voir « Hypothèses à faire confirmer »).
+- Listes du métier : les listes de départ des étapes des activités (dalles alvéolées, plancher réticulé, charpente, services) et des types d'essais du laboratoire sont confirmées par Yassine (2026-12-13) et restent réglables (« Activités et étapes », laboratoire).
 
-## Hypothèses à faire confirmer (codées sans décision du métier)
+## Hypothèses codées
 
-| Sujet | Hypothèse codée | Source |
-|---|---|---|
-| Étapes des activités | Étude, validation BCT, plans d'exécution, fabrication, livraison, pose, identiques pour les trois activités ; services : diagnostic, étude, intervention, procès-verbal ; inspection : visite, rapport. Inventées, réglables. | BUSINESS_RULES §4 (lots 4 et 5) |
-| Essais du laboratoire | Liste de départ inventée (compression 7 et 28 jours, flexion, écart de longueur, absorption, aspect) avec bornes indicatives. | BUSINESS_RULES §14, « inventé 2026-12-12 » |
-| Numéro de lot | Format code article, AAMMJJ, rang du jour. | BUSINESS_RULES §14 |
-| Contrat des autres activités | Sans missions, charges du client, délais ni réceptions de la post-tension (choix de codage, à relire). | BUSINESS_RULES §4, lot 4 étape 5 |
-| Remise des devis par unité | La remise au m² ne porte que sur les lignes au m². | BUSINESS_RULES §4, lot 5 étape 2 |
-| Reprise du stock par entité | Mouvement sans pièce vers Africa PT ; ancien coût moyen dans les deux entités. | BUSINESS_RULES §14 |
-| Négoce | Préfixes CMD et ACH ; coût de revient facultatif à l'entrée Production ; coût moyen des articles produits saisi par la fonctionnalité `negoce_prix_achat` ; indicateurs de ventes directes ; grille de droits d'origine du gestionnaire de stock ; règles non tranchées (sortie refusée au-delà du stock, réception plafonnée, avoir sans retour en stock...) ; devis signé non modifiable. | BUSINESS_RULES §14 |
-| Devis | Relecteur qui valide son propre brouillon ; refus qui laisse le brouillon modifiable ; variante validée sur projet lancé qui remplace le devis (état Remplacé) ; dalle retirée d'un devis envoyé ou expiré qui le repasse en brouillon. | BUSINESS_RULES §1 et §8 |
-| Contrat | Retour arrière d'un niveau de suivi réservé à certains rôles. | BUSINESS_RULES §9 |
-| Étude et exécution | Dépôt et réouverture des études ; qui ouvre un dossier d'exécution et ce qu'il faut pour le terminer. | BUSINESS_RULES §5 |
-| Tension | Groupe de câbles entre 0,95 et 1,10 fois la somme des Ao (la fiche papier ne donne pas de borne de groupe). | BUSINESS_RULES §6 |
-| Fichiers par dalle | Dépôt ouvert à tous les rôles. | BUSINESS_RULES §12 |
+Toutes les hypothèses codées ont été confirmées par Yassine le 2026-12-13 (voir BUSINESS_RULES).
 
 ## Écarts entre règles décidées et code
 

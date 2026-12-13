@@ -17,6 +17,16 @@ public class SuiviAffairesDevisTests
     private static LigneDevis L(decimal surface, decimal prix, Guid? dalle = null) => new() { DalleId = dalle ?? Guid.NewGuid(), Surface = surface, PrixM2 = prix };
 
     [Fact]
+    public void La_suppression_d_un_brouillon_signale_le_brouillon_puis_la_version_restauree()
+    {
+        var brouillon = D(EtatsDevis.Brouillon);
+        var precedente = D(EtatsDevis.Valide);
+        Assert.Equal([(brouillon.Id, EvenementsPiece.Supprime), (precedente.Id, EvenementsPiece.Restaure)],
+            SuiviCommercialDevis.Suppression(brouillon, precedente).Select(e => (e.PieceId, e.Evenement)));
+        Assert.Single(SuiviCommercialDevis.Suppression(brouillon, null));
+    }
+
+    [Fact]
     public void L_evenement_d_un_devis_de_projet_a_pour_cible_le_projet()
     {
         var d = D(EtatsDevis.Envoye);

@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Progix.IntegrationTests.Infrastructure;
 using Progix.SharedKernel;
 
@@ -34,36 +31,16 @@ public class CommercialDevisTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     private static readonly SuiviDeTest Suivi = new();
-    private static readonly SemaphoreSlim Verrou = new(1, 1);
-    private static WebApplicationFactory<Program>? _derivee;
 
-    /// <summary>
-    /// Session du directeur sur une deuxième instance de l'API, sur la même base, dont le suivi des affaires est celui du test.
-    /// Elle reste ouverte jusqu'à la fin de l'exécution : Hangfire garde en variables statiques le stockage et le journal de la dernière
-    /// instance démarrée, que les autres tests utilisent ensuite (la base est supprimée à la fin, connexions comprises).
-    /// </summary>
-    private async Task<Session> DirecteurAvecSuiviDeTestAsync()
-    {
-        await Verrou.WaitAsync();
-        try
-        {
-            _derivee ??= Bd.Api.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            {
-                s.RemoveAll<ISuiviAffaires>();
-                s.AddSingleton<ISuiviAffaires>(Suivi);
-            }));
-        }
-        finally { Verrou.Release(); }
-        var dir = new Session(_derivee.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false }), "directeur");
-        await dir.ConnecterAsync(BaseDeTest.MotDePasse);
-        return dir;
-    }
+    /// <summary>Le suivi des affaires de l'API de test est remplacé par celui du test le temps de l'essai (option de BaseDeTest).</summary>
+    private IDisposable SuiviDeTestActif() => Bd.Substituer<ISuiviAffaires>(Suivi);
 
     [FactIntegration]
     public async Task Une_panne_du_suivi_des_affaires_ne_bloque_ni_l_envoi_ni_la_validation_ni_le_rejet_ni_la_nouvelle_version()
     {
-        var dir = await DirecteurAvecSuiviDeTestAsync();
-        var prep = new Preparation(Bd, dir);
+        using var _ = SuiviDeTestActif();
+        var dir = Dir;
+        var prep = Prep;
         var projet = (await prep.ProjetAsync(await prep.ClientAsync(), Entites.Bbr)).Id();
         await prep.DalleAsync(projet);
 
@@ -89,8 +66,9 @@ public class CommercialDevisTests(BaseDeTest bd) : TestIntegration(bd)
     [FactIntegration]
     public async Task Chaque_changement_d_etat_du_devis_est_signale_aux_affaires_et_le_rejet_d_office_est_marque()
     {
-        var dir = await DirecteurAvecSuiviDeTestAsync();
-        var prep = new Preparation(Bd, dir);
+        using var _ = SuiviDeTestActif();
+        var dir = Dir;
+        var prep = Prep;
         var projet = (await prep.ProjetAsync(await prep.ClientAsync(), Entites.Bbr)).Id();
         await prep.DalleAsync(projet);
 
@@ -122,6 +100,20 @@ public class CommercialDevisTests(BaseDeTest bd) : TestIntegration(bd)
             (b2, EvenementsPiece.Rejete, false),
         ], recus);
         Assert.All(Suivi.Recus.Where(e => e.CibleId == projet), e => Assert.Equal((SourcesPieces.Projets, TypesPiece.Devis), (e.Source, e.Type)));
+    }
+
+    [FactIntegration]
+    public async Task La_suppression_d_un_brouillon_est_signalee_et_la_version_precedente_restauree()
+    {
+        using var _ = SuiviDeTestActif();
+        var projet = (await Prep.ProjetAsync(await Prep.ClientAsync(), Entites.Bbr)).Id();
+        await Prep.DalleAsync(projet);
+        var valide = await Prep.DevisValideAsync(projet);
+        var v2 = (await Dir.PostOk($"/api/devis/{valide.Id()}/nouvelle-version")).Id();
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await Dir.Client.DeleteAsync($"/api/devis/{v2}")).StatusCode);
+        Assert.Equal("valide", (await Dir.GetOk($"/api/devis/{valide.Id()}")).Texte("etat"));
+        var fin = Suivi.Recus.Where(e => e.CibleId == projet).TakeLast(2).Select(e => (e.PieceId, e.Evenement)).ToList();
+        Assert.Equal([(v2, EvenementsPiece.Supprime), (valide.Id(), EvenementsPiece.Restaure)], fin);
     }
 
     [FactIntegration]

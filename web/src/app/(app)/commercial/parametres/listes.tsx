@@ -6,19 +6,23 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LISTES, type TypeListe, type Valeur } from "./types";
+import { LISTES, type ChoixRattachement, type TypeListe, type Valeur } from "./types";
 import { BandeauMessage, Carte, CaseProposee, deplacerIds, useEnvoi } from "./utilitaires";
 
 const RACINE = "/commercial/parametres/listes";
 
-function LigneValeur({ type, valeur, i, total, liste, modifiable, envoi, agir }: {
+const CLASSE_CHOIX = "h-9 w-44 rounded-md border border-bordure bg-white px-2 text-[13px] disabled:opacity-60";
+
+function LigneValeur({ type, valeur, i, total, liste, modifiable, envoi, agir, activites, categories }: {
   type: TypeListe; valeur: Valeur; i: number; total: number; liste: Valeur[]; modifiable: boolean; envoi: boolean;
-  agir: (a: () => Promise<unknown>, ok?: string) => Promise<boolean>;
+  agir: (a: () => Promise<unknown>, ok?: string) => Promise<boolean>; activites: ChoixRattachement[]; categories: ChoixRattachement[];
 }) {
   const [libelle, setLibelle] = useState(valeur.libelle);
   const [activite, setActivite] = useState(valeur.activite ?? "");
-  const modifie = libelle.trim() !== valeur.libelle || (type === "produit" && activite.trim() !== (valeur.activite ?? ""));
-  const enregistrer = (champs: { libelle?: string; actif?: boolean; activite?: string }) =>
+  const [categorie, setCategorie] = useState(valeur.categorieArticleId ?? "");
+  const modifie = libelle.trim() !== valeur.libelle
+    || (type === "produit" && (activite !== (valeur.activite ?? "") || categorie !== (valeur.categorieArticleId ?? "")));
+  const enregistrer = (champs: { libelle?: string; actif?: boolean; activite?: string | null; categorieArticleId?: string | null }) =>
     agir(() => api(`${RACINE}/${type}/${valeur.id}`, {
       method: "PUT",
       body: JSON.stringify({ libelle: valeur.libelle, actif: valeur.actif, activite: valeur.activite, categorieArticleId: valeur.categorieArticleId, ...champs }),
@@ -27,10 +31,20 @@ function LigneValeur({ type, valeur, i, total, liste, modifiable, envoi, agir }:
     <div className="flex flex-wrap items-center gap-2">
       <Input className="h-9 min-w-48 flex-1" disabled={!modifiable} maxLength={150} aria-label={`Libellé de ${valeur.libelle}`} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
       {type === "produit" && (
-        <Input className="h-9 w-44" disabled={!modifiable} maxLength={60} placeholder="Activité (facultatif)" aria-label={`Activité de ${valeur.libelle}`} value={activite} onChange={(e) => setActivite(e.target.value)} />
+        <>
+          {/* Seules les activités et catégories proposées s'enregistrent ; un rattachement existant reste affiché même désactivé. */}
+          <select className={CLASSE_CHOIX} disabled={!modifiable} aria-label={`Activité de ${valeur.libelle}`} value={activite} onChange={(e) => setActivite(e.target.value)}>
+            <option value="">Aucune activité</option>
+            {activites.filter((a) => a.actif || a.code === activite).map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}
+          </select>
+          <select className={CLASSE_CHOIX} disabled={!modifiable} aria-label={`Catégorie d'articles de ${valeur.libelle}`} value={categorie} onChange={(e) => setCategorie(e.target.value)}>
+            <option value="">Aucune catégorie</option>
+            {categories.filter((c) => c.actif || c.id === categorie).map((c) => <option key={c.id} value={c.id}>{c.libelle}</option>)}
+          </select>
+        </>
       )}
       {modifiable && modifie && (
-        <Button size="sm" disabled={envoi || libelle.trim() === ""} onClick={() => enregistrer({ libelle: libelle.trim(), activite: activite.trim() })}>Enregistrer</Button>
+        <Button size="sm" disabled={envoi || libelle.trim() === ""} onClick={() => enregistrer({ libelle: libelle.trim(), activite: activite || null, categorieArticleId: categorie || null })}>Enregistrer</Button>
       )}
       <span className="w-24 shrink-0 text-right text-[12px] text-attenue">{valeur.usages > 0 ? `${valeur.usages} usage${valeur.usages > 1 ? "s" : ""}` : ""}</span>
       <CaseProposee actif={valeur.actif} disabled={!modifiable || envoi} onChange={(actif) => enregistrer({ actif })} />
@@ -50,7 +64,9 @@ function LigneValeur({ type, valeur, i, total, liste, modifiable, envoi, agir }:
 }
 
 /** Listes paramétrables : sources, segments, produits d'intérêt, motifs de perte et natures de service. */
-export function ListesParam({ listes, modifiable, recharger }: { listes: Record<TypeListe, Valeur[]>; modifiable: boolean; recharger: () => Promise<void> }) {
+export function ListesParam({ listes, modifiable, recharger, activites, categories }: {
+  listes: Record<TypeListe, Valeur[]>; modifiable: boolean; recharger: () => Promise<void>; activites: ChoixRattachement[]; categories: ChoixRattachement[];
+}) {
   const { envoi, message, agir } = useEnvoi(recharger);
   const [type, setType] = useState<TypeListe>("source");
   const [nouveau, setNouveau] = useState("");
@@ -72,7 +88,8 @@ export function ListesParam({ listes, modifiable, recharger }: { listes: Record<
       <BandeauMessage message={message} />
       <div className="space-y-2">
         {valeurs.map((v, i) => (
-          <LigneValeur key={`${type}-${v.id}-${v.libelle}-${v.activite}-${v.actif}`} type={type} valeur={v} i={i} total={valeurs.length} liste={valeurs} modifiable={modifiable} envoi={envoi} agir={agir} />
+          <LigneValeur key={`${type}-${v.id}-${v.libelle}-${v.activite}-${v.categorieArticleId}-${v.actif}`} type={type} valeur={v} i={i} total={valeurs.length} liste={valeurs}
+            modifiable={modifiable} envoi={envoi} agir={agir} activites={activites} categories={categories} />
         ))}
       </div>
       {modifiable && (

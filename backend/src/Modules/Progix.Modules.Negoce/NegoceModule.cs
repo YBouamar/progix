@@ -16,7 +16,7 @@ public class NegoceModule : IModule
     public string Name => "Négoce";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IEntitesPieces, EntitesPiecesNegoce>().AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<CessionsGroupe>().AddScoped<IStockPostTension, StockPostTension>().AddScoped<ILotsProductionLookup, LotsProductionLookup>().AddScoped<ILivraisonLots, LivraisonLots>()
+        services.AddScoped<IEntitesPieces, EntitesPiecesNegoce>().AddScoped<ICategoriesArticlesLookup, CategoriesArticlesLookup>().AddScoped<DroitsNegoce>().AddScoped<IFichesGroupe, FichesGroupeNegoce>().AddScoped<Numeros>().AddScoped<GestionStock>().AddScoped<CessionsGroupe>().AddScoped<IStockPostTension, StockPostTension>().AddScoped<ILotsProductionLookup, LotsProductionLookup>().AddScoped<ILivraisonLots, LivraisonLots>()
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
             // Activité commerciale (lot 3) : ventes directes lues par contrats, avancement des affaires signalé après chaque pièce.
             .AddScoped<IChiffreAffairesClients, ChiffreAffairesNegoce>().AddScoped<ICreancesClients, CreancesNegoce>().AddScoped<ICarnetVentes, CarnetVentesNegoce>()

@@ -124,6 +124,9 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
         return null;
     }
 
+    public async Task<IReadOnlyList<ActiviteResume>> ActivitesAsync(CancellationToken ct = default) =>
+        await db.Activites.AsNoTracking().OrderBy(a => a.Ordre).Select(a => new ActiviteResume(a.Code, a.Libelle, a.Actif, a.Prestation)).ToListAsync(ct);
+
     /// <summary>Clients de tous les projets non supprimés : avec les types client, ils forment la liste des clients (BUSINESS_RULES 14).</summary>
     public async Task<IReadOnlyCollection<Guid>> ClientsDesProjetsAsync(CancellationToken ct = default) =>
         await db.Projets.AsNoTracking().Where(p => !p.Supprime).Select(p => p.ClientId).Distinct().ToListAsync(ct);

@@ -90,6 +90,13 @@ public static class SuiviCommercialDevis
     ];
 
     /// <summary>
+    /// Suppression d'un brouillon : « supprime » pour le brouillon, puis « restaure » pour la version précédente quand elle reprend son état
+    /// (elle peut refaire d'une affaire une affaire accrochée). Le recul passe avant l'avancée, comme pour la validation.
+    /// </summary>
+    public static List<EvenementPiece> Suppression(DevisEntete brouillon, DevisEntete? restauree) =>
+        restauree is null ? [Evenement(brouillon, EvenementsPiece.Supprime)] : [Evenement(brouillon, EvenementsPiece.Supprime), Evenement(restauree, EvenementsPiece.Restaure)];
+
+    /// <summary>
     /// État lu par l'activité commerciale : un devis envoyé dont l'échéance est passée est expiré, même si l'expiration n'a pas encore été écrite
     /// en base (elle l'est à la prochaine action sur les devis). La lecture n'écrit rien.
     /// </summary>

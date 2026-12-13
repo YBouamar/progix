@@ -39,6 +39,14 @@ public class UtilisateursLookup(UserManager<AppUser> users, HabilitationsService
     public async Task<IReadOnlyList<FonctionResume>> FonctionsAsync(CancellationToken ct = default) =>
         (await droits.FonctionsAsync(ct)).Values.OrderBy(f => f.Label).Select(f => new FonctionResume(f.Code, f.Label)).ToList();
 
+    public async Task<IReadOnlyList<UtilisateurFiche>> ParFonctionsAsync(IEnumerable<string> fonctions, CancellationToken ct = default)
+    {
+        var liste = new List<UtilisateurFiche>();
+        foreach (var code in fonctions.Distinct())
+            liste.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive).Select(u => new UtilisateurFiche(u.Id, u.FullName, code)));
+        return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string?>> EntitesImposeesAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var liste = ids.Distinct().ToList();

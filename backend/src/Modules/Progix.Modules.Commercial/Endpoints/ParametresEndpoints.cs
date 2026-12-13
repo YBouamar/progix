@@ -53,7 +53,7 @@ public static class ParametresEndpoints
 
         // ---------- Vue d'ensemble de l'écran
 
-        lire.MapGet("/", async (CommercialDbContext db, IUtilisateursLookup users, System.Security.Claims.ClaimsPrincipal user) =>
+        lire.MapGet("/", async (CommercialDbContext db, IUtilisateursLookup users, IProjetsLookup projets, IEnumerable<ICategoriesArticlesLookup> categories, System.Security.Claims.ClaimsPrincipal user) =>
         {
             var usagesRegion = await UsagesRegions(db);
             var membres = await db.Equipe.AsNoTracking().OrderBy(m => m.Nom).ToListAsync();
@@ -79,6 +79,9 @@ public static class ParametresEndpoints
                     .Select(c => new { id = c.Id, nom = c.Nom, ville = c.Ville, usages = usagesConcurrent.GetValueOrDefault(c.Id) }),
                 delais = await Delais(db),
                 fonctions = (await users.FonctionsAsync()).Select(f => new { code = f.Code, label = f.Label }),
+                // Choix proposés pour rattacher un produit d'intérêt à une activité de PROGIX ou à une catégorie d'articles du négoce.
+                activites = (await projets.ActivitesAsync()).Select(a => new { code = a.Code, libelle = a.Libelle, actif = a.Actif }),
+                categories = (await Categories(categories)).Select(c => new { id = c.Id, libelle = c.Libelle, actif = c.Actif }),
             });
         });
 
@@ -160,11 +163,12 @@ public static class ParametresEndpoints
 
         // ---------- Listes paramétrables : le code se fixe à la création et ne change plus (il est gardé par les fiches, affaires et réclamations)
 
-        ecrire.MapPost("/listes/{type}", async (string type, SaisieValeur corps, CommercialDbContext db) =>
+        ecrire.MapPost("/listes/{type}", async (string type, SaisieValeur corps, CommercialDbContext db, IProjetsLookup projets, IEnumerable<ICategoriesArticlesLookup> categories) =>
         {
             if (!TypesDeListe.Contains(type)) return Results.NotFound();
             var libelle = (corps.Libelle ?? "").Trim();
             if (Erreur(libelle, "libelle", "Le libellé", 150) is { } e) return e;
+            if (type == TypesListe.Produit && await RattachementInvalide(corps, projets, categories) is { } r) return r;
             if (await LibellePris(db, type, libelle, null)) return Conflit($"« {libelle} » existe déjà dans cette liste.");
             var codes = await db.Listes.Where(l => l.Type == type).Select(l => l.Code).ToListAsync();
             var ordre = await db.Listes.Where(l => l.Type == type).AnyAsync() ? await db.Listes.Where(l => l.Type == type).MaxAsync(l => l.Ordre) + 1 : 1;
@@ -188,13 +192,16 @@ public static class ParametresEndpoints
             return Results.NoContent();
         });
 
-        ecrire.MapPut("/listes/{type}/{id:guid}", async (string type, Guid id, SaisieValeur corps, CommercialDbContext db) =>
+        ecrire.MapPut("/listes/{type}/{id:guid}", async (string type, Guid id, SaisieValeur corps, CommercialDbContext db, IProjetsLookup projets, IEnumerable<ICategoriesArticlesLookup> categories) =>
         {
             if (!TypesDeListe.Contains(type)) return Results.NotFound();
             var v = await db.Listes.FirstOrDefaultAsync(l => l.Id == id && l.Type == type);
             if (v is null) return Results.NotFound();
             var libelle = (corps.Libelle ?? v.Libelle).Trim();
             if (Erreur(libelle, "libelle", "Le libellé", 150) is { } e) return e;
+            // Un rattachement déjà en place reste accepté même si l'activité ou la catégorie a été désactivée depuis.
+            if (type == TypesListe.Produit && (Nettoyer(corps.Activite, 60) != v.Activite || corps.CategorieArticleId != v.CategorieArticleId)
+                && await RattachementInvalide(corps, projets, categories) is { } r) return r;
             if (await LibellePris(db, type, libelle, id)) return Conflit($"« {libelle} » existe déjà dans cette liste.");
             var actif = corps.Actif ?? v.Actif;
             if (v.Actif && !actif && !await db.Listes.AnyAsync(l => l.Type == type && l.Id != id && l.Actif))
@@ -442,6 +449,24 @@ public static class ParametresEndpoints
     }
 
     private static List<string> Distinctes(IEnumerable<string>? fonctions) => [.. (fonctions ?? []).Select(f => f.Trim()).Where(f => f.Length > 0).Distinct()];
+
+    /// <summary>Catégories d'articles du négoce, vides si le module n'est pas là.</summary>
+    private static async Task<IReadOnlyList<CategorieArticleResume>> Categories(IEnumerable<ICategoriesArticlesLookup> categories) =>
+        categories.FirstOrDefault() is { } c ? await c.CategoriesAsync() : [];
+
+    /// <summary>
+    /// Produit d'intérêt : l'activité doit être le code d'une activité de PROGIX active, la catégorie une catégorie d'articles active du négoce
+    /// (contrats <see cref="IProjetsLookup.ActivitesAsync"/> et <see cref="ICategoriesArticlesLookup"/>). Vides : aucun rattachement.
+    /// </summary>
+    private static async Task<IResult?> RattachementInvalide(SaisieValeur corps, IProjetsLookup projets, IEnumerable<ICategoriesArticlesLookup> categories)
+    {
+        var erreurs = new Dictionary<string, string[]>();
+        if (Nettoyer(corps.Activite, 60) is { } activite && !(await projets.ActivitesAsync()).Any(a => a.Actif && a.Code == activite))
+            erreurs["activite"] = ["Choisissez une activité de PROGIX proposée (Paramétrage, « Activités et étapes »)."];
+        if (corps.CategorieArticleId is Guid categorie && !(await Categories(categories)).Any(c => c.Actif && c.Id == categorie))
+            erreurs["categorieArticleId"] = ["Choisissez une catégorie d'articles proposée."];
+        return erreurs.Count > 0 ? Results.ValidationProblem(erreurs) : null;
+    }
 
     private static IResult? Erreur(string valeur, string champ, string libelle, int max) =>
         valeur.Length == 0 ? Invalide(champ, $"{libelle} est obligatoire.")

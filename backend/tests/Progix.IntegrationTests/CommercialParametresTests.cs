@@ -167,6 +167,16 @@ public class CommercialParametresTests(BaseDeTest bd) : TestIntegration(bd)
         var produit = await dc.PostOk(Racine + "/listes/produit", new { libelle = "Dalle spéciale " + Preparation.Lettres(4), activite = "post_tension" });
         Assert.Equal("post_tension", produit.Texte("activite"));
 
+        // L'activité et la catégorie se vérifient par les contrats de lecture des projets et du négoce.
+        var vue = await dc.GetOk(Racine);
+        Assert.Contains(vue["activites"]!.AsArray(), x => x!.Texte("code") == "post_tension");
+        var categorie = vue["categories"]!.AsArray()[0]!.Id();
+        var inconnue = await dc.PostAsync(Racine + "/listes/produit", new { libelle = "Produit inconnu " + Preparation.Lettres(4), activite = "activite_inexistante" });
+        await Session.Verifier(inconnue, HttpStatusCode.BadRequest, "activité inconnue");
+        await Session.Verifier(await dc.PostAsync(Racine + "/listes/produit", new { libelle = "Produit sans catégorie " + Preparation.Lettres(4), categorieArticleId = Guid.NewGuid() }),
+            HttpStatusCode.BadRequest, "catégorie inconnue");
+        await dc.PutOk($"{Racine}/listes/produit/{produit.Id()}", new { libelle = produit.Texte("libelle"), activite = "post_tension", categorieArticleId = categorie });
+
         // Désactiver toutes les valeurs d'une liste est refusé à la dernière : on le vérifie sur la liste des motifs de perte.
         var motifs = (await dc.GetOk(Racine))["listes"]!["motif_perte"]!.AsArray().ToList();
         for (var i = 0; i < motifs.Count - 1; i++)

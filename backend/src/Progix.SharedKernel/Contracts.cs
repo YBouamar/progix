@@ -33,6 +33,19 @@ public interface IPartenairesLookup
         Task.FromResult(new PageClients(0, []));
 }
 
+/// <summary>Activité d'un projet (post_tension, dalles alvéolées...), telle que réglée dans le Paramétrage.</summary>
+public record ActiviteResume(string Code, string Libelle, bool Actif, bool Prestation);
+
+/// <summary>Catégorie d'articles du négoce.</summary>
+public record CategorieArticleResume(Guid Id, string Libelle, bool Actif);
+
+/// <summary>Lecture des catégories d'articles du négoce (module Négoce) : produit d'intérêt d'une liste commerciale rattaché à une catégorie.</summary>
+public interface ICategoriesArticlesLookup
+{
+    /// <summary>Catégories, désactivées comprises, dans leur ordre.</summary>
+    Task<IReadOnlyList<CategorieArticleResume>> CategoriesAsync(CancellationToken ct = default);
+}
+
 /// <summary>Coordonnées d'un partenaire, avec ses contacts.</summary>
 public record CoordonneesPartenaire(Guid Id, string? Telephone, string? Email, IReadOnlyList<ContactPartenaire> Contacts);
 
@@ -68,6 +81,13 @@ public interface IUtilisateursLookup
     /// <summary>Société imposée de chaque personne (null : elle voit les deux) : un avis ne part pas vers un compte limité à l'autre société.</summary>
     Task<IReadOnlyDictionary<Guid, string?>> EntitesImposeesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>());
+
+    /// <summary>
+    /// Utilisateurs actifs qui portent l'une des fonctions données (codes), triés par nom ; le rôle renvoyé est le code de la fonction.
+    /// Sert à choisir le responsable d'une réclamation parmi les fonctions d'un service (décision D17).
+    /// </summary>
+    Task<IReadOnlyList<UtilisateurFiche>> ParFonctionsAsync(IEnumerable<string> fonctions, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<UtilisateurFiche>>([]);
 }
 
 public record FonctionResume(string Code, string Label);
@@ -180,6 +200,9 @@ public interface IProjetsLookup
 
     /// <summary>Clients de tous les projets non supprimés (activité commerciale, lot 1 : liste des clients au sens de BUSINESS_RULES 14).</summary>
     Task<IReadOnlyCollection<Guid>> ClientsDesProjetsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
+
+    /// <summary>Activités des projets (Paramétrage, « Activités et étapes »), désactivées comprises, dans leur ordre : validation du produit d'intérêt d'une liste commerciale.</summary>
+    Task<IReadOnlyList<ActiviteResume>> ActivitesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ActiviteResume>>([]);
 }
 
 public record Intervenant(string Role, string RoleLabel, Guid PartenaireId);

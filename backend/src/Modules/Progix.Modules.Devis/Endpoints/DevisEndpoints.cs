@@ -364,21 +364,25 @@ public static class DevisEndpoints
         });
 
         // Suppression d'un brouillon sans chiffrage (jamais émis : ni envoyé ni signé). Un brouillon qui avait remplacé une version la rend à son état d'avant.
-        g.MapDelete("/{id:guid}", async (Guid id, DevisDbContext db, ClaimsPrincipal user) =>
+        g.MapDelete("/{id:guid}", async (Guid id, DevisDbContext db, Infrastructure.SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return Conflit("Seul un brouillon se supprime : un devis envoyé ne se supprime pas, il se rejette avec un motif.");
             if (!SuppressionDevis.SansDonnees(d)) return Conflit("Ce brouillon est déjà chiffré (ratios, ancrages ou gaines saisis sur des dalles) : seul un brouillon sans chiffrage se supprime.");
+            DevisEntete? restauree = null;
             if (d.Version > 1 && await db.Devis.FirstOrDefaultAsync(x => x.Entite == d.Entite && x.Numero == d.Numero && x.Version == d.Version - 1) is { } precedente
                 && ValidationDevis.EtatAvantRemplacement(precedente) is { } etat)
             {
                 precedente.Etat = etat; precedente.RemplaceLe = null; precedente.UpdatedAt = DateTime.UtcNow;
                 db.Evenements.Add(new EvenementDevis { DevisId = precedente.Id, Quoi = $"La version {d.Version}, un brouillon, a été supprimée : cette version reprend son état", Qui = user.UserName() });
+                restauree = precedente;
             }
             db.Devis.Remove(d);
             await db.SaveChangesAsync();
+            // Activité commerciale, après l'enregistrement : une panne ne fait pas échouer la suppression.
+            await suivi.SignalerAsync(SuiviCommercialDevis.Suppression(d, restauree));
             return Results.NoContent();
         });
     }

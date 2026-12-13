@@ -67,7 +67,7 @@ export default function ParametresCommerciauxPage() {
       <div id={`panneau-${actif}`} role="tabpanel" aria-labelledby={`onglet-${actif}`}>
         {actif === "regions" && <RegionsParam regions={vue.regions} modifiable={m} recharger={recharger} />}
         {actif === "equipe" && <EquipeParam membres={vue.equipe.membres} disponibles={vue.equipe.disponibles} regions={vue.regions} modifiable={m} recharger={recharger} />}
-        {actif === "listes" && <ListesParam listes={vue.listes} modifiable={m} recharger={recharger} />}
+        {actif === "listes" && <ListesParam listes={vue.listes} modifiable={m} recharger={recharger} activites={vue.activites ?? []} categories={vue.categories ?? []} />}
         {actif === "services" && <ServicesParam services={vue.services} fonctions={vue.fonctions} modifiable={m} recharger={recharger} />}
         {actif === "concurrents" && <ConcurrentsParam concurrents={vue.concurrents} modifiable={m} recharger={recharger} />}
         {actif === "delais" && <DelaisParam delais={vue.delais} modifiable={m} recharger={recharger} />}

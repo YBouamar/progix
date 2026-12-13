@@ -1,9 +1,14 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Npgsql;
+using Progix.SharedKernel;
 
 namespace Progix.IntegrationTests.Infrastructure;
 
@@ -35,6 +40,73 @@ public sealed class BaseDeTest : IAsyncLifetime
 
     private WebApplicationFactory<Program>? _api;
 
+    /// <summary>
+    /// Services qu'un test peut remplacer le temps d'un essai (<see cref="Substituer{T}"/>) sans démarrer une deuxième API : chaque
+    /// implémentation enregistrée est enveloppée d'un relais qui appelle le substitut quand il y en a un, l'implémentation réelle sinon.
+    /// Ajouter ici un contrat (interface) à rendre remplaçable.
+    /// </summary>
+    public static readonly Type[] Substituables = [typeof(ISuiviAffaires)];
+
+    private readonly ConcurrentDictionary<Type, object> _substituts = new();
+
+    /// <summary>
+    /// Remplace le service <typeparamref name="T"/> (une interface de <see cref="Substituables"/>) jusqu'à la libération du résultat.
+    /// Les tests d'intégration s'exécutent les uns après les autres (une seule collection) : le remplacement ne gêne pas les autres tests.
+    /// </summary>
+    public IDisposable Substituer<T>(T substitut) where T : class
+    {
+        if (!Substituables.Contains(typeof(T))) throw new InvalidOperationException($"{typeof(T).Name} n'est pas dans BaseDeTest.Substituables.");
+        _substituts[typeof(T)] = substitut;
+        return new Retrait(() => _substituts.TryRemove(typeof(T), out _));
+    }
+
+    private sealed class Retrait(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
+    /// <summary>Relais d'une interface : appelle le substitut du moment, sinon l'implémentation réelle.</summary>
+    public class Relais<T> : DispatchProxy where T : class
+    {
+        private T _reel = null!;
+        private Func<object?> _substitut = null!;
+
+        public static T Creer(T reel, Func<object?> substitut)
+        {
+            var proxy = Create<T, Relais<T>>();
+            var relais = (Relais<T>)(object)proxy;
+            relais._reel = reel;
+            relais._substitut = substitut;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? methode, object?[]? args)
+        {
+            try { return methode!.Invoke(_substitut() ?? _reel, args); }
+            catch (TargetInvocationException e) when (e.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Enveloppe chaque enregistrement des services remplaçables dans un relais (même durée de vie).</summary>
+    private void EnvelopperSubstituables(IServiceCollection services)
+    {
+        foreach (var type in Substituables)
+            foreach (var d in services.Where(x => x.ServiceType == type && !x.IsKeyedService).ToList())
+            {
+                services.Remove(d);
+                var creer = typeof(Relais<>).MakeGenericType(type).GetMethod(nameof(Relais<ISuiviAffaires>.Creer))!;
+                services.Add(new ServiceDescriptor(type, sp =>
+                {
+                    var reel = d.ImplementationInstance ?? d.ImplementationFactory?.Invoke(sp) ?? ActivatorUtilities.CreateInstance(sp, d.ImplementationType!);
+                    return creer.Invoke(null, [reel, (Func<object?>)(() => _substituts.GetValueOrDefault(type))])!;
+                }, d.Lifetime));
+            }
+    }
+
     public WebApplicationFactory<Program> Api => _api ?? throw new InvalidOperationException("API non démarrée.");
 
     private NpgsqlConnectionStringBuilder Chaine(string base_) => new(ServeurPostgres) { Database = base_ };
@@ -57,6 +129,8 @@ public sealed class BaseDeTest : IAsyncLifetime
                 b.UseSetting("Logging:LogLevel:Default", "Warning");
                 // Pas de serveur Hangfire : aucun courriel ni purge ne doit partir pendant les tests.
                 b.ConfigureServices(s => s.RemoveAll<IHostedService>());
+                // Services remplaçables le temps d'un essai (Substituer).
+                b.ConfigureTestServices(EnvelopperSubstituables);
             });
             // Premier client : démarre l'API et applique les migrations.
             using var _ = _api.CreateClient();

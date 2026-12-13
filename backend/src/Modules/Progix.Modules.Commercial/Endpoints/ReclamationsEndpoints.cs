@@ -73,7 +73,7 @@ public static class ReclamationsEndpoints
                 return RefusEntite.Refuser("Vous ne pouvez ni enregistrer ni réaffecter une réclamation.");
             var parametres = await Parametres(db);
             var services = await db.Services.AsNoTracking().Where(s => s.Actif).OrderBy(s => s.Ordre).ToListAsync();
-            var personnes = await utilisateurs.AvecDroitAsync(Droits.ComReclamations, Droits.Aucun);
+            var personnes = await utilisateurs.ParFonctionsAsync(services.SelectMany(x => x.Fonctions));
             var imposees = await utilisateurs.EntitesImposeesAsync(personnes.Select(p => p.Id));
             var listes = await db.Listes.AsNoTracking().Where(l => l.Actif && (l.Type == TypesListe.Produit || l.Type == TypesListe.NatureService)).OrderBy(l => l.Ordre).ToListAsync();
             return Results.Ok(new
@@ -303,11 +303,10 @@ public static class ReclamationsEndpoints
 
     /// <summary>
     /// Le responsable doit faire partie des fonctions du service choisi, être actif, et ne pas être limité à l'autre société (il n'y verrait rien).
-    /// Les personnes actives de toutes les fonctions se lisent par le droit au niveau « aucun », qui les retient toutes.
     /// </summary>
     private static async Task<(UtilisateurFiche? Responsable, string? Erreur)> ResponsableAsync(IUtilisateursLookup utilisateurs, ServiceReclamation service, Guid id, string entite)
     {
-        var personne = (await utilisateurs.AvecDroitAsync(Droits.ComReclamations, Droits.Aucun)).FirstOrDefault(p => p.Id == id && service.Fonctions.Contains(p.Role));
+        var personne = (await utilisateurs.ParFonctionsAsync(service.Fonctions)).FirstOrDefault(p => p.Id == id);
         if (personne is null) return (null, $"Le responsable doit être une personne active du service {service.Libelle}.");
         var imposee = (await utilisateurs.EntitesImposeesAsync([id])).GetValueOrDefault(id);
         if (imposee is not null && imposee != entite) return (null, $"Ce responsable est limité à {RefusEntite.Libelle(imposee)} : il ne verrait pas cette réclamation.");

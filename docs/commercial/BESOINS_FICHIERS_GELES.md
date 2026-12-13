@@ -1,10 +1,10 @@
 # Besoins relevés dans les fichiers gelés (à traiter par Expert Bastion entre deux paliers)
 
-| Origine | Besoin | Décision du coordinateur |
-|---|---|---|
-| Lot 8 | `IUtilisateursLookup.ParFonctionsAsync(codes)` pour lister les personnes d'une fonction (contournement actuel par `AvecDroitAsync`). | À ajouter. |
-| Lot 16 | Contrat de lecture des activités et des catégories d'articles pour valider `Produit.Activite` et proposer `CategorieArticleId`. | À ajouter. |
-| Lot 4 | La suppression d'un brouillon de devis (`DevisEndpoints.cs`) doit appeler `ISuiviAffaires` (`supprime`, et `restaure` pour la version précédente). | À ajouter (le recalcul nocturne rattrape en attendant). |
-| Lot 4 | D8 : PDF du devis pour le technico-commercial. | Servir le devis signé et cacheté (`devis_signe`) par `IFichiersContenu` sous `/api/commercial/affaires/{id}/...` (lot 6). Brouillons masqués au technico-commercial. |
-| Lot 4 | `BaseDeTest` : option pour remplacer un service dans les tests d'intégration. | Souhaitable. |
-| Lot 14 | Sélecteur d'affaire du client dans la saisie d'une réclamation. | Lot 12, une fois le lot 6 fait. |
+| Origine | Besoin | Décision du coordinateur | Fait (2026-12-13, passe entre les paliers 1 et 2) |
+|---|---|---|---|
+| Lot 8 | `IUtilisateursLookup.ParFonctionsAsync(codes)` pour lister les personnes d'une fonction (contournement actuel par `AvecDroitAsync`). | À ajouter. | Ajouté ; le lot 8 l'utilise (`ReclamationsEndpoints.cs`). |
+| Lot 16 | Contrat de lecture des activités et des catégories d'articles pour valider `Produit.Activite` et proposer `CategorieArticleId`. | À ajouter. | `IProjetsLookup.ActivitesAsync` et `ICategoriesArticlesLookup` (Négoce) ; validation dans `ParametresEndpoints.cs`, choix proposés à l'écran. |
+| Lot 4 | La suppression d'un brouillon de devis (`DevisEndpoints.cs`) doit appeler `ISuiviAffaires` (`supprime`, et `restaure` pour la version précédente). | À ajouter (le recalcul nocturne rattrape en attendant). | `DevisEndpoints.cs` signale `supprime` puis `restaure` (`SuiviCommercialDevis.Suppression`). |
+| Lot 4 | D8 : PDF du devis pour le technico-commercial. | Servir le devis signé et cacheté (`devis_signe`) par `IFichiersContenu` sous `/api/commercial/affaires/{id}/...` (lot 6). Brouillons masqués au technico-commercial. | Écrit dans la spécification (3.4, lot 6). |
+| Lot 4 | `BaseDeTest` : option pour remplacer un service dans les tests d'intégration. | Souhaitable. | `BaseDeTest.Substituer<T>` ; le test de panne du lot 4 n'ouvre plus de deuxième API. |
+| Lot 14 | Sélecteur d'affaire du client dans la saisie d'une réclamation. | Lot 12, une fois le lot 6 fait. | Ajouté à la liste du lot 12. |

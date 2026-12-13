@@ -23,3 +23,12 @@ export const FORM_VIDE: PartenaireForm = {
   civilite: "M.", nomFamille: "", prenom: "", cin: "", nationalite: "Marocaine", dateNaissance: "", lieuNaissance: "",
   adresse: "", ville: "", telephone: "", email: "", exonereTva: false, attestationNumero: "", attestationExpiration: "", contacts: [],
 };
+
+/**
+ * Type des partenaires qui ne sont que maîtres d'ouvrage (décision D12). Type non exclusif : le maître d'ouvrage d'un projet ou d'une affaire
+ * se choisit parmi tous les partenaires, quel que soit leur type. La liste des types et leurs libellés vient du serveur (`/partenaires/compteurs`).
+ */
+export const TYPE_MAITRE_OUVRAGE = "maitre_ouvrage";
+
+/** Types qui font d'un partenaire un client (BUSINESS_RULES 14) ; tout client d'un projet en est un aussi. */
+export const TYPES_CLIENT: readonly string[] = ["client_final", "entreprise_construction"];

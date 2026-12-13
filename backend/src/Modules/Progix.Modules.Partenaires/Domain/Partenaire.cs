@@ -12,6 +12,11 @@ public static class TypesPartenaire
     public const string EntrepriseConstruction = "entreprise_construction";
     /// <summary>Partenaire qui intervient sur les services (lot 5) : BBR, Aquila...</summary>
     public const string SousTraitant = "sous_traitant";
+    /// <summary>
+    /// Partenaire qui n'est que maître d'ouvrage (décision D12). Type non exclusif : le maître d'ouvrage d'un projet ou d'une affaire se choisit
+    /// parmi tous les partenaires, quel que soit leur type. N'en fait pas un client (BUSINESS_RULES 14), sauf s'il est client d'un projet.
+    /// </summary>
+    public const string MaitreOuvrage = "maitre_ouvrage";
 
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
@@ -22,7 +27,11 @@ public static class TypesPartenaire
         [Laboratoire] = "Laboratoire",
         [EntrepriseConstruction] = "Entreprise de construction",
         [SousTraitant] = "Sous-traitant",
+        [MaitreOuvrage] = "Maître d'ouvrage",
     };
+
+    /// <summary>Types qui font d'un partenaire un client (BUSINESS_RULES 14) ; tout client d'un projet en est un aussi.</summary>
+    public static readonly IReadOnlyList<string> Clients = [ClientFinal, EntrepriseConstruction];
 }
 
 public static class Natures

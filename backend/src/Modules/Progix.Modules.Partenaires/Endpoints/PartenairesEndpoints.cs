@@ -87,23 +87,15 @@ public static class PartenairesEndpoints
         // Vérification de doublon pendant la saisie (ICE ou CIN).
         g.MapGet("/doublon", async (PartenairesDbContext db, string? ice, string? cin, Guid? sauf) =>
         {
-            var existant = await TrouverDoublon(db, Clean(ice), Clean(cin), sauf);
+            var existant = await TrouverDoublon(db, ice, cin, sauf);
             return Results.Ok(new { doublon = existant is not null, id = existant?.Id, nom = existant?.NomAffiche });
         });
 
         // Doublons probables, toutes catégories : même nom (sans accents, casse ni ponctuation) ou même téléphone.
-        // Simple avertissement : seuls l'ICE et la CIN bloquent l'enregistrement.
+        // Simple avertissement : seuls l'ICE et la CIN bloquent l'enregistrement. Règle commune : DoublonsPartenaires.
         g.MapGet("/doublons-probables", async (PartenairesDbContext db, string? nom, string? telephone, Guid? sauf) =>
-        {
-            var n = NomNormalise(nom);
-            var t = Chiffres(telephone);
-            if (n.Length < 3 && t.Length < 9) return Results.Ok(Array.Empty<object>());
-            var tous = await db.Partenaires.AsNoTracking().Where(p => p.Id != sauf).ToListAsync();
-            return Results.Ok(tous
-                .Select(p => new { p, nom = n.Length >= 3 && NomNormalise(p.NomAffiche) == n, tel = t.Length >= 9 && Chiffres(p.Telephone) == t })
-                .Where(x => x.nom || x.tel).Take(5)
-                .Select(x => new { id = x.p.Id, nom = x.p.NomAffiche, ville = x.p.Ville, motif = x.nom && x.tel ? "même nom et même téléphone" : x.nom ? "même nom" : "même téléphone" }));
-        });
+            Results.Ok((await DoublonsPartenaires.ProbablesAsync(db, nom, telephone, sauf))
+                .Select(x => new { id = x.Partenaire.Id, nom = x.Partenaire.NomAffiche, ville = x.Partenaire.Ville, motif = x.Libelle })));
 
         g.MapPost("/", async (PartenaireInput input, PartenairesDbContext db) =>
         {
@@ -169,32 +161,16 @@ public static class PartenairesEndpoints
         return Results.Ok(ToDetail(await db.Partenaires.AsNoTracking().Include(x => x.Contacts).FirstAsync(x => x.Id == p.Id)));
     }
 
-    internal static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    internal static string? Clean(string? s) => DoublonsPartenaires.Net(s);
 
-    /// <summary>Nom comparable : minuscules, sans accents, lettres et chiffres seulement.</summary>
-    internal static string NomNormalise(string? s) => new((s ?? "").ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD)
-        .Where(char.IsLetterOrDigit).Where(c => c < 128).ToArray());
+    /// <summary>Message du doublon bloquant, le même pour l'écran et pour l'activité commerciale.</summary>
+    internal static string MessageDoublon(string nom) => $"Un client ou partenaire existe déjà avec cet identifiant : {nom}.";
 
-    /// <summary>Téléphone comparable : ses 9 derniers chiffres, pour ignorer l'indicatif (+212, 0).</summary>
-    internal static string Chiffres(string? s)
-    {
-        var c = new string((s ?? "").Where(char.IsAsciiDigit).ToArray());
-        return c.Length > 9 ? c[^9..] : c;
-    }
+    private static IResult Conflit(Partenaire d) => Results.Conflict(new { message = MessageDoublon(d.NomAffiche), id = d.Id });
 
-    private static IResult Conflit(Partenaire d) => Results.Conflict(new
-    {
-        message = $"Un client ou partenaire existe déjà avec cet identifiant : {d.NomAffiche}.",
-        id = d.Id,
-    });
-
-    internal static async Task<Partenaire?> TrouverDoublon(PartenairesDbContext db, string? ice, string? cin, Guid? sauf)
-    {
-        if (ice is null && cin is null) return null;
-        return await db.Partenaires.AsNoTracking()
-            .Where(p => p.Id != sauf)
-            .FirstOrDefaultAsync(p => (ice != null && p.Ice == ice) || (cin != null && p.Cin == cin));
-    }
+    /// <summary>Premier doublon bloquant (ICE ou CIN identique), règle commune de <see cref="DoublonsPartenaires"/>.</summary>
+    internal static async Task<Partenaire?> TrouverDoublon(PartenairesDbContext db, string? ice, string? cin, Guid? sauf) =>
+        (await DoublonsPartenaires.BloquantsAsync(db, ice, cin, sauf)).FirstOrDefault();
 
     internal static Dictionary<string, string[]> Valider(PartenaireInput i)
     {

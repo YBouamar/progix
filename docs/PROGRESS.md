@@ -67,7 +67,7 @@ Voir `git log` et BUSINESS_RULES.md : six modules d'origine, devis en trois éta
 - Tests d'intégration avec base, tests frontend.
 - Application mobile React Native + Expo (périmètre à définir).
 - Usage de Redis (enregistré, jamais utilisé : l'utiliser ou le retirer).
-- Accroch' ne lit pas PROGIX pour l'instant (décidé).
+- Accroch' devient le module Commercial de PROGIX (décidé le 2026-12-13, remplace « Accroch' ne lit pas PROGIX ») : spécification `docs/PROPOSITION_COMMERCIAL.md`, lot 0 en cours.
 
 ## Bloquants
 

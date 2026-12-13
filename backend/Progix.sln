@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.Modules.Negoce", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.IntegrationTests", "tests\Progix.IntegrationTests\Progix.IntegrationTests.csproj", "{EC60A9EA-F9D7-468B-AD1C-A021D6843C65}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.Modules.Commercial", "src\Modules\Progix.Modules.Commercial\Progix.Modules.Commercial.csproj", "{B441269F-01A4-4350-96B7-6852052F4767}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -84,6 +86,10 @@ Global
 		{EC60A9EA-F9D7-468B-AD1C-A021D6843C65}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EC60A9EA-F9D7-468B-AD1C-A021D6843C65}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EC60A9EA-F9D7-468B-AD1C-A021D6843C65}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B441269F-01A4-4350-96B7-6852052F4767}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B441269F-01A4-4350-96B7-6852052F4767}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B441269F-01A4-4350-96B7-6852052F4767}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B441269F-01A4-4350-96B7-6852052F4767}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{877C69D0-1DCD-4ED1-A645-D28C93AF185E} = {C5182897-6B8B-415D-BA97-C5C502E06381}
@@ -98,5 +104,6 @@ Global
 		{AAB8068D-2693-4B54-9E53-FFECCEE01A71} = {E8537412-FCD1-4359-8BA5-B769B3DE129C}
 		{A81C2697-95DB-416F-9C33-85C9BB9AAAEC} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
 		{EC60A9EA-F9D7-468B-AD1C-A021D6843C65} = {E8537412-FCD1-4359-8BA5-B769B3DE129C}
+		{B441269F-01A4-4350-96B7-6852052F4767} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
 	EndGlobalSection
 EndGlobal

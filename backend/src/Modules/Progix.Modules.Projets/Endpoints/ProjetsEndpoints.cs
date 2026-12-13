@@ -332,7 +332,7 @@ public static class ProjetsEndpoints
     private static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
     {
         if (i.CommercialId is not Guid cid) return null;
-        if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.AgentCommercial);
+        if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.TechnicoCommercial);
         var c = (await users.ParQualiteAsync(Droits.QualiteCommercial)).FirstOrDefault(u => u.Id == cid);
         if (c is null) erreurs["commercialId"] = ["Commercial introuvable ou inactif."];
         return c;

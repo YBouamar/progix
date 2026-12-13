@@ -35,8 +35,17 @@ public static class DroitsFonctions
     {
         var aReprendre = await db.Roles.Where(r => (!r.DroitsInitialises || r.VersionDroits < Droits.VersionCatalogue) && r.Name != null).ToListAsync(ct);
         if (aReprendre.Count == 0) return;
-        // Une fonction réglée à la main garde ses réglages : seule sa version avance.
-        foreach (var r in aReprendre.Where(r => r.ReglageManuel && r.DroitsInitialises)) r.VersionDroits = Droits.VersionCatalogue;
+        // Une fonction réglée à la main garde ses réglages : seule sa version avance. Une fonction d'origine reçoit en plus,
+        // à leur niveau d'origine, les fonctionnalités des groupes apportés depuis sa version (activité commerciale en version 9).
+        var existants = await db.Droits.AsNoTracking().Select(d => new { d.RoleId, d.Fonctionnalite }).ToListAsync(ct);
+        foreach (var r in aReprendre.Where(r => r.ReglageManuel && r.DroitsInitialises))
+        {
+            if (Roles.Find(r.Name!) is not null && r.Base is null)
+                foreach (var (code, niveau) in Completements(r.Name!, r.VersionDroits))
+                    if (!existants.Any(e => e.RoleId == r.Id && e.Fonctionnalite == code))
+                        db.Droits.Add(new DroitFonction { RoleId = r.Id, Fonctionnalite = code, Niveau = niveau });
+            r.VersionDroits = Droits.VersionCatalogue;
+        }
         aReprendre = aReprendre.Where(r => !(r.ReglageManuel && r.DroitsInitialises)).ToList();
         var regles = await db.Habilitations.AsNoTracking().ToListAsync(ct);
         foreach (var r in aReprendre)
@@ -48,4 +57,11 @@ public static class DroitsFonctions
         }
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Fonctionnalités des groupes apportés après la version <paramref name="depuis"/>, au niveau d'origine de la fonction.</summary>
+    public static IEnumerable<(string Code, int Niveau)> Completements(string fonction, int depuis) =>
+        Droits.GroupesCompletes.Where(g => g.Key > depuis)
+            .SelectMany(g => Droits.Catalogue.Where(f => f.Groupe == g.Value))
+            .Select(f => (f.Code, f.NiveauOrigine(fonction)))
+            .Where(x => x.Item2 > Droits.Aucun);
 }

@@ -64,7 +64,7 @@ Fait le 2026-12-13 : 17 tests, dont refus de modification de surface, situation 
 - Politique de mot de passe : corriger `deploiement/env.production.exemple` (fichier de production, sur demande).
 - Redis : l'utiliser ou le retirer de la stack ?
 - Grille des forfaits : valeurs réelles des tranches. Le responsable administratif modifie la grille mais n'a pas la page Paramétrage dans son menu.
-- Accroch' lira-t-il un jour PROGIX ? (décidé : non pour l'instant).
+- Accroch' : intégré à PROGIX comme module Commercial (décidé le 2026-12-13), lots dans `docs/PROPOSITION_COMMERCIAL.md`, section 6.
 
 ## 6. Serveur de production
 

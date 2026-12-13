@@ -26,6 +26,18 @@ const ITEMS: Record<string, NavItem> = {
   aCommandes: { id: "aCommandes", label: "Commandes d'achat", href: "/achats-stock/commandes", pret: true, icon: "M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" },
   aStock: { id: "aStock", label: "Stock", href: "/achats-stock/stock", pret: true, icon: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   pProduction: { id: "pProduction", label: "Production de l'usine", href: "/production", pret: true, icon: "M2 20h20M4 20V10l5 3V10l5 3V6l6 4v10M8 16h.01M12 16h.01M16 16h.01" },
+  // Activité commerciale (intégration d'Accroch', lot 0) : les pages absentes affichent « Écran en cours de développement » jusqu'à leur lot.
+  cTableau: { id: "cTableau", label: "Synthèse commerciale", href: "/commercial", pret: true, icon: "M3 3v18h18M7 14l3-3 3 3 5-6" },
+  cProspects: { id: "cProspects", label: "Prospects", href: "/commercial/prospects", pret: true, icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 9-5.2M19 15v6M16 18h6" },
+  cAffaires: { id: "cAffaires", label: "Affaires", href: "/commercial/affaires", pret: true, icon: "M3 7h18v13H3zM8 7V4h8v3M3 12h18" },
+  cCarnet: { id: "cCarnet", label: "Carnet de commandes", href: "/commercial/carnet", pret: true, icon: "M4 4h16v16H4zM4 9h16M9 4v16" },
+  cClients: { id: "cClients", label: "Portefeuille clients", href: "/commercial/clients", pret: true, icon: "M3 7h18v12H3zM8 7V5h8v2M3 12h18M12 11v2" },
+  cReclamations: { id: "cReclamations", label: "Réclamations", href: "/commercial/reclamations", pret: true, icon: "M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" },
+  cRecouvrement: { id: "cRecouvrement", label: "Recouvrement", href: "/commercial/recouvrement", pret: true, icon: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
+  cValidations: { id: "cValidations", label: "Validations", href: "/commercial/validations", pret: true, icon: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" },
+  cObjectifs: { id: "cObjectifs", label: "Objectifs", href: "/commercial/objectifs", pret: true, icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
+  cCa: { id: "cCa", label: "CA commercial", href: "/commercial/chiffre-affaires", pret: true, icon: "M3 3v18h18M8 17V12M13 17V8M18 17V5" },
+  cParametres: { id: "cParametres", label: "Paramètres commerciaux", href: "/commercial/parametres", pret: true, icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
@@ -40,6 +52,8 @@ const MODULES: Record<string, string> = {
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
   aArticles: "negoce_articles", aFournisseurs: "negoce_fournisseurs", aCommandes: "negoce_achats", aStock: "negoce_stock",
   pProduction: "production_declarations",
+  cTableau: "com_tableau", cProspects: "com_prospects", cAffaires: "com_affaires", cCarnet: "com_carnet", cClients: "com_tiers", cReclamations: "com_reclamations",
+  cRecouvrement: "com_recouvrement", cValidations: "com_tiers", cObjectifs: "com_objectifs", cCa: "com_ca", cParametres: "com_parametres",
 };
 
 /** Écrans qui réunissent plusieurs fonctionnalités : le niveau de la page est le plus haut d'entre elles (pas de bandeau « lecture seule » pour qui écrit sur l'une). */
@@ -49,10 +63,17 @@ const AUSSI: Record<string, string[]> = { pProduction: ["production_essais", "pr
  * Autres fonctionnalités qui ouvrent aussi une entrée du menu : la page Interventions reste ouverte à qui consulte les projets,
  * et s'ouvre au responsable des chantiers par son droit propre (décidé le 2026-12-13).
  */
-const OU: Record<string, string[]> = { interventions: ["projets"] };
+const OU: Record<string, string[]> = {
+  interventions: ["projets"],
+  // Activité commerciale : les validations s'ouvrent à qui traite une étape d'un circuit ; les affaires aux ingénieurs (celles qu'ils étudient,
+  // filtrées par le serveur) ; les réclamations à la Qualité. Le responsable désigné d'une réclamation y arrive par l'avis reçu.
+  cValidations: ["com_ouverture_validation", "com_ouverture_revue", "com_ouverture_saisie", "com_plafond_avis", "com_plafond_decision"],
+  cAffaires: ["etude"],
+  cReclamations: ["com_reclamations_qualite"],
+};
 
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
-const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs", "interventions"];
+const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs", "interventions", "com_tableau", "com_recouvrement"];
 
 type Droits = { droits?: Record<string, number> };
 
@@ -65,7 +86,15 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
   { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
   { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "interventions"] }] },
-  { id: "commercial", label: "Commercial", icon: ITEMS.devis.icon, groupes: [{ titre: "", ids: ["devis", "clients"] }] },
+  {
+    id: "commercial", label: "Commercial", icon: ITEMS.devis.icon,
+    groupes: [
+      { titre: "", ids: ["devis", "clients"] },
+      { titre: "Activité commerciale", ids: ["cTableau", "cProspects", "cAffaires", "cCarnet"] },
+      { titre: "Suivi des clients", ids: ["cClients", "cReclamations", "cRecouvrement", "cValidations"] },
+      { titre: "Pilotage commercial", ids: ["cObjectifs", "cCa", "cParametres"] },
+    ],
+  },
   { id: "technique", label: "Technique", icon: ITEMS.etude.icon, groupes: [{ titre: "Ingénieurs", ids: ["etude"] }, { titre: "Dessinateurs", ids: ["execution"] }, { titre: "", ids: ["niveaux"] }] },
   { id: "chantier", label: "Chantier", icon: ITEMS.chantier.icon, groupes: [{ titre: "", ids: ["chantier"] }] },
   { id: "logistique", label: "Logistique", icon: ITEMS.logistique.icon, groupes: [{ titre: "", ids: ["logistique", "livraisons"] }] },

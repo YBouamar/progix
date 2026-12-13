@@ -17,7 +17,32 @@ public interface IPartenairesLookup
 
     /// <summary>État civil ou identité de société, pour rédiger un contrat ou un courrier.</summary>
     Task<IReadOnlyDictionary<Guid, PartenaireIdentite>> IdentitesAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>
+    /// Téléphone, courriel et contacts des partenaires (activité commerciale, lot 1) : le module Commercial les masque lui-même
+    /// aux personnes sans le droit <see cref="Droits.ComCoordonnees"/>.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, CoordonneesPartenaire>> CoordonneesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, CoordonneesPartenaire>>(new Dictionary<Guid, CoordonneesPartenaire>());
+
+    /// <summary>
+    /// Clients au sens de BUSINESS_RULES 14 (types client final et entreprise de construction, plus tout client d'un projet), non archivés,
+    /// fiches « société du groupe » exclues (lot 1). <paramref name="texte"/> filtre sur le nom et la ville.
+    /// </summary>
+    Task<PageClients> ClientsAsync(string? texte, int page, int taille, CancellationToken ct = default) =>
+        Task.FromResult(new PageClients(0, []));
 }
+
+/// <summary>Coordonnées d'un partenaire, avec ses contacts.</summary>
+public record CoordonneesPartenaire(Guid Id, string? Telephone, string? Email, IReadOnlyList<ContactPartenaire> Contacts);
+
+/// <summary>Contact d'un partenaire (nom, fonction, téléphone, courriel).</summary>
+public record ContactPartenaire(string Nom, string? Fonction, string? Telephone, string? Email);
+
+/// <summary>Client résumé pour une liste.</summary>
+public record ClientResume(Guid Id, string Nom, string Type, string? Ville, string? Ice);
+
+public record PageClients(int Total, IReadOnlyList<ClientResume> Items);
 
 public record PartenaireIdentite(Guid Id, string Nom, string Nature, string? Adresse, string? Ville, string? Telephone, string? Rc, string? Ice,
     string? Civilite, string? Nationalite, DateOnly? DateNaissance, string? LieuNaissance, string? Cin);
@@ -39,6 +64,10 @@ public interface IUtilisateursLookup
 
     /// <summary>Fonctions existantes (code et libellé), pour choisir qui réalise une étape d'activité.</summary>
     Task<IReadOnlyList<FonctionResume>> FonctionsAsync(CancellationToken ct = default);
+
+    /// <summary>Société imposée de chaque personne (null : elle voit les deux) : un avis ne part pas vers un compte limité à l'autre société.</summary>
+    Task<IReadOnlyDictionary<Guid, string?>> EntitesImposeesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>());
 }
 
 public record FonctionResume(string Code, string Label);
@@ -64,6 +93,13 @@ public interface IDevisLookup
     Task<IReadOnlyList<DevisValide>> ValidesAsync(Guid projetId, CancellationToken ct = default);
     /// <summary>Projets apportés par un agent commercial : ceux dont un devis non annulé le désigne.</summary>
     Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Commandé de chaque projet (activité commerciale, lot 4) : somme des devis validés non remplacés, en HT (carnet) et TTC,
+    /// date de la première validation et dalles ou zones chiffrées par ces devis (critère « concrétisée », décision D16).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, CommandeProjet>> ValidesParProjetsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, CommandeProjet>>(new Dictionary<Guid, CommandeProjet>());
 
     /// <summary>
     /// Devis envoyé, expiré ou validé (dernière version, non annulée) qui chiffre la dalle sur une autre surface : « DEV-00001-2026 v2 », ou null.
@@ -114,6 +150,9 @@ public interface IUsagesProjet
 
 /// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
+/// <summary>Commandé d'un projet : devis validés non remplacés.</summary>
+public record CommandeProjet(Guid ProjetId, decimal NetHT, decimal TotalTTC, DateTime? PremiereValidation, IReadOnlyList<Guid> DallesCommandees);
+
 public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0,
     IReadOnlyDictionary<Guid, QuantiteDevis>? Quantites = null);
 
@@ -138,6 +177,9 @@ public interface IProjetsLookup
     Task<IReadOnlyCollection<Guid>> ProjetsDeActiviteAsync(string activite, CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
+
+    /// <summary>Clients de tous les projets non supprimés (activité commerciale, lot 1 : liste des clients au sens de BUSINESS_RULES 14).</summary>
+    Task<IReadOnlyCollection<Guid>> ClientsDesProjetsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
 }
 
 public record Intervenant(string Role, string RoleLabel, Guid PartenaireId);
@@ -227,6 +269,12 @@ public interface IProjetsStatut
 
     /// <summary>Reprise : le commercial choisi jusqu'ici sur un devis devient celui du projet, si le projet n'en a pas encore.</summary>
     Task DefinirCommercialSiAbsentAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default);
+
+    /// <summary>
+    /// Commercial d'un projet aligné sur celui de l'affaire liée (décision D2, lot 1). Contrairement à la reprise ci-dessus, agit à chaque appel ;
+    /// renvoie le motif de refus (projet supprimé, personne sans la qualité commercial) ou null.
+    /// </summary>
+    Task<string?> DefinirCommercialAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default) => Task.FromResult<string?>(null);
 }
 
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>
@@ -610,4 +658,175 @@ public interface IEntitesPieces
     /// ou null si la famille n'est pas de ce module ou si la pièce n'existe pas.
     /// </summary>
     Task<string?> EntiteAsync(string famille, Guid id, CancellationToken ct = default);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Activité commerciale (intégration d'Accroch', décidée le 2026-12-13, docs/PROPOSITION_COMMERCIAL.md, section 2.2).
+// Contrats gelés après le lot 0 : un besoin de changement passe par le coordinateur entre deux paliers.
+// Les contrats à plusieurs implémentations (Facturation et Négoce) se consomment par IEnumerable<>.
+// Partout : les fiches « société du groupe » (cession de BECOMAR à AFRICA PT) sont exclues (décision D18).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// <summary>Création de partenaires depuis l'activité commerciale, avec les contrôles de la fiche (module Partenaires, lot 1).</summary>
+public interface IPartenairesEcriture
+{
+    /// <summary>
+    /// Doublons d'un partenaire à créer : ICE ou CIN identique (bloquant) ; même nom sans accents, casse ni ponctuation, ou même téléphone
+    /// sur ses neuf derniers chiffres (probable, non bloquant). Même règle que <c>/api/partenaires/doublons-probables</c>.
+    /// </summary>
+    Task<DoublonsPartenaire> DoublonsAsync(string? nom, string? telephone, string? ice, string? cin, CancellationToken ct = default);
+
+    /// <summary>
+    /// Crée le partenaire après les contrôles de la fiche (type, catégorie, identifiants). Refusé si un doublon bloquant existe, ou si un doublon
+    /// probable existe et que <paramref name="malgreDoublonsProbables"/> est faux : le résultat porte alors les doublons et aucun identifiant.
+    /// </summary>
+    Task<CreationPartenaire> CreerAsync(NouveauPartenaire partenaire, bool malgreDoublonsProbables, string par, CancellationToken ct = default);
+
+    /// <summary>Écrit un téléphone ou un courriel seulement s'il est vide sur la fiche (règle d'Accroch'). Renvoie le motif de refus ou null.</summary>
+    Task<string?> CompleterCoordonneesAsync(Guid partenaireId, string? telephone, string? email, CancellationToken ct = default);
+
+    /// <summary>Ajoute un contact à la fiche. Renvoie le motif de refus ou null.</summary>
+    Task<string?> AjouterContactAsync(Guid partenaireId, ContactPartenaire contact, CancellationToken ct = default);
+}
+
+/// <param name="Type">Type de partenaire (client_final, entreprise_construction, architecte, bet, bct...).</param>
+/// <param name="Nature">morale, physique ou autre (un nom suffit, aucun identifiant légal).</param>
+public record NouveauPartenaire(string Type, string Nature, string Nom, string? Ice, string? Rc, string? IdentifiantFiscal, string? Patente, string? Cin,
+    string? Adresse, string? Ville, string? Telephone, string? Email, IReadOnlyList<ContactPartenaire> Contacts);
+
+/// <param name="Motif">ice, cin, nom ou telephone.</param>
+public record DoublonPartenaire(Guid Id, string Nom, string Type, string? Ville, string Motif);
+
+public record DoublonsPartenaire(IReadOnlyList<DoublonPartenaire> Bloquants, IReadOnlyList<DoublonPartenaire> Probables)
+{
+    public static readonly DoublonsPartenaire Aucun = new([], []);
+}
+
+/// <summary>Résultat d'une création : l'identifiant créé, ou les doublons et le motif du refus.</summary>
+public record CreationPartenaire(Guid? Id, DoublonsPartenaire Doublons, string? Refus);
+
+/// <summary>Sources des pièces lues par l'activité commerciale.</summary>
+public static class SourcesPieces
+{
+    /// <summary>Post-tension et autres activités : devis du module Devis, bons et factures du module Facturation.</summary>
+    public const string Projets = "projets";
+    /// <summary>Ventes directes (module Négoce).</summary>
+    public const string Negoce = "negoce";
+}
+
+/// <summary>Types de pièces qu'une affaire peut lier ou suivre.</summary>
+public static class TypesPiece
+{
+    public const string Projet = "projet", Devis = "devis", DevisVente = "devis_vente", CommandeVente = "commande_vente", Facture = "facture", Avoir = "avoir",
+        BonLivraison = "bl", BonNonFacture = "bl_non_facture";
+}
+
+/// <summary>État des devis liés à une affaire (Devis : devis d'un projet ; Négoce : devis et commandes de vente), lots 3 et 4.</summary>
+public interface IPiecesAffaire
+{
+    /// <summary>Une des valeurs de <see cref="SourcesPieces"/>.</summary>
+    string Source { get; }
+
+    /// <summary>
+    /// Pièces des cibles données : pour la source « projets », les devis des projets <paramref name="cibles"/> (toutes versions, état compris) ;
+    /// pour « negoce », les devis et commandes de vente d'identifiants <paramref name="cibles"/>, et les commandes issues de ces devis.
+    /// </summary>
+    Task<IReadOnlyList<PieceAffaire>> PiecesAsync(IReadOnlyCollection<Guid> cibles, CancellationToken ct = default);
+}
+
+/// <param name="CibleId">Projet (devis d'un projet) ou devis de vente d'origine (commande de vente), sinon la pièce elle-même.</param>
+/// <param name="Etat">Devis : brouillon, envoye, expire, valide, annule (rejeté), remplace. Vente : ouvert, accepte, refuse, annule, emis.</param>
+/// <param name="EnvoyeLe">Envoi au client ; pour un devis de vente, sa signature (il n'a pas d'état « envoyé »).</param>
+public record PieceAffaire(string Source, string Type, Guid Id, Guid CibleId, string Numero, int Version, string Etat, string Entite, Guid ClientId,
+    decimal MontantHT, decimal MontantTTC, DateTime? EnvoyeLe, DateTime? ValideLe);
+
+/// <summary>Livré et facturé des projets (module Facturation, lot 2).</summary>
+public interface ICarnetProjets
+{
+    Task<IReadOnlyList<LivraisonsProjet>> LivraisonsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+}
+
+/// <param name="LivreHT">Bons de livraison et d'intervention non annulés, valorisés au prix net du devis validé.</param>
+/// <param name="FactureHT">Factures non annulées moins avoirs, en net HT (acompte déduit).</param>
+/// <param name="NonFactureTTC">Bons non facturés, valorisés en TTC (colonne « BL non facturés » de la balance).</param>
+/// <param name="DallesLivrees">Dalles ou zones portées par un bon non annulé.</param>
+public record LivraisonsProjet(Guid ProjetId, string Entite, decimal LivreHT, decimal FactureHT, decimal NonFactureTTC, IReadOnlyList<Guid> DallesLivrees);
+
+/// <summary>Commandes de vente directe avec leur avancement (module Négoce, lot 3). Cessions entre sociétés du groupe exclues.</summary>
+public interface ICarnetVentes
+{
+    /// <summary>Commandes demandées par identifiant, ou à défaut celles du client et de la société donnés ; annulées comprises (état « annule »).</summary>
+    Task<IReadOnlyList<CommandeVenteResume>> CommandesAsync(IReadOnlyCollection<Guid>? commandeIds, Guid? clientId, string? entite, CancellationToken ct = default);
+}
+
+/// <param name="EntierementLivree">Toutes les lignes de la commande sont livrées par des bons non annulés (critère « concrétisée », décision D16).</param>
+public record CommandeVenteResume(Guid Id, string Numero, string Entite, Guid ClientId, Guid? ProjetId, Guid? DevisId, DateOnly Date, string Etat,
+    decimal TotalHT, decimal LivreHT, decimal FactureHT, bool EntierementLivree);
+
+/// <summary>Chiffre d'affaires facturé (modules Facturation et Négoce, lots 2 et 3), pour le CA commercial HT (décision D1).</summary>
+public interface IChiffreAffairesClients
+{
+    /// <summary>Une des valeurs de <see cref="SourcesPieces"/>.</summary>
+    string Source { get; }
+
+    /// <summary>
+    /// Une ligne par facture non annulée datée de la période et une ligne par avoir non annulé daté de la période (l'avoir compte à sa propre
+    /// date, montants négatifs). Cessions exclues.
+    /// </summary>
+    Task<IReadOnlyList<LigneChiffreAffaires>> LignesAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+}
+
+/// <param name="Type">facture ou avoir (<see cref="TypesPiece"/>).</param>
+/// <param name="MontantHT">Net HT : pour une facture de livraison, total HT moins l'acompte déjà facturé (<c>NetHT</c>), jamais <c>TotalHT</c>.</param>
+/// <param name="Activite">Code de l'activité du projet (post_tension...), « vente_directe » pour le négoce.</param>
+public record LigneChiffreAffaires(string Source, string Type, Guid PieceId, string Numero, string Entite, Guid ClientId, Guid? ProjetId, Guid? CommandeVenteId,
+    string Activite, DateOnly Date, decimal MontantHT, decimal MontantTTC);
+
+/// <summary>Pièces du recouvrement (modules Facturation et Négoce, lots 2 et 3), lues dans leur état du jour (décision D14). Cessions exclues.</summary>
+public interface ICreancesClients
+{
+    string Source { get; }
+
+    /// <summary>Factures au reste dû positif (un trop-perçu vaut zéro et n'apparaît pas), et bons non facturés.</summary>
+    Task<IReadOnlyList<PieceOuverte>> PiecesOuvertesAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Chèques et effets retournés impayés, avec leur état de régularisation constaté (décision D15).</summary>
+    Task<IReadOnlyList<RetourImpaye>> RetoursImpayesAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Règlements non annulés, hors remboursements, datés de la période.</summary>
+    Task<IReadOnlyList<ReglementClient>> ReglementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+}
+
+/// <param name="Type">facture ou bl_non_facture (<see cref="TypesPiece"/>).</param>
+/// <param name="ResteTTC">Facturé moins avoirs moins réglé imputé (effets non échus compris dans le dû) ; pour un bon, sa valeur TTC.</param>
+/// <param name="EffetsEnPortefeuille">Part du reste couverte par des effets non échus (« dont effets en portefeuille »).</param>
+public record PieceOuverte(string Source, string Type, Guid PieceId, string Numero, string Entite, Guid ClientId, Guid? ProjetId, DateOnly Date, DateOnly? Echeance,
+    decimal ResteTTC, decimal EffetsEnPortefeuille);
+
+/// <param name="Regularise">Vrai quand les factures (ou dalles) que couvrait le règlement retourné sont soldées depuis (décision D15).</param>
+public record RetourImpaye(string Source, Guid EncaissementId, string Entite, Guid ClientId, Guid? ProjetId, string Mode, string? Reference, decimal Montant,
+    DateOnly DateReglement, DateOnly RetourneLe, string? Motif, bool Regularise);
+
+public record ReglementClient(string Source, Guid Id, string Entite, Guid ClientId, Guid? ProjetId, DateOnly Date, string Mode, decimal Montant);
+
+/// <summary>Événements des pièces liées à une affaire.</summary>
+public static class EvenementsPiece
+{
+    public const string Envoye = "envoye", Signe = "signe", Valide = "valide", Rejete = "rejete", Remplace = "remplace", Annule = "annule",
+        Supprime = "supprime", CommandeCreee = "commande_creee", Livre = "livre", Restaure = "restaure";
+}
+
+/// <param name="Type">Type de la pièce (<see cref="TypesPiece"/>).</param>
+/// <param name="CibleId">Projet pour un devis de projet ; devis de vente d'origine pour une commande (nul pour une commande créée sans devis).</param>
+/// <param name="RejetDOffice">Devis rejeté d'office par la validation d'un autre devis du même projet : il ne déclenche aucun avis.</param>
+public record EvenementPiece(string Source, string Type, Guid? CibleId, Guid PieceId, string Evenement, bool RejetDOffice = false);
+
+/// <summary>
+/// Avancement des affaires poussé par les modules qui portent les pièces (Devis, Négoce). Simple accélérateur (réserve L10) : la lecture par
+/// <see cref="IPiecesAffaire"/> reste la source de vérité, recalculée à l'ouverture d'une affaire et chaque nuit. Une panne n'interrompt jamais
+/// l'action de l'appelant : l'appel se fait après l'enregistrement, erreurs journalisées.
+/// </summary>
+public interface ISuiviAffaires
+{
+    Task PieceChangeeAsync(EvenementPiece evenement, CancellationToken ct = default);
 }

@@ -1,6 +1,6 @@
 # Règles métier de PROGIX
 
-**Dernière mise à jour** : 2026-10-28
+**Dernière mise à jour** : 2026-12-13 (section 15, activité commerciale)
 
 Sources : règles décidées (cadrage du 2026-10-22) et règles observées dans le code. Chaque règle indique où elle vit dans le code. Les écarts entre une règle décidée et le code sont listés dans [PROGRESS.md](PROGRESS.md), section « Écarts ».
 
@@ -332,3 +332,86 @@ Maquettes validées, puis développées en un seul lot : module `Progix.Modules.
 - [décidé 2026-11-23, code] **Suppression en ventes directes** (demande de Yassine) : un devis **non signé** se modifie (déjà le cas, tant qu'il est ouvert) et se **supprime** ; signé ou devenu commande, il ne s'annule qu'avec un motif. Une **commande de vente** se supprime tant qu'elle n'a **aucun bon de livraison ni facture** (annulés compris : c'est un document de trace) ; son devis d'origine redevient ouvert. Les numéros supprimés ne sont pas réattribués (le compteur ne recule pas). Suppression inscrite dans le journal du serveur. Droit : écriture sur « Devis de vente ».
 - [décidé 2026-11-23, code] **Onglet « Ventes directes » de la fiche projet** : en lecture seule, il liste les devis, commandes, bons de livraison, factures, avoirs et paiements des ventes directes rattachés au projet (`GET /api/projets/{id}/ventes-directes`). Chaque bloc n'apparaît qu'avec le droit de lecture du module concerné (devis et commandes : « Devis de vente » ; bons de livraison ; factures, avoirs et paiements : « Factures de vente ») ; l'onglet est proposé dès qu'un des trois est lisible. Les créations et actions restent dans le menu Ventes directes.
 - [décidé 2026-11-23, code] **Onglet Ventes directes de la fiche projet, suite** : il n'est proposé qu'aux fonctions qui ont au moins la lecture sur « Devis et commandes », « Bons de livraison » ou « Factures et avoirs » (les mêmes droits que le menu Ventes directes ; « Groupes de clients » n'y donne pas accès). Chaque ligne ouvre le même détail que dans le menu (devis, commande, bon de livraison, facture ; un avoir ou un paiement ouvre sa facture), avec les mêmes actions selon le droit d'écriture de la personne.
+
+## 15. Activité commerciale (décidée le 2026-12-13, intégration d'Accroch')
+
+Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 à D20 : DECISIONS.md, 2026-12-13. Module `Progix.Modules.Commercial`, schéma `commercial`. Ce qui est marqué [lot N] est décidé mais pas encore codé.
+
+**Principe**
+
+- [décidé 2026-12-13] Accroch' disparaît comme application : sa gestion de l'activité commerciale est redéveloppée dans PROGIX, dans l'identité de PROGIX. Commandes, livraisons, factures, paiements, impayés et recouvrement sont **lus** dans Devis, Facturation et Négoce par contrats ; seuls se saisissent les prospects, fiches commerciales, affaires, comptes rendus, prévisions de livraison, réclamations, demandes de plafond et ouvertures de compte, objectifs, CA prévu par région et CA historique.
+- [décidé D18] Les ventes entre BECOMAR et AFRICA PT (fiche « société du groupe ») sont exclues de toutes les vues commerciales : CA, carnet, balance, règlements, portefeuille.
+
+**Fonctions et droits** [code lot 0]
+
+- Cinq fonctions d'origine ajoutées avec la version 9 du catalogue : technico-commercial (limité à son portefeuille, qualité commercial, sans montants hors de ses chiffres), directeur commercial, manager commercial (qualité commercial), comptabilité client, secrétariat commercial. Qualité, logistique, direction des ressources et technicien d'étude sont tenus par le responsable qualité, le responsable logistique, le responsable administratif et les ingénieurs.
+- [décidé D6] L'agent commercial est remplacé par le technico-commercial : au passage en version 9, ses comptes changent de fonction et la fonction vidée est supprimée ; le bouton « Ajouter » des commerciaux d'un projet crée un technico-commercial. Le technico-commercial n'a que le menu commercial : les anciens agents commerciaux ne voient plus la liste des projets (à rétablir dans « Fonctions et droits » si voulu).
+- Une fonction d'origine réglée à la main reçoit, au passage en version 9, les fonctionnalités « Activité commerciale » à leur niveau d'origine, sans autre changement.
+- Les points d'accès `/api/commercial` posent leurs propres conditions (pas de règle par chemin) : le responsable désigné d'une réclamation et le technicien d'étude d'une affaire y accèdent sans droit commercial.
+- [décidé D20] Comptes et fonctions restent au directeur et au chef de projet ; le directeur commercial règle région, initiales et présence dans les statistiques de son équipe.
+
+**Périmètre et sociétés** [code lot 0, service `Perimetre`]
+
+- Technico-commercial : son portefeuille (fiches dont il est titulaire chez une société), ses affaires (commercial ou technicien d'étude), ses chiffres. Direction commerciale, manager, secrétariat et fonctions de consultation : tout.
+- Sans droit sur les affaires, on ne voit que celles dont on est le technicien d'étude, et l'on y coche l'étude et l'offre et écrit des comptes rendus [lot 6].
+- Réclamations : le technico-commercial voit celles de ses clients ou qu'il a enregistrées ; sans droit sur les réclamations, on voit celles dont on est responsable ou qu'on a enregistrées.
+- Affaires, réclamations, ouvertures de compte et demandes de plafond portent une société ; un compte limité ne voit que la sienne (404 sur une pièce de l'autre). La fiche commerciale est commune aux deux sociétés. Société par défaut d'une création : celle du compte, sinon BECOMAR.
+- [décidé D7] Comptes des technico-commerciaux limités à leur société sauf exception nommée.
+- Écart voulu avec BUSINESS_RULES 1 : la synthèse 360° d'un client reste complète pour un compte limité, alors que CA, carnet et créances commerciaux sont filtrés par sa société.
+
+**Coordonnées** [code lot 0, service `Masquage`]
+
+- Téléphones et courriels des clients, prospects, contacts, prescripteurs et décideurs masqués côté serveur sans le droit « Voir les téléphones et courriels » (directeur commercial, manager, secrétariat, comptabilité client, responsable administratif, chef de projet, administrateur ; élargissement par rapport à Accroch', où seuls la direction et le secrétariat voyaient). Une coordonnée vide se complète par qui ne la voit pas ; une existante ne se lit ni ne se remplace, y compris sur la fiche partenaire après rattachement.
+
+**Fiches commerciales et prospects** [lot 5]
+
+- Doublon de prospect refusé sur le nom normalisé, parmi les fiches et parmi les partenaires (contrôle des doublons de la fiche partenaire, pas une recherche de texte) : un partenaire existant se voit proposé au lieu d'une création.
+- Rattachement à un partenaire au premier des cas : création d'un projet ou d'un devis de vente depuis une affaire, demande d'ouverture de compte, demande explicite ; ICE ou CIN connu : bloquant, la fiche se rattache au partenaire trouvé ; même nom ou téléphone : avertissement. Prospect personne physique : nature « physique » avec CIN, sinon « autre ».
+- [décidé D3] Statut « client » à la fin de l'ouverture de compte, ou d'office dès la première facture ; l'ouverture ne bloque rien.
+- [décidé D13] Plafond, assurance crédit, code client (unique par société), conditions de paiement et commercial titulaire se tiennent par société ; l'historique du titulaire est gardé (attribution du CA).
+- Changement de statut prospect, création et clôture d'une réclamation : une note dans la chronologie de la fiche.
+- Import de prospects (fichier .xlsx ou .csv de 5 Mo au plus, colonnes d'Accroch') en aperçu puis confirmation ; export Excel de la liste filtrée réservé à la direction commerciale.
+
+**Affaires** [lot 6]
+
+- Pipeline : contact, en étude, devis remis, négociation, accrochée, concrétisée ; ratée à part avec motif obligatoire et concurrent. Dates fixées comme dans Accroch'. Numéro `AFF-00001-2026` par société et par an.
+- [décidé D4] Automatismes vers l'avant : devis lié envoyé (vente directe : devis signé) donne « devis remis » ; devis lié validé ou commande de vente créée donne « accrochée » ; [décidé D16] toutes les zones du devis validé ont leur bon, ou toutes les lignes de la commande sont livrées, donne « concrétisée ». En recul (devis validé rejeté, commande annulée ou supprimée), retour à « négociation » avec activité et avis ; jamais « ratée » d'office ; un devis rejeté d'office par la validation d'un autre ne déclenche rien. La lecture des pièces fait foi, recalculée à l'ouverture de l'affaire et chaque nuit.
+- Une pièce n'est liée qu'à une affaire, du même client et de la même société ; la recherche de projet d'un technico-commercial se limite au client et à la société de l'affaire. Après le lien, le projet fait foi pour ville, adresse, surface et intervenants.
+- [décidé D2] Lier un projet aligne son commercial sur celui de l'affaire.
+- [décidé D8] « Demander l'étude » avertit qui affecte les ingénieurs ; l'ingénieur crée projet et devis. Le technico-commercial voit numéro, état, montant et PDF du devis signé de ses affaires.
+- [décidé D12] Le maître d'ouvrage se choisit parmi tous les partenaires.
+
+**Carnet, CA, objectifs** [lots 9a et 10]
+
+- Carnet en HT : commandé des pièces liées (devis validés, commandes de vente) moins livré ; [décidé D16] une affaire accrochée sans pièce compte pour son CA estimé, marquée « estimé, à relier ». Visibilité = reliquat ÷ CA moyen des trois derniers mois complets.
+- [décidé D1] CA commercial HT net d'avoirs (net HT, acompte déduit), post-tension et ventes directes additionnées avec détail par activité, avoir à sa date ; libellé « CA commercial HT », distinct du « CA facturé TTC ». Décade : jours 1 à 10, 11 à 20, 21 à la fin.
+- [décidé D2] Attribution : commercial de l'affaire liée, sinon du projet, sinon titulaire du client à la date de facture, sinon « Non affecté » (la somme par commercial retombe sur le total).
+- Attendu à date = objectif annuel × part de l'année écoulée ; réalisation = CA depuis le 1er janvier ÷ attendu ; taux de conversion des affaires = accrochées ÷ clôturées (accrochées et ratées) dans l'année ; entonnoir et motifs de perte comme Accroch'.
+- [décidé D7] Objectif par commercial et par société. [décidé D9] CA d'avant PROGIX : import unique par client et par année, marqué « historique ».
+
+**Recouvrement** [lot 10]
+
+- [décidé D14] Balance du jour : âge depuis la date de facture, tranches d'Accroch' (moins de 20 j, 20 à 40, 40 à 60, 60 à 90, 90 à 120, 120 à 180, plus de 180), colonne « échu » ; un reste négatif vaut zéro ; « dont effets en portefeuille ». Photo hebdomadaire conservée pour comparer.
+- [décidé D15] « Dont impayés » compris dans les tranches, jamais ajouté au total ; total = tranches plus bons non facturés, comparé au plafond de la société. Un retour impayé est régularisé quand un nouveau règlement a soldé les factures concernées ; un commentaire de suivi est possible (directeur commercial, comptabilité client, responsable administratif).
+- [décidé D5] Plafond dépassé : alerte seulement.
+- Chèque ou effet retourné impayé aussi en vente directe [lot 3], mêmes règles qu'en post-tension (2026-12-02).
+
+**Réclamations** [lot 8]
+
+- Saisie par le secrétariat, les technico-commerciaux, le manager et le directeur commercial (Qualité et logistique consultent). Numéro `RCL-00001-2026` par société et par an (`REC` est pris par les reçus).
+- [décidé D17] Service choisi dans une liste réglable, chacun rattaché à des fonctions ; le responsable désigné en fait partie et traite sans autre droit.
+- [décidé D11] Échéance = enregistrement plus le délai (24 h, 48 h, plus de 48 h = 5 jours, réglables), recalculée au renvoi en traitement et à la réaffectation. Escalade par tâche de fond (toutes les 15 minutes) au directeur commercial et au responsable, une fois par échéance.
+- Traitement visé par le responsable (vérification prévue à 7 jours par défaut), vérification puis analyse par la Qualité (non efficace ou non effectué : commentaire obligatoire, retour en traitement, relance comptée ; action corrective : numéro de fiche progrès obligatoire), réaffectation par le directeur commercial tant qu'elle est en traitement.
+
+**Crédit client** [lot 7]
+
+- Ouverture de compte par société, demandée sur une fiche qui a au moins RC et IF : validation du manager commercial (ou du directeur commercial), revue de la direction des ressources (responsable administratif), saisie du code client par la comptabilité client ; refus avec motif à toute étape, demandeur averti ; refaite après un refus.
+- Demande de plafond par société, une à la fois : avis du directeur commercial (favorable, défavorable ou refus direct), puis décision de la direction générale (directeur), qui met à jour le plafond de la société. Une demande du directeur commercial porte son avis d'office.
+
+**Avis** [code lot 0, service `ServiceAvis`]
+
+- Avis stockés dans le module, lus par la cloche avec les avis d'étapes [lot 13]. Destinataires par personne ou par droit (« toutes les personnes qui ont le droit X ») ; un compte limité à une société n'est pas averti pour l'autre ; avis effacés au-delà de 6 mois (paramètre).
+- Événements et destinataires repris d'Accroch' (table en section 1.3 de la spécification) : réclamation créée (responsable), traitement visé (détenteurs du droit Qualité), renvoi en traitement (responsable), clôture (auteur et commercial du client), escalade (directeur commercial et responsable) ; ouverture demandée, étape suivante (détenteurs du droit de l'étape), refus et compte ouvert (demandeur et commercial) ; plafond demandé, avis, décision.
+- Chiffres du menu : validations à traiter selon les droits et réclamations hors délai du périmètre (`/api/commercial/a-traiter`).
+
+**Bascule** [décidé D19, lot 19] : arrêt d'Accroch' le jour de la mise en service du module, lecture seule un mois, puis retrait ; configuration de déploiement touchée seulement sur demande explicite.

@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Modules\Progix.Modules.Fichiers\Progix.Modules.Fichiers.csproj" />
     <ProjectReference Include="..\Modules\Progix.Modules.Facturation\Progix.Modules.Facturation.csproj" />
     <ProjectReference Include="..\Modules\Progix.Modules.Negoce\Progix.Modules.Negoce.csproj" />
+    <ProjectReference Include="..\Modules\Progix.Modules.Commercial\Progix.Modules.Commercial.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Progix.Modules.Identity.Domain;
 using Progix.SharedKernel;
@@ -37,6 +38,12 @@ public class UtilisateursLookup(UserManager<AppUser> users, HabilitationsService
 
     public async Task<IReadOnlyList<FonctionResume>> FonctionsAsync(CancellationToken ct = default) =>
         (await droits.FonctionsAsync(ct)).Values.OrderBy(f => f.Label).Select(f => new FonctionResume(f.Code, f.Label)).ToList();
+
+    public async Task<IReadOnlyDictionary<Guid, string?>> EntitesImposeesAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var liste = ids.Distinct().ToList();
+        return await users.Users.Where(u => liste.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Entite, ct);
+    }
 
     public async Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse)
     {

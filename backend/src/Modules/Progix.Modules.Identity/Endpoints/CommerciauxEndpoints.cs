@@ -14,7 +14,7 @@ public record CommercialInput(string? Prenom, string? Nom, string? Email);
 public record CommercialMajInput(string? Nom, bool Actif);
 
 /// <summary>
-/// Commerciaux proposés sur la fiche d'un projet : les utilisateurs de fonction « agent commercial ».
+/// Commerciaux proposés sur la fiche d'un projet : les utilisateurs de fonction « technico-commercial » (qui remplace l'agent commercial, décision D6 du 2026-12-13).
 /// Écrire demande le niveau « écriture » du module Commerciaux (contrôlé pour toute la route par les habilitations),
 /// sans ouvrir la gestion complète des utilisateurs. Un commercial ne se supprime pas : il se désactive, et les projets gardent son nom.
 /// </summary>
@@ -43,14 +43,14 @@ public static class CommerciauxEndpoints
             var u = new AppUser { UserName = login, Email = email, FullName = $"{prenom} {nom}", EmailConfirmed = true };
             var cree = await users.CreateAsync(u, MotDePasseInconnu());
             if (!cree.Succeeded) return Conflit("Création impossible : " + string.Join(" ", cree.Errors.Select(x => x.Description)));
-            await users.AddToRoleAsync(u, Roles.AgentCommercial);
+            await users.AddToRoleAsync(u, Roles.TechnicoCommercial);
             return Results.Ok(await Liste(users));
         });
 
         g.MapPut("/{id:guid}", async (Guid id, CommercialMajInput input, UserManager<AppUser> users) =>
         {
             var u = await users.FindByIdAsync(id.ToString());
-            if (u is null || !await users.IsInRoleAsync(u, Roles.AgentCommercial)) return Results.NotFound();
+            if (u is null || !await users.IsInRoleAsync(u, Roles.TechnicoCommercial)) return Results.NotFound();
             var nom = input.Nom?.Trim() ?? "";
             if (nom.Length < 2 || nom.Length > 100) return Conflit("Le nom compte entre 2 et 100 caractères.");
             u.FullName = nom;
@@ -62,7 +62,7 @@ public static class CommerciauxEndpoints
 
     private static async Task<object> Liste(UserManager<AppUser> users)
     {
-        var agents = await users.GetUsersInRoleAsync(Roles.AgentCommercial);
+        var agents = await users.GetUsersInRoleAsync(Roles.TechnicoCommercial);
         return new { commerciaux = agents.OrderByDescending(u => u.IsActive).ThenBy(u => u.FullName).Select(u => new { id = u.Id, nom = u.FullName, actif = u.IsActive }) };
     }
 

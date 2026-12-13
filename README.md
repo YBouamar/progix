@@ -38,7 +38,6 @@ Mot de passe commun : `Progix#2026`
 | Chef de projet | chef.projet |
 | Responsable administratif | responsable.administratif |
 | Administrateur | administrateur |
-| Agent commercial | agent.commercial |
 | Ingénieur en chef | ingenieur.chef |
 | Ingénieur | ingenieur |
 | Dessinateur en chef | dessinateur.chef |
@@ -54,6 +53,11 @@ Mot de passe commun : `Progix#2026`
 | Gestionnaire de stock | gestionnaire.stock |
 | Responsable achats | responsable.achats |
 | Responsable ventes directes | responsable.ventes.directes |
+| Technico-commercial | technico.commercial |
+| Directeur commercial | directeur.commercial |
+| Manager commercial | manager.commercial |
+| Comptabilité client | comptabilite.client |
+| Secrétariat commercial | secretariat.commercial |
 
 Comptes ajoutés par `scripts/donnees-demo.py` (voir plus bas), en plus de ceux créés par le serveur avec `Seed__DemoUsers` (un par fonction) :
 

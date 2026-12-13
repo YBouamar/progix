@@ -42,6 +42,8 @@ function ecrans(f: Record<string, number> = {}): Record<string, number> {
   const d = Object.fromEntries(Object.entries(ECRANS).map(([ecran, code]) => [ecran, Math.min(2, f[code] ?? 0)]));
   // Charge des ingénieurs : la consultation, et l'écriture pour qui affecte les ingénieurs.
   d.repartition_ingenieurs = (f.charge_ingenieurs ?? 0) > 0 ? ((f.etudes_affectation ?? 0) > 0 ? 2 : 1) : 0;
+  // Activité commerciale : chaque écran et chaque action du circuit porte le code de sa fonctionnalité (com_...).
+  for (const [code, n] of Object.entries(f)) if (code.startsWith("com_")) d[code] = Math.min(2, n);
   return d;
 }
 

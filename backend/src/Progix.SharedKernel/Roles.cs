@@ -23,8 +23,17 @@ public static class Roles
     public const string ResponsableQualite = "responsable_qualite";
     public const string Magasinier = "magasinier";
     public const string Technicien = "technicien";
+    // Activité commerciale (intégration d'Accroch', catalogue version 9).
+    public const string TechnicoCommercial = "technico_commercial";
+    public const string DirecteurCommercial = "directeur_commercial";
+    public const string ManagerCommercial = "manager_commercial";
+    public const string ComptabiliteClient = "comptabilite_client";
+    public const string SecretariatCommercial = "secretariat_commercial";
 
-    public sealed record Definition(string Code, string Label, bool VoitMontants);
+    /// <param name="Retiree">Fonction d'origine qui n'est plus proposée : elle n'est plus créée sur une base neuve et ses comptes passent
+    /// à une autre fonction (agent commercial remplacé par le technico-commercial, décision D6 du 2026-12-13). Elle reste connue
+    /// pour reprendre les bases qui la portent encore.</param>
+    public sealed record Definition(string Code, string Label, bool VoitMontants, bool Retiree = false);
 
     public static readonly IReadOnlyList<Definition> All =
     [
@@ -32,7 +41,7 @@ public static class Roles
         new(ChefProjet, "Chef de projet", true),
         new(ResponsableAdministratif, "Responsable administratif", true),
         new(Administrateur, "Administrateur", true),
-        new(AgentCommercial, "Agent commercial", false),
+        new(AgentCommercial, "Agent commercial", false, Retiree: true),
         new(IngenieurChef, "Ingénieur en chef", true),
         new(Ingenieur, "Ingénieur", true),
         new(DessinateurChef, "Dessinateur en chef", false),
@@ -48,7 +57,18 @@ public static class Roles
         new(ResponsableQualite, "Responsable qualité", false),
         new(Magasinier, "Magasinier", false),
         new(Technicien, "Technicien", false),
+        new(TechnicoCommercial, "Technico-commercial", false),
+        new(DirecteurCommercial, "Directeur commercial", true),
+        new(ManagerCommercial, "Manager commercial", true),
+        new(ComptabiliteClient, "Comptabilité client", true),
+        new(SecretariatCommercial, "Secrétariat commercial", false),
     ];
+
+    /// <summary>Fonctions d'origine créées sur une base neuve (les fonctions retirées en sont exclues).</summary>
+    public static IEnumerable<Definition> Proposees => All.Where(d => !d.Retiree);
+
+    /// <summary>Fonction qui reçoit les comptes d'une fonction retirée.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Remplacements = new Dictionary<string, string> { [AgentCommercial] = TechnicoCommercial };
 
     public static Definition? Find(string code) => All.FirstOrDefault(r => r.Code == code);
 }

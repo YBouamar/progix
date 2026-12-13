@@ -156,7 +156,7 @@ PARTENAIRES = [
 # Le serveur les crée avec Seed__DemoUsers=true (identifiant chef.projet, technicien...) ; sinon le script crée un compte nommé.
 FONCTIONS_ORIGINE = {
     "chef_projet": ("Nadia", "Kabbaj"), "responsable_administratif": ("Samira", "Tazi"), "administrateur": ("Tarik", "Lamrani"),
-    "agent_commercial": ("Rim", "Sqalli"), "ingenieur_chef": ("Omar", "Chraibi"), "ingenieur": ("Yasmine", "Cherkaoui"),
+    "technico_commercial": ("Rim", "Sqalli"), "ingenieur_chef": ("Omar", "Chraibi"), "ingenieur": ("Yasmine", "Cherkaoui"),
     "dessinateur_chef": ("Karim", "Idrissi"), "dessinateur": ("Anas", "Filali"), "responsable_logistique": ("Fouad", "Sbai"),
     "responsable_chantier": ("Driss", "Naciri"), "chef_chantier": ("Hamza", "Boukhari"), "chef_region": ("Adil", "Benjelloun"),
     "gestionnaire_stock": ("Laila", "Amrani"), "responsable_achats": ("Youssef", "Berrada"), "responsable_ventes_directes": ("Imane", "Ghazali"),
@@ -166,7 +166,7 @@ FONCTIONS_ORIGINE = {
 
 # Comptes nommés en plus des comptes par fonction : (prénom, nom, fonction, société ou None).
 COMPTES = [("Yasmine", "Cherkaoui", "ingenieur", None), ("Anas", "Filali", "dessinateur", None), ("Hamza", "Boukhari", "chef_chantier", None),
-           ("Rim", "Sqalli", "agent_commercial", None), ("Tarik", "Lamrani", "administrateur", None),
+           ("Rim", "Sqalli", "technico_commercial", None), ("Tarik", "Lamrani", "administrateur", None),
            ("Ayoub", "Mrani", "technicien", None), ("Soufiane", "Kabbaj", "technicien", None), ("Adil", "Benjelloun", "chef_region", None),
            ("Mounir", "Alaoui", "chef_chantier", None),
            # Compte limité à BECOMAR : il ne voit ni ne crée rien d'Africa PT.
@@ -351,7 +351,7 @@ class Demo:
     def projet(self, d):
         cp = self.de("chef.projet")
         # Le commercial se choisit sur le projet ; ses devis le reprennent.
-        commercial = self.users[["agent.commercial", "rim.sqalli"][PROJETS.index(d) % 2]]
+        commercial = self.users[["technico.commercial", "rim.sqalli"][PROJETS.index(d) % 2]]
         p = cp.post("/projets", {"libelle": d["libelle"], "clientId": self.clients[d["client"]], "entite": d["entite"], "typeConstruction": d["type"],
                                  "description": d["description"], "adresse": d["adresse"], "ville": d["ville"], "dateCreation": jour(d["age"]), "commercialId": commercial})
         d["id"] = p["id"]; d["code"] = p["code"]
@@ -710,7 +710,7 @@ class Demo:
                  ("clinique", "responsable.administratif", "Attestation d'exonération de TVA reçue et vérifiée."),
                  ("logis", "responsable.logistique", "Commande usine de la zone 2 en attente de validation depuis lundi."),
                  ("agdal", "chef.projet", "Relance du client pour l'acompte, sans réponse à ce jour."),
-                 ("riad", "agent.commercial", "Le client compare avec une solution en dalle pleine, décision attendue sous quinzaine.")]
+                 ("riad", "chef.projet", "Le client compare avec une solution en dalle pleine, décision attendue sous quinzaine.")]
         for cle, qui, texte in notes: self.de(qui).post(f"/projets/{P[cle]['id']}/remarques", {"texte": texte})
         self.dir.post(f"/projets/{P['agdal']['id']}/bloquer", {"motif": "Acompte impayé malgré deux relances"})
         dire("  remarques de suivi, et un projet bloqué pour impayé")
@@ -1147,7 +1147,7 @@ def services(demo):
         if trouver_projet(demo, sv["libelle"]):
             dire(f"  {sv['libelle']} : déjà présent"); continue
         p = cp.post("/projets", {"libelle": sv["libelle"], "clientId": demo.client(sv["client"]), "entite": "BBR", "typeConstruction": "immeuble", "activite": sv["activite"],
-                                 "description": sv["description"], "adresse": sv["adresse"], "ville": sv["ville"], "dateCreation": jour(25), "commercialId": demo.users.get("agent.commercial")})
+                                 "description": sv["description"], "adresse": sv["adresse"], "ville": sv["ville"], "dateCreation": jour(25), "commercialId": demo.users.get("technico.commercial")})
         for bloc, niveau, surface, detail, _ in sv["zones"]:
             cp.post(f"/projets/{p['id']}/dalles", {"bloc": bloc, "immeuble": None, "niveau": niveau, "detail": detail, "surface": surface})
         cp.post(f"/projets/{p['id']}/equipe", {"fonction": "ingenieur", "userId": demo.users[ing]})

@@ -127,7 +127,7 @@ Il s'agit du renforcement, de la réparation et de l'inspection.
 
 - [décidé 2026-12-12, code] Un compte peut être limité à une seule société (Paramétrage > Utilisateurs) : voir BUSINESS_RULES, « Compte limité à une société ».
 - [décidé 2026-12-12, code] Les tableaux de bord (accueil, direction), les statistiques des paiements et les listes des projets et des devis se filtrent par société et par activité.
-- [décidé 2026-12-12] L'application Accroch' ne lit pas PROGIX pour l'instant.
+- [décidé 2026-12-12, remplacé le 2026-12-13] ~~L'application Accroch' ne lit pas PROGIX pour l'instant.~~ Accroch' devient le module Commercial de PROGIX (`docs/PROPOSITION_COMMERCIAL.md`).
 
 ## 5. Ordre proposé
 

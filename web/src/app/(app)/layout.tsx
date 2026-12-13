@@ -69,7 +69,9 @@ function Cadre({ children }: { children: React.ReactNode }) {
     Promise.all([
       api<Record<string, number>>("/a-traiter").catch(() => ({} as Record<string, number>)),
       voitDevis ? api<{ nb: number }>("/devis/a-traiter").then((r) => ({ devis: r.nb })).catch(() => ({})) : Promise.resolve({}),
-    ]).then(([a, b]) => { if (actuel) setATraiter({ ...a, ...b }); });
+      // Activité commerciale : validations à traiter et réclamations hors délai (clés des entrées du menu).
+      api<Record<string, number>>("/commercial/a-traiter").catch(() => ({} as Record<string, number>)),
+    ]).then(([a, b, c]) => { if (actuel) setATraiter({ ...a, ...b, ...c }); });
     return () => { actuel = false; };
   }, [pathname, connecte, voitDevis, relecture]);
 

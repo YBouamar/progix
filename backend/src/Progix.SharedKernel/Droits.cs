@@ -20,8 +20,10 @@ public static class Droits
     /// 6 : activités hors post-tension et leurs étapes (lot 4 BECOMAR).
     /// 7 : fonction Technicien (services, lot 5 BECOMAR).
     /// 8 : page Interventions ouverte au responsable des chantiers (décidé le 2026-12-13).
+    /// 9 : activité commerciale (intégration d'Accroch', décidée le 2026-12-13) et ses cinq fonctions d'origine ;
+    ///     l'agent commercial est remplacé par le technico-commercial (décision D6).
     /// </summary>
-    public const int VersionCatalogue = 8;
+    public const int VersionCatalogue = 9;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -47,6 +49,7 @@ public static class Droits
     public const string GroupeAdministration = "Administration";
     public const string GroupeNegoce = "Ventes directes, achats et stock";
     public const string GroupeProduction = "Production de l'usine";
+    public const string GroupeActiviteCommerciale = "Activité commerciale";
 
     /// <param name="Action">Action ponctuelle : autorisée ou non, sans niveaux.</param>
     /// <param name="Maximum">Niveau le plus haut qui a un sens (consultation seule, jusqu'à la modification, ou jusqu'à la suppression).</param>
@@ -81,7 +84,8 @@ public static class Droits
         IC = Roles.IngenieurChef, ING = Roles.Ingenieur, DC = Roles.DessinateurChef, DES = Roles.Dessinateur, RL = Roles.ResponsableLogistique,
         RC = Roles.ResponsableChantier, CC = Roles.ChefChantier, CR = Roles.ChefRegion, GS = Roles.GestionnaireStock,
         RACH = Roles.ResponsableAchats, RVD = Roles.ResponsableVentesDirectes,
-        RPROD = Roles.ResponsableProduction, RQ = Roles.ResponsableQualite, MAG = Roles.Magasinier, TECH = Roles.Technicien;
+        RPROD = Roles.ResponsableProduction, RQ = Roles.ResponsableQualite, MAG = Roles.Magasinier, TECH = Roles.Technicien,
+        TCO = Roles.TechnicoCommercial, DCOM = Roles.DirecteurCommercial, MCOM = Roles.ManagerCommercial, CCLI = Roles.ComptabiliteClient, SEC = Roles.SecretariatCommercial;
 
     // Codes des fonctionnalités, utilisés par les contrôles.
     public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
@@ -109,9 +113,24 @@ public static class Droits
         NegocePaiementsFournisseurs = "negoce_paiements_fournisseurs", NegoceAnnulationAchats = "negoce_annulation_achats", NegoceStock = "negoce_stock";
     public const string ProductionDeclarations = "production_declarations", ProductionAnnulation = "production_annulation", ProductionLignes = "production_lignes",
         ProductionEssais = "production_essais", ProductionTypesEssais = "production_types_essais";
+    // Activité commerciale (version 9) : préfixe « com_ ».
+    public const string ComTableau = "com_tableau", ComProspects = "com_prospects", ComImportProspects = "com_import_prospects", ComExportProspects = "com_export_prospects",
+        ComTiers = "com_tiers", ComCoordonnees = "com_coordonnees", ComPortefeuille = "com_portefeuille", ComAffaires = "com_affaires", ComCarnet = "com_carnet",
+        ComObjectifs = "com_objectifs", ComCa = "com_ca", ComRecouvrement = "com_recouvrement", ComImpayesSuivi = "com_impayes_suivi",
+        ComReclamations = "com_reclamations", ComReclamationsQualite = "com_reclamations_qualite", ComReclamationsReaffectation = "com_reclamations_reaffectation",
+        ComOuvertureValidation = "com_ouverture_validation", ComOuvertureRevue = "com_ouverture_revue", ComOuvertureSaisie = "com_ouverture_saisie",
+        ComPlafondAvis = "com_plafond_avis", ComPlafondDecision = "com_plafond_decision", ComRapport = "com_rapport", ComParametres = "com_parametres";
 
     /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
-    public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int> { [RACH] = 3, [RVD] = 3, [RPROD] = 4, [RQ] = 4, [MAG] = 4, [TECH] = 7 };
+    public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int>
+        { [RACH] = 3, [RVD] = 3, [RPROD] = 4, [RQ] = 4, [MAG] = 4, [TECH] = 7, [TCO] = 9, [DCOM] = 9, [MCOM] = 9, [CCLI] = 9, [SEC] = 9 };
+
+    /// <summary>
+    /// Groupes de fonctionnalités apportés par une version du catalogue, complétés aussi chez les fonctions d'origine réglées à la main
+    /// (réserve 6.1 de la revue du 2026-12-13) : sans ce complément, la revue des ouvertures, la vérification Qualité et le carnet
+    /// resteraient muets chez une fonction déjà réglée. Seules les fonctionnalités du groupe sont ajoutées, au niveau d'origine ; le reste du réglage ne bouge pas.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, string> GroupesCompletes = new Dictionary<int, string> { [9] = GroupeActiviteCommerciale };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -153,9 +172,9 @@ public static class Droits
         N(Niveaux, "Niveaux des dalles", GroupeProjets, Suppression, Habilitations.Niveaux, S(CP, IC, ING)),
         N(Commerciaux, "Commerciaux proposés", GroupeProjets, Suppression, Habilitations.Commerciaux, S(CP, ADM, IC, ING)),
 
-        A(Montants, "Voir les montants", GroupeCommercial, Habilitations.Devis, CP, RA, ADM, IC, ING),
-        N(Clients, "Clients et partenaires (et leur import)", GroupeCommercial, Suppression, Habilitations.Clients, S(CP, RA, ADM, IC, ING)),
-        N(Devis, "Devis", GroupeCommercial, Suppression, Habilitations.Devis, S(CP, RA, IC, ING), C(ADM)),
+        A(Montants, "Voir les montants", GroupeCommercial, Habilitations.Devis, CP, RA, ADM, IC, ING, DCOM, MCOM, CCLI),
+        N(Clients, "Clients et partenaires (et leur import)", GroupeCommercial, Suppression, Habilitations.Clients, S(CP, RA, ADM, IC, ING), M(DCOM), C(MCOM, CCLI, SEC)),
+        N(Devis, "Devis", GroupeCommercial, Suppression, Habilitations.Devis, S(CP, RA, IC, ING), C(ADM, DCOM, MCOM)),
         A(DevisRelecture, "Relecture interne d'un devis", GroupeCommercial, Habilitations.Devis, CP),
         A(DevisValidation, "Valider un devis (accord du client) et le signer", GroupeCommercial, Habilitations.Devis, CP, RA),
         A(DevisRejet, "Rejeter un devis", GroupeCommercial, Habilitations.Devis, CP, RA),
@@ -170,10 +189,10 @@ public static class Droits
         N(Courriers, "Courriers", GroupeFinances, Modification, Habilitations.Courriers, M(CP, RA, ADM, IC, ING)),
         A(CourriersAnnulation, "Annuler un courrier", GroupeFinances, Habilitations.Courriers, CP, RA),
         A(Attestations, "Établir les attestations", GroupeFinances, Habilitations.Courriers, CP, RA),
-        N(Livraisons, "Bons de livraison", GroupeFinances, Modification, Habilitations.Livraisons, M(CP, RA, ADM)),
-        N(Factures, "Factures et avoirs", GroupeFinances, Modification, Habilitations.Facturation, M(CP, RA, ADM)),
+        N(Livraisons, "Bons de livraison", GroupeFinances, Modification, Habilitations.Livraisons, M(CP, RA, ADM), C(DCOM)),
+        N(Factures, "Factures et avoirs", GroupeFinances, Modification, Habilitations.Facturation, M(CP, RA, ADM), C(DCOM, CCLI)),
         A(AvoirsAnnulation, "Annuler un avoir", GroupeFinances, Habilitations.Facturation, CP, RA),
-        N(Paiements, "Paiements et encaissements", GroupeFinances, Modification, Habilitations.Paiements, M(CP, RA, ADM), C(IC, ING)),
+        N(Paiements, "Paiements et encaissements", GroupeFinances, Modification, Habilitations.Paiements, M(CP, RA, ADM, CCLI), C(IC, ING, DCOM)),
         A(EncaissementsAnnulation, "Annuler un paiement ou un encaissement", GroupeFinances, Habilitations.Paiements, CP, RA),
         // Dépenses de dalle : la liste n'était ouverte qu'à ceux qui saisissent ou voient la facturation.
         N(Depenses, "Dépenses de dalle", GroupeFinances, Modification, Habilitations.Depenses, M(CP, RA, ADM, RC, CC, CR)),
@@ -223,10 +242,10 @@ public static class Droits
         N(NegoceArticles, "Articles, catégories et unités", GroupeNegoce, Modification, "", M(RACH, RVD, CP, RA, ADM), C(GS, MAG, RPROD, RQ)),
         N(NegocePrixAchat, "Prix d'achat et coût moyen", GroupeNegoce, Suppression, "", S(RACH), C(RA, CP)),
         N(NegoceGroupes, "Groupes de clients et prix de vente", GroupeNegoce, Suppression, "", S(RVD, CP, RA, ADM)),
-        N(NegoceDevis, "Devis et commandes de vente", GroupeNegoce, Suppression, "", S(RVD, CP, RA, ADM), C(GS, MAG)),
+        N(NegoceDevis, "Devis et commandes de vente", GroupeNegoce, Suppression, "", S(RVD, CP, RA, ADM), C(GS, MAG, DCOM, MCOM)),
         N(NegoceLivraisons, "Bons de livraison de vente directe", GroupeNegoce, Modification, "", M(RVD, GS, MAG, CP, RA, ADM)),
-        N(NegoceFactures, "Factures, avoirs et encaissements de vente directe", GroupeNegoce, Modification, "", M(RVD, CP, RA, ADM)),
-        A(NegoceAnnulationVentes, "Annuler un document de vente directe", GroupeNegoce, "", RVD, GS, MAG, CP, RA, ADM),
+        N(NegoceFactures, "Factures, avoirs et encaissements de vente directe", GroupeNegoce, Modification, "", M(RVD, CP, RA, ADM, CCLI), C(DCOM)),
+        A(NegoceAnnulationVentes, "Annuler un document de vente directe", GroupeNegoce, "", RVD, GS, MAG, CP, RA, ADM, CCLI),
         N(NegoceFournisseurs, "Fournisseurs", GroupeNegoce, Modification, "", M(RACH, CP), C(GS, MAG, RA)),
         N(NegoceAchats, "Commandes d'achat", GroupeNegoce, Modification, "", M(RACH, CP), C(GS, MAG, RA)),
         N(NegoceReceptions, "Réceptions d'achat", GroupeNegoce, Modification, "", M(RACH, GS, MAG, CP)),
@@ -241,7 +260,36 @@ public static class Droits
         // Essais du laboratoire : saisis par le responsable qualité ; la suppression permet d'annuler un essai.
         N(ProductionEssais, "Essais du laboratoire sur les lots", GroupeProduction, Suppression, "", S(RQ, CP), C(RPROD, MAG, GS, RA, ADM)),
         N(ProductionTypesEssais, "Types d'essais du laboratoire", GroupeProduction, Suppression, "", S(RQ, CP)),
+
+        // Activité commerciale (version 9, docs/PROPOSITION_COMMERCIAL.md, section 4). Les points d'accès du module se protègent eux-mêmes
+        // (« Exige ») : le responsable désigné d'une réclamation et le technicien d'étude d'une affaire y accèdent sans ces droits.
+        N(ComTableau, "Tableau de bord commercial", GroupeActiviteCommerciale, Consultation, "", C(TCO, DCOM, MCOM, SEC, RA, CP, ADM)),
+        N(ComProspects, "Prospects : création et qualification", GroupeActiviteCommerciale, Suppression, "", S(DCOM, MCOM), M(TCO, SEC), C(CP, ADM)),
+        A(ComImportProspects, "Importer des prospects", GroupeActiviteCommerciale, "", TCO, DCOM, MCOM, SEC),
+        A(ComExportProspects, "Exporter la liste des prospects", GroupeActiviteCommerciale, "", DCOM, MCOM),
+        N(ComTiers, "Fiches commerciales des clients (conditions, chronologie, demandes)", GroupeActiviteCommerciale, Modification, "", M(TCO, DCOM, MCOM, SEC), C(CCLI, RA, CP, ADM)),
+        A(ComCoordonnees, "Voir les téléphones et courriels des clients, prescripteurs et décideurs", GroupeActiviteCommerciale, "", DCOM, MCOM, SEC, CCLI, RA, CP, ADM),
+        A(ComPortefeuille, "Affecter les clients et les affaires aux commerciaux", GroupeActiviteCommerciale, "", DCOM, MCOM),
+        N(ComAffaires, "Affaires : pipeline, étude, comptes rendus", GroupeActiviteCommerciale, Suppression, "", S(DCOM, MCOM), M(TCO), C(SEC, CP, ADM)),
+        N(ComCarnet, "Carnet de commandes et prévisions de livraison", GroupeActiviteCommerciale, Modification, "", M(TCO, DCOM, MCOM, RL), C(RA, CP, ADM)),
+        N(ComObjectifs, "Objectifs des commerciaux", GroupeActiviteCommerciale, Modification, "", M(DCOM), C(TCO, MCOM, CP)),
+        N(ComCa, "Chiffre d'affaires commercial réalisé et prévu", GroupeActiviteCommerciale, Modification, "", M(DCOM), C(TCO, MCOM, CCLI, RA, CP, ADM)),
+        N(ComRecouvrement, "Recouvrement : balance âgée, impayés, règlements", GroupeActiviteCommerciale, Consultation, "", C(TCO, DCOM, MCOM, CCLI, RA, CP, ADM)),
+        A(ComImpayesSuivi, "Commenter le suivi d'un impayé", GroupeActiviteCommerciale, "", DCOM, CCLI, RA),
+        N(ComReclamations, "Réclamations : saisie et suivi", GroupeActiviteCommerciale, Modification, "", M(TCO, DCOM, MCOM, SEC), C(RQ, RL, CP)),
+        A(ComReclamationsQualite, "Vérifier et analyser une réclamation (Qualité)", GroupeActiviteCommerciale, "", RQ),
+        A(ComReclamationsReaffectation, "Réaffecter une réclamation", GroupeActiviteCommerciale, "", DCOM),
+        A(ComOuvertureValidation, "Ouverture de compte : validation commerciale", GroupeActiviteCommerciale, "", DCOM, MCOM),
+        A(ComOuvertureRevue, "Ouverture de compte : revue des ressources", GroupeActiviteCommerciale, "", RA),
+        A(ComOuvertureSaisie, "Ouverture de compte : saisie du code client", GroupeActiviteCommerciale, "", CCLI),
+        A(ComPlafondAvis, "Plafond de crédit : avis", GroupeActiviteCommerciale, "", DCOM),
+        A(ComPlafondDecision, "Plafond de crédit : décision", GroupeActiviteCommerciale, ""),
+        A(ComRapport, "Rapport hebdomadaire de la direction commerciale", GroupeActiviteCommerciale, "", DCOM, MCOM, CP),
+        N(ComParametres, "Paramètres commerciaux (régions, équipe, listes, délais)", GroupeActiviteCommerciale, Modification, "", M(DCOM, CP)),
     ];
+
+    /// <summary>Codes des fonctionnalités de l'activité commerciale.</summary>
+    public static IEnumerable<string> CodesCommerciaux => Catalogue.Where(f => f.Groupe == GroupeActiviteCommerciale).Select(f => f.Code);
 
     public static Fonctionnalite? Trouver(string code) => Catalogue.FirstOrDefault(f => f.Code == code);
 
@@ -256,18 +304,19 @@ public static class Droits
         new(QualiteChefChantier, "Proposé comme chef de chantier", [CC]),
         new(QualiteChefRegion, "Proposé comme chef de région", [CR]),
         new(QualiteResponsableChantier, "Proposé comme responsable des chantiers", [RC]),
-        new(QualiteCommercial, "Proposé comme commercial", [COM]),
+        new(QualiteCommercial, "Proposé comme commercial", [COM, TCO, DCOM, MCOM]),
         new(QualiteTechnicien, "Proposé comme technicien (services)", [TECH]),
     ];
 
     /// <summary>Fonctions d'origine limitées à leurs affectations (projets, dalles ou devis qui leur sont affectés).</summary>
-    public static readonly IReadOnlyList<string> PerimetreOrigine = [ING, DES, CC, CR, COM, TECH];
+    public static readonly IReadOnlyList<string> PerimetreOrigine = [ING, DES, CC, CR, COM, TECH, TCO];
 
     /// <summary>Page d'arrivée des fonctions d'origine ; les autres arrivent sur l'accueil.</summary>
     public static readonly IReadOnlyDictionary<string, string> PagesOrigine = new Dictionary<string, string>
     {
         [RC] = "/chantier", [CC] = "/chantier", [CR] = "/chantier", [IC] = "/etudes", [ING] = "/etudes",
         [DC] = "/execution", [DES] = "/execution", [RL] = "/logistique", [GS] = "/logistique", [TECH] = "/interventions",
+        [TCO] = "/commercial", [DCOM] = "/commercial", [MCOM] = "/commercial", [CCLI] = "/commercial/recouvrement", [SEC] = "/commercial/reclamations",
     };
 
     /// <summary>Droits d'une fonction.</summary>

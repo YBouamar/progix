@@ -21,3 +21,6 @@ id_*
 
 # Fichiers de construction
 *.tsbuildinfo
+
+# Cache Python
+__pycache__/

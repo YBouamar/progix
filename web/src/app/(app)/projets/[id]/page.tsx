@@ -116,7 +116,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             realisees: r.zones.filter((z) => !z.courante).length, etapes: r.zones.reduce((s, z) => s + z.faites, 0),
             coulees: r.zones.filter((z) => z.faites > 0).length, total: r.zones.reduce((s, z) => s + z.total, 0),
           })).catch(() => setAvancement(null));
-    }).catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Projet introuvable." : "Chargement impossible."));
+    }).catch((e) => setErreur(e instanceof ApiError ? (e.status === 404 ? "Projet introuvable." : e.message) : "Chargement impossible."));
   }, [id]);
 
   useEffect(() => { charger(); api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, [charger]);

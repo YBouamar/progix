@@ -43,7 +43,7 @@ public static class RepartitionEndpoints
         g.MapGet("/ingenieurs", async (ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             if (!user.Peut(Droits.ChargeIngenieurs)) return Results.Forbid();
-            var projets = await db.Projets.AsNoTracking().Where(p => !p.Supprime && p.Statut != StatutsProjet.Termine).OrderByDescending(p => p.DateCreation).ToListAsync();
+            var projets = await db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Statut != StatutsProjet.Termine).OrderByDescending(p => p.DateCreation).ToListAsync();
             var ids = projets.Select(p => p.Id).ToList();
             var affectations = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync();
             var dalles = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => new { d.ProjetId, d.EtapesFaites }).ToListAsync();

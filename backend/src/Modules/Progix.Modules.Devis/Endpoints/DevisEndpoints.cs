@@ -100,31 +100,35 @@ public static class DevisEndpoints
             });
         });
 
-        // Valeurs proposées par les filtres de la liste : commerciaux et projets qui ont au moins un devis.
-        g.MapGet("/filtres", async (DevisDbContext db, IProjetsLookup projets) =>
+        // Valeurs proposées par les filtres de la liste : commerciaux et projets qui ont au moins un devis,
+        // de la seule société imposée à une personne d'une seule société (ou de la société demandée).
+        g.MapGet("/filtres", async (DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user, string? entite) =>
         {
-            var commerciaux = await db.Devis.AsNoTracking().Where(d => d.CommercialId != null).Select(d => new { d.CommercialId, d.CommercialNom }).Distinct().ToListAsync();
-            var infos = await projets.ProjetsAsync(await db.Devis.AsNoTracking().Select(d => d.ProjetId).Distinct().ToListAsync());
+            var societe = user.FiltreEntite(entite);
+            var devis = db.Devis.AsNoTracking().Where(d => string.IsNullOrEmpty(societe) || d.Entite == societe);
+            var commerciaux = await devis.Where(d => d.CommercialId != null).Select(d => new { d.CommercialId, d.CommercialNom }).Distinct().ToListAsync();
+            var infos = await projets.ProjetsAsync(await devis.Select(d => d.ProjetId).Distinct().ToListAsync());
             return Results.Ok(new
             {
                 commerciaux = commerciaux.GroupBy(c => c.CommercialId).Select(c => new { id = c.Key, nom = c.First().CommercialNom ?? "" }).OrderBy(c => c.nom),
-                projets = infos.Values.OrderBy(p => p.Code).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle }),
+                projets = infos.Values.Where(p => string.IsNullOrEmpty(societe) || p.Entite == societe).OrderBy(p => p.Code).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle }),
             });
         });
 
         // Devis à traiter, pour le chiffre du menu. Un ingénieur compte ses brouillons ; les autres fonctions, tous les brouillons et les devis à créer.
-        g.MapGet("/a-traiter", async (DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
+        g.MapGet("/a-traiter", async (DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user, string? entite) =>
         {
-            var brouillons = db.Devis.AsNoTracking().Where(d => d.Etat == EtatsDevis.Brouillon);
+            var societe = user.FiltreEntite(entite);
+            var brouillons = db.Devis.AsNoTracking().Where(d => d.Etat == EtatsDevis.Brouillon && (string.IsNullOrEmpty(societe) || d.Entite == societe));
             var moi = user.UserId();
             if (user.SeulementAffectations()) return Results.Ok(new { nb = await brouillons.CountAsync(d => d.IngenieurId == moi) });
-            return Results.Ok(new { nb = await brouillons.CountAsync() + (await ACreer(db, projets)).Count });
+            return Results.Ok(new { nb = await brouillons.CountAsync() + (await ACreer(db, projets, societe)).Count });
         });
 
-        // Devis à créer : les projets non supprimés qui n'ont encore aucun devis, filtrés comme la liste (texte, projet, commercial).
-        g.MapGet("/a-creer", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user, string? q, Guid? projetId, Guid? commercial) =>
+        // Devis à créer : les projets non supprimés qui n'ont encore aucun devis, filtrés comme la liste (texte, projet, commercial, société).
+        g.MapGet("/a-creer", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user, string? q, Guid? projetId, Guid? commercial, string? entite) =>
         {
-            var liste = (await ACreer(db, projets)).Where(p => (projetId is null || p.Id == projetId) && (commercial is null || p.CommercialId == commercial)).ToList();
+            var liste = (await ACreer(db, projets, user.FiltreEntite(entite))).Where(p => (projetId is null || p.Id == projetId) && (commercial is null || p.CommercialId == commercial)).ToList();
             var noms = await partenaires.NomsAsync(liste.Select(p => p.ClientId).Distinct());
             var texte = q?.Trim();
             return Results.Ok(new
@@ -447,8 +451,10 @@ public static class DevisEndpoints
             : new { titre = "Fichiers ADAPT à déposer", detail = (string?)"Ou saisie à la main", etape = 1 };
     }
 
-    private static async Task<IReadOnlyList<ProjetSansDevis>> ACreer(DevisDbContext db, IProjetsLookup projets) =>
-        await projets.SansDevisAsync(await db.Devis.AsNoTracking().Select(d => d.ProjetId).Distinct().ToListAsync());
+    /// <summary>Projets sans devis, limités à une société quand elle est donnée (imposée au compte ou choisie).</summary>
+    private static async Task<IReadOnlyList<ProjetSansDevis>> ACreer(DevisDbContext db, IProjetsLookup projets, string? entite) =>
+        (await projets.SansDevisAsync(await db.Devis.AsNoTracking().Select(d => d.ProjetId).Distinct().ToListAsync()))
+            .Where(p => string.IsNullOrEmpty(entite) || p.Entite == entite).ToList();
 
     internal static bool PeutParametrer(ClaimsPrincipal u) => u.Peut(Droits.DevisParametres, Droits.Modification);
     private static object ParametresDto(ParametresDevis p, ClaimsPrincipal user) => new
@@ -511,7 +517,7 @@ public static class DevisEndpoints
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {
                 id = l.Id, dalleId = l.DalleId, reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface,
-                ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, ratioPassifMoyen = l.RatioPassifMoyen, etageCommun = l.EtageCommun, prixM2 = l.PrixM2, montantHT = l.MontantHT, unite = l.Unite, quantite = l.Quantite,
+                ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, ratioPassifMoyen = l.RatioPassifMoyen, etageCommun = l.EtageCommun, prixM2 = l.PrixM2, montantHT = l.MontantHT, unite = l.Unite, quantite = l.Base,
                 systemes = l.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                 adapt = p?.Dalles.FirstOrDefault(x => x.Id == l.DalleId)?.Adapt is not null,
             }),

@@ -27,6 +27,9 @@ public static class CommandeEndpoints
         accessoires = (await db.Accessoires.AsNoTracking().OrderBy(a => a.Ordre).ToListAsync()).Select(a => new { id = a.Id, libelle = a.Libelle, unite = a.Unite, actif = a.Actif }),
     };
 
+    /// <summary>Code de la logistique de l'article de stock d'un accessoire (voir <see cref="Infrastructure.AccessoiresCommande"/>).</summary>
+    private static string CodeStock(Guid id) => $"accessoire:{id:N}";
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var param = app.MapGroup("/api/parametres/accessoires").WithTags("Paramétrage").RequireAuthorization();
@@ -38,11 +41,17 @@ public static class CommandeEndpoints
             if (liste.GroupBy(a => a.Libelle!.Trim().ToUpperInvariant()).Any(x => x.Count() > 1)) return ProjetsEndpoints.Conflit("Un accessoire figure deux fois dans la liste.");
             var existants = await db.Accessoires.ToListAsync();
             // Un accessoire retiré de la liste est supprimé ; les commandes déjà saisies gardent son libellé.
-            db.Accessoires.RemoveRange(existants.Where(e => liste.All(a => a.Id != e.Id)));
+            var retires = existants.Where(e => liste.All(a => a.Id != e.Id)).ToList();
+            db.Accessoires.RemoveRange(retires);
+            // Articles de stock à suivre : désactivés avec l'accessoire retiré ou désactivé, réactivés avec lui (AN-08).
+            var desactives = retires.Where(e => e.Actif).Select(e => CodeStock(e.Id)).ToList();
+            var reactives = new List<string>();
             for (var i = 0; i < liste.Count; i++)
             {
                 var a = existants.FirstOrDefault(e => e.Id == liste[i].Id);
                 if (a is null) db.Accessoires.Add(a = new Accessoire());
+                else if (a.Actif && !liste[i].Actif) desactives.Add(CodeStock(a.Id));
+                else if (!a.Actif && liste[i].Actif) reactives.Add(CodeStock(a.Id));
                 a.Libelle = liste[i].Libelle!.Trim();
                 a.Unite = string.IsNullOrWhiteSpace(liste[i].Unite) ? null : liste[i].Unite!.Trim();
                 a.Actif = liste[i].Actif;
@@ -51,6 +60,7 @@ public static class CommandeEndpoints
             await db.SaveChangesAsync();
             // Chaque accessoire a son article au catalogue du stock unique, pour pouvoir l'approvisionner.
             await stock.DeclarerAsync(await accessoires.AccessoiresAsync());
+            await stock.AccorderAccessoiresAsync(desactives, reactives);
             return Results.Ok(await Parametres(db, user));
         });
 

@@ -209,6 +209,22 @@ public static class CatalogueEndpoints
         voitCouts ? stocks.Sum(s => s.Valeur) : null, a.KgParMetre, a.Actif, stocks.Sum(s => s.Quantite), a.Actif && stocks.Any(s => s.SousSeuil),
         stocks.Select(s => new StockVue(s.Entite, s.PrixVente, s.Quantite, s.SeuilAlerte, voitCouts ? s.CoutMoyen : null, voitCouts ? s.Valeur : null, a.Actif && s.SousSeuil)).ToList());
 
+    internal const string RefusPrixVente =
+        "Votre fonction ne permet pas de fixer les prix de vente (droit « Groupes de clients et prix de vente ») : laissez-les vides.";
+
+    /// <summary>Vrai si la saisie change un prix de vente de l'article chez une entité (prix commun ou prix propre à l'entité).</summary>
+    private static async Task<bool> PrixVenteChangeAsync(Article a, ArticleInput input, NegoceDbContext db, bool creation)
+    {
+        foreach (var entite in GestionStock.Entites)
+        {
+            var demande = input.Entites?.FirstOrDefault(e => e.Entite == entite)?.PrixVente ?? input.PrixVente;
+            if (demande is null) continue;
+            var actuel = creation ? 0m : (await GestionStock.PrixVenteAsync(db, [a.Id], entite)).GetValueOrDefault(a.Id);
+            if (demande.Value != actuel) return true;
+        }
+        return false;
+    }
+
     /// <summary>Reporte la saisie sur l'article. Le prix de vente et le coût moyen ne se modifient qu'avec le droit de leur module.</summary>
     private static async Task<IResult?> Appliquer(Article a, ArticleInput input, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user, bool creation)
     {
@@ -232,6 +248,11 @@ public static class CatalogueEndpoints
             if (e.SeuilAlerte is < 0) return Invalide("seuilAlerte", "Le seuil ne peut pas être négatif.");
             if (e.CoutMoyen is < 0) return Invalide("coutMoyen", "Le coût moyen ne peut pas être négatif.");
         }
+
+        // Prix de vente envoyés sans le droit « Groupes de clients et prix de vente » : refus explicite plutôt qu'un prix ignoré en silence.
+        // Un prix égal au prix déjà en place (0 à la création, « à fixer ») n'est pas un changement et passe.
+        if (!await droits.ModifiePrixVenteAsync(user) && await PrixVenteChangeAsync(a, input, db, creation))
+            return Results.Json(new { message = RefusPrixVente }, statusCode: StatusCodes.Status403Forbidden);
 
         a.Code = code; a.Designation = designation; a.CategorieId = input.CategorieId; a.UniteId = input.UniteId; a.Origine = origine;
         if (creation || input.KgParMetre is not null) a.KgParMetre = input.KgParMetre;

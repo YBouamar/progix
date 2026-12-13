@@ -29,7 +29,7 @@ const ECRANS: Record<string, string> = {
   tresorerie: "tresorerie", etude: "etudes", execution: "execution", chantier: "chantier", logistique: "logistique",
   performance_dessinateurs: "performance_dessinateurs", performance_ingenieurs: "performance_ingenieurs", niveaux: "niveaux", parametrage: "parametrage",
   dalles: "dalles", contrats: "contrats", courriers: "courriers", paiements: "paiements", depenses: "depenses", types_construction: "types_construction",
-  forfaits: "forfaits", commerciaux: "commerciaux",
+  forfaits: "forfaits", commerciaux: "commerciaux", interventions: "interventions",
   // Ventes directes, achats et stock : chaque écran porte le nom de sa fonctionnalité.
   ...Object.fromEntries(["articles", "prix_achat", "groupes", "devis", "livraisons", "factures", "fournisseurs", "achats", "receptions", "paiements_fournisseurs", "stock"]
     .map((c) => [`negoce_${c}`, `negoce_${c}`])),

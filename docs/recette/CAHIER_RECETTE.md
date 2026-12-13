@@ -34,7 +34,7 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 | A14 | directeur | Paramétrage > Entités : vérifier APT et BBR (raison sociale, ICE, RC, logos). | Deux entités, informations affichées et modifiables. | | |
 | A15 | directeur | Paramétrage > Activités et étapes : ouvrir chaque activité, modifier puis rétablir une étape d'une activité de service. | Liste des 7 activités ; modification enregistrée ; la case « Prestation de service » reste cochée après enregistrement. | | |
 | A16 | directeur | Paramétrage > Accessoires, Catégories de dépense, Forfaits, Niveaux, Types de construction : ajouter un élément RECETTE puis le supprimer ou le désactiver. | Ajout et retrait fonctionnent, sans erreur. | | |
-| A17 | directeur | Paramétrage > Défauts : consulter les valeurs par défaut (TVA, validité des devis...). | Valeurs affichées et modifiables. | | |
+| A17 | directeur | Paramétrage > Défauts : consulter les valeurs par défaut (durée de validité des devis, échéances, onglet Chantier). La TVA n'y figure pas : elle est fixe à 20 % (exonération par la fiche client). | Valeurs affichées et modifiables ; aucun réglage de TVA. |  |  |
 | A18 | tout compte | Ouvrir l'application sur un écran de téléphone (largeur 390 px) : accueil, liste des projets, fiche projet. | Pas de défilement horizontal, listes en cartes, menu accessible. | | |
 
 ## Partie B. Clients et partenaires, projets post-tension, tableaux de bord
@@ -43,17 +43,17 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 |---|---|---|---|---|---|
 | B01 | responsable.administratif | Clients : créer un client « RECETTE Entreprise » de type Entreprise de construction avec ICE et RC. | Client créé. | | |
 | B02 | responsable.administratif | Créer un second client avec le même ICE. | Contrôle des doublons : alerte ou refus. | | |
-| B03 | responsable.administratif | Créer un client de type « Autre » sans ICE, RC ni CIN. | Accepté sans pièce d'identité. | | |
+| B03 | responsable.administratif | Créer un client de catégorie « Autre » (type Client final) sans ICE, RC ni CIN. | Accepté sans pièce d'identité. |  |  |
 | B04 | responsable.administratif | Fiche client : consulter la synthèse (commandé, encaissé, reste dû). | Montants cohérents avec ses projets ; reste dû = commandé moins encaissé. | | |
 | B05 | responsable.administratif | Partenaires : créer un bureau d'études et un sous-traitant RECETTE. | Créés, sans situation financière pour un partenaire non client. | | |
-| B06 | responsable.administratif | Projets : créer un projet post-tension APT « RECETTE Villa » pour le client B01. | Code APT-2026-xxxxx attribué par le serveur, statut En étude (mauve). | | |
+| B06 | responsable.administratif | Projets : créer un projet post-tension APT « RECETTE Villa » pour le client B01. | Code APT-2026-xxxxx attribué par le serveur, statut « Créé » (gris). Le statut En étude vient à la validation d'un devis. |  |  |
 | B07 | responsable.administratif | Ajouter deux dalles (référence numéro et lettre A par défaut), surfaces et niveaux. | Dalles créées, référence 1A, 2A... | | |
 | B08 | chef.projet | Fiche projet : section Équipes et partenaires, affecter ingénieurs, dessinateur par dalle, partenaires. | Affectations enregistrées et visibles. | | |
 | B09 | chef.projet | Remarques (messagerie) : ajouter une remarque sur le projet. | Remarque visible avec auteur et date. | | |
 | B10 | directeur | Bloquer puis débloquer un projet. | Blocage réservé au directeur ; projet marqué bloqué puis débloqué. | | |
 | B11 | chef.projet | Tenter de bloquer un projet. | Refus (blocage propre au directeur). | | |
-| B12 | directeur | Réaffecter le projet RECETTE de APT vers BBR. | Nouveau code BBR, pièces renumérotées, ancien numéro gardé avec « (APT) ». | | |
-| B13 | chef.projet | Extraction de dalles vers un nouveau projet (onglet Extraction). | Nouveau projet créé avec les dalles choisies. | | |
+| B12 | directeur | Réaffecter le projet RECETTE de APT vers BBR. | Nouveau code BBR, pièces renumérotées, ancien numéro gardé (historique et remarque) ; suffixe « (APT) » seulement sur les pièces émises (factures, avoirs, bons de livraison, contrats, courriers, reçus). À jouer avec une facture et un bon de livraison sur le projet. |  |  |
+| B13 | chef.projet | Extraction de dalles vers un nouveau projet (onglet Exécution, bouton « Extraire vers un nouveau projet »). | Nouveau projet créé avec les dalles choisies. |  |  |
 | B14 | directeur | Accueil : tableau de bord ; filtrer par société puis par activité. | Les chiffres changent selon le filtre, sans erreur. | | |
 | B15 | directeur | Tableau de la direction : filtres société et activité ; carte « Créances clients sur projets ». | Chiffres filtrés, libellés corrects. | | |
 | B16 | directeur | Liste des projets : filtres statut, société, activité, recherche. | Résultats cohérents. | | |
@@ -68,7 +68,7 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 | C02 | ingenieur | Saisir surfaces, ratios actif et passif, systèmes de câble ; vérifier les totaux. | Prix calculés selon la grille ; totaux HT, TVA 20 %, TTC en fin de document. | | |
 | C03 | ingenieur | Ajouter une remise au m², puis vérifier le total. | Remise appliquée, total recalculé. | | |
 | C04 | ingenieur | Mettre une zone à 0 DH puis générer le PDF. | En post-tension, la zone à 0 DH n'apparaît pas sur le document. | | |
-| C05 | ingenieur | Demander la relecture ; puis, avec chef.projet, refuser avec une remarque. | Refus enregistré avec la remarque ; brouillon modifiable. | | |
+| C05 | ingenieur | Avec ingenieur, un brouillon est d'office « relecture à faire » ; puis, avec chef.projet, refuser avec une remarque. | Refus enregistré avec la remarque ; brouillon modifiable. |  |  |
 | C06 | chef.projet | Valider la relecture puis marquer le devis envoyé. | Envoi possible seulement après relecture. | | |
 | C07 | ingenieur | Modifier le brouillon après relecture. | La relecture repart à zéro. | | |
 | C08 | chef.projet | Marquer le devis validé par le client. | État Validé ; le projet peut avancer. | | |
@@ -95,7 +95,7 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 | D06 | chef.projet | Avis BCT : enregistrer un avis favorable avec réserves. | Passage au suivi de chantier autorisé. | | |
 | D07 | chef.chantier | Chantier : suivre une dalle étape par étape dans l'ordre. | Ordre des 11 étapes strict ; impossible de sauter une étape. | | |
 | D08 | chef.chantier | Réception de dalle sans photo. | Refus : photo du chantier obligatoire. | | |
-| D09 | chef.chantier | Fiche de mise en tension : saisir les allongements ; choisir CR et CMP en liste. | Contrôle de tolérance (± 5 % groupe, ± 15 % câble seul) ; groupe entre 0,95 et 1,10 fois la somme des Ao. | | |
+| D09 | chef.chantier | Fiche de mise en tension : saisir les allongements ; choisir CR et CMP en liste. | Contrôle de tolérance : 0,95 à 1,10 fois la somme des Ao, pour le câble et pour le groupe ; hors tolérance, remarque obligatoire. |  |  |
 | D10 | chef.projet, responsable.administratif, responsable.chantier | Valider la mise en tension (trois validations). | Les trois validations sont exigées. | | |
 | D11 | chef.chantier | Injection : saisir la fiche (ENR-PT-04) et la signature client sur écran. | Fiche enregistrée avec signature. | | |
 | D12 | chef.region | Ouvrir les chantiers de sa région. | Il voit les chantiers des chefs de chantier de sa région seulement. | | |
@@ -114,9 +114,9 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 | E01 | responsable.administratif | Créer le contrat d'un projet au devis validé (client avec ICE et RC). | Contrat créé ; IF et ITP non exigés. | | |
 | E02 | responsable.administratif | Suivi du contrat : envoyé, validé par le client ; déposer le contrat signé et cacheté. | Dates et auteurs tracés, fichier déposé. | | |
 | E03 | responsable.administratif | Courriers : créer un bordereau ou une attestation, le signer, télécharger le PDF. | Courrier numéroté, PDF signé. | | |
-| E04 | responsable.administratif | Facture d'acompte : saisir un montant. | Le taux sur le devis est calculé automatiquement ; numéro FAC-xxxxx-AAAA. | | |
+| E04 | responsable.administratif | Paiement à la signature : le saisir dans les paiements du projet (sur les dalles). Vérifier qu'aucune facture d'acompte n'existe : une facture ne s'établit qu'à partir d'un bon de livraison. | Paiement enregistré sans facture ; tentative de facture d'acompte refusée (409). |  |  |
 | E05 | responsable.administratif | Bon de livraison d'une dalle préparée. | BL numéroté au format des factures ; impossible avant préparation de la commande. | | |
-| E06 | responsable.administratif | Facture de situation après livraison. | Acompte déduit au prorata ; totaux corrects. | | |
+| E06 | responsable.administratif | Facture de livraison établie à partir d'un bon de livraison (déduction uniquement d'un ancien acompte, s'il en existe). | Totaux corrects ; acompteDeduit à 0 sans ancien acompte. |  |  |
 | E07 | responsable.administratif | Signer une facture, télécharger le PDF. | PDF avec QR de vérification. | | |
 | E08 | responsable.administratif | Créer un avoir sur une facture. | Avoir AV-xxxxx-AAAA, montant déduit du reste dû. | | |
 | E09 | responsable.administratif | Encaissement par virement, chèque (image jointe), effet. | Paiements enregistrés ; reste dû mis à jour. | | |
@@ -165,7 +165,7 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 | G06 | directeur | Taux de rebut et indicateurs de production. | Valeurs affichées. | | |
 | G07 | responsable.administratif | Créer un projet « dalles alvéolées » BBR RECETTE avec deux zones. | Projet créé avec l'activité, zones avec étapes de l'activité. | | |
 | G08 | ingenieur | Devis à prix libre au m² par zone, dont une ligne à 0 DH ; PDF. | Hors post-tension, la ligne à 0 DH s'affiche sur le document. | | |
-| G09 | ingenieur | Valider le devis ; avancer les étapes de zone jusqu'à la fabrication. | Étapes dans l'ordre ; documents exigés demandés quand ils sont réglés. | | |
+| G09 | ingenieur | ingenieur envoie le devis ; chef.projet (ou directeur) assure la relecture, la signature et la validation ; avancer les étapes de zone jusqu'à la fabrication. | Étapes dans l'ordre ; documents exigés demandés quand ils sont réglés. |  |  |
 | G10 | responsable.production | Rattacher des lots conformes à la zone (onglet Zones, éditeur de fabrication). | Seuls les lots conformes sont proposés ; quantité prévue par zone. | | |
 | G11 | responsable.administratif | Livrer une zone d'un projet BBR depuis le stock BBR. | BL émis, stock BBR diminué. | | |
 | G12 | responsable.administratif | Livrer une zone d'un projet APT (plancher réticulé) depuis le stock BBR. | Cession automatique BBR vers APT au prix de vente BBR. | | |
@@ -178,7 +178,7 @@ Sociétés : APT = Africa PT / MK4, BBR = BECOMAR. Monnaie : DH, TVA 20 %.
 
 | ID | Compte | Scénario et étapes | Résultat attendu | Statut | Observations |
 |---|---|---|---|---|---|
-| H01 | responsable.administratif | Créer un projet de renforcement BBR RECETTE avec un ingénieur en charge, deux techniciens, un sous-traitant. | Équipe du projet enregistrée. | | |
+| H01 | responsable.administratif | Avec responsable.administratif : créer un projet de renforcement BBR RECETTE, ses zones et affecter le sous-traitant ; avec chef.projet : affecter l'ingénieur en charge et deux techniciens. | Équipe du projet enregistrée (ingénieur et techniciens par chef.projet ou directeur). |  |  |
 | H02 | responsable.administratif | Zones avec dates prévues. | Dates visibles sur la page Interventions. | | |
 | H03 | ingenieur | Devis par unités (m², forfait, ml, u, h) avec quantités. | Totaux = quantité × prix par ligne. | | |
 | H04 | ingenieur | Remise en pourcentage sur le montant global. | Total remisé correct. | | |

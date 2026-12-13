@@ -32,7 +32,7 @@ public static class EtudesEndpoints
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
             var query = from d in db.Dalles.AsNoTracking()
-                        join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                         where !p.Supprime
                         select new { d, p };
             if (!string.IsNullOrWhiteSpace(q))

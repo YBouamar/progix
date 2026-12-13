@@ -69,6 +69,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(o => o.DocumentTitle = "PROGIX API");
 }
+// Refus 403 sans corps (politique, rôle, Forbid) : un message en français prêt à afficher.
+app.UseRefusAvecMessage();
 app.UseAuthentication();
 app.UseAuthorization();
 // Niveau d'accès de la fonction sur le module de la requête, réglé dans l'écran des habilitations.

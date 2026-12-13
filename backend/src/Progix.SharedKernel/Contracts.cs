@@ -54,9 +54,9 @@ public record PartenaireFiche(Guid Id, string Nom, string Type, string? Contact,
 
 /// <summary>
 /// Identité légale d'un client. <c>Manques</c> liste les mentions obligatoires absentes pour facturer ou établir un contrat (ICE, registre de commerce) ;
-/// l'identifiant fiscal et la patente (ITP) n'empêchent ni l'un ni l'autre.
+/// l'identifiant fiscal et la patente (ITP) n'empêchent ni l'un ni l'autre. <c>Type</c> : type du partenaire (client_final, bet, sous_traitant...).
 /// </summary>
-public record PartenaireLegal(Guid Id, string Nom, string Nature, string? Identifiants, string? Adresse, bool ExonereTva, IReadOnlyList<string> Manques);
+public record PartenaireLegal(Guid Id, string Nom, string Nature, string? Identifiants, string? Adresse, bool ExonereTva, IReadOnlyList<string> Manques, string? Type = null);
 
 /// <summary>Accès en lecture aux devis validés pour la facturation.</summary>
 public interface IDevisLookup
@@ -472,6 +472,12 @@ public interface IStockPostTension
 
     /// <summary>Crée au catalogue les articles qui manquent (accessoires du paramétrage), pour qu'on puisse les approvisionner avant le premier envoi.</summary>
     Task DeclarerAsync(IReadOnlyList<BesoinStock> articles, CancellationToken ct = default);
+
+    /// <summary>
+    /// Suit l'état des accessoires du paramétrage (AN-08, recette du 2026-12-13) : l'article de stock d'un accessoire retiré ou désactivé
+    /// est désactivé ; celui d'un accessoire réactivé redevient actif. Codes « accessoire:identifiant ».
+    /// </summary>
+    Task AccorderAccessoiresAsync(IReadOnlyCollection<string> desactives, IReadOnlyCollection<string> reactives, CancellationToken ct = default);
 
     /// <summary>Vrai si l'ancien stock de la logistique a déjà été repris dans le stock unique.</summary>
     Task<bool> RepriseFaiteAsync(CancellationToken ct = default);

@@ -163,7 +163,7 @@ function GroupeSheet({ id, ecrit, onFermer, onChange }: { id: string | null; ecr
             )}
             {ecrit && (
               <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                <PartenaireCombo id={client.id} texte={client.texte} placeholder="Rechercher un client à ajouter" onChange={(cid, texte) => setClient({ id: cid, texte })} />
+                <PartenaireCombo clients id={client.id} texte={client.texte} placeholder="Rechercher un client à ajouter" onChange={(cid, texte) => setClient({ id: cid, texte })} />
                 <Button variant="outline" disabled={!client.id} onClick={ajouterClient}>Ajouter au groupe</Button>
               </div>
             )}

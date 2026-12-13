@@ -70,10 +70,10 @@ public static class ProjetsEndpoints
         });
 
         // Avertissement de doublon sur le libellé : il n'empêche pas la création.
-        g.MapGet("/doublon", async (ProjetsDbContext db, IPartenairesLookup partenaires, string libelle, Guid? sauf) =>
+        g.MapGet("/doublon", async (ProjetsDbContext db, IPartenairesLookup partenaires, ClaimsPrincipal user, string libelle, Guid? sauf) =>
         {
             var l = libelle.Trim();
-            var p = await db.Projets.AsNoTracking().Where(x => !x.Supprime && x.Id != sauf)
+            var p = await db.Projets.AsNoTracking().DeLaSociete(user).Where(x => !x.Supprime && x.Id != sauf)
                 .FirstOrDefaultAsync(x => EF.Functions.ILike(x.Libelle, l));
             if (p is null) return Results.Ok(new { doublon = false });
             var noms = await partenaires.NomsAsync([p.ClientId]);

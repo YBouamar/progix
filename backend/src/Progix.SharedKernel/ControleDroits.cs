@@ -203,6 +203,22 @@ public static class ControleDroits
         await suite();
     });
 
+    /// <summary>Message d'un refus sans explication (politique, rôle ou refus direct d'un point d'accès).</summary>
+    public const string RefusParDefaut = "Votre fonction ne permet pas d'effectuer cette action.";
+
+    /// <summary>
+    /// Tout refus 403 de l'API porte un corps { message } prêt à afficher : les refus par politique ou par rôle d'ASP.NET
+    /// et les « Forbid » des points d'accès n'écrivent rien ; les refus qui ont déjà leur message (contrôle des droits,
+    /// société imposée) sont laissés tels quels. À placer avant l'authentification pour couvrir toute la chaîne.
+    /// </summary>
+    public static IApplicationBuilder UseRefusAvecMessage(this IApplicationBuilder app) => app.Use(async (http, suite) =>
+    {
+        await suite();
+        if (http.Response.StatusCode == StatusCodes.Status403Forbidden && !http.Response.HasStarted && http.Response.ContentLength is null or 0
+            && string.IsNullOrEmpty(http.Response.ContentType) && http.Request.Path.StartsWithSegments("/api"))
+            await http.Response.WriteAsJsonAsync(new { message = RefusParDefaut }, http.RequestAborted);
+    });
+
     /// <summary>Point d'accès réservé à un niveau sur une fonctionnalité (en plus du contrôle par chemin).</summary>
     public static TBuilder Exige<TBuilder>(this TBuilder b, string fonctionnalite, int niveau = Droits.Consultation) where TBuilder : IEndpointConventionBuilder =>
         b.AddEndpointFilter(async (ctx, suite) =>

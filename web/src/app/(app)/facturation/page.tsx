@@ -14,7 +14,7 @@ import { useActualisation } from "@/lib/temps-reel";
 type Ligne = { libelle: string; surface: number | null; prixM2: number | null; montantHT: number };
 type Facture = {
   id: string; numero: string; ancienNumero: string | null; entite: string; type: string; projetId: string; projetCode: string; projet: string;
-  client: string; clientIdentifiants: string | null; clientAdresse: string | null; dateFacture: string; echeance: string; origine: string;
+  client: string; clientIdentifiants: string | null; clientAdresse: string | null; dateFacture: string; echeance: string; origine: string; origineLabel: string;
   totalHT: number; acompteDeduit: number; netHT: number; tauxTva: number; tva: number; totalTTC: number; regle: number;
   reste: number; statut: string; statutLabel: string; emisPar: string; emisLe: string; lignes: Ligne[] | null;
   signePar: string | null; signeLe: string | null;
@@ -189,7 +189,7 @@ export default function FacturationPage() {
           description={`Émise le ${formatDate(ouverte.emisLe)} par ${ouverte.emisPar}${ouverte.ancienNumero ? ` · ancien numéro ${ouverte.ancienNumero}` : ""}`}>
           <Apercu entite={ouverte.entite} numero={ouverte.numero} date={ouverte.dateFacture} echeance={ouverte.echeance} client={ouverte.client}
             identifiants={ouverte.clientIdentifiants} projet={`${ouverte.projetCode} · ${ouverte.projet}`} lignes={ouverte.lignes ?? []}
-            totalHT={ouverte.totalHT} acompte={ouverte.acompteDeduit} tauxTva={ouverte.tauxTva} acompteSeul={ouverte.type === "acompte"} />
+            totalHT={ouverte.totalHT} acompte={ouverte.acompteDeduit} tauxTva={ouverte.tauxTva} acompteSeul={ouverte.type === "acompte"} origine={ouverte.origine} />
           <SignatureDoc signePar={ouverte.signePar} signeLe={ouverte.signeLe} quoi="la facture" url={`/factures/${ouverte.id}`} onSigne={(f) => setOuverte(f)} />
           <Avoirs facture={ouverte} onChange={(f) => { setOuverte(f); charger(); }} />
           <Reglements facture={ouverte} />
@@ -199,9 +199,14 @@ export default function FacturationPage() {
   );
 }
 
-function Apercu({ entite, numero, date, echeance, client, identifiants, projet, lignes, totalHT, acompte, tauxTva, acompteSeul }: {
+/** Libellé des bons facturés, comme sur le PDF : un bon d'intervention a un numéro « BI-… ». */
+function libelleBons(origine: string) {
+  return origine.includes("BI-") && !origine.includes("BL-") ? "Bon(s) d'intervention" : "Bon(s) de livraison";
+}
+
+function Apercu({ entite, numero, date, echeance, client, identifiants, projet, lignes, totalHT, acompte, tauxTva, acompteSeul, origine }: {
   entite: string; numero: string; date: string; echeance: string; client: string; identifiants: string | null; projet: string;
-  lignes: Ligne[]; totalHT: number; acompte: number; tauxTva: number; acompteSeul: boolean;
+  lignes: Ligne[]; totalHT: number; acompte: number; tauxTva: number; acompteSeul: boolean; origine?: string;
 }) {
   const net = totalHT - acompte, tva = Math.round(net * tauxTva) / 100;
   return (
@@ -217,6 +222,8 @@ function Apercu({ entite, numero, date, echeance, client, identifiants, projet, 
       <dl className="mt-4 space-y-1 text-[13px]">
         <div><dt className="inline text-secondaire">Client : </dt><dd className="inline font-semibold">{client}{identifiants ? ` · ${identifiants}` : ""}</dd></div>
         <div><dt className="inline text-secondaire">Projet : </dt><dd className="inline font-semibold">{projet}</dd></div>
+        {/* Bons facturés : « Bon(s) d'intervention » pour des bons d'intervention (BI), comme sur le PDF. */}
+        {!acompteSeul && origine && <div><dt className="inline text-secondaire">{libelleBons(origine)} : </dt><dd className="inline font-semibold">{origine}</dd></div>}
       </dl>
       <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
         <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
@@ -350,7 +357,8 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Aperçu avant émission</div>
                 <Apercu entite={prep.entite} numero="Numéro attribué à l'émission" date={date} echeance={echeance} client={prep.client} identifiants={prep.clientIdentifiants}
-                  projet={`${prep.code} · ${prep.libelle}`} lignes={calcul.lignes} totalHT={calcul.totalHT} acompte={calcul.acompte} tauxTva={prep.tauxTva} acompteSeul={false} />
+                  projet={`${prep.code} · ${prep.libelle}`} lignes={calcul.lignes} totalHT={calcul.totalHT} acompte={calcul.acompte} tauxTva={prep.tauxTva} acompteSeul={false}
+                  origine={prep.bons.filter((b) => choix.includes(b.id)).map((b) => b.numero).join(", ")} />
                 <p className="mt-1.5 text-[12px] text-attenue">Une fois émise, la facture ne peut plus être modifiée ni supprimée. Une erreur se corrige par un avoir.</p>
               </div>
             </>

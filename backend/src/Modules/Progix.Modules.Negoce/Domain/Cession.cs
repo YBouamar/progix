@@ -1,4 +1,3 @@
-using System.Globalization;
 using Progix.SharedKernel;
 
 namespace Progix.Modules.Negoce.Domain;
@@ -33,9 +32,8 @@ public static class Cession
     public static string? RefusAnnulationFacture(CommandeAchat achat, FactureFournisseur reflet)
     {
         var autres = achat.Factures.Where(f => f.Id != reflet.Id).Sum(f => f.MontantTTC);
-        var fr = CultureInfo.GetCultureInfo("fr-FR");
         return achat.Paye > autres
-            ? $"{Entites.Labels[achat.Entite]} a déjà payé {achat.Paye.ToString("N2", fr)} DH sur la commande d'achat {achat.Numero}, plus que ses autres factures ({autres.ToString("N2", fr)} DH) : annulez d'abord ce paiement."
+            ? $"{Entites.Labels[achat.Entite]} a déjà payé {FormatFr.DH(achat.Paye)} sur la commande d'achat {achat.Numero}, plus que ses autres factures ({FormatFr.DH(autres)}) : annulez d'abord ce paiement."
             : null;
     }
 

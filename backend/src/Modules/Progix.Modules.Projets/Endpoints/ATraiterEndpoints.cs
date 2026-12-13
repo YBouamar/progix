@@ -31,7 +31,7 @@ public static class ATraiterEndpoints
             Func<string, bool> peut = f => user.Peut(f);
 
             var dalles = from d in db.Dalles.AsNoTracking()
-                         join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                         join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                          where !p.Supprime && !p.Bloque && d.EtapesFaites < Etapes.Total
                          select new { d, p };
             // Ingénieur, dessinateur et chef de chantier : seulement les projets ou les dalles où ils sont affectés.
@@ -95,7 +95,7 @@ public static class ATraiterEndpoints
         app.MapGet("/api/a-traiter", async (ProjetsDbContext db, ClaimsPrincipal user) =>
         {
             var moi = user.UserId();
-            var dalles = from d in db.Dalles.AsNoTracking() join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id where !p.Supprime select d;
+            var dalles = from d in db.Dalles.AsNoTracking() join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id where !p.Supprime select d;
             var r = new Dictionary<string, int>();
 
             // Étude : études non terminées ; pour un ingénieur, celles où il est affecté.
@@ -135,11 +135,13 @@ public static class ATraiterEndpoints
             if (user.Peut(Droits.CommandePreparation) && !user.Peut(Droits.CommandeSaisie))
                 r[Habilitations.Logistique] = await (from c in db.CommandesUsine.AsNoTracking()
                     join e in db.Etapes.AsNoTracking() on new { c.DalleId, Numero = Etapes.CommandeUsine } equals new { e.DalleId, e.Numero }
+                    join d in db.Dalles.AsNoTracking() on c.DalleId equals d.Id
+                    join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                     where e.FaitLe != null && c.AnnuleeLe == null && c.FabricationLe == null
                         && (c.Numero > 1 || (e.ValidationTechniqueLe != null && e.ValidationAdministrativeLe != null))
                     select c.Id).CountAsync();
             else if (user.Peut(Droits.Logistique))
-                r[Habilitations.Logistique] = await LogistiqueEndpoints.DallesACommander(db).CountAsync();
+                r[Habilitations.Logistique] = await LogistiqueEndpoints.DallesACommander(db, user).CountAsync();
 
             return Results.Ok(r);
         }).WithTags("Tableau de bord").RequireAuthorization();

@@ -25,7 +25,7 @@ public static class ChantierZonesEndpoints
         g.MapGet("/", async (ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             var tous = user.Peut(Droits.ChantierAffectation) || user.AAccesComplet();
-            var projets = db.Projets.AsNoTracking().Where(p => !p.Supprime && p.Activite != Activites.PostTension);
+            var projets = db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Activite != Activites.PostTension);
             if (!tous) { var visibles = PerimetreChantier.Projets(db, user.UserId()); projets = projets.Where(p => visibles.Contains(p.Id)); }
             var liste = await projets.OrderBy(p => p.Code).ToListAsync();
             var codes = liste.Select(p => p.Activite).Distinct().ToList();

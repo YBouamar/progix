@@ -157,7 +157,7 @@ public static class FacturesEndpoints
                     f.AcompteDeduit += c.Acompte;
                 }
                 f.TotalHT = f.Lignes.Sum(x => x.MontantHT);
-                f.Origine = bons.Count == 1 ? bons[0].Numero : $"{bons.Count} BL : {string.Join(", ", bons.Select(b => b.Numero))}";
+                f.Origine = bons.Count == 1 ? bons[0].Numero : $"{bons.Count} {(bons.All(b => b.Intervention) ? "BI" : "BL")} : {string.Join(", ", bons.Select(b => b.Numero))}";
             }
             else return Conflit("Type de facture inconnu.");
 
@@ -171,7 +171,7 @@ public static class FacturesEndpoints
             {
                 var plafond = EncaissementsEndpoints.PlafondEspeces;
                 var fr = new System.Globalization.CultureInfo("fr-FR");
-                string DH(decimal v) => v.ToString("N2", fr) + " DH";
+                static string DH(decimal v) => FormatFr.DH(v);
                 if (f.TotalTTC > plafond)
                     return Conflit($"Une facture de {DH(f.TotalTTC)} TTC ne peut pas être réglée en espèces : le plafond est de {DH(plafond)} par client et par mois. Choisissez un autre mode de règlement.");
                 var debut = new DateOnly(f.DateFacture.Year, f.DateFacture.Month, 1);
@@ -189,7 +189,9 @@ public static class FacturesEndpoints
             foreach (var b in bons) b.FactureId = f.Id;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(Dto(f, true));
+            // Même réponse que la lecture (AN-09) : les paiements déjà reçus sur les dalles s'imputent sur la nouvelle facture.
+            await db.ImputerAsync([f]);
+            return Results.Ok(Dto(f, true, await PaiementsDe(db, f)));
         });
     }
 
@@ -246,7 +248,7 @@ public static class FacturesEndpoints
     {
         id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero, entite = f.Entite, type = f.Type, projetId = f.ProjetId, projetCode = f.ProjetCode, projet = f.ProjetLibelle,
         client = f.ClientNom, clientIdentifiants = f.ClientIdentifiants, clientAdresse = f.ClientAdresse,
-        dateFacture = f.DateFacture, echeance = f.Echeance, modeReglement = f.ModeReglement, origine = f.Origine, devisNumero = f.DevisNumero, acomptePct = f.AcomptePct,
+        dateFacture = f.DateFacture, echeance = f.Echeance, modeReglement = f.ModeReglement, origine = f.Origine, origineLabel = Facture.LibelleBons(f.Origine), devisNumero = f.DevisNumero, acomptePct = f.AcomptePct,
         totalHT = f.TotalHT, acompteDeduit = f.AcompteDeduit, netHT = f.NetHT, tauxTva = f.TauxTva, tva = f.Tva, totalTTC = f.TotalTTC,
         avoirsTTC = f.Avoirs_TTC, du = f.Du, regle = f.Regle, reste = f.Reste, effetsEnAttente = f.EffetsEnAttente, aCouvrir = f.ACouvrir, statut = Statut(f), statutLabel = Statuts[Statut(f)], signePar = f.SignePar, signeLe = f.SigneLe, emisPar = f.EmisPar, emisLe = f.CreatedAt,
         lignes = detail ? f.Lignes.OrderBy(l => l.Ordre).Select(l => new { libelle = l.Libelle, surface = l.Surface, prixM2 = l.PrixM2, montantHT = l.MontantHT }) : null,

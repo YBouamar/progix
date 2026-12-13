@@ -57,7 +57,7 @@ public static class PerformanceEndpoints
         // Un dossier partagé compte à parts égales pour chacun de ses dessinateurs, dossier et surface.
         var dossiers = await (from v in db.VersionsPlans.AsNoTracking()
                               join d in db.Dalles.AsNoTracking() on v.DalleId equals d.Id
-                              join pr in db.Projets.AsNoTracking() on d.ProjetId equals pr.Id
+                              join pr in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals pr.Id
                               where !pr.Supprime && v.Etat == ExecutionDalle.Termine && v.TermineLe != null
                               select new { v.TermineLe, v.Surface, v.DessinateursIds, v.DessinateursNoms, Premier = !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre < v.Lettre) }).ToListAsync();
         var parts = new Dictionary<Guid, (decimal NbModif, decimal SurfaceModif, decimal NbExe, decimal SurfaceExe)>();
@@ -125,7 +125,7 @@ public static class PerformanceEndpoints
 
             var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
             var an = annee is >= 2000 and <= 2100 ? annee.Value : jour.Year;
-            var vivants = await db.Projets.AsNoTracking().Where(p => !p.Supprime).Select(p => p.Id).ToListAsync();
+            var vivants = await db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime).Select(p => p.Id).ToListAsync();
 
             object? parDessinateur = null, parIngenieur = null;
             // Production année par année, toutes personnes confondues, pour le graphe d'évolution.

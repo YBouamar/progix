@@ -187,7 +187,7 @@ public static class AchatsEndpoints
             if (c.Annule) return Conflit("Cette commande est annulée.");
             if (input.Mode is null || !ModesPaiementNegoce.Tous.Contains(input.Mode)) return Invalide("mode", "Mode de paiement : virement, chèque, effet ou espèces.");
             if (input.Montant <= 0) return Invalide("montant", "Le montant doit être supérieur à zéro.");
-            if (input.Montant > c.ResteAPayer) return Conflit($"Le paiement dépasse le reste à payer ({c.ResteAPayer:N2} DH).");
+            if (input.Montant > c.ResteAPayer) return Conflit($"Le paiement dépasse le reste à payer ({FormatFr.DH(c.ResteAPayer)}).");
             var p = new PaiementFournisseur
             {
                 CommandeId = id, DatePaiement = input.Date ?? DateOnly.FromDateTime(DateTime.Today), Montant = input.Montant, Mode = input.Mode,

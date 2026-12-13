@@ -38,7 +38,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
   const [annulation, setAnnulation] = useState<string | null>(null);
   const [action, setAction] = useState("");
   const charger = () => api<Detail>(`/logistique/commandes/${commandeId}`).then(setD)
-    .catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Commande introuvable." : "Chargement impossible."));
+    .catch((e) => setErreur(e instanceof ApiError ? (e.status === 404 ? "Commande introuvable." : e.message) : "Chargement impossible."));
   useEffect(() => { charger(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commandeId]);
 

@@ -42,6 +42,32 @@ public static class PartenairesEndpoints
             return Results.Ok(new PagedResult<PartenaireListItem>(items, total, page, pageSize));
         });
 
+        // Recherche de clients en lecture seule pour les sélecteurs des ventes directes et des groupes de clients :
+        // ces fonctions vendent à des clients existants sans ressaisie, sans avoir le droit « Clients et partenaires ».
+        // Hors du chemin /api/partenaires, que le contrôle des droits réserve à ce droit ; seuls le nom, le type et la ville sortent.
+        app.MapGet("/api/clients/recherche", async (PartenairesDbContext db, string? q, string? type, int pageSize = 8) =>
+        {
+            pageSize = Math.Clamp(pageSize, 1, 50);
+            var query = db.Partenaires.AsNoTracking().Where(p => !p.Archive);
+            if (!string.IsNullOrWhiteSpace(type)) query = query.Where(p => p.Type == type);
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var like = $"%{q.Trim()}%";
+                query = query.Where(p =>
+                    EF.Functions.ILike(p.RaisonSociale ?? "", like) || EF.Functions.ILike(p.Nom ?? "", like) ||
+                    EF.Functions.ILike(p.Prenom ?? "", like) || EF.Functions.ILike(p.Ice ?? "", like) ||
+                    EF.Functions.ILike(p.Cin ?? "", like) || EF.Functions.ILike(p.Ville ?? "", like));
+            }
+            var total = await query.CountAsync();
+            var rows = await query.OrderBy(p => p.RaisonSociale ?? p.Nom).Take(pageSize).ToListAsync();
+            return Results.Ok(new
+            {
+                items = rows.Select(p => new { id = p.Id, nom = p.NomAffiche, type = p.Type, typeLabel = TypesPartenaire.Labels.GetValueOrDefault(p.Type, p.Type), ville = p.Ville }),
+                total, page = 1, pageSize,
+            });
+        }).WithTags("Clients et partenaires").RequireAuthorization()
+          .Exige(u => PeutChercherClients(u), "Votre fonction ne permet pas de rechercher des clients.");
+
         g.MapGet("/compteurs", async (PartenairesDbContext db) =>
         {
             var parType = await db.Partenaires.Where(p => !p.Archive)
@@ -128,6 +154,10 @@ public static class PartenairesEndpoints
             return Results.NoContent();
         }).Exige(Droits.Clients, Droits.Modification);
     }
+
+    /// <summary>Fonctions qui choisissent un client existant : clients et partenaires, ventes directes (devis, livraisons, factures) et groupes de clients.</summary>
+    internal static bool PeutChercherClients(System.Security.Claims.ClaimsPrincipal u) =>
+        u.Peut(Droits.Clients) || u.Peut(Droits.NegoceDevis) || u.Peut(Droits.NegoceGroupes) || u.Peut(Droits.NegoceLivraisons) || u.Peut(Droits.NegoceFactures);
 
     private static async Task<IResult> ContactsSeulement(PartenairesDbContext db, Partenaire p, PartenaireInput input)
     {

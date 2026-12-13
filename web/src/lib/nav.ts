@@ -34,7 +34,7 @@ export const pagesArrivee = () => Object.values(ITEMS).map((i) => ({ href: i.hre
 
 /** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
 const MODULES: Record<string, string> = {
-  projets: "projets", interventions: "projets", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
+  projets: "projets", interventions: "interventions", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
   niveaux: "niveaux", param: "parametrage",
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
@@ -45,8 +45,14 @@ const MODULES: Record<string, string> = {
 /** Écrans qui réunissent plusieurs fonctionnalités : le niveau de la page est le plus haut d'entre elles (pas de bandeau « lecture seule » pour qui écrit sur l'une). */
 const AUSSI: Record<string, string[]> = { pProduction: ["production_essais", "production_types_essais", "production_lignes"] };
 
+/**
+ * Autres fonctionnalités qui ouvrent aussi une entrée du menu : la page Interventions reste ouverte à qui consulte les projets,
+ * et s'ouvre au responsable des chantiers par son droit propre (décidé le 2026-12-13).
+ */
+const OU: Record<string, string[]> = { interventions: ["projets"] };
+
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
-const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs"];
+const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs", "interventions"];
 
 type Droits = { droits?: Record<string, number> };
 
@@ -75,7 +81,7 @@ const ESPACES: { id: string; label: string; icon: string; groupes: { titre: stri
 export const REGLAGES = ITEMS.param;
 
 /** Une entrée apparaît dès que la fonction de la personne a au moins la lecture sur son module. */
-const visible = (u: Droits, id: string) => !MODULES[id] || (u.droits?.[MODULES[id]] ?? 0) >= 1;
+const visible = (u: Droits, id: string) => !MODULES[id] || [MODULES[id], ...(OU[id] ?? [])].some((c) => (u.droits?.[c] ?? 0) >= 1);
 
 /** Espaces de la personne, avec leurs pages visibles ; un espace sans page visible disparaît. */
 export function espacesPour(u: Droits): Espace[] {
@@ -128,7 +134,8 @@ export function accesPage(u: Droits, pathname: string): { module: string; label:
   const item = itemPour(pathname);
   const code = item && item.href !== "/" ? MODULES[item.id] : undefined;
   if (!item || !code) return null;
-  const niveau = Math.max(u.droits?.[code] ?? 0, ...(AUSSI[item.id] ?? []).map((c) => Math.min(u.droits?.[code] ?? 0, 1) * (u.droits?.[c] ?? 0)));
+  const niveau = Math.max(u.droits?.[code] ?? 0, ...(OU[item.id] ?? []).map((c) => u.droits?.[c] ?? 0),
+    ...(AUSSI[item.id] ?? []).map((c) => Math.min(u.droits?.[code] ?? 0, 1) * (u.droits?.[c] ?? 0)));
   return { module: code, label: item.label, niveau, consultation: CONSULTATION.includes(code) };
 }
 

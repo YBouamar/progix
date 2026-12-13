@@ -34,7 +34,7 @@ public static class DocumentsPdf
         var refs = new List<(string, string)> { ("Numéro", f.Numero), ("Date d'émission", Date(f.DateFacture)) };
         if (livraisons.Count > 0 && livraisons.Any(d => d != f.DateFacture)) refs.Add(("Date de livraison", string.Join(", ", livraisons.Distinct().OrderBy(d => d).Select(Date))));
         refs.Add(("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}"));
-        if (!acompte) refs.Add(("Bon(s) de livraison", f.Origine));
+        if (!acompte) refs.Add((Domain.Facture.LibelleBons(f.Origine), f.Origine));
         if (f.AncienNumero is not null) refs.Add(("Ancien numéro", f.AncienNumero));
         Entete(s, f.ClientNom, f.ClientAdresse, f.ClientIdentifiants, acompte ? "FACTURE D'ACOMPTE" : "FACTURE", refs);
 

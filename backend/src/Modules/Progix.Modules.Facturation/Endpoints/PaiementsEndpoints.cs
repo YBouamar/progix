@@ -178,7 +178,6 @@ public static class PaiementsEndpoints
     }
 
     private static string? Nettoyer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-    private static readonly System.Globalization.CultureInfo Fr = new("fr-FR");
-    private static string DH(decimal v) => v.ToString("N2", Fr) + " DH";
+    private static string DH(decimal v) => FormatFr.DH(v);
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 }

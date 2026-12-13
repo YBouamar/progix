@@ -86,7 +86,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     api<DevisDetail>(`/devis/${id}`).then((r) => { setD(r); setF(versForm(r)); })
-      .catch((e) => setMessage({ ok: false, texte: e instanceof ApiError && e.status === 404 ? "Devis introuvable." : "Chargement impossible." }));
+      .catch((e) => setMessage({ ok: false, texte: e instanceof ApiError ? (e.status === 404 ? "Devis introuvable." : e.message) : "Chargement impossible." }));
     api<{ id: string; nom: string }[]>("/devis/ingenieurs").then(setIngenieurs).catch(() => undefined);
   }, [id]);
 

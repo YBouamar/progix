@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Negoce.Domain;
 using Progix.SharedKernel;
@@ -8,8 +7,7 @@ namespace Progix.Modules.Negoce.Infrastructure;
 /// <summary>Devis, bons, factures et avoirs de vente directe retrouvés par le jeton de leur QR code.</summary>
 public class VerificationNegoce(NegoceDbContext db) : IVerificationDocuments
 {
-    private static readonly CultureInfo Fr = new("fr-FR");
-    private static string DH(decimal v) => v.ToString("N2", Fr) + " DH";
+    private static string DH(decimal v) => FormatFr.DH(v);
     private static KeyValuePair<string, string> L(string label, string valeur) => new(label, valeur);
 
     public async Task<DocumentVerifie?> TrouverAsync(string jeton, CancellationToken ct = default)

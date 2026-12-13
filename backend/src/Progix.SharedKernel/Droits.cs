@@ -19,8 +19,9 @@ public static class Droits
     /// 5 : essais du laboratoire sur les lots et leurs types.
     /// 6 : activités hors post-tension et leurs étapes (lot 4 BECOMAR).
     /// 7 : fonction Technicien (services, lot 5 BECOMAR).
+    /// 8 : page Interventions ouverte au responsable des chantiers (décidé le 2026-12-13).
     /// </summary>
-    public const int VersionCatalogue = 7;
+    public const int VersionCatalogue = 8;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -99,6 +100,7 @@ public static class Droits
     public const string Logistique = "logistique", CommandeSaisie = "commande_saisie", CommandePreparation = "commande_preparation",
         CommandeReception = "commande_reception", CommandeAnnulation = "commande_annulation";
     public const string Activites = "activites";
+    public const string Interventions = "interventions";
     public const string Utilisateurs = "utilisateurs", Fonctions = "fonctions", Personnel = "personnel", Parametrage = "parametrage",
         FichiersSuppression = "fichiers_suppression", CourrielsDirection = "courriels_direction";
     public const string NegoceArticles = "negoce_articles", NegocePrixAchat = "negoce_prix_achat", NegoceGroupes = "negoce_groupes",
@@ -199,6 +201,8 @@ public static class Droits
         A(EtapeDeverrouillage, "Déverrouiller une étape", GroupeChantier, Habilitations.Chantier, CP),
         N(ParametresTension, "Paramètres de mise en tension et d'injection", GroupeChantier, Modification, Habilitations.Chantier, M(CP)),
         N(AutoControle, "Auto-contrôle", GroupeChantier, Modification, Habilitations.Chantier, M(CP, RC, CC, CR)),
+        // Page Interventions (décidé le 2026-12-13) : ouverte aussi à qui consulte les projets ; ce droit l'ouvre sans les projets.
+        N(Interventions, "Page Interventions des services (sans le droit Projets)", GroupeChantier, Consultation, Habilitations.Chantier, C(RC, TECH)),
 
         N(Logistique, "Commandes usine et stock", GroupeLogistique, Modification, Habilitations.Logistique, M(CP, RL, GS)),
         A(CommandeSaisie, "Saisir une commande", GroupeLogistique, Habilitations.Logistique, CP, RL),

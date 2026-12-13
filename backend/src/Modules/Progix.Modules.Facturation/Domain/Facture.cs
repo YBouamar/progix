@@ -32,8 +32,12 @@ public class Facture : Entity
     /// <summary>Mode de règlement convenu, imprimé sur la facture.</summary>
     public string? ModeReglement { get; set; }
 
-    /// <summary>Bons de livraison facturés, ou « Acompte ».</summary>
+    /// <summary>Bons de livraison (BL) ou d'intervention (BI) facturés, ou « Acompte ».</summary>
     public string Origine { get; set; } = "";
+
+    /// <summary>Libellé des bons facturés : « Bon(s) d'intervention » pour une facture issue de bons d'intervention (AN-13), sinon « Bon(s) de livraison ».</summary>
+    public static string LibelleBons(string? origine) =>
+        origine is not null && origine.Contains("BI-") && !origine.Contains("BL-") ? "Bon(s) d'intervention" : "Bon(s) de livraison";
 
     // Facture d'acompte : pourcentage du devis validé.
     public Guid? DevisId { get; set; }

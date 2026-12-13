@@ -60,7 +60,7 @@ public class PartenairesLookup(PartenairesDbContext db) : IPartenairesLookup
         else identifiants = string.IsNullOrWhiteSpace(p.Cin) ? null : $"CIN {p.Cin}";
         var adresse = string.Join(", ", new[] { p.Adresse, p.Ville }.Where(s => !string.IsNullOrWhiteSpace(s)));
         return new PartenaireLegal(p.Id, p.NomAffiche, p.Nature, string.IsNullOrWhiteSpace(identifiants) ? null : identifiants,
-            adresse.Length == 0 ? null : adresse, Exonere(p), manques);
+            adresse.Length == 0 ? null : adresse, Exonere(p), manques, p.Type);
     }
 
     /// <summary>Une attestation d'exonération expirée remet d'office le client à la TVA normale.</summary>

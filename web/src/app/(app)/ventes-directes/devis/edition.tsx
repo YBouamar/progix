@@ -60,7 +60,7 @@ export function EditionDocument({ type, existant, onFermer, onFait }: { type: "d
       <Alerte message={erreur} />
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         <Field label="Client" required className="sm:col-span-2">
-          <PartenaireCombo id={client.id} texte={client.texte} placeholder="Rechercher un client" disabled={!!existant} onChange={(id, texte) => setClient({ id, texte })} />
+          <PartenaireCombo clients id={client.id} texte={client.texte} placeholder="Rechercher un client" disabled={!!existant} onChange={(id, texte) => setClient({ id, texte })} />
           {prix?.groupe && <p className="mt-1 text-[12px] text-attenue">Groupe de prix : {prix.groupe.nom}</p>}
         </Field>
         <Field label="Entité"><EntiteSelect valeur={entite} onChange={setEntite} disabled={!!existant} /></Field>

@@ -113,6 +113,15 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
         if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
     }
 
+    public async Task AccorderAccessoiresAsync(IReadOnlyCollection<string> desactives, IReadOnlyCollection<string> reactives, CancellationToken ct = default)
+    {
+        var codes = desactives.Concat(reactives).Distinct().ToList();
+        if (codes.Count == 0) return;
+        foreach (var a in await db.Articles.Where(a => a.CodeLogistique != null && codes.Contains(a.CodeLogistique)).ToListAsync(ct))
+            a.Actif = !desactives.Contains(a.CodeLogistique!);
+        if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
+    }
+
     public const string PieceReprise = "reprise_logistique";
 
     public Task<bool> RepriseFaiteAsync(CancellationToken ct = default) => db.Mouvements.AnyAsync(m => m.PieceType == PieceReprise, ct);

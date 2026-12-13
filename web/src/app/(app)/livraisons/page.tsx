@@ -109,7 +109,7 @@ export default function LivraisonsPage() {
       {creation && <Creation onClose={() => setCreation(false)} onEmis={(b) => { setCreation(false); charger(); setOuvert(b); }} />}
       {ouvert && (
         <Sheet open onOpenChange={(o) => !o && setOuvert(null)} title={ouvert.numero} description={`Émis le ${formatDate(ouvert.emisLe)} par ${ouvert.emisPar}${ouvert.ancienNumero ? ` · ancien numéro ${ouvert.ancienNumero}` : ""}`}>
-          <Apercu entite={ouvert.entite} numero={ouvert.numero} date={ouvert.dateLivraison} client={ouvert.client} projet={`${ouvert.projetCode} · ${ouvert.projet}`} dalles={ouvert.dalles} />
+          <Apercu entite={ouvert.entite} numero={ouvert.numero} date={ouvert.dateLivraison} client={ouvert.client} projet={`${ouvert.projetCode} · ${ouvert.projet}`} dalles={ouvert.dalles} intervention={ouvert.intervention} />
           <SignatureDoc<{ signePar: string; signeLe: string }> signePar={ouvert.signePar} signeLe={ouvert.signeLe} quoi="le bon de livraison" url={`/livraisons/${ouvert.id}`}
             onSigne={(r) => { setOuvert({ ...ouvert, signePar: r.signePar, signeLe: r.signeLe }); charger(); }} />
         </Sheet>
@@ -118,15 +118,15 @@ export default function LivraisonsPage() {
   );
 }
 
-function Apercu({ entite, numero, date, client, projet, dalles }: {
-  entite: string; numero: string; date: string; client: string; projet: string; dalles: { reference: string; emplacement: string; surface: number }[];
+function Apercu({ entite, numero, date, client, projet, dalles, intervention }: {
+  entite: string; numero: string; date: string; client: string; projet: string; dalles: { reference: string; emplacement: string; surface: number }[]; intervention?: boolean;
 }) {
   return (
     <div className="rounded-lg border border-bordure p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="font-display text-lg font-bold text-marine">{ENTITES[entite] ?? entite}</div>
         <div className="text-right">
-          <div className="font-display font-bold">Bon de livraison</div>
+          <div className="font-display font-bold">{intervention ? "Bon d'intervention" : "Bon de livraison"}</div>
           <div className="font-display text-[13px] text-secondaire">{numero} · {formatDate(date)}</div>
         </div>
       </div>

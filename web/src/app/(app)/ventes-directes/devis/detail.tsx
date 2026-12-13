@@ -126,7 +126,7 @@ function Duplication({ d, onFermer, onFait }: { d: DetailD; onFermer: () => void
       footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button onClick={valider} disabled={!client.id}>Dupliquer</Button></>}>
       <Alerte message={erreur} />
       <div className="grid gap-4">
-        <Field label="Client"><PartenaireCombo id={client.id} texte={client.texte} onChange={(id, texte) => setClient({ id, texte })} /></Field>
+        <Field label="Client"><PartenaireCombo clients id={client.id} texte={client.texte} onChange={(id, texte) => setClient({ id, texte })} /></Field>
         <Field label="Entité"><EntiteSelect valeur={entite} onChange={setEntite} /></Field>
         <label className="flex items-start gap-2 text-[14px]"><input className="mt-1" type="checkbox" checked={recalculer} onChange={(e) => setRecalculer(e.target.checked)} />Recalculer les prix d&apos;après le groupe du client (sinon les prix du devis sont conservés)</label>
       </div>

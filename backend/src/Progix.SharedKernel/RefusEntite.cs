@@ -21,6 +21,10 @@ public static class RefusEntite
     public static string MessagePiece(string entitePiece, string entiteCompte) =>
         $"Cette pièce relève de {Libelle(entitePiece)} : votre compte est limité à {Libelle(entiteCompte)}.";
 
+    /// <summary>Message du refus d'une action qui concerne les deux sociétés à la fois (reprise de l'ancien stock, décidé le 2026-12-13).</summary>
+    public static string MessageDeuxSocietes(string quoi, string entiteCompte) =>
+        $"{quoi} concerne les deux sociétés à la fois : votre compte est limité à {Libelle(entiteCompte)}. Demandez-la à une personne qui travaille pour les deux.";
+
     /// <summary>Réponse 403 au format commun des refus : { message }.</summary>
     public static IResult Refuser(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
 

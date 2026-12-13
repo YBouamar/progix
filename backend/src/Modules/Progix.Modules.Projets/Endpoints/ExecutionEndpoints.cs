@@ -40,7 +40,7 @@ public static class ExecutionEndpoints
             var actives = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null);
             var derniers = db.VersionsPlans.AsNoTracking().Where(v => !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre > v.Lettre));
             var query = from d in db.Dalles.AsNoTracking()
-                        join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                         where !p.Supprime
                         select new
                         {
@@ -111,11 +111,11 @@ public static class ExecutionEndpoints
 
             var dossiers = await (from v in db.VersionsPlans.AsNoTracking()
                                   join d in db.Dalles.AsNoTracking() on v.DalleId equals d.Id
-                                  join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                                  join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                                   where !p.Supprime && v.CreatedAt >= de && v.CreatedAt < a
                                   select new { v, d, p, Premier = !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre < v.Lettre) }).ToListAsync();
             var prevues = await (from d in db.Dalles.AsNoTracking()
-                                 join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                                 join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                                  where !p.Supprime && d.EtudePlanifiee >= debut && d.EtudePlanifiee <= fin && !db.VersionsPlans.Any(v => v.DalleId == d.Id)
                                  select new { d, p }).ToListAsync();
 

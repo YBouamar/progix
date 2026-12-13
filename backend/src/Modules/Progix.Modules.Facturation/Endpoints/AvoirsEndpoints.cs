@@ -20,9 +20,11 @@ public static class AvoirsEndpoints
     {
         var g = app.MapGroup("/api").WithTags("Avoirs").RequireAuthorization().Exige(Droits.Factures);
 
-        g.MapGet("/avoirs", async (FacturationDbContext db, int? annee, string? q) =>
+        g.MapGet("/avoirs", async (FacturationDbContext db, ClaimsPrincipal user, int? annee, string? q, string? entite) =>
         {
             var query = from a in db.Avoirs.AsNoTracking() join f in db.Factures.AsNoTracking() on a.FactureId equals f.Id select new { a, f };
+            // Société : imposée à une personne d'une seule société, sinon celle demandée.
+            if (user.FiltreEntite(entite) is { Length: > 0 } societe) query = query.Where(x => x.a.Entite == societe);
             if (annee is int an) query = query.Where(x => x.a.DateAvoir >= new DateOnly(an, 1, 1) && x.a.DateAvoir <= new DateOnly(an, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))
             {
@@ -65,7 +67,7 @@ public static class AvoirsEndpoints
             {
                 var ht = Math.Round(input.MontantHT ?? 0, 2);
                 if (ht <= 0) return Conflit("Le montant hors taxes de l'avoir doit être supérieur à zéro.");
-                if (ht >= restantHT) return Conflit($"Un avoir partiel reste inférieur au montant hors taxes non encore couvert ({restantHT.ToString("N2", Fr)} DH). Pour tout annuler, émettez un avoir total.");
+                if (ht >= restantHT) return Conflit($"Un avoir partiel reste inférieur au montant hors taxes non encore couvert ({FormatFr.DH(restantHT)}). Pour tout annuler, émettez un avoir total.");
                 a.MontantHT = ht;
                 a.Tva = Math.Round(ht * f.TauxTva / 100m, 2);
                 a.TotalTTC = a.MontantHT + a.Tva;
@@ -119,6 +121,5 @@ public static class AvoirsEndpoints
         });
     }
 
-    private static readonly System.Globalization.CultureInfo Fr = new("fr-FR");
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 }

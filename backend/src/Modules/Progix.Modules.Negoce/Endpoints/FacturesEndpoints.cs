@@ -193,10 +193,12 @@ public static class FacturesEndpoints
 
         var e = app.MapGroup("/api/negoce/encaissements").WithTags("Négoce - encaissements").RequireAuthorization().AddEndpointFilter<ConcurrenceFilter>();
 
-        e.MapGet("/", async (Guid? factureId, Guid? clientId, NegoceDbContext db, IFichiersLookup fichiers) =>
+        e.MapGet("/", async (Guid? factureId, Guid? clientId, string? entite, NegoceDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
+            // Société : imposée à une personne d'une seule société, sinon celle demandée.
+            var societe = user.FiltreEntite(entite);
             var q = from p in db.PaiementsClient.AsNoTracking() join d in db.Documents.AsNoTracking() on p.FactureId equals d.Id
-                    where (factureId == null || p.FactureId == factureId) && (clientId == null || p.ClientId == clientId)
+                    where (factureId == null || p.FactureId == factureId) && (clientId == null || p.ClientId == clientId) && (string.IsNullOrEmpty(societe) || p.Entite == societe)
                     orderby p.DatePaiement descending, p.CreatedAt descending select new { p, d.Numero, d.ClientNom };
             var liste = new List<object>();
             foreach (var x in await q.Take(500).ToListAsync())
@@ -229,7 +231,7 @@ public static class FacturesEndpoints
             if (input.Montant <= 0) return Invalide("montant", "Le montant doit être supérieur à zéro.");
             var avoirs = await db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == TypesVente.Avoir && x.ParentId == facture.Id).ToListAsync();
             var reste = VentesSupport.ResteAPayer(facture, avoirs);
-            if (input.Montant > reste + 0.005m) return Conflit($"L'encaissement dépasse le reste à payer ({reste:N2} DH).");
+            if (input.Montant > reste + 0.005m) return Conflit($"L'encaissement dépasse le reste à payer ({FormatFr.DH(reste)}).");
             var date = input.Date ?? DateOnly.FromDateTime(DateTime.Today);
             // Plafond légal des espèces : par client et par mois civil, ventes directes et post-tension confondues.
             if (input.Mode == ModesPaiementNegoce.Especes)
@@ -237,7 +239,7 @@ public static class FacturesEndpoints
                 var deja = 0m;
                 foreach (var source in especes) deja += await source.DuMoisAsync(facture.ClientId, date);
                 if (deja + input.Montant > PlafondEspecesClient.Montant)
-                    return Conflit($"Plafond des espèces dépassé : {PlafondEspecesClient.Montant:N2} DH par client et par mois, dont {deja:N2} DH déjà encaissés ce mois (ventes directes et post-tension). Il reste {Math.Max(0, PlafondEspecesClient.Montant - deja):N2} DH possibles en espèces.");
+                    return Conflit($"Plafond des espèces dépassé : {FormatFr.DH(PlafondEspecesClient.Montant)} par client et par mois, dont {FormatFr.DH(deja)} déjà encaissés ce mois (ventes directes et post-tension). Il reste {FormatFr.DH(Math.Max(0, PlafondEspecesClient.Montant - deja))} possibles en espèces.");
             }
             var p = new PaiementClient
             {

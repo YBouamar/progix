@@ -9,7 +9,7 @@ namespace Progix.Modules.Facturation.Infrastructure;
 public class VerificationFacturation(FacturationDbContext db) : IVerificationDocuments
 {
     private static readonly CultureInfo Fr = new("fr-FR");
-    private static string DH(decimal v) => v.ToString("N2", Fr) + " DH";
+    private static string DH(decimal v) => FormatFr.DH(v);
     private static string Date(DateOnly d) => d.ToString("dd/MM/yyyy");
     private static KeyValuePair<string, string> L(string label, string valeur) => new(label, valeur);
 

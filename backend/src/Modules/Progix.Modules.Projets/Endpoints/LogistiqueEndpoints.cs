@@ -23,9 +23,9 @@ public static class LogistiqueEndpoints
     /// Dalles dont la commande usine reste à créer : l'étape 4 est leur étape en cours et la commande n'est pas encore soumise à validation.
     /// Ce sont les dalles où la saisie de la commande est ouverte (projet ni supprimé ni bloqué).
     /// </summary>
-    internal static IQueryable<Dalle> DallesACommander(ProjetsDbContext db) =>
+    internal static IQueryable<Dalle> DallesACommander(ProjetsDbContext db, ClaimsPrincipal user) =>
         from d in db.Dalles.AsNoTracking()
-        join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
         where !p.Supprime && !p.Bloque && d.EtapesFaites == Etapes.CommandeUsine - 1
             && !db.Etapes.Any(e => e.DalleId == d.Id && e.Numero == Etapes.CommandeUsine && e.FaitLe != null)
         select d;
@@ -37,13 +37,13 @@ public static class LogistiqueEndpoints
         var g = app.MapGroup("/api/logistique").WithTags("Logistique").RequireAuthorization().Exige(Droits.Logistique);
 
         // Une commande apparaît ici dès qu'elle est soumise à validation ; avant, sa dalle figure dans « À commander » pour y créer la commande.
-        g.MapGet("/commandes", async (ProjetsDbContext db, string? etat) =>
+        g.MapGet("/commandes", async (ProjetsDbContext db, ClaimsPrincipal user, string? etat) =>
         {
             var rows = await (
                 from c in db.CommandesUsine.AsNoTracking()
                 join e in db.Etapes.AsNoTracking() on new { c.DalleId, Numero = Etapes.CommandeUsine } equals new { e.DalleId, e.Numero }
                 join d in db.Dalles.AsNoTracking() on c.DalleId equals d.Id
-                join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                 where e.FaitLe != null && !p.Supprime
                 orderby c.Numero > 1 ? c.CreatedAt : e.FaitLe descending
                 select new { c, e, d, p }).ToListAsync();
@@ -59,7 +59,7 @@ public static class LogistiqueEndpoints
                 etat = Etat(r.c, r.e),
             }).ToList();
             var aCommander = await (
-                from d in DallesACommander(db)
+                from d in DallesACommander(db, user)
                 join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
                 orderby p.Code, d.Numero
                 select new { d, p, c = db.CommandesUsine.FirstOrDefault(c => c.DalleId == d.Id) }).ToListAsync();
@@ -128,14 +128,14 @@ public static class LogistiqueEndpoints
         });
 
         // Synthèse annuelle : matière livrée par mois et par entité. Le tonnage de torons se calcule à 1,18 kg par mètre (toron T15,7).
-        g.MapGet("/synthese", async (int? annee, ProjetsDbContext db) =>
+        g.MapGet("/synthese", async (int? annee, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
             var an = annee ?? DateTime.UtcNow.Year;
             var debut = new DateTime(an, 1, 1, 0, 0, 0, DateTimeKind.Utc); var fin = debut.AddYears(1);
             var rows = await (
                 from c in db.CommandesUsine.AsNoTracking()
                 join d in db.Dalles.AsNoTracking() on c.DalleId equals d.Id
-                join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                 where c.LivreeLe >= debut && c.LivreeLe < fin && c.AnnuleeLe == null
                 select new { c, p.Entite, d.Surface }).ToListAsync();
             const decimal KgParMetre = 1.18m;
@@ -154,7 +154,7 @@ public static class LogistiqueEndpoints
             {
                 annee = an, kgParMetre = KgParMetre,
                 total = Ligne("Année", rows),
-                entites = Entites.Labels.Select(e => Ligne(e.Key, rows.Where(r => r.Entite == e.Key))),
+                entites = Entites.Labels.Where(e => user.VoitEntite(e.Key)).Select(e => Ligne(e.Key, rows.Where(r => r.Entite == e.Key))),
                 mois = Enumerable.Range(1, 12).Select(m => Ligne(noms[m - 1], rows.Where(r => r.c.LivreeLe!.Value.Month == m))),
             });
         });
@@ -176,11 +176,11 @@ public static class LogistiqueEndpoints
 
         // Reprise de l'ancien stock de la logistique (décidée le 2026-12-12) : aperçu par entité, puis reprise unique au coût saisi par article.
         // Réservée à qui fixe les prix d'achat, puisqu'elle donne sa valeur au stock repris.
-        g.MapGet("/reprise-stock", async (ProjetsDbContext db, IStockPostTension stock) =>
+        g.MapGet("/reprise-stock", async (ProjetsDbContext db, IStockPostTension stock, ClaimsPrincipal user) =>
         {
             var faite = await stock.RepriseFaiteAsync();
             var entites = new List<object>();
-            foreach (var entite in Entites.Labels.Keys)
+            foreach (var entite in Entites.Labels.Keys.Where(user.VoitEntite))
             {
                 var lignes = await RepriseStock.AncienStockAsync(db, entite);
                 entites.Add(new
@@ -195,6 +195,8 @@ public static class LogistiqueEndpoints
 
         g.MapPost("/reprise-stock", async (RepriseStockInput input, ProjetsDbContext db, IStockPostTension stock, ClaimsPrincipal user) =>
         {
+            // La reprise porte sur l'ancien stock des deux sociétés en une seule fois (tout ou rien) : refusée à un compte limité à une société.
+            if (user.EntiteImposee() is { } compte) return RefusEntite.Refuser(RefusEntite.MessageDeuxSocietes("La reprise de l'ancien stock", compte));
             var refus = await stock.ReprendreAsync(await RepriseStock.LignesAsync(db), await RepriseStock.CommandesEnvoyeesAsync(db),
                 input.Couts ?? new Dictionary<string, decimal>(), user.UserName());
             return refus is null ? Results.NoContent() : ProjetsEndpoints.Conflit(refus);

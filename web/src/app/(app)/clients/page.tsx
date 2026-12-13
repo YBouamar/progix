@@ -18,6 +18,9 @@ import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
 
+/** Types de partenaire qui peuvent être clients d'un projet : eux seuls ont une fiche 360° (situation financière). */
+const TYPES_CLIENT = ["client_final", "entreprise_construction"];
+
 /** L'adresse peut porter la fiche à ouvrir (recherche globale). */
 export default function ClientsPage() {
   return <Suspense fallback={null}><Clients /></Suspense>;
@@ -136,10 +139,11 @@ function Clients() {
                 <td className="px-5 py-3 text-right font-display">{r.nbContacts}</td>
                 {voitMontants(user) && (
                   <td className="px-3 py-3 text-right">
-                    <Link href={`/clients/${r.id}`} onClick={(e) => e.stopPropagation()} title="Situation du client : projets, paiements, impayés"
+                    {/* Pas de situation financière pour un partenaire non client (bureau d'études, laboratoire, sous-traitant...). */}
+                    {TYPES_CLIENT.includes(r.type) && <Link href={`/clients/${r.id}`} onClick={(e) => e.stopPropagation()} title="Situation du client : projets, paiements, impayés"
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[13px] font-semibold text-marine hover:bg-marine/5">
                       <Gauge size={14} aria-hidden />Fiche 360°
-                    </Link>
+                    </Link>}
                   </td>
                 )}
               </tr>

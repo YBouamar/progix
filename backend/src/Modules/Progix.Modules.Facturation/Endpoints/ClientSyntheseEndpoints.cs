@@ -22,6 +22,14 @@ public static class ClientSyntheseEndpoints
     /// <summary>Taux en pour cent arrondi à 0,1, null sans base.</summary>
     internal static decimal? Taux(decimal part, decimal total) => total > 0 ? Math.Round(part / total * 100m, 1) : null;
 
+    /// <summary>Type « client final » du module Partenaires.</summary>
+    internal const string TypeClientFinal = "client_final";
+
+    /// <summary>Client : fiche de type client final, ou partenaire désigné client d'au moins un projet.</summary>
+    internal static bool EstClient(string? type, int nbProjets) => type is null || type == TypeClientFinal || nbProjets > 0;
+
+    internal static string MessageNonClient(string nom) => $"{nom} n'est pas un client : sa fiche n'a pas de situation financière.";
+
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/clients/{id:guid}/synthese", async (Guid id, FacturationDbContext db, IProjetsLookup projetsLookup, IDevisLookup devis,
@@ -31,6 +39,9 @@ public static class ClientSyntheseEndpoints
             if (legal is null) return Results.NotFound();
             var jour = DateOnly.FromDateTime(DateTime.UtcNow);
             var projets = await projetsLookup.ParClientAsync(id, ct);
+            // Un partenaire non client (bureau d'études, sous-traitant, laboratoire...) n'a pas de situation financière :
+            // seule une fiche de type client final, ou un partenaire client d'au moins un projet, en affiche une.
+            if (!EstClient(legal.Type, projets.Count)) return Results.Conflict(new { message = MessageNonClient(legal.Nom) });
 
             var lignesProjets = new List<object>();
             var dallesNonSoldees = new List<object>();
@@ -45,7 +56,7 @@ public static class ClientSyntheseEndpoints
                 var duProjet = situation.Sum(s => s.Du);
                 var payeProjet = situation.Sum(s => s.Paye);
                 contractuel += situation.Sum(s => s.MontantTTC); avoirs += situation.Sum(s => s.Avoirs);
-                paye += payeProjet; reste += situation.Sum(s => Math.Max(0, s.Reste)); effets += situation.Sum(s => s.EffetsEnAttente);
+                paye += payeProjet; reste += situation.Sum(s => s.Reste); effets += situation.Sum(s => s.EffetsEnAttente);
                 var surface = p.Dalles.Sum(d => d.Surface);
                 lignesProjets.Add(new
                 {
@@ -54,7 +65,7 @@ public static class ClientSyntheseEndpoints
                     surfaceCoulee = p.Dalles.Where(d => d.EtapesFaites >= EtapeCoulage).Sum(d => d.Surface),
                     surfaceTerminee = p.Dalles.Where(d => d.EtapesFaites >= EtapeReceptionFinale).Sum(d => d.Surface),
                     tauxRealisation = Taux(p.Dalles.Where(d => d.EtapesFaites >= EtapeReceptionFinale).Sum(d => d.Surface), surface),
-                    du = duProjet, paye = payeProjet, reste = situation.Sum(s => Math.Max(0, s.Reste)), tauxPaiement = Taux(payeProjet, duProjet),
+                    du = duProjet, paye = payeProjet, reste = situation.Sum(s => s.Reste), tauxPaiement = Taux(payeProjet, duProjet),
                 });
                 // Dalles coulées dont le dû n'est pas entièrement réglé.
                 foreach (var s in situation.Where(s => s.Reste > 0))

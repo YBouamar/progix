@@ -100,7 +100,7 @@ public static class DevisEtatsEndpoints
             return Results.Ok(await DevisEndpoints.Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/envoyer", (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/envoyer", (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!PeutEcrire(user)) return "Votre rôle permet de consulter les devis, pas de les envoyer.";
@@ -115,7 +115,7 @@ public static class DevisEtatsEndpoints
                 d.EnvoyeLe = DateTime.UtcNow;
                 Tracer(db, d, user, $"Devis envoyé, échéance le {d.Echeance:dd/MM/yyyy}");
                 return null;
-            }));
+            }, d => suivi.SignalerAsync(SuiviCommercialDevis.Evenement(d, EvenementsPiece.Envoye))));
 
         // Relecture interne du brouillon : validation, ou refus avec une remarque qui dit pourquoi. Le brouillon refusé reste modifiable.
         g.MapPost("/relecture", (Guid id, RelectureInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -127,8 +127,10 @@ public static class DevisEtatsEndpoints
                 return null;
             }));
 
-        g.MapPost("/valider", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ClaimsPrincipal user) =>
+        g.MapPost("/valider", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
         {
+            // Devis remplacés et rejetés d'office, gardés pour l'avis aux affaires envoyé après l'enregistrement.
+            List<DevisEntete> remplaces = [], annules = [];
             // Projet lancé : une variante se valide même si un devis l'est déjà, il est alors remplacé.
             var projetId = await db.Devis.AsNoTracking().Where(x => x.Id == id).Select(x => (Guid?)x.ProjetId).FirstOrDefaultAsync();
             var lance = projetId is Guid pid && (await projets.ProjetAsync(pid))?.Lance == true;
@@ -143,12 +145,13 @@ public static class DevisEtatsEndpoints
                 d.Etat = EtatsDevis.Valide;
                 d.ValideLe = DateTime.UtcNow;
                 d.ValidePar = user.UserName();
-                foreach (var r in ValidationDevis.ARemplacer(d, autres, lance))
+                remplaces = ValidationDevis.ARemplacer(d, autres, lance);
+                foreach (var r in remplaces)
                 {
                     r.Etat = EtatsDevis.Remplace; r.RemplaceLe = DateTime.UtcNow; r.UpdatedAt = DateTime.UtcNow;
                     Tracer(db, r, user, $"Remplacé par la variante {d.Numero} (version {d.Version}), validée par le client alors que le projet est lancé");
                 }
-                var annules = ValidationDevis.AAnnuler(d, autres);
+                annules = ValidationDevis.AAnnuler(d, autres);
                 foreach (var a in annules)
                 {
                     a.Etat = EtatsDevis.Annule; a.AnnuleLe = DateTime.UtcNow; a.AnnuleMotif = ValidationDevis.MotifAnnulation(d); a.UpdatedAt = DateTime.UtcNow;
@@ -156,10 +159,14 @@ public static class DevisEtatsEndpoints
                 }
                 Tracer(db, d, user, annules.Count == 0 ? "Devis validé" : $"Devis validé ; {annules.Count} autre(s) devis du projet annulé(s)");
                 return null;
-            }, d => statut.PasserEnEtudeAsync(d.ProjetId));
+            }, async d =>
+            {
+                await statut.PasserEnEtudeAsync(d.ProjetId);
+                await suivi.SignalerAsync(SuiviCommercialDevis.Validation(d, remplaces, annules));
+            });
         });
 
-        g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ClaimsPrincipal user) =>
+        g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!PeutRejeter(user)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
@@ -174,6 +181,8 @@ public static class DevisEtatsEndpoints
             {
                 // Sans aucun devis validé, le projet n'est plus en étude.
                 if (!await db.Devis.AnyAsync(x => x.ProjetId == d.ProjetId && x.Etat == EtatsDevis.Valide)) await statut.RevenirCreeAsync(d.ProjetId);
+                // Rejet voulu (pas d'office) : un devis validé rejeté fait reculer l'affaire liée (décision D4).
+                await suivi.SignalerAsync(SuiviCommercialDevis.Evenement(d, EvenementsPiece.Rejete));
             }));
 
         // Duplication : copie d'un devis, quel que soit son état, en brouillon sous un nouveau numéro (variante du même projet).
@@ -221,7 +230,7 @@ public static class DevisEtatsEndpoints
         });
 
         // Nouvelle version : copie en brouillon avec les dalles et surfaces à jour du projet ; l'ancienne version est remplacée.
-        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -261,6 +270,8 @@ public static class DevisEtatsEndpoints
             Tracer(db, d, user, $"Remplacé par la version {n.Version}");
             db.Devis.Add(n);
             await db.SaveChangesAsync();
+            // L'ancienne version est remplacée par un brouillon : une affaire accrochée sur elle recule tant que la suivante n'est pas validée.
+            await suivi.SignalerAsync(SuiviCommercialDevis.Evenement(d, EvenementsPiece.Remplace));
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
     }

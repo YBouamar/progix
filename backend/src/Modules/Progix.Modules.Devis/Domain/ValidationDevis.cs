@@ -1,3 +1,5 @@
+using Progix.SharedKernel;
+
 namespace Progix.Modules.Devis.Domain;
 
 /// <summary>
@@ -64,4 +66,50 @@ public static class RevuesDevis
 {
     public const string Validee = "validee";
     public const string Refusee = "refusee";
+}
+
+/// <summary>
+/// Devis d'un projet vus par l'activité commerciale (lot 4) : événements poussés aux affaires (<see cref="ISuiviAffaires"/>), état lu et commandé.
+/// La lecture des pièces reste la source de vérité ; l'événement n'est qu'un accélérateur (réserve L10).
+/// </summary>
+public static class SuiviCommercialDevis
+{
+    /// <summary>Événement d'un devis de projet : la cible est le projet, seul lien possible entre une affaire et un devis de projet.</summary>
+    public static EvenementPiece Evenement(DevisEntete d, string evenement, bool rejetDOffice = false) =>
+        new(SourcesPieces.Projets, TypesPiece.Devis, d.ProjetId, d.Id, evenement, rejetDOffice);
+
+    /// <summary>
+    /// Validation d'un devis : les devis remplacés (variante validée sur un projet lancé) et ceux rejetés d'office d'abord, la validation en
+    /// dernier, pour qu'un recul éventuel ne passe jamais après l'avancée. Un rejet d'office est marqué : il ne déclenche ni recul ni avis (décision D4).
+    /// </summary>
+    public static List<EvenementPiece> Validation(DevisEntete valide, IEnumerable<DevisEntete> remplaces, IEnumerable<DevisEntete> rejetesDOffice) =>
+    [
+        .. remplaces.Select(r => Evenement(r, EvenementsPiece.Remplace)),
+        .. rejetesDOffice.Select(a => Evenement(a, EvenementsPiece.Rejete, rejetDOffice: true)),
+        Evenement(valide, EvenementsPiece.Valide),
+    ];
+
+    /// <summary>
+    /// État lu par l'activité commerciale : un devis envoyé dont l'échéance est passée est expiré, même si l'expiration n'a pas encore été écrite
+    /// en base (elle l'est à la prochaine action sur les devis). La lecture n'écrit rien.
+    /// </summary>
+    public static string EtatLu(DevisEntete d, DateOnly aujourdhui) =>
+        d.Etat == EtatsDevis.Envoye && d.Echeance < aujourdhui ? EtatsDevis.Expire : d.Etat;
+
+    /// <summary>
+    /// Dalle ou zone commandée par un devis validé : celle qui figure sur le document remis au client. Post-tension : une ligne sans surface
+    /// ou sans prix n'y figure pas ; prix libre (autres activités) : toutes les zones y figurent, même à 0 DH (décidé le 2026-12-12).
+    /// </summary>
+    public static bool LigneCommandee(DevisEntete d, LigneDevis l) => d.PrixLibre || (l.Surface > 0 && l.PrixM2 > 0);
+
+    /// <summary>
+    /// Commandé d'un projet : devis validés (un remplacé ou rejeté n'est plus « valide »), net HT et TTC additionnés, première validation,
+    /// dalles ou zones commandées (critère « concrétisée », décision D16).
+    /// </summary>
+    public static CommandeProjet Commande(Guid projetId, IEnumerable<DevisEntete> devis)
+    {
+        var valides = devis.Where(d => d.ProjetId == projetId && d.Etat == EtatsDevis.Valide).ToList();
+        return new CommandeProjet(projetId, valides.Sum(d => d.NetHT), valides.Sum(d => d.TotalTTC), valides.Min(d => d.ValideLe),
+            valides.SelectMany(d => d.Lignes.Where(l => LigneCommandee(d, l)).Select(l => l.DalleId)).Distinct().ToList());
+    }
 }

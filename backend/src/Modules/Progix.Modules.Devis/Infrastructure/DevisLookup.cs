@@ -24,6 +24,15 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
     public async Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default) =>
         await db.Devis.AsNoTracking().Where(d => d.CommercialId == userId && d.Etat != Domain.EtatsDevis.Annule).Select(d => d.ProjetId).Distinct().ToListAsync(ct);
 
+    /// <summary>Commandé des projets (activité commerciale, lot 4) : un projet sans devis validé est absent du résultat.</summary>
+    public async Task<IReadOnlyDictionary<Guid, CommandeProjet>> ValidesParProjetsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default)
+    {
+        var ids = projetIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<Guid, CommandeProjet>();
+        var valides = await db.Devis.AsNoTracking().Include(d => d.Lignes).Where(d => ids.Contains(d.ProjetId) && d.Etat == EtatsDevis.Valide).ToListAsync(ct);
+        return valides.GroupBy(d => d.ProjetId).ToDictionary(g => g.Key, g => SuiviCommercialDevis.Commande(g.Key, g));
+    }
+
     public async Task<string?> DevisSurAutreSurfaceAsync(Guid dalleId, decimal surface, CancellationToken ct = default)
     {
         // Un brouillon reprend la surface à jour ; un devis remplacé ou annulé ne compte plus.

@@ -46,7 +46,7 @@ Activité commerciale, palier 5, développé le 2026-12-13 par Expert Opale. Poi
 - Régularisation **constatée** par le contrat (D15), jamais marquée à la main ; le commentaire de suivi est libre, même après régularisation.
 - Plafond : `PlafondCredit` des conditions **de la société** de la ligne ; alerte (`depassePlafond`) si un plafond positif est fixé et que le total le dépasse (D5, alerte seulement).
 - Titulaire d'une ligne : commercial des conditions du client chez la société ; « Sans commercial » sinon.
-- **Recouvré 7 jours** : règlements datés du jour J − 6 au jour J, **sans les effets reçus de la post-tension** (pas encore encaissés), montrés à part (`effetsRecus7j`). En vente directe, un effet compte (pas d'échéance, compté encaissé dès la saisie, lot 3).
+- **Recouvré 7 jours** : règlements datés du jour J − 6 au jour J, **sans les effets reçus de la post-tension non échus** (pas encore encaissés), montrés à part (`effetsRecus7j`) ; un effet compte dès son échéance atteinte (`ReglementClient.Echeance`, passe finale du 2026-12-13). En vente directe, un effet compte (pas d'échéance, compté encaissé dès la saisie, lot 3).
 - Cessions (D18) : contrats déjà filtrés ; fiches « société du groupe » écartées une seconde fois.
 
 **Photo hebdomadaire** (D14, `PhotoBalanceHebdo`, lundi 5 h) : balance du jour des deux sociétés, lignes au total positif, avec le titulaire du moment ; reprise le même jour, elle remplace la précédente (transaction). Lue par `situation=` : un TC y voit les clients qu'il tenait à la date de la photo ; plafond et code client sont ceux d'aujourd'hui ; pas de recouvré ni d'impayés en cours sur une photo.

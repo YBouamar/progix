@@ -862,7 +862,9 @@ public record PieceOuverte(string Source, string Type, Guid PieceId, string Nume
 public record RetourImpaye(string Source, Guid EncaissementId, string Entite, Guid ClientId, Guid? ProjetId, string Mode, string? Reference, decimal Montant,
     DateOnly DateReglement, DateOnly RetourneLe, string? Motif, bool Regularise);
 
-public record ReglementClient(string Source, Guid Id, string Entite, Guid ClientId, Guid? ProjetId, DateOnly Date, string Mode, decimal Montant);
+/// <param name="Echeance">Échéance d'un effet de la post-tension (encaissé à cette date) ; nulle pour les autres modes et en vente directe.</param>
+public record ReglementClient(string Source, Guid Id, string Entite, Guid ClientId, Guid? ProjetId, DateOnly Date, string Mode, decimal Montant,
+    DateOnly? Echeance = null);
 
 /// <summary>Événements des pièces liées à une affaire.</summary>
 public static class EvenementsPiece

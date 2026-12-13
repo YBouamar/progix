@@ -19,8 +19,8 @@ public class BalanceTests
     private static RetourImpaye Retour(Guid client, decimal montant, bool regularise = false, string entite = Entites.Bbr) =>
         new(SourcesPieces.Projets, Guid.NewGuid(), entite, client, null, "cheque", "N-1", montant, J.AddDays(-20), J.AddDays(-5), "provision", regularise);
 
-    private static ReglementClient Reglement(Guid client, decimal montant, string mode, string source = SourcesPieces.Projets) =>
-        new(source, Guid.NewGuid(), Entites.Bbr, client, null, J.AddDays(-2), mode, montant);
+    private static ReglementClient Reglement(Guid client, decimal montant, string mode, string source = SourcesPieces.Projets, DateOnly? echeance = null) =>
+        new(source, Guid.NewGuid(), Entites.Bbr, client, null, J.AddDays(-2), mode, montant, echeance);
 
     [Theory]
     [InlineData(0, 0)]
@@ -94,6 +94,14 @@ public class BalanceTests
         };
         var l = Assert.Single(BalanceAgee.Calculer([], [], reglements, J));
         Assert.Equal((1500m, 500m, 0m), (l.Recouvre7j, l.EffetsRecus7j, l.Solde.Total));
+    }
+
+    [Fact]
+    public void Un_effet_de_la_post_tension_compte_dans_le_recouvre_a_son_echeance()
+    {
+        var reglements = new[] { Reglement(A, 400m, "effet", echeance: J), Reglement(A, 250m, "effet", echeance: J.AddDays(1)), Reglement(A, 100m, "effet") };
+        var l = Assert.Single(BalanceAgee.Calculer([], [], reglements, J));
+        Assert.Equal((400m, 350m), (l.Recouvre7j, l.EffetsRecus7j));
     }
 
     [Fact]

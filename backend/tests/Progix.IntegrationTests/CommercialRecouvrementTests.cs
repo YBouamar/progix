@@ -132,7 +132,7 @@ public class CommercialRecouvrementTests(BaseDeTest bd) : TestIntegration(bd)
 
         // Suivi de l'impayé : commentaire par la comptabilité client ; refusé au technico-commercial (droit) et au compte limité à APT (société).
         var impayes = await ccli.Session.GetOk($"{Recouvrement}/impayes?entite=BBR");
-        Assert.Contains(impayes["items"]!.AsArray(), x => x!.Id() == cheque && !x["regularise"]!.GetValue<bool>());
+        Assert.Contains(impayes["items"]!.AsArray(), x => x!.Id() == cheque && !x!["regularise"]!.GetValue<bool>());
         var suivi = $"/api/commercial/impayes/projets/{cheque}/suivi";
         await ccli.Session.PostOk(suivi, new { commentaire = "Client relancé par téléphone, nouveau chèque promis." });
         Assert.Equal(HttpStatusCode.Forbidden, (await tc.Session.PostAsync(suivi, new { commentaire = "x" })).StatusCode);
@@ -162,7 +162,7 @@ public class CommercialRecouvrementTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal(0m, apres["solde"]!.Nombre("dontImpayes"));
         Assert.Equal(0, apres["impayes"]!.GetValue<int>());
         Assert.Contains((await ccli.Session.GetOk($"{Recouvrement}/impayes?entite=BBR&regularises=true"))["items"]!.AsArray(),
-            x => x!.Id() == cheque && x["regularise"]!.GetValue<bool>());
+            x => x!.Id() == cheque && x!["regularise"]!.GetValue<bool>());
         Assert.DoesNotContain((await ccli.Session.GetOk($"{Recouvrement}/impayes?entite=BBR"))["items"]!.AsArray(), x => x!.Id() == cheque);
     }
 

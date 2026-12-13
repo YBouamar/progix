@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Commercial.Domain;
 using Progix.Modules.Commercial.Infrastructure;
 using Progix.SharedKernel;
@@ -39,6 +40,22 @@ public class Perimetre(CommercialDbContext db)
         var portefeuille = FichesDuPortefeuille(moi);
         return db.Fiches.Where(f => portefeuille.Contains(f.Id));
     }
+
+    /// <summary>Affaires du carnet : toutes (société filtrée) avec le droit carnet hors portefeuille (logistique), sinon le périmètre des affaires.</summary>
+    public IQueryable<Affaire> AffairesDuCarnet(ClaimsPrincipal u)
+    {
+        if (!u.Peut(Droits.ComCarnet) || LimiteAuPortefeuille(u)) return Affaires(u);
+        var q = db.Affaires.AsQueryable();
+        return u.EntiteImposee() is { } e ? q.Where(a => a.Entite == e) : q;
+    }
+
+    /// <summary>Vrai si la personne voit ce client chez cette société (balance, impayés, règlements) : société imposée respectée, technico-commercial titulaire du client.</summary>
+    public static bool VoitClient(ClaimsPrincipal u, string entite, ConditionsBalance? conditions) =>
+        u.VoitEntite(entite) && (!LimiteAuPortefeuille(u) || conditions?.CommercialId == u.UserId());
+
+    /// <summary>Noms de l'équipe commerciale (paramètres) : ils priment sur le nom porté par la pièce.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, string>> NomsEquipeAsync(CommercialDbContext db, CancellationToken ct = default) =>
+        await db.Equipe.AsNoTracking().ToDictionaryAsync(m => m.UserId, m => m.Nom, ct);
 
     /// <summary>Affaires visibles, filtrées par la société imposée.</summary>
     public IQueryable<Affaire> Affaires(ClaimsPrincipal u)

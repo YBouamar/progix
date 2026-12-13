@@ -18,11 +18,8 @@ namespace Progix.Modules.Commercial.Endpoints;
 /// </summary>
 public static class RapportEndpoints
 {
-    /// <summary>Services lus par le rapport.</summary>
-    public record Services(CommercialDbContext Db, ChiffreAffaires Ca, Carnet Carnet, BalanceAgee Balance, Perimetre Perimetre, IUtilisateursLookup Utilisateurs)
-    {
-        public RapportHebdo Rapport => new(Db, Ca, Carnet, Balance, Perimetre, Utilisateurs);
-    }
+    /// <summary>Services lus par le rapport et le tableau de bord (<see cref="RapportHebdo"/> est enregistré dans le module).</summary>
+    public record Services(CommercialDbContext Db, Perimetre Perimetre, RapportHebdo Rapport);
 
     public const string TypeExcel = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 

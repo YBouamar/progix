@@ -1,6 +1,6 @@
 # Besoins relevés dans les fichiers gelés (à traiter par Expert Bastion entre deux paliers)
 
-Première passe (paliers 1 et 2) : les six premières lignes. Deuxième passe (paliers 3 et 4, 2026-12-13) : les autres, avec la migration `NomsValidateursEtDoublonProspect`.
+Première passe (paliers 1 et 2) : les six premières lignes. Deuxième passe (paliers 3 et 4, 2026-12-13) : lots 5 à 13 et besoins du lot 12, avec la migration `NomsValidateursEtDoublonProspect`. Passe finale avant la recette : lots 9b, 10 et 17. Plus aucune ligne en attente.
 
 | Origine | Besoin | Décision du coordinateur | Fait |
 |---|---|---|---|
@@ -23,9 +23,12 @@ Première passe (paliers 1 et 2) : les six premières lignes. Deuxième passe (p
 | Lot 13 | Cloche : bouton « Tout marquer comme lu » (`/notifications/commercial/tout-lu` existe). | Souhaitable. | Bouton dans l'en-tête de la cloche quand il reste des non lus. |
 | Lot 6 | Enregistrer `PiecesAffaires` en `AddScoped` dans `CommercialModule.cs`. | À ajouter. | `AddScoped(PiecesAffaires.Creer)`. |
 | Lot 6 | Création d'un bon de livraison de projet (Facturation) : appeler `ISuiviAffaires` avec `livre`. | À ajouter. | `LivraisonsEndpoints` envoie `livre` (source Projets, cible le projet) après l'enregistrement ; une panne est journalisée sans bloquer le bon, le recalcul de nuit rattrape. |
-| Lot 9a | `AddScoped<ChiffreAffaires>()` dans `CommercialModule.cs`. | Seulement si la classe est dans l'arbre, sinon au coordinateur à la fusion du lot 9a. | Non fait : `C/Application/ChiffreAffaires.cs` n'est pas encore dans l'arbre principal ; à ajouter à la fusion du lot 9a. |
+| Lot 9a | `AddScoped<ChiffreAffaires>()` dans `CommercialModule.cs`. | Seulement si la classe est dans l'arbre, sinon au coordinateur à la fusion du lot 9a. | Fait par le coordinateur à la fusion du lot 9a (`AddScoped<ChiffreAffaires>()` présent, vérifié à la passe finale). |
 | Lot 12 | `GET /api/commercial/affaires` : filtre `partenaireId` ou `ficheId`, `partenaireId` dans chaque ligne. | À ajouter. | Les deux filtres et `partenaireId` par ligne (`AffairesEndpoints.cs`). |
 | Lot 12 | `POST /affaires/{id}/liens` (projet) par qui détient `etudes_affectation` après une demande d'étude ; avertir le commercial. | À ajouter. | Lien d'un projet seulement, affaire à étude demandée, société visible ; avis « affecté » au commercial (lien `/commercial/affaires/{id}`) quand ce n'est pas lui qui lie. |
 | Lot 12 | `GET /affaires/{id}/candidats` : devis de vente. | À ajouter. | Liste `devisVente` (ni refusés ni annulés, pas déjà liés ni suivis par le lien de leur commande) par la nouvelle méthode `IPiecesAffaire.DevisDuClientAsync` (Négoce). |
-| Lot 10 | `ReglementClient` : ajouter l'échéance des effets (`DateOnly? Echeance`) pour le « recouvré 7 jours ». | À ajouter. |
-| Lot 10 | `AddScoped` de `Carnet` et `BalanceAgee`. | Fait (coordinateur). |
+| Lot 10 | `ReglementClient` : ajouter l'échéance des effets (`DateOnly? Echeance`) pour le « recouvré 7 jours ». | À ajouter. | Passe finale : `Echeance` remplie par `CreancesFacturation` (`EcheanceEffet`) ; nulle en vente directe (pas d'échéance d'effet). `BalanceAgee.CompteDansRecouvre(r, aujourdhui)` compte un effet de la post-tension dès son échéance atteinte (sans échéance connue : écarté) ; `/recouvrement/reglements` rend `echeance`. |
+| Lot 10 | `AddScoped` de `Carnet` et `BalanceAgee`. | Fait (coordinateur). | Fait par le coordinateur à la fusion du lot 10. |
+| Lot 9b | `AddScoped<RapportHebdo>()` ; `/objectifs` lit `RapportHebdo.SuiviAsync` au lieu d'en garder une copie. | À faire (passe finale). | Passe finale : `RapportHebdo` enregistré, injecté dans `RapportEndpoints.Services` et `/objectifs` (même réponse, une seule logique). |
+| Lot 9b | Règles de visibilité copiées dans les points d'accès : `AffairesEndpoints.AffairesDuCarnet`, `RecouvrementEndpoints.Voit`, `ChiffreAffairesEndpoints.NomsEquipeAsync`. | Déplacer dans `Perimetre` ou les services, filtres inchangés. | Passe finale : `Perimetre.AffairesDuCarnet(user)`, `Perimetre.VoitClient(...)`, `Perimetre.NomsEquipeAsync(db)` ; appelants (carnet, recouvrement, CA, affaires, rapport) repris. |
+| Lot 17 | Variable `DEMO_PSQL` du service demo (réclamation hors délai antidatée), avec `psql` dans l'image. | À ajouter dans `docker-compose.yml` et `docker-compose.test.yml` (pas la production). | Passe finale : `DEMO_PSQL` facultative ; `postgresql-client` installé par `apk` seulement si elle est donnée. |

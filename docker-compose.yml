@@ -87,9 +87,12 @@ services:
     environment:
       API_URL: http://api:8080
       DEMO_PASSWORD: ${ADMIN_PASSWORD:-Progix#2026}
+      # Facultatif : connexion psql à la base (ex. postgresql://progix:progix@postgres:5432/progix) pour antidater la réclamation hors délai.
+      DEMO_PSQL: ${DEMO_PSQL:-}
     volumes:
       - ./scripts:/scripts:ro
-    command: ["python", "/scripts/donnees-demo.py"]
+    # psql n'est pas dans python:alpine : installé seulement si DEMO_PSQL est donnée.
+    command: ["sh", "-c", "[ -z \"$$DEMO_PSQL\" ] || apk add --no-cache -q postgresql-client; exec python /scripts/donnees-demo.py"]
     depends_on:
       - api
 

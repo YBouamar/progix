@@ -32,81 +32,38 @@ public static class ObjectifsEndpoints
     {
         var g = app.MapGroup("/api/commercial/objectifs").WithTags("Commercial : objectifs").RequireAuthorization().Exige(Droits.ComObjectifs);
 
-        g.MapGet("/", async (int? annee, string? entite, Guid? commercialId, [AsParameters] ChiffreAffairesEndpoints.Services s, IUtilisateursLookup utilisateurs,
+        g.MapGet("/", async (int? annee, string? entite, Guid? commercialId, [AsParameters] ChiffreAffairesEndpoints.Services s, RapportHebdo rapport,
             ClaimsPrincipal user) =>
         {
             var a = annee ?? Aujourdhui.Year;
             if (a is < 2000 or > 2100) return Conflit("Année invalide.");
             if (ChiffreAffairesEndpoints.Societe(user, entite, out var e) is { } refus) return refus;
             var maintenant = DateTime.UtcNow;
-            var limite = Perimetre.LimiteAuPortefeuille(user);
-            var moi = user.UserId();
 
+            // Commerciaux suivis et formules : une seule lecture avec le tableau de bord et le rapport (RapportHebdo.SuiviAsync).
             var lignes = ChiffreAffaires.Visibles(await s.Ca.LireAsync(new DateOnly(a, 1, 1), new DateOnly(a, 12, 31), e), user).ToList();
-            var objectifs = await s.Db.Objectifs.AsNoTracking().Where(o => o.Annee == a && (e == null || o.Entite == e)).ToListAsync();
-            var equipe = await s.Db.Equipe.AsNoTracking().ToListAsync();
-            var commerciaux = await utilisateurs.ParQualiteAsync(Droits.QualiteCommercial);
-
-            // Commerciaux suivis : l'équipe réglée dans les paramètres (présents dans les statistiques) ; tant qu'elle est vide, les personnes actives de
-            // qualité commercial ; plus quiconque a un objectif cette année. Une personne limitée à l'autre société n'est pas suivie pour celle-ci.
-            List<Guid> ids;
-            if (limite) ids = [moi];
-            else
+            var suivi = await rapport.SuiviAsync(a, e, lignes, user, maintenant);
+            var limite = suivi.Limite;
+            var stats = suivi.Commerciaux.Select(x => new
             {
-                var base_ = equipe.Count > 0 ? equipe.Where(m => m.DansStatistiques).Select(m => m.UserId) : commerciaux.Select(c => c.Id);
-                ids = base_.Concat(objectifs.Select(o => o.CommercialId)).Distinct().ToList();
-                if (e is not null)
-                {
-                    var imposees = await utilisateurs.EntitesImposeesAsync(ids);
-                    ids = ids.Where(id => imposees.GetValueOrDefault(id) is not { } x || x == e || objectifs.Any(o => o.CommercialId == id)).ToList();
-                }
-            }
-            string NomDe(Guid id) => equipe.FirstOrDefault(m => m.UserId == id)?.Nom ?? commerciaux.FirstOrDefault(c => c.Id == id)?.Nom
-                ?? lignes.FirstOrDefault(l => l.CommercialId == id && !string.IsNullOrWhiteSpace(l.CommercialNom))?.CommercialNom
-                ?? (id == moi ? user.UserName() : "Commercial");
+                commercialId = x.CommercialId, nom = x.Nom, initiales = x.Initiales, objectif = x.Objectif, attendu = x.Attendu, realise = x.Realise,
+                ecart = x.Ecart, realisation = x.Realisation, gagnees = x.Gagnees, ratees = x.Ratees, cloturees = x.Cloturees, conversion = x.Conversion,
+                enCours = x.EnCours, prospectsConvertis = x.ProspectsConvertis, caMois = x.CaMois,
+            }).ToList();
 
-            var affaires = await s.Db.Affaires.AsNoTracking().Where(x => (e == null || x.Entite == e) && ids.Contains(x.CommercialId))
-                .Select(x => new AffaireStat(x.CommercialId, x.Statut, x.CreatedAt, x.DebutEtude, x.DateOffre, x.DateCloture, x.MotifPerte)).ToListAsync();
-            // Prospects devenus clients dans l'année, comptés pour le titulaire de la fiche chez la société (règle d'Accroch').
-            var debutAnnee = new DateTime(a, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            var convertis = await s.Db.Fiches.AsNoTracking().Where(f => f.DevenuClientLe >= debutAnnee && f.DevenuClientLe < debutAnnee.AddYears(1))
-                .Join(s.Db.Conditions.AsNoTracking().Where(c => c.CommercialId != null && (e == null || c.Entite == e)), f => f.Id, c => c.FicheId,
-                    (f, c) => new { f.Id, Commercial = c.CommercialId!.Value })
-                .Distinct().ToListAsync();
-
-            var prorata = Statistiques.Prorata(a, maintenant);
-            // CA du mois : le mois en cours pour l'année en cours, décembre pour une année passée.
-            var moisCourant = a == maintenant.Year ? maintenant.Month : a < maintenant.Year ? 12 : 0;
-            var stats = ids.Select(id =>
-            {
-                var objectif = objectifs.Where(o => o.CommercialId == id).Sum(o => o.Montant);
-                var siens = lignes.Where(l => l.CommercialId == id).ToList();
-                var realise = siens.Sum(l => l.Montant);
-                var attendu = Statistiques.Attendu(objectif, prorata);
-                var leurs = affaires.Where(x => x.CommercialId == id).ToList();
-                var conversion = Statistiques.ConversionDe(leurs, a);
-                var membre = equipe.FirstOrDefault(m => m.UserId == id);
-                return new
-                {
-                    commercialId = id, nom = NomDe(id), initiales = membre?.Initiales, objectif, attendu, realise,
-                    ecart = realise - attendu, realisation = Statistiques.Realisation(realise, attendu),
-                    gagnees = conversion.Gagnees, ratees = conversion.Ratees, cloturees = conversion.Cloturees, conversion = conversion.Taux,
-                    enCours = Statistiques.EnCours(leurs), prospectsConvertis = convertis.Count(c => c.Commercial == id),
-                    caMois = siens.Where(l => l.Ligne.Date.Month == moisCourant).Sum(l => l.Montant),
-                };
-            }).OrderBy(x => x.nom).ToList();
-
-            var choisi = limite ? moi : commercialId is { } cid && ids.Contains(cid) ? cid : stats.FirstOrDefault()?.commercialId;
+            var ids = suivi.Commerciaux.Select(x => x.CommercialId).ToList();
+            var choisi = limite ? user.UserId() : commercialId is { } cid && ids.Contains(cid) ? cid : stats.FirstOrDefault()?.commercialId;
             object? detail = null;
-            if (choisi is { } c)
+            if (choisi is { } c && stats.FirstOrDefault(x => x.commercialId == c) is { } st)
             {
-                var st = stats.First(x => x.commercialId == c);
-                var leurs = affaires.Where(x => x.CommercialId == c).ToList();
+                var objectifs = await s.Db.Objectifs.AsNoTracking().Where(o => o.Annee == a && (e == null || o.Entite == e) && o.CommercialId == c).ToListAsync();
+                var leurs = await s.Db.Affaires.AsNoTracking().Where(x => (e == null || x.Entite == e) && x.CommercialId == c)
+                    .Select(x => new AffaireStat(x.CommercialId, x.Statut, x.CreatedAt, x.DebutEtude, x.DateOffre, x.DateCloture, x.MotifPerte)).ToListAsync();
                 var libelles = await s.Db.Listes.AsNoTracking().Where(l => l.Type == TypesListe.MotifPerte).ToDictionaryAsync(l => l.Code, l => l.Libelle);
                 detail = new
                 {
                     st.commercialId, st.nom, st.objectif, objectifMensuel = Math.Round(st.objectif / 12, 2),
-                    objectifs = objectifs.Where(o => o.CommercialId == c).Select(o => new { entite = o.Entite, montant = o.Montant }),
+                    objectifs = objectifs.Select(o => new { entite = o.Entite, montant = o.Montant }),
                     mensuel = Statistiques.Mensuel(lignes.Where(l => l.CommercialId == c), a),
                     entonnoir = Statistiques.Entonnoir(leurs, a).Select(x => new { code = x.Code, libelle = x.Libelle, nombre = x.Nombre, taux = x.Taux, part = x.Part }),
                     motifs = Statistiques.Motifs(leurs, a).Select(m => new { motif = m.Motif, libelle = libelles.GetValueOrDefault(m.Motif, m.Motif), nombre = m.Nombre }),
@@ -114,24 +71,21 @@ public static class ObjectifsEndpoints
             }
 
             var total = lignes.Sum(l => l.Montant);
-            var equipeTotal = new
-            {
-                objectif = stats.Sum(x => x.objectif), attendu = stats.Sum(x => x.attendu), realise = stats.Sum(x => x.realise),
-                gagnees = stats.Sum(x => x.gagnees), cloturees = stats.Sum(x => x.cloturees), caMois = stats.Sum(x => x.caMois),
-            };
+            var gagnees = stats.Sum(x => x.gagnees);
+            var cloturees = stats.Sum(x => x.cloturees);
             return Results.Ok(new
             {
-                annee = a, entite = e, arreteAu = Aujourdhui, prorata = Math.Round(prorata, 4),
+                annee = a, entite = e, arreteAu = Aujourdhui, prorata = Math.Round(suivi.Prorata, 4),
                 peutModifier = !limite && user.Peut(Droits.ComObjectifs, Droits.Modification),
                 commerciaux = stats,
                 equipe = new
                 {
-                    equipeTotal.objectif, equipeTotal.attendu, equipeTotal.realise, ecart = equipeTotal.realise - equipeTotal.attendu,
-                    realisation = Statistiques.Realisation(equipeTotal.realise, equipeTotal.attendu),
-                    equipeTotal.gagnees, equipeTotal.cloturees, conversion = Statistiques.Pourcentage(equipeTotal.gagnees, equipeTotal.cloturees), equipeTotal.caMois,
+                    objectif = suivi.Objectif, attendu = suivi.Attendu, realise = suivi.Realise, ecart = suivi.Realise - suivi.Attendu,
+                    realisation = Statistiques.Realisation(suivi.Realise, suivi.Attendu),
+                    gagnees, cloturees, conversion = Statistiques.Pourcentage(gagnees, cloturees), caMois = stats.Sum(x => x.caMois),
                 },
                 // CA de l'année hors des commerciaux suivis (autres personnes et « Non affecté ») : réalisé de l'équipe + hors équipe = total.
-                horsEquipe = limite ? 0 : total - equipeTotal.realise,
+                horsEquipe = limite ? 0 : total - suivi.Realise,
                 nonAffecte = limite ? 0 : lignes.Where(l => l.CommercialId is null).Sum(l => l.Montant),
                 total,
                 detail,

@@ -101,7 +101,7 @@ dont une hors délai ; des retours impayés régularisés ou non, côté projets
 Tout passe par l'API, avec les comptes de démonstration : les règles métier et les numérotations s'appliquent comme à l'écran.
 La commande s'ajoute aux données existantes et peut être relancée : chaque partie vérifie d'abord ce qui existe déjà.
 Seule la réclamation hors délai a besoin d'un accès direct à la base, car l'API ne permet pas de fixer une échéance passée :
-sans la variable `DEMO_PSQL` (connexion psql, par exemple `host=postgres user=progix dbname=progix`), le script l'ignore et le signale.
+sans la variable `DEMO_PSQL` (connexion psql, par exemple `DEMO_PSQL=postgresql://progix:progix@postgres:5432/progix docker compose --profile demo run --rm demo` ; `psql` est alors installé dans le conteneur), le script l'ignore et le signale.
 Les documents portent des dates étalées sur cinq mois ; les étapes de chantier, elles, sont horodatées au moment de l'exécution.
 
 ## Tableaux d'analyse (Metabase, facultatif)

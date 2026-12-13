@@ -88,7 +88,7 @@ public sealed record ModeleRapport(int Annee, int Mois, int Semaine, DateOnly Au
 /// Lecture partagée du tableau de bord commercial et du rapport hebdomadaire (lot 9b). Aucun calcul propre : le CA vient de
 /// <see cref="ChiffreAffaires"/> et les formules de <see cref="Statistiques"/> (lot 9a), le carnet de <see cref="Carnet"/> et la balance de
 /// <see cref="BalanceAgee"/> (lot 10), lus avec les mêmes filtres de périmètre et de société que leurs points d'accès, pour des chiffres égaux
-/// (vérifiés par les tests d'intégration). Construit par les points d'accès avec les services enregistrés (le module est gelé).
+/// (vérifiés par les tests d'intégration). Service enregistré du module ; <c>/objectifs</c> lit aussi son <see cref="SuiviAsync"/>.
 /// <para>Rapport repris d'Accroch' (« Rapport global ») : onglet « Rapport global » à trois blocs (chiffre d'affaires, affaires, recouvrement)
 /// par commercial suivi, plus une ligne « Autres et non affecté » pour que chaque total égale celui de son écran ; onglet « Affaires en cours ».</para>
 /// </summary>
@@ -161,7 +161,7 @@ public class RapportHebdo(CommercialDbContext db, ChiffreAffaires ca, Carnet car
     /// <summary>Carnet du périmètre, comme <c>/carnet</c> sans filtre de commercial : affaires accrochées, CA des trois derniers mois complets.</summary>
     public async Task<CarnetLu> CarnetAsync(string? e, ClaimsPrincipal user, DateOnly aujourdhui, CancellationToken ct = default)
     {
-        var q = AffairesEndpoints.AffairesDuCarnet(db, perimetre, user).AsNoTracking().Where(a => a.Statut == StatutsAffaire.Accrochee);
+        var q = perimetre.AffairesDuCarnet(user).AsNoTracking().Where(a => a.Statut == StatutsAffaire.Accrochee);
         if (e is not null) q = q.Where(a => a.Entite == e);
         var lignes = await carnet.LireAsync(await q.ToListAsync(ct), ct);
         var (du, au) = Carnet.TroisDerniersMois(aujourdhui);
@@ -174,10 +174,10 @@ public class RapportHebdo(CommercialDbContext db, ChiffreAffaires ca, Carnet car
     {
         var jour = await balance.LireAsync(e, aujourdhui, ct);
         var conditions = await balance.ConditionsAsync(jour.Lignes.Select(l => l.PartenaireId), ct);
-        var noms = await ChiffreAffairesEndpoints.NomsEquipeAsync(db);
+        var noms = await Perimetre.NomsEquipeAsync(db, ct);
         var lignes = jour.Lignes
             .Select(l => (l, c: conditions.GetValueOrDefault((l.PartenaireId, l.Entite))))
-            .Where(x => RecouvrementEndpoints.Voit(user, x.l.Entite, x.c))
+            .Where(x => Perimetre.VoitClient(user, x.l.Entite, x.c))
             .Select(x => new LigneBalanceVue(x.l, x.c?.CommercialId, x.c?.CommercialId is { } id ? noms.GetValueOrDefault(id) ?? x.c.CommercialNom : null, x.c?.Plafond))
             .ToList();
         var retours = jour.Retours.Where(r => !r.Regularise && lignes.Any(x => x.Ligne.PartenaireId == r.ClientId && x.Ligne.Entite == r.Entite)).ToList();
@@ -203,7 +203,7 @@ public class RapportHebdo(CommercialDbContext db, ChiffreAffaires ca, Carnet car
             .ToListAsync(ct);
         var ficheIds = affaires.Select(x => x.FicheId).Distinct().ToList();
         var clients = await db.Fiches.AsNoTracking().Where(f => ficheIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.RaisonSociale, ct);
-        var noms = await ChiffreAffairesEndpoints.NomsEquipeAsync(db);
+        var noms = await Perimetre.NomsEquipeAsync(db, ct);
         return Construire(aujourdhui, e, suivi, lu, bal, affaires, clients, noms);
     }
 

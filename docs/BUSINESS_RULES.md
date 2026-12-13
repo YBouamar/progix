@@ -335,7 +335,7 @@ Maquettes validées, puis développées en un seul lot : module `Progix.Modules.
 
 ## 15. Activité commerciale (décidée le 2026-12-13, intégration d'Accroch')
 
-Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 à D20 : DECISIONS.md, 2026-12-13. Module `Progix.Modules.Commercial`, schéma `commercial`. Ce qui est marqué [lot N] est décidé mais pas encore codé.
+Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 à D20 : DECISIONS.md, 2026-12-13. Module `Progix.Modules.Commercial`, schéma `commercial`. Tous les lots sont codés (passe finale du 2026-12-13) sauf les écrans de la synthèse commerciale (lot 15c) ; [lot N] désigne le lot qui porte la règle, détaillée dans `docs/commercial/regles-lot-N.md`. **[à confirmer]** : interprétation d'un agent, appliquée dans le code, à faire valider par le métier.
 
 **Principe**
 
@@ -371,6 +371,10 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 - [décidé D13] Plafond, assurance crédit, code client (unique par société), conditions de paiement et commercial titulaire se tiennent par société ; l'historique du titulaire est gardé (attribution du CA).
 - Changement de statut prospect, création et clôture d'une réclamation : une note dans la chronologie de la fiche.
 - Import de prospects (fichier .xlsx ou .csv de 5 Mo au plus, colonnes d'Accroch') en aperçu puis confirmation ; export Excel de la liste filtrée réservé à la direction commerciale.
+- Doublons : même nom normalisé qu'une fiche (archivée comprise) ou ICE, CIN, nom d'un partenaire : refus sans contournement ; même téléphone seulement : avertissement, création confirmable. Sans le droit des coordonnées, le partenaire trouvé par le seul téléphone n'est pas nommé (« Un client ou partenaire de PROGIX (même téléphone) »). Le nom normalisé est unique en base parmi les fiches non rattachées.
+- Un partenaire n'a qu'une fiche : rattacher un prospect à un partenaire qui a déjà la sienne les réunit (affaires, chronologie, réclamations, demandes passent à la fiche du partenaire) ; refus si les deux ont une ouverture de compte chez la même société. Après le rattachement, nom et nature viennent du partenaire ; une coordonnée renseignée du partenaire n'est jamais remplacée.
+- Fiche d'un partenaire existant : cliente pour un type client (client final, entreprise de construction) ou un partenaire déjà facturé, prospect sinon ; aucune pour une société du groupe (D18). Le passage client à la première facture non annulée se vérifie à la lecture de la fiche et chaque nuit ; alerte sans blocage « Facturé chez X sans ouverture de compte terminée ».
+- Titulaire : un par fiche et par société, avec historique daté (date d'effet passée ou présente ; la ligne ouverte se ferme la veille) ; un technico-commercial garde ce qu'il saisit ; région et assurance crédit réservées au droit portefeuille.
 
 **Affaires** [lot 6]
 
@@ -380,6 +384,13 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 - [décidé D2] Lier un projet aligne son commercial sur celui de l'affaire.
 - [décidé D8] « Demander l'étude » avertit qui affecte les ingénieurs ; l'ingénieur crée projet et devis. Le technico-commercial voit numéro, état, montant et PDF du devis signé de ses affaires.
 - [décidé D12] Le maître d'ouvrage se choisit parmi tous les partenaires.
+- Concrétisée ne se choisit jamais à la main (D16) ; ratée passe par la perte (motif de la liste réglable, concurrent créé à la volée) ; une affaire ratée se rouvre à la main, sa perte reste écrite.
+- Seules comptent les pièces du client et de la société de l'affaire, d'un projet non supprimé. Avis des modules à chaque changement (devis, ventes, bon de livraison de projet, qui concrétise dès la dernière dalle livrée) ; lecture des pièces à l'ouverture du détail et chaque nuit (rattrape un avis perdu). La liste ne recalcule pas.
+- Lien refusé pour un prospect non rattaché, une pièce d'un autre client ou d'une autre société, une pièce déjà liée, une commande dont le devis est lié ailleurs (pas de double compte). Qui affecte les ingénieurs lie le projet qu'il crée depuis une demande d'étude ; le commercial est averti.
+- Brouillons de devis masqués à qui n'a pas le droit Devis (le technico-commercial ne les voit jamais). Le technicien d'étude, sans droit sur les affaires, écrit l'étude, l'offre et les comptes rendus de ses affaires, sans statut ni prochaine action.
+- Livraisons prévues en HT par mois, pour une affaire accrochée ou concrétisée (technico-commercial : ses affaires ; direction et logistique : toutes).
+- [à confirmer] Une affaire sans lien garde ses statuts manuels ; une affaire ratée n'est jamais modifiée d'office ; un statut ouvert (contact à négociation) ne recule jamais d'office ; l'accroche efface toute la perte (motif, précision, produit perdu, justificatif, concurrent ; Accroch' n'effaçait que motif et concurrent).
+- [à confirmer] Pièces liées : pas d'« accrochée » à la main sans devis validé ni commande, pas de retour en arrière ni de « ratée » tant qu'un devis lié est validé ou une commande en cours (sinon le recalcul de nuit défait la saisie).
 
 **Carnet, CA, objectifs** [lots 9a et 10]
 
@@ -387,7 +398,13 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 - [décidé D1] CA commercial HT net d'avoirs (net HT, acompte déduit), post-tension et ventes directes additionnées avec détail par activité, avoir à sa date ; libellé « CA commercial HT », distinct du « CA facturé TTC ». Décade : jours 1 à 10, 11 à 20, 21 à la fin.
 - [décidé D2] Attribution : commercial de l'affaire liée, sinon du projet, sinon titulaire du client à la date de facture, sinon « Non affecté » (la somme par commercial retombe sur le total).
 - Attendu à date = objectif annuel × part de l'année écoulée ; réalisation = CA depuis le 1er janvier ÷ attendu ; taux de conversion des affaires = accrochées ÷ clôturées (accrochées et ratées) dans l'année ; entonnoir et motifs de perte comme Accroch'.
-- [décidé D7] Objectif par commercial et par société. [décidé D9] CA d'avant PROGIX : import unique par client et par année, marqué « historique ».
+- [décidé D7] Objectif par commercial et par société. [décidé D9] CA d'avant PROGIX : import unique par client et par année, marqué « historique » (client reconnu par son code client de la société, sinon par son nom exact ; « remplacer » corrige).
+- Le technico-commercial ne voit que le CA qui lui est attribué. CA prévu par région, société, mois et décade ; suivi réalisé, prévu, écart par région.
+- [à confirmer] Une facture annulée par avoir total reste comptée à sa date, l'avoir la compense à la sienne (le CA d'un mois passé ne change pas).
+- [à confirmer] L'affaire n'attribue le CA que si elle est de la société et du client de la pièce (un projet dont le client a changé n'attribue plus par son affaire).
+- [à confirmer] Région d'une vente = région du client chez la société (pas celle du commercial) ; CA historique et CA facturé de la même année s'additionnent (avertissement à l'import).
+- [à confirmer] Commerciaux suivis : équipe « présente dans les statistiques » (paramètres), personnes actives de qualité commercial tant qu'elle est vide, plus toute personne ayant un objectif ; directeur et manager commerciaux n'apparaissent qu'à ces conditions. Le CA des autres et le « Non affecté » forment le hors équipe (équipe + hors équipe = total).
+- Carnet : prévisions du mois en cours et des cinq suivants ; [à confirmer] une affaire accrochée sans commande retenue vaut son CA estimé, livré nul ; « non planifié » = reste moins les prévisions à venir, jamais négatif.
 
 **Recouvrement** [lot 10]
 
@@ -395,23 +412,36 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 - [décidé D15] « Dont impayés » compris dans les tranches, jamais ajouté au total ; total = tranches plus bons non facturés, comparé au plafond de la société. Un retour impayé est régularisé quand un nouveau règlement a soldé les factures concernées ; un commentaire de suivi est possible (directeur commercial, comptabilité client, responsable administratif).
 - [décidé D5] Plafond dépassé : alerte seulement.
 - Chèque ou effet retourné impayé aussi en vente directe [lot 3], mêmes règles qu'en post-tension (2026-12-02).
+- Recouvré 7 jours : règlements du jour J − 6 au jour J ; un effet de la post-tension n'y compte qu'à son échéance (effet sans échéance connue : écarté), il est montré à part sinon ; en vente directe un effet compte dès sa saisie (pas d'échéance).
+- Photo de la balance chaque lundi à 5 h (deux sociétés, titulaire du moment) ; un technico-commercial y voit les clients qu'il tenait à cette date. Il ne voit dans la balance, les impayés et les règlements que les clients dont il est titulaire chez la société.
+- [à confirmer] « Dont impayés » plafonné au total de la ligne (un retour sur un paiement d'avance d'une dalle non facturée n'est dans aucune tranche).
+- [à confirmer] Un effet de remplacement non échu laisse le retour « non régularisé » (la facture n'est pas soldée) ; en vente directe, un retour sur une facture ensuite annulée reste non régularisé.
+
+**Tableau de bord et rapport hebdomadaire** [lot 9b ; écrans lot 15c]
+
+- Aucun calcul propre : chaque chiffre est celui de l'écran du CA, des objectifs, du carnet ou du recouvrement, lu par les mêmes services et les mêmes filtres. Chaque bloc n'est rendu qu'avec le droit de son écran ; le technico-commercial voit ses chiffres, la direction toute l'équipe.
+- Rapport « Rapport SNN-AAAA » (semaine ISO), Excel à deux onglets comme Accroch' (rapport global : CA, affaires, recouvrement par commercial suivi ; affaires en cours), réservé à la direction commerciale.
+- [à confirmer] Le secrétariat voit pipeline, réclamations et validations, pas le CA ni les créances ; taux de réalisation = réalisé ÷ attendu (Accroch' : réalisé ÷ attendu − 1) ; ligne « Autres et non affecté » (« Sans commercial ou hors équipe » pour la balance) pour que chaque total égale celui de son écran ; avec une société choisie, les compteurs de validations et réclamations sont filtrés par elle.
 
 **Réclamations** [lot 8]
 
 - Saisie par le secrétariat, les technico-commerciaux, le manager et le directeur commercial (Qualité et logistique consultent). Numéro `RCL-00001-2026` par société et par an (`REC` est pris par les reçus).
 - [décidé D17] Service choisi dans une liste réglable, chacun rattaché à des fonctions ; le responsable désigné en fait partie et traite sans autre droit.
 - [décidé D11] Échéance = enregistrement plus le délai (24 h, 48 h, plus de 48 h = 5 jours, réglables), recalculée au renvoi en traitement et à la réaffectation. Escalade par tâche de fond (toutes les 15 minutes) au directeur commercial et au responsable, une fois par échéance.
+- Le client est une fiche cliente (prospect refusé) ; un responsable limité à l'autre société est refusé ; société de la réclamation : celle de l'affaire ou du projet liés, sinon choisie, sinon celle du compte ; une réclamation clôturée est figée (pièces comprises).
 - Traitement visé par le responsable (vérification prévue à 7 jours par défaut), vérification puis analyse par la Qualité (non efficace ou non effectué : commentaire obligatoire, retour en traitement, relance comptée ; action corrective : numéro de fiche progrès obligatoire), réaffectation par le directeur commercial tant qu'elle est en traitement.
 
 **Crédit client** [lot 7]
 
 - Ouverture de compte par société, demandée sur une fiche qui a au moins RC et IF : validation du manager commercial (ou du directeur commercial), revue de la direction des ressources (responsable administratif), saisie du code client par la comptabilité client ; refus avec motif à toute étape, demandeur averti ; refaite après un refus.
 - Demande de plafond par société, une à la fois : avis du directeur commercial (favorable, défavorable ou refus direct), puis décision de la direction générale (directeur), qui met à jour le plafond de la société. Une demande du directeur commercial porte son avis d'office.
+- Chaque étape se juge par sa fonctionnalité, jamais par le droit sur les fiches (la comptabilité client saisit le code sans modifier la fiche). Une demande à la fois par fiche et par société ; la demande d'ouverture déclenche le rattachement de la fiche (doublons proposés) ; code client en majuscules, unique par société ; nom et date de chaque intervenant gardés. Pas d'annulation par l'auteur ; un plafond peut se demander sur une fiche non cliente (comme Accroch').
 
 **Avis** [code lot 0, service `ServiceAvis`]
 
 - Avis stockés dans le module, lus par la cloche avec les avis d'étapes [lot 13]. Destinataires par personne ou par droit (« toutes les personnes qui ont le droit X ») ; un compte limité à une société n'est pas averti pour l'autre ; avis effacés au-delà de 6 mois (paramètre).
 - Événements et destinataires repris d'Accroch' (table en section 1.3 de la spécification) : réclamation créée (responsable), traitement visé (détenteurs du droit Qualité), renvoi en traitement (responsable), clôture (auteur et commercial du client), escalade (directeur commercial et responsable) ; ouverture demandée, étape suivante (détenteurs du droit de l'étape), refus et compte ouvert (demandeur et commercial) ; plafond demandé, avis, décision.
 - Chiffres du menu : validations à traiter selon les droits et réclamations hors délai du périmètre (`/api/commercial/a-traiter`).
+- Un avis s'ouvre et se marque lu ; « Tout marquer comme lu » dans la cloche.
 
 **Bascule** [décidé D19, lot 19] : arrêt d'Accroch' le jour de la mise en service du module, lecture seule un mois, puis retrait ; configuration de déploiement touchée seulement sur demande explicite.

@@ -598,7 +598,7 @@ public static class AffairesEndpoints
 
         g.MapGet("/{id:guid}/livraisons-prevues", async (Guid id, CommercialDbContext db, Perimetre perimetre, ClaimsPrincipal user) =>
         {
-            var a = await AffairesDuCarnet(db, perimetre, user).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            var a = await perimetre.AffairesDuCarnet(user).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
             return Results.Ok(new
             {
@@ -610,7 +610,7 @@ public static class AffairesEndpoints
 
         g.MapPut("/{id:guid}/livraisons-prevues", async (Guid id, SaisiePrevisions s, CommercialDbContext db, Perimetre perimetre, ClaimsPrincipal user) =>
         {
-            var a = await AffairesDuCarnet(db, perimetre, user).FirstOrDefaultAsync(x => x.Id == id);
+            var a = await perimetre.AffairesDuCarnet(user).FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
             if (!PeutPrevoir(user, a)) return RefusEntite.Refuser("Vous ne pouvez pas modifier les prévisions de livraison de cette affaire.");
             if (!StatutsAffaire.Gagnes.Contains(a.Statut)) return Conflit("Les livraisons se prévoient pour une affaire accrochée.");
@@ -651,14 +651,6 @@ public static class AffairesEndpoints
     /// <summary>Prévisions de livraison : droit carnet en modification, et pour un technico-commercial seulement sur ses affaires.</summary>
     internal static bool PeutPrevoir(ClaimsPrincipal u, Affaire a) =>
         u.Peut(Droits.ComCarnet, Droits.Modification) && (!Perimetre.LimiteAuPortefeuille(u) || a.CommercialId == u.UserId());
-
-    /// <summary>Affaires du carnet : toutes (société filtrée) avec le droit carnet hors portefeuille (logistique), sinon le périmètre des affaires.</summary>
-    internal static IQueryable<Affaire> AffairesDuCarnet(CommercialDbContext db, Perimetre perimetre, ClaimsPrincipal u)
-    {
-        if (!u.Peut(Droits.ComCarnet) || Perimetre.LimiteAuPortefeuille(u)) return perimetre.Affaires(u);
-        var q = db.Affaires.AsQueryable();
-        return u.EntiteImposee() is { } e ? q.Where(a => a.Entite == e) : q;
-    }
 
     private static void Tracer(CommercialDbContext db, Affaire a, ClaimsPrincipal? user, string contenu) =>
         db.Activites.Add(new ActiviteCommerciale

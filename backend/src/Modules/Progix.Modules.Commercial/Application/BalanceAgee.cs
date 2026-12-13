@@ -76,10 +76,11 @@ public class BalanceAgee(CommercialDbContext db, IEnumerable<ICreancesClients> s
     public static int Age(DateOnly date, DateOnly aujourdhui) => Math.Max(0, aujourdhui.DayNumber - date.DayNumber);
 
     /// <summary>
-    /// Un règlement compte dans le « recouvré » sauf un effet de la post-tension : reçu, il n'est pas encore encaissé (le contrat des projets le
-    /// rend avec son mode, sans son échéance). En vente directe, un effet n'a pas d'échéance et compte comme encaissé dès sa saisie (lot 3).
+    /// Un règlement compte dans le « recouvré » sauf un effet de la post-tension non échu : reçu, il n'est encaissé qu'à son échéance (un effet
+    /// sans échéance connue reste écarté). En vente directe, un effet n'a pas d'échéance et compte comme encaissé dès sa saisie (lot 3).
     /// </summary>
-    public static bool CompteDansRecouvre(ReglementClient r) => !(r.Source == SourcesPieces.Projets && r.Mode == "effet");
+    public static bool CompteDansRecouvre(ReglementClient r, DateOnly aujourdhui) =>
+        !(r.Source == SourcesPieces.Projets && r.Mode == "effet") || r.Echeance is { } echeance && echeance <= aujourdhui;
 
     /// <summary>Plafond dépassé (alerte seulement, D5) : un plafond positif est fixé chez la société et le total le dépasse.</summary>
     public static bool DepassePlafond(decimal total, decimal? plafond) => plafond is > 0 && total > plafond;
@@ -118,7 +119,7 @@ public class BalanceAgee(CommercialDbContext db, IEnumerable<ICreancesClients> s
 
         var nonRegularises = retours.Where(r => !r.Regularise).GroupBy(r => (r.ClientId, r.Entite)).ToDictionary(g => g.Key, g => (Montant: g.Sum(r => r.Montant), Nombre: g.Count()));
         var recus = reglements.GroupBy(r => (r.ClientId, r.Entite)).ToDictionary(g => g.Key, g => (
-            Recouvre: g.Where(CompteDansRecouvre).Sum(r => r.Montant), Effets: g.Where(r => !CompteDansRecouvre(r)).Sum(r => r.Montant)));
+            Recouvre: g.Where(r => CompteDansRecouvre(r, aujourdhui)).Sum(r => r.Montant), Effets: g.Where(r => !CompteDansRecouvre(r, aujourdhui)).Sum(r => r.Montant)));
 
         var lignes = new List<LigneBalance>();
         foreach (var cle in parCle.Keys.Concat(nonRegularises.Keys).Concat(recus.Keys).Distinct())

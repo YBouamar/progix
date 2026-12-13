@@ -67,7 +67,7 @@ public static class ChiffreAffairesEndpoints
                 if (nonAffecte == true) lignes = lignes.Where(l => l.CommercialId is null).ToList();
                 else if (commercialId is { } cid) lignes = lignes.Where(l => l.CommercialId == cid).ToList();
             }
-            var noms = await NomsEquipeAsync(s.Db);
+            var noms = await Perimetre.NomsEquipeAsync(s.Db);
             var clients = await ClientsAsync(s, lignes.Select(l => (l.Ligne.ClientId, l.Ligne.Entite)));
             var activites = await LibellesActivitesAsync(s.Projets);
             return Results.Ok(new
@@ -379,10 +379,6 @@ public static class ChiffreAffairesEndpoints
         e = user.FiltreEntite(Net(entite));
         return e is not null && !Entites.Labels.ContainsKey(e) ? Conflit("Société inconnue.") : null;
     }
-
-    /// <summary>Noms de l'équipe commerciale (paramètres) : ils priment sur le nom porté par la pièce.</summary>
-    internal static async Task<IReadOnlyDictionary<Guid, string>> NomsEquipeAsync(CommercialDbContext db) =>
-        await db.Equipe.AsNoTracking().ToDictionaryAsync(m => m.UserId, m => m.Nom);
 
     private static string Nom(Guid? id, IEnumerable<LigneAttribuee> lignes, IReadOnlyDictionary<Guid, string> noms) =>
         id is { } i ? noms.GetValueOrDefault(i) ?? lignes.Select(l => l.CommercialNom).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "" : ChiffreAffaires.LibelleNonAffecte;

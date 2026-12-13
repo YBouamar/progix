@@ -73,7 +73,7 @@ public class CreancesFacturation(FacturationDbContext db, IProjetsLookup projets
             .Where(e => !e.Annule && !e.Remboursement && e.DatePaiement >= du && e.DatePaiement <= au && (string.IsNullOrEmpty(entite) || e.Entite == entite))
             .OrderBy(e => e.DatePaiement).ThenBy(e => e.CreatedAt).ToListAsync(ct);
         return reglements.Where(e => !exclus.Contains(e.ClientId))
-            .Select(e => new ReglementClient(SourcesPieces.Projets, e.Id, e.Entite, e.ClientId, e.ProjetId, e.DatePaiement, e.Mode, e.Montant)).ToList();
+            .Select(e => new ReglementClient(SourcesPieces.Projets, e.Id, e.Entite, e.ClientId, e.ProjetId, e.DatePaiement, e.Mode, e.Montant, e.EcheanceEffet)).ToList();
     }
 }
 

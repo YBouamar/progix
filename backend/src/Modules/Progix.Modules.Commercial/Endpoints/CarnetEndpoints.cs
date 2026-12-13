@@ -49,7 +49,7 @@ public static class CarnetEndpoints
             var limite = Perimetre.LimiteAuPortefeuille(user);
             var aujourdhui = Aujourdhui;
 
-            var q = AffairesEndpoints.AffairesDuCarnet(s.Db, s.Perimetre, user).AsNoTracking().Where(a => a.Statut == StatutsAffaire.Accrochee);
+            var q = s.Perimetre.AffairesDuCarnet(user).AsNoTracking().Where(a => a.Statut == StatutsAffaire.Accrochee);
             if (e is not null) q = q.Where(a => a.Entite == e);
             var affairesPerimetre = await q.OrderBy(a => a.CommercialNom).ThenBy(a => a.DateAccroche).ThenBy(a => a.Code).ToListAsync();
             var affaires = !limite && commercialId is { } cid ? affairesPerimetre.Where(a => a.CommercialId == cid).ToList() : affairesPerimetre;
@@ -122,7 +122,7 @@ public static class CarnetEndpoints
             if (lignes.GroupBy(l => (l.AffaireId, l.Annee, l.Mois)).Any(x => x.Count() > 1)) return Conflit("Un même mois est saisi deux fois pour une affaire.");
 
             var ids = lignes.Select(l => l.AffaireId).Distinct().ToList();
-            var affaires = await AffairesEndpoints.AffairesDuCarnet(db, perimetre, user).Where(a => ids.Contains(a.Id)).ToListAsync();
+            var affaires = await perimetre.AffairesDuCarnet(user).Where(a => ids.Contains(a.Id)).ToListAsync();
             if (affaires.Count != ids.Count) return Results.NotFound(new { message = "Une des affaires est introuvable." });
             if (affaires.FirstOrDefault(a => !AffairesEndpoints.PeutPrevoir(user, a)) is { } interdite)
                 return RefusEntite.Refuser($"Vous ne pouvez pas modifier les prévisions de livraison de l'affaire {interdite.Code}.");

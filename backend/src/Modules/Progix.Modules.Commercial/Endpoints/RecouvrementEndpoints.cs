@@ -36,10 +36,6 @@ public static class RecouvrementEndpoints
     public const int LongueurCommentaire = 2000;
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
 
-    /// <summary>Vrai si la personne voit ce client chez cette société : société imposée respectée, technico-commercial titulaire du client.</summary>
-    internal static bool Voit(ClaimsPrincipal u, string entite, ConditionsBalance? conditions) =>
-        u.VoitEntite(entite) && (!Perimetre.LimiteAuPortefeuille(u) || conditions?.CommercialId == u.UserId());
-
     private static object Solde(SoldeBalance s) => new
     {
         tranches = s.Tranches, echu = s.Echu, dontImpayes = s.DontImpayes, dontEffets = s.DontEffets, blNonFactures = s.BlNonFactures,
@@ -87,7 +83,7 @@ public static class RecouvrementEndpoints
             var conditions = await s.Balance.ConditionsAsync(partenaires);
             var fiches = await s.Balance.FichesAsync(partenaires);
             var noms = await s.Partenaires.NomsAsync(partenaires);
-            var equipe = await ChiffreAffairesEndpoints.NomsEquipeAsync(s.Db);
+            var equipe = await Perimetre.NomsEquipeAsync(s.Db);
             Dictionary<(Guid, string), decimal> compares = [];
             if (comparer is { } dc)
                 compares = (await s.Db.PhotosBalance.AsNoTracking().Where(p => p.DateSituation == dc && (e == null || p.Entite == e)).ToListAsync())
@@ -156,7 +152,7 @@ public static class RecouvrementEndpoints
             foreach (var src in s.Sources) retours.AddRange(await src.RetoursImpayesAsync(e));
             if (regularises != true) retours = retours.Where(r => !r.Regularise).ToList();
             var conditions = await s.Balance.ConditionsAsync(retours.Select(r => r.ClientId));
-            retours = retours.Where(r => Voit(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))).ToList();
+            retours = retours.Where(r => Perimetre.VoitClient(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))).ToList();
             var ids = retours.Select(r => r.EncaissementId).ToList();
             var suivis = await s.Db.SuivisImpayes.AsNoTracking().Where(x => ids.Contains(x.EncaissementId)).OrderByDescending(x => x.CreatedAt).ToListAsync();
             var noms = await s.Partenaires.NomsAsync(retours.Select(r => r.ClientId).Distinct());
@@ -194,17 +190,17 @@ public static class RecouvrementEndpoints
             var reglements = new List<ReglementClient>();
             foreach (var src in s.Sources) reglements.AddRange(await src.ReglementsAsync(debut, fin, e));
             var conditions = await s.Balance.ConditionsAsync(reglements.Select(r => r.ClientId));
-            reglements = reglements.Where(r => Voit(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))).ToList();
+            reglements = reglements.Where(r => Perimetre.VoitClient(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))).ToList();
             var noms = await s.Partenaires.NomsAsync(reglements.Select(r => r.ClientId).Distinct());
             return Results.Ok(new
             {
                 du = debut, au = fin, entite = e,
-                recouvre = reglements.Where(BalanceAgee.CompteDansRecouvre).Sum(r => r.Montant),
-                effetsRecus = reglements.Where(r => !BalanceAgee.CompteDansRecouvre(r)).Sum(r => r.Montant),
+                recouvre = reglements.Where(r => BalanceAgee.CompteDansRecouvre(r, Aujourdhui)).Sum(r => r.Montant),
+                effetsRecus = reglements.Where(r => !BalanceAgee.CompteDansRecouvre(r, Aujourdhui)).Sum(r => r.Montant),
                 items = reglements.OrderByDescending(r => r.Date).Select(r => new
                 {
                     source = r.Source, id = r.Id, entite = r.Entite, partenaireId = r.ClientId, client = noms.GetValueOrDefault(r.ClientId) ?? "", projetId = r.ProjetId,
-                    date = r.Date, mode = r.Mode, montant = r.Montant, compteDansRecouvre = BalanceAgee.CompteDansRecouvre(r),
+                    date = r.Date, mode = r.Mode, montant = r.Montant, compteDansRecouvre = BalanceAgee.CompteDansRecouvre(r, Aujourdhui), echeance = r.Echeance,
                 }),
             });
         });
@@ -223,9 +219,9 @@ public static class RecouvrementEndpoints
                 retours.AddRange((await src.RetoursImpayesAsync(e)).Where(r => r.ClientId == partenaireId));
             }
             var conditions = await s.Balance.ConditionsAsync([partenaireId]);
-            pieces = pieces.Where(p => Voit(user, p.Entite, conditions.GetValueOrDefault((partenaireId, p.Entite)))).ToList();
-            retours = retours.Where(r => Voit(user, r.Entite, conditions.GetValueOrDefault((partenaireId, r.Entite)))).ToList();
-            var visible = Entites.Labels.Keys.Any(x => (e is null || x == e) && Voit(user, x, conditions.GetValueOrDefault((partenaireId, x))));
+            pieces = pieces.Where(p => Perimetre.VoitClient(user, p.Entite, conditions.GetValueOrDefault((partenaireId, p.Entite)))).ToList();
+            retours = retours.Where(r => Perimetre.VoitClient(user, r.Entite, conditions.GetValueOrDefault((partenaireId, r.Entite)))).ToList();
+            var visible = Entites.Labels.Keys.Any(x => (e is null || x == e) && Perimetre.VoitClient(user, x, conditions.GetValueOrDefault((partenaireId, x))));
             if (!visible) return Results.NotFound();
             var fiches = await s.Balance.FichesAsync([partenaireId]);
             var noms = await s.Partenaires.NomsAsync([partenaireId]);
@@ -267,7 +263,7 @@ public static class RecouvrementEndpoints
             if (r is null) return Results.NotFound();
             var conditions = await s.Balance.ConditionsAsync([r.ClientId]);
             // Pièce de l'autre société ou client hors du portefeuille : inexistante (404), comme toute pièce ouverte par son identifiant.
-            if (!Voit(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))) return Results.NotFound();
+            if (!Perimetre.VoitClient(user, r.Entite, conditions.GetValueOrDefault((r.ClientId, r.Entite)))) return Results.NotFound();
             var noms = await s.Partenaires.NomsAsync([r.ClientId]);
             var suivis = await s.Db.SuivisImpayes.AsNoTracking().Where(x => x.Source == r.Source && x.EncaissementId == id).OrderByDescending(x => x.CreatedAt).ToListAsync();
             return Results.Ok(new

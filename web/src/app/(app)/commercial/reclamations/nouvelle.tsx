@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { PartenaireCombo } from "@/components/partenaire-combo";
-import { SOCIETES } from "../commun/libelles";
+import { SOCIETES, STATUTS_AFFAIRE } from "../commun/libelles";
+import type { LigneAffaire } from "../affaires/types";
 
 /** Valeur d'un choix de l'API (code et libellé). */
 export type Choix = { code: string; libelle: string };
@@ -32,7 +33,7 @@ export function texteDuree(heures: number): string {
 }
 
 const VIDE = {
-  partenaireId: null as string | null, client: "", projet: "", ville: "", dateReception: "", support: "telephone", origine: "decideur", description: "",
+  partenaireId: null as string | null, client: "", affaireId: "", projet: "", ville: "", dateReception: "", support: "telephone", origine: "decideur", description: "",
   produits: [] as string[], natures: [] as string[], natureAutre: "", serviceCode: "", responsableId: "", delai: "h48", entite: "",
 };
 
@@ -50,6 +51,19 @@ export function NouvelleReclamation({ ouvert, onFermer, onCree }: { ouvert: bool
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  // Affaires du client choisi (besoin du lot 14) : lues par la liste des affaires, que le périmètre limite ; sans accès aux affaires, pas de choix.
+  const [affaires, setAffaires] = useState<LigneAffaire[] | null>(null);
+
+  useEffect(() => {
+    if (!f.partenaireId || !f.client.trim()) { setAffaires(null); return; }
+    let vivant = true;
+    const nom = f.client.trim();
+    api<{ items: LigneAffaire[] }>(`/commercial/affaires?${new URLSearchParams({ q: nom })}`)
+      .then((r) => { if (vivant) setAffaires(r.items.filter((a) => (a.client ?? "").trim().toLowerCase() === nom.toLowerCase())); })
+      .catch(() => { if (vivant) setAffaires(null); });
+    return () => { vivant = false; };
+  }, [f.partenaireId, f.client]);
+  const affaire = affaires?.find((a) => a.id === f.affaireId);
 
   useEffect(() => {
     if (!ouvert) return;
@@ -60,7 +74,8 @@ export function NouvelleReclamation({ ouvert, onFermer, onCree }: { ouvert: bool
   }, [ouvert]);
 
   const service = options?.services.find((s) => s.code === f.serviceCode);
-  const societe = f.entite || options?.entiteParDefaut || "";
+  // Une affaire choisie impose sa société (règle du serveur).
+  const societe = affaire?.entite || f.entite || options?.entiteParDefaut || "";
   // Un responsable limité à l'autre société ne verrait pas la réclamation : on ne le propose pas.
   const responsables = useMemo(() => (service?.responsables ?? []).filter((r) => !r.entite || r.entite === societe), [service, societe]);
   const bascule = (cle: "produits" | "natures", code: string) =>
@@ -73,7 +88,7 @@ export function NouvelleReclamation({ ouvert, onFermer, onCree }: { ouvert: bool
       const r = await api<{ id: string }>("/commercial/reclamations", {
         method: "POST",
         body: JSON.stringify({
-          partenaireId: f.partenaireId, projet: f.projet || null, ville: f.ville || null, dateReception: f.dateReception || null, support: f.support, origine: f.origine,
+          partenaireId: f.partenaireId, affaireId: affaire?.id ?? null, projet: f.projet || null, ville: f.ville || null, dateReception: f.dateReception || null, support: f.support, origine: f.origine,
           description: f.description, natureProduits: f.produits, natureServices: f.natures, natureAutre: f.natureAutre || null,
           serviceCode: f.serviceCode || null, responsableId: f.responsableId || null, delai: f.delai, entite: societe || null,
         }),
@@ -112,15 +127,30 @@ export function NouvelleReclamation({ ouvert, onFermer, onCree }: { ouvert: bool
             <legend className="mb-3 text-[15px] font-bold">1. Identification</legend>
             <Field label="Client" required error={erreurs.ficheId} className="sm:col-span-2">
               <PartenaireCombo clients autoFocus id={f.partenaireId} texte={f.client} invalid={!!erreurs.ficheId} placeholder="Rechercher un client"
-                onChange={(id, texte) => setF((p) => ({ ...p, partenaireId: id, client: texte }))} />
+                onChange={(id, texte) => setF((p) => ({ ...p, partenaireId: id, client: texte, affaireId: "" }))} />
             </Field>
+            {affaires && affaires.length > 0 && (
+              <Field label="Affaire concernée" error={erreurs.affaireId} className="sm:col-span-2">
+                <Select value={f.affaireId} onChange={(e) => {
+                  const a = affaires.find((x) => x.id === e.target.value);
+                  // Projet et ville repris de l'affaire quand ils sont vides ; le responsable se rechoisit si la société change.
+                  setF((p) => ({ ...p, affaireId: e.target.value, projet: p.projet || a?.projet || "", ville: p.ville || a?.ville || "",
+                    responsableId: a && a.entite !== societe ? "" : p.responsableId }));
+                }}>
+                  <option value="">Aucune affaire</option>
+                  {affaires.map((a) => (
+                    <option key={a.id} value={a.id}>{a.code} · {a.projet}{a.ville ? ` (${a.ville})` : ""} · {STATUTS_AFFAIRE[a.statut]?.label ?? a.statut}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label="Projet" error={erreurs.projet}><Input value={f.projet} maxLength={200} onChange={(e) => setF({ ...f, projet: e.target.value })} /></Field>
             <Field label="Ville" error={erreurs.ville}><Input value={f.ville} maxLength={100} onChange={(e) => setF({ ...f, ville: e.target.value })} /></Field>
             <Field label="Date de réception" error={erreurs.dateReception}>
               <Input type="date" value={f.dateReception} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setF({ ...f, dateReception: e.target.value })} />
             </Field>
             <Field label="Société" error={erreurs.entite}>
-              <Select value={societe} onChange={(e) => setF({ ...f, entite: e.target.value, responsableId: "" })}>
+              <Select value={societe} disabled={!!affaire} onChange={(e) => setF({ ...f, entite: e.target.value, responsableId: "" })}>
                 {Object.entries(SOCIETES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Field>

@@ -17,8 +17,18 @@ import { POST_TENSION, useActivites } from "@/lib/activites";
 
 type Doublon = { doublon: boolean; id?: string; code?: string; client?: string; statut?: string };
 
-export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved }: {
+/**
+ * Projet créé depuis une affaire commerciale (demande d'étude, D8) : repris de l'affaire. Client et société sont imposés, pour que le projet
+ * puisse se lier à l'affaire (une affaire ne lie que les pièces de son client et de sa société).
+ */
+export type PreremplissageAffaire = {
+  affaireCode: string; libelle: string; clientId: string; client: string; entite: string; ville: string | null; adresse: string | null; commercialId: string | null;
+};
+
+export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved, prerempli }: {
   projet: ProjetDetail | null; referentiel: Referentiel; onClose: () => void; onSaved: (p: ProjetDetail) => void;
+  /** Nouveau projet repris d'une affaire commerciale. */
+  prerempli?: PreremplissageAffaire | null;
   /** Appelé quand les listes (types, commerciaux) ont été modifiées depuis la fiche. */
   onReferentiel?: (r: Referentiel) => void;
 }) {
@@ -27,21 +37,24 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const [gestion, setGestion] = useState<"types" | "commerciaux" | null>(null);
   // Les listes proposées se relisent après chaque modification : un type ou un commercial ajouté est tout de suite choisissable.
   const rechargerListes = () => api<Referentiel>("/projets/referentiel").then((r) => { setReferentiel(r); onReferentiel?.(r); }).catch(() => undefined);
-  const [libelle, setLibelle] = useState(projet?.libelle ?? "");
-  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? null, texte: projet?.client ?? "" });
+  const depuisAffaire = !projet && !!prerempli;
+  const [libelle, setLibelle] = useState(projet?.libelle ?? prerempli?.libelle ?? "");
+  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? prerempli?.clientId ?? null, texte: projet?.client ?? prerempli?.client ?? "" });
   const [proprio, setProprio] = useState<{ id: string | null; texte: string }>({ id: projet?.proprietaireId ?? null, texte: projet?.proprietaire ?? "" });
   // Personne d'une seule société : le projet se crée dans la sienne.
-  const [entite, setEntite] = useState(projet?.entite ?? user?.entite ?? "APT");
+  const [entite, setEntite] = useState(projet?.entite ?? prerempli?.entite ?? user?.entite ?? "APT");
   // Activités proposées (paramétrage), plus celle déjà portée par le projet si elle n'est plus proposée.
   const activites = useActivites().filter((a) => a.actif || a.code === projet?.activite);
   const [activite, setActivite] = useState(projet?.activite ?? POST_TENSION);
   // Types proposés (paramétrage), plus celui déjà porté par le projet s'il n'est plus proposé.
   const types = referentiel.types.filter((t) => t.actif !== false || t.code === projet?.typeConstruction);
   const [type, setType] = useState(projet?.typeConstruction ?? types[0]?.code ?? "");
-  const [commercialId, setCommercialId] = useState(projet?.commercialId ?? "");
+  // Commercial de l'affaire, s'il figure dans la liste ; sinon le lien à l'affaire l'aligne (D2).
+  const [commercialId, setCommercialId] = useState(projet?.commercialId
+    ?? (prerempli?.commercialId && referentielInitial.commerciaux.some((c) => c.id === prerempli.commercialId) ? prerempli.commercialId : ""));
   const [description, setDescription] = useState(projet?.description ?? "");
-  const [adresse, setAdresse] = useState(projet?.adresse ?? "");
-  const [ville, setVille] = useState(projet?.ville ?? "");
+  const [adresse, setAdresse] = useState(projet?.adresse ?? prerempli?.adresse ?? "");
+  const [ville, setVille] = useState(projet?.ville ?? prerempli?.ville ?? "");
   const [dateCreation, setDateCreation] = useState(projet?.dateCreation ?? new Date().toLocaleDateString("fr-CA"));
   const [erreurs, setErreurs] = useState<Record<string, string[]>>({});
   const [message, setMessage] = useState("");
@@ -94,6 +107,12 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
           </>
         }>
         {message && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
+        {depuisAffaire && (
+          <div role="status" className="mb-4 rounded-lg bg-violet-fond px-4 py-3 text-[13px] text-violet-texte">
+            Projet repris de l&apos;affaire <span className="font-display font-semibold">{prerempli!.affaireCode}</span> : il s&apos;y liera à la création.
+            Le client et la société sont ceux de l&apos;affaire.
+          </div>
+        )}
         <div className="space-y-5">
           <Field label="Libellé du projet" required error={err("libelle")}>
             <Input value={libelle} aria-invalid={!!err("libelle")} onChange={(e) => setLibelle(e.target.value)} />
@@ -111,9 +130,9 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[13px] font-semibold text-secondaire">Client<span className="text-rouge-vif"> *</span></span>
-              <button type="button" onClick={ouvrirNouveauClient} className="cursor-pointer text-[13px] font-semibold text-marine hover:underline">Créer un client</button>
+              {!depuisAffaire && <button type="button" onClick={ouvrirNouveauClient} className="cursor-pointer text-[13px] font-semibold text-marine hover:underline">Créer un client</button>}
             </div>
-            <PartenaireCombo id={client.id} texte={client.texte} invalid={!!err("clientId")} placeholder="Rechercher un client"
+            <PartenaireCombo id={client.id} texte={client.texte} disabled={depuisAffaire} invalid={!!err("clientId")} placeholder="Rechercher un client"
               onChange={(id, texte) => setClient({ id, texte })} />
             {err("clientId") && <span className="mt-1 block text-[12px] text-rouge-texte">{err("clientId")}</span>}
           </div>
@@ -139,10 +158,10 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
           <div>
             <span className="mb-1.5 block text-[13px] font-semibold text-secondaire">Entité émettrice<span className="text-rouge-vif"> *</span></span>
             <div className="grid grid-cols-2 gap-3">
-              {referentiel.entites.filter((e) => !user?.entite || e.code === user.entite || e.code === projet?.entite).map((e) => (
-                <button key={e.code} type="button" disabled={!!projet} onClick={() => setEntite(e.code)}
+              {referentiel.entites.filter((e) => !user?.entite || e.code === user.entite || e.code === projet?.entite || e.code === prerempli?.entite).map((e) => (
+                <button key={e.code} type="button" disabled={!!projet || depuisAffaire} onClick={() => setEntite(e.code)}
                   className={cn("cursor-pointer rounded-lg border p-3 text-left disabled:cursor-not-allowed",
-                    entite === e.code ? "border-marine bg-marine/5 ring-1 ring-marine" : "border-bordure-forte", projet && entite !== e.code && "opacity-50")}>
+                    entite === e.code ? "border-marine bg-marine/5 ring-1 ring-marine" : "border-bordure-forte", (projet || depuisAffaire) && entite !== e.code && "opacity-50")}>
                   <div className="font-semibold">{e.label}</div>
                   <div className="font-display text-[12px] text-secondaire">{e.code} · TVA 20 %</div>
                 </button>

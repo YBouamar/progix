@@ -14,11 +14,19 @@ type ProjetOption = { id: string; code: string; libelle: string; client: string 
 
 export type DocumentExistant = { id: string; entite: string; clientId: string; client: string; projetId: string | null; date: string; echeance: string | null; notes: string | null; lignes: { articleId: string; quantite: number; prixUnitaire: number }[]; tauxTva: number };
 
+/**
+ * Document créé depuis une affaire commerciale : client et société de l'affaire, imposés pour que la pièce puisse se lier à elle
+ * (une affaire ne lie que les pièces de son client et de sa société).
+ */
+export type DepuisAffaire = { affaireId: string; code: string; entite: string; clientId: string; client: string };
+
 /** Création d'un devis ou d'une commande, ou modification d'un devis ouvert. Le prix proposé tient compte du groupe du client. */
-export function EditionDocument({ type, existant, onFermer, onFait }: { type: "devis" | "commandes"; existant?: DocumentExistant; onFermer: () => void; onFait: (id: string) => void }) {
+export function EditionDocument({ type, existant, affaire, onFermer, onFait }: {
+  type: "devis" | "commandes"; existant?: DocumentExistant; affaire?: DepuisAffaire | null; onFermer: () => void; onFait: (id: string) => void;
+}) {
   const articles = useArticles();
-  const [entite, setEntite] = useState(existant?.entite ?? Object.keys(ENTITES)[0]);
-  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: existant?.clientId ?? null, texte: existant?.client ?? "" });
+  const [entite, setEntite] = useState(existant?.entite ?? affaire?.entite ?? Object.keys(ENTITES)[0]);
+  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: existant?.clientId ?? affaire?.clientId ?? null, texte: existant?.client ?? affaire?.client ?? "" });
   const [projetId, setProjetId] = useState(existant?.projetId ?? "");
   const [projets, setProjets] = useState<ProjetOption[]>([]);
   const [date, setDate] = useState(existant?.date ?? new Date().toISOString().slice(0, 10));
@@ -58,12 +66,18 @@ export function EditionDocument({ type, existant, onFermer, onFait }: { type: "d
     <Sheet open onOpenChange={(o) => !o && onFermer()} large title={existant ? "Modifier le devis" : `Nouveau ${libelle}`} description="Le numéro est attribué à l'enregistrement, par entité."
       footer={<><Button variant="outline" onClick={onFermer}>Annuler</Button><Button onClick={enregistrer} disabled={enCours || !client.id}>Enregistrer</Button></>}>
       <Alerte message={erreur} />
+      {affaire && !existant && (
+        <div role="status" className="mb-4 rounded-lg bg-violet-fond px-4 py-3 text-[13px] text-violet-texte">
+          {type === "devis" ? "Devis repris" : "Commande reprise"} de l&apos;affaire <span className="font-display font-semibold">{affaire.code}</span> : {type === "devis" ? "il" : "elle"} s&apos;y liera à l&apos;enregistrement.
+          Le client et l&apos;entité sont ceux de l&apos;affaire.
+        </div>
+      )}
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         <Field label="Client" required className="sm:col-span-2">
-          <PartenaireCombo clients id={client.id} texte={client.texte} placeholder="Rechercher un client" disabled={!!existant} onChange={(id, texte) => setClient({ id, texte })} />
+          <PartenaireCombo clients id={client.id} texte={client.texte} placeholder="Rechercher un client" disabled={!!existant || !!affaire} onChange={(id, texte) => setClient({ id, texte })} />
           {prix?.groupe && <p className="mt-1 text-[12px] text-attenue">Groupe de prix : {prix.groupe.nom}</p>}
         </Field>
-        <Field label="Entité"><EntiteSelect valeur={entite} onChange={setEntite} disabled={!!existant} /></Field>
+        <Field label="Entité"><EntiteSelect valeur={entite} onChange={setEntite} disabled={!!existant || !!affaire} /></Field>
         <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         {projets.length > 0 && (
           <Field label="Projet (facultatif)" className="sm:col-span-2">

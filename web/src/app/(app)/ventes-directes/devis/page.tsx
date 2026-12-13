@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { tonEtatVente } from "@/lib/negoce";
 import { formatDate, formatDH } from "@/lib/utils";
@@ -10,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
-import { EditionDocument } from "./edition";
+import { type DepuisAffaire, EditionDocument } from "./edition";
 import { DetailDevis, DetailCommandeVente } from "./detail";
 
 export type Resume = { id: string; numero: string; entite: string; client: string; projetCode: string | null; date: string; etat: string; etatLabel: string; totalHt: number; totalTtc: number; parentNumero: string | null };
@@ -18,8 +20,15 @@ export type Resume = { id: string; numero: string; entite: string; client: strin
 const ETATS_DEVIS: Record<string, string> = { ouvert: "Ouvert", accepte: "Accepté", refuse: "Refusé", annule: "Annulé" };
 const ETATS_COMMANDE: Record<string, string> = { ouvert: "En cours", annule: "Annulée" };
 
+/** L'adresse peut demander une création depuis une affaire commerciale : « ?nouveau=devis&affaire=... » ou « ?nouveau=commandes&affaire=... ». */
 export default function DevisPage() {
+  return <Suspense fallback={null}><Devis /></Suspense>;
+}
+
+function Devis() {
   const { user } = useAuth();
+  const router = useRouter();
+  const adresse = useSearchParams();
   const ecrit = peutEcrire(user, "negoce_devis");
   const [onglet, setOnglet] = useState<"devis" | "commandes">("devis");
   const [liste, setListe] = useState<Resume[] | null>(null);
@@ -28,6 +37,33 @@ export default function DevisPage() {
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const [affaire, setAffaire] = useState<DepuisAffaire | null>(null);
+  const [lienEchoue, setLienEchoue] = useState<{ affaireId: string; code: string; message: string } | null>(null);
+
+  // Création depuis une affaire : client et entité repris d'elle ; la pièce se lie à l'affaire à l'enregistrement.
+  const nouveau = adresse.get("nouveau");
+  const affaireDemandee = adresse.get("affaire");
+  useEffect(() => {
+    if (!affaireDemandee || (nouveau !== "devis" && nouveau !== "commandes") || !ecrit) return;
+    router.replace("/ventes-directes/devis");
+    type Detail = { affaire: { id: string; code: string; entite: string }; fiche: { partenaireId: string | null; raisonSociale: string } };
+    api<Detail>(`/commercial/affaires/${affaireDemandee}`).then((d) => {
+      if (!d.fiche.partenaireId) { setErreur(`Le client de l'affaire ${d.affaire.code} est encore un prospect : rattachez sa fiche à un partenaire d'abord.`); return; }
+      setOnglet(nouveau); setListe(null);
+      setAffaire({ affaireId: d.affaire.id, code: d.affaire.code, entite: d.affaire.entite, clientId: d.fiche.partenaireId, client: d.fiche.raisonSociale });
+      setCreation(true);
+    }).catch((e) => setErreur(e instanceof ApiError && e.status === 404 ? "Cette affaire n'est pas accessible." : "L'affaire n'a pas pu être lue."));
+  }, [affaireDemandee, nouveau, ecrit, router]);
+
+  /** Pièce créée depuis une affaire : elle s'y lie ; si le lien échoue, la pièce existe et se liera depuis l'affaire. */
+  const creee = async (id: string) => {
+    const a = affaire;
+    setCreation(false); setAffaire(null); charger(); setOuvert(id);
+    if (!a) return;
+    try {
+      await api(`/commercial/affaires/${a.affaireId}/liens`, { method: "POST", body: JSON.stringify({ type: onglet === "devis" ? "devis_vente" : "commande_vente", cibleId: id }) });
+    } catch (e) { setLienEchoue({ affaireId: a.affaireId, code: a.code, message: e instanceof ApiError ? e.message : "Le lien a échoué." }); }
+  };
 
   const charger = useCallback(() => {
     const p = new URLSearchParams();
@@ -58,6 +94,15 @@ export default function DevisPage() {
         {ecrit && <Button className="ml-auto" onClick={() => setCreation(true)}><Plus size={16} />{onglet === "devis" ? "Nouveau devis" : "Nouvelle commande"}</Button>}
       </div>
       <Alerte message={erreur} />
+      {lienEchoue && (
+        <div role="alert" className="mb-4 rounded-lg border border-orange-texte/40 bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
+          <p className="font-semibold">La pièce est enregistrée, mais elle n&apos;a pas pu être liée à l&apos;affaire {lienEchoue.code} : {lienEchoue.message}</p>
+          <p className="mt-2 flex flex-wrap gap-4 font-semibold">
+            <Link href={`/commercial/affaires/${lienEchoue.affaireId}`} className="underline">Ouvrir l&apos;affaire</Link>
+            <button type="button" className="cursor-pointer underline" onClick={() => setLienEchoue(null)}>Fermer</button>
+          </p>
+        </div>
+      )}
       {liste && liste.length === 0 ? <Vide texte={onglet === "devis" ? "Aucun devis." : "Aucune commande de vente."} /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
@@ -76,7 +121,7 @@ export default function DevisPage() {
           </table>
         </div>
       )}
-      {creation && <EditionDocument type={onglet} onFermer={() => setCreation(false)} onFait={(id) => { setCreation(false); charger(); setOuvert(id); }} />}
+      {creation && <EditionDocument type={onglet} affaire={affaire} onFermer={() => { setCreation(false); setAffaire(null); }} onFait={creee} />}
       {ouvert && (onglet === "devis"
         ? <DetailDevis id={ouvert} onFermer={() => setOuvert(null)} onChange={charger} onOuvrirCommande={(id) => { changerOnglet("commandes"); setOuvert(id); }} />
         : <DetailCommandeVente id={ouvert} onFermer={() => setOuvert(null)} onChange={charger} />)}

@@ -19,3 +19,5 @@
 | Lot 7 | Noms et dates des validateurs dans `OuvertureCompte` et `DemandePlafond` (migration commerciale). | À ajouter. |
 | Lot 13 | `GET /commercial/validations` : ajouter `modaliteDemandee` des plafonds. | Petit ajout (lot 7). |
 | Lot 13 | Cloche : bouton « Tout marquer comme lu » (`/notifications/commercial/tout-lu` existe). | Souhaitable. |
+| Lot 6 | Enregistrer `PiecesAffaires` en `AddScoped` dans `CommercialModule.cs`. | À ajouter. |
+| Lot 6 | Création d'un bon de livraison de projet (Facturation) : appeler `ISuiviAffaires` avec `livre`. | À ajouter. |

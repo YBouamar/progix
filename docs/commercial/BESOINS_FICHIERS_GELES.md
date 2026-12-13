@@ -27,3 +27,5 @@ Première passe (paliers 1 et 2) : les six premières lignes. Deuxième passe (p
 | Lot 12 | `GET /api/commercial/affaires` : filtre `partenaireId` ou `ficheId`, `partenaireId` dans chaque ligne. | À ajouter. | Les deux filtres et `partenaireId` par ligne (`AffairesEndpoints.cs`). |
 | Lot 12 | `POST /affaires/{id}/liens` (projet) par qui détient `etudes_affectation` après une demande d'étude ; avertir le commercial. | À ajouter. | Lien d'un projet seulement, affaire à étude demandée, société visible ; avis « affecté » au commercial (lien `/commercial/affaires/{id}`) quand ce n'est pas lui qui lie. |
 | Lot 12 | `GET /affaires/{id}/candidats` : devis de vente. | À ajouter. | Liste `devisVente` (ni refusés ni annulés, pas déjà liés ni suivis par le lien de leur commande) par la nouvelle méthode `IPiecesAffaire.DevisDuClientAsync` (Négoce). |
+| Lot 10 | `ReglementClient` : ajouter l'échéance des effets (`DateOnly? Echeance`) pour le « recouvré 7 jours ». | À ajouter. |
+| Lot 10 | `AddScoped` de `Carnet` et `BalanceAgee`. | Fait (coordinateur). |

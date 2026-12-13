@@ -24,3 +24,6 @@ id_*
 
 # Cache Python
 __pycache__/
+
+# Copies de travail des agents
+.claude/worktrees/

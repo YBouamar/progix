@@ -190,6 +190,14 @@ DEMO_PSQL="host=postgres port=5432 user=progix dbname=progix password='$PW'" \
 
 Le script dure plusieurs minutes : par SSH, le lancer en arrière-plan (`setsid nohup ... > /tmp/progix-test-demo.log 2>&1 < /dev/null &`) et lire la fin du journal (récapitulatif « Activité commerciale », dont « 1 hors délai » pour les réclamations). Une copie de ces commandes est sur le serveur : `/opt/apps/progix-test/.demo-commercial.sh` (non suivie).
 
+**Déclencher une tâche récurrente tout de suite** (par exemple `commercial-photo-balance`, photo de la balance âgée prévue le lundi à 5 h UTC, nécessaire au cas F19 du cahier de recette). Le tableau de bord Hangfire n'existe qu'en développement, et avancer la date dans les tables `hangfire` ne suffit pas (Hangfire recalcule la prochaine exécution depuis la règle cron). L'outil `scripts/declencher-tache` appelle `RecurringJobManager.TriggerJob`, comme le bouton « Déclencher » du tableau de bord, sans changer le calendrier :
+
+```
+cd /opt/apps/progix-test && sh scripts/declencher-tache/lancer.sh commercial-photo-balance
+```
+
+Il copie `/app` de l'API de test (pour lire le type de la tâche), lit la chaîne de connexion dans le conteneur sans l'afficher, compile et lance l'outil dans un conteneur `mcr.microsoft.com/dotnet/sdk:8.0` sur le réseau `progix-test_default`, puis nettoie. Vérifier ensuite `GET /api/commercial/recouvrement/photos` (date du jour en UTC). Si l'outil s'arrête en erreur, un verrou `hangfire:lock:recurring-job:<tâche>` peut rester dans `hangfire.lock` : il expire seul après 10 minutes. Fait le 2026-12-13 à 23 h 45 UTC : photo du 2026-12-13, 18 lignes.
+
 Mot de passe de tous les comptes de test : la valeur de `ADMIN_PASSWORD` dans `.env.test` (`grep ADMIN_PASSWORD /opt/apps/progix-test/.env.test`). Ne jamais l'écrire dans un fichier suivi. Liste des comptes : README.
 
 ## Ce qui change par rapport à votre poste

@@ -956,6 +956,12 @@ namespace Progix.Modules.Negoce.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("RetourneImpaye")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("RetourneLe")
+                        .HasColumnType("date");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

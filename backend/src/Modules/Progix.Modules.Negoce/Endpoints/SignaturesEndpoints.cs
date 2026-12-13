@@ -30,7 +30,7 @@ public static class SignaturesEndpoints
     {
         var g = app.MapGroup($"/api/negoce/{segment}").WithTags("Négoce - signature et PDF").RequireAuthorization();
 
-        g.MapPost("/{id:guid}/signer", async (Guid id, NegoceDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/{id:guid}/signer", async (Guid id, NegoceDbContext db, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var d = await DevisEndpoints.Charger(db, id, type, suivi: true);
             if (d is null) return Results.NotFound();
@@ -39,6 +39,8 @@ public static class SignaturesEndpoints
             if (d.Lignes.Count == 0) return Conflit($"{sujet} n'a aucune ligne.");
             d.SignePar = user.UserName(); d.SigneLe = DateTime.UtcNow; d.Jeton = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
             await db.SaveChangesAsync();
+            // Un devis de vente n'a pas d'état « envoyé » : sa signature fait passer l'affaire liée en « devis remis » (décision D4).
+            if (type == TypesVente.Devis) await affaires.DevisAsync(d, EvenementsPiece.Signe);
             return Results.Ok(new { id = d.Id, signePar = d.SignePar, signeLe = d.SigneLe });
         });
 

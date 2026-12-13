@@ -46,7 +46,7 @@ public static class LivraisonsEndpoints
             return Results.Ok(detail);
         });
 
-        g.MapPost("/", async (LivraisonInput input, NegoceDbContext db, GestionStock stock, Numeros numeros, CessionsGroupe cessions, ClaimsPrincipal user) =>
+        g.MapPost("/", async (LivraisonInput input, NegoceDbContext db, GestionStock stock, Numeros numeros, CessionsGroupe cessions, ClaimsPrincipal user, SuiviVentes affaires) =>
         {
             var commande = await DevisEndpoints.Charger(db, input.CommandeId, TypesVente.Commande, suivi: false);
             // Pièce d'origine de l'autre société (compte limité à une société) : refus 403 commun à toutes les actions.
@@ -89,6 +89,8 @@ public static class LivraisonsEndpoints
             if (await cessions.RecevoirAsync(commande, bl, user.UserName()) is { } refusCession) return Conflit(refusCession);
             db.Documents.Add(bl);
             await db.SaveChangesAsync();
+            // Livraison : l'affaire liée à la commande passe en « concrétisée » quand toute la commande est livrée (décision D16).
+            await affaires.CommandeAsync(commande, EvenementsPiece.Livre);
             return Results.Ok(new { id = bl.Id, numero = bl.Numero });
         });
 

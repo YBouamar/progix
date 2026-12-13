@@ -103,6 +103,36 @@ public class PaiementClient : Entity
     public string? MotifAnnulation { get; set; }
     public string? AnnulePar { get; set; }
     public DateTime? AnnuleLe { get; set; }
+
+    /// <summary>
+    /// Chèque ou effet retourné impayé par la banque (mêmes règles qu'en post-tension, décidées le 2026-12-02) : le paiement est annulé
+    /// (il ne compte plus dans l'encaissé, la facture redevient due) et reste visible comme impayé, avec sa date de retour.
+    /// </summary>
+    public bool RetourneImpaye { get; set; }
+    public DateOnly? RetourneLe { get; set; }
+}
+
+/// <summary>Retour impayé d'un paiement client de vente directe : contrôles purs, testables sans base.</summary>
+public static class RetourImpayeVente
+{
+    /// <summary>Motif de refus du retour, ou null s'il est accepté.</summary>
+    public static string? Refus(PaiementClient p, DateOnly? date, string? motif, DateOnly aujourdhui)
+    {
+        if (p.Annule) return p.RetourneImpaye ? "Ce paiement est déjà marqué retourné impayé." : "Ce paiement est annulé.";
+        if (p.Mode is not (ModesPaiementNegoce.Cheque or ModesPaiementNegoce.Effet)) return "Seul un chèque ou un effet reçu du client peut être retourné impayé.";
+        if (date is not { } d) return "La date du retour par la banque est obligatoire.";
+        if (d < p.DatePaiement || d > aujourdhui) return "La date du retour est comprise entre la date du paiement et aujourd'hui.";
+        if (string.IsNullOrWhiteSpace(motif)) return "Le motif du retour est obligatoire (par exemple : provision insuffisante).";
+        return null;
+    }
+
+    /// <summary>Marque le paiement retourné impayé : il est annulé, avec la date du retour et un motif tracé.</summary>
+    public static void Appliquer(PaiementClient p, DateOnly date, string motif, string par)
+    {
+        p.Annule = true; p.RetourneImpaye = true; p.RetourneLe = date;
+        p.MotifAnnulation = $"{(p.Mode == ModesPaiementNegoce.Cheque ? "Chèque" : "Effet")} retourné impayé le {date.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)} : {motif.Trim()}";
+        p.AnnulePar = par; p.AnnuleLe = DateTime.UtcNow;
+    }
 }
 
 public class CompteurNegoce

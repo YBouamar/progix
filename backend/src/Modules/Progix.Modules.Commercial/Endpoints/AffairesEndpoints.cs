@@ -54,10 +54,13 @@ public static class AffairesEndpoints
 
         // ---------- Liste et colonnes du pipeline
 
-        g.MapGet("/", async (string? q, Guid? commercialId, string? source, string? statut, string? entite, CommercialDbContext db, Perimetre perimetre,
-            IPartenairesLookup partenaires, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? q, Guid? commercialId, string? source, string? statut, string? entite, Guid? ficheId, Guid? partenaireId,
+            CommercialDbContext db, Perimetre perimetre, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
             var requete = perimetre.Affaires(user).AsNoTracking();
+            // Affaires d'un client : par sa fiche, ou par le partenaire (sélecteur d'affaire d'une réclamation, projet créé depuis une affaire).
+            if (ficheId is { } fid) requete = requete.Where(a => a.FicheId == fid);
+            if (partenaireId is { } pid) requete = requete.Where(a => db.Fiches.Any(f => f.Id == a.FicheId && f.PartenaireId == pid));
             if (user.FiltreEntite(entite) is { } e) requete = requete.Where(a => a.Entite == e);
             if (commercialId is { } cid && !Perimetre.LimiteAuPortefeuille(user)) requete = requete.Where(a => a.CommercialId == cid);
             if (!string.IsNullOrWhiteSpace(source)) requete = requete.Where(a => a.Source == source);
@@ -75,7 +78,7 @@ public static class AffairesEndpoints
             }
             var affaires = await requete.OrderByDescending(a => a.UpdatedAt).Take(1000).ToListAsync();
             var ficheIds = affaires.Select(a => a.FicheId).Distinct().ToList();
-            var clients = await db.Fiches.AsNoTracking().Where(f => ficheIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => new { f.RaisonSociale, f.Statut });
+            var clients = await db.Fiches.AsNoTracking().Where(f => ficheIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => new { f.RaisonSociale, f.Statut, f.PartenaireId });
             var colonnes = StatutsAffaire.Pipeline.Append(StatutsAffaire.Ratee).Select(s => new
             {
                 statut = s, libelle = Pipeline.Libelle(s), nombre = affaires.Count(a => a.Statut == s), caEstime = affaires.Where(a => a.Statut == s).Sum(a => a.CaEstime ?? 0),
@@ -88,7 +91,7 @@ public static class AffairesEndpoints
                 colonnes,
                 items = affaires.Select(a => new
                 {
-                    id = a.Id, code = a.Code, entite = a.Entite, ficheId = a.FicheId, client = clients.GetValueOrDefault(a.FicheId)?.RaisonSociale,
+                    id = a.Id, code = a.Code, entite = a.Entite, ficheId = a.FicheId, partenaireId = clients.GetValueOrDefault(a.FicheId)?.PartenaireId, client = clients.GetValueOrDefault(a.FicheId)?.RaisonSociale,
                     clientStatut = clients.GetValueOrDefault(a.FicheId)?.Statut, projet = a.Projet, ville = a.Ville, statut = a.Statut, source = a.Source,
                     commercialId = a.CommercialId, commercialNom = a.CommercialNom, technicienId = a.TechnicienId, technicienNom = a.TechnicienNom,
                     caEstime = a.CaEstime, dateOffre = a.DateOffre, joursDepuisOffre = a.Statut == StatutsAffaire.DevisRemis && a.DateOffre is { } o ? jour.DayNumber - o.DayNumber : (int?)null,
@@ -454,21 +457,29 @@ public static class AffairesEndpoints
 
         // ---------- Liens et pièces
 
-        // Pièces qui peuvent se lier : projets et commandes de vente du client et de la société de l'affaire, pas encore liés (côté serveur).
-        g.MapGet("/{id:guid}/candidats", async (Guid id, CommercialDbContext db, Perimetre perimetre, IProjetsLookup projets, ICarnetVentes ventes, ClaimsPrincipal user) =>
+        // Pièces qui peuvent se lier : projets, devis et commandes de vente du client et de la société de l'affaire, pas encore liés (côté serveur).
+        g.MapGet("/{id:guid}/candidats", async (Guid id, CommercialDbContext db, Perimetre perimetre, IProjetsLookup projets, ICarnetVentes ventes,
+            IEnumerable<IPiecesAffaire> sources, ClaimsPrincipal user) =>
         {
             var a = await perimetre.Affaires(user).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
             if (!PeutModifier(user, a)) return RefusEntite.Refuser("Vous ne pouvez pas lier de pièce à cette affaire.");
             var partenaire = await db.Fiches.Where(f => f.Id == a.FicheId).Select(f => f.PartenaireId).FirstAsync();
-            if (partenaire is not { } pid) return Results.Ok(new { rattachee = false, projets = Array.Empty<object>(), commandes = Array.Empty<object>() });
+            if (partenaire is not { } pid) return Results.Ok(new { rattachee = false, projets = Array.Empty<object>(), devisVente = Array.Empty<object>(), commandes = Array.Empty<object>() });
             var lies = await db.Liens.AsNoTracking().Select(l => l.CibleId).ToListAsync();
             var dejaLies = lies.ToHashSet();
             var listeProjets = (await projets.ParClientAsync(pid)).Where(p => p.Entite == a.Entite && !dejaLies.Contains(p.Id))
                 .Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle, ville = p.Ville, statut = p.Statut, surface = p.Dalles.Sum(d => d.Surface) });
-            var commandes = (await ventes.CommandesAsync(null, pid, a.Entite)).Where(c => c.Etat != "annule" && !dejaLies.Contains(c.Id) && (c.DevisId is null || !dejaLies.Contains(c.DevisId.Value)))
+            var toutes = await ventes.CommandesAsync(null, pid, a.Entite);
+            var commandes = toutes.Where(c => c.Etat != "annule" && !dejaLies.Contains(c.Id) && (c.DevisId is null || !dejaLies.Contains(c.DevisId.Value)))
                 .Select(c => new { id = c.Id, numero = c.Numero, date = c.Date, totalHT = c.TotalHT, devisId = c.DevisId }).ToList();
-            return Results.Ok(new { rattachee = true, projets = listeProjets, commandes });
+            // Devis de vente : pas déjà liés, ni suivis par le lien de leur commande (pas de double compte, même règle que le lien).
+            var devisDesCommandesLiees = toutes.Where(c => c.DevisId is not null && dejaLies.Contains(c.Id)).Select(c => c.DevisId!.Value).ToHashSet();
+            var negoce = sources.FirstOrDefault(x => x.Source == SourcesPieces.Negoce);
+            var devisVente = (negoce is null ? [] : await negoce.DevisDuClientAsync(pid, a.Entite))
+                .Where(d => !dejaLies.Contains(d.Id) && !devisDesCommandesLiees.Contains(d.Id))
+                .Select(d => new { id = d.Id, numero = d.Numero, etat = d.Etat, totalHT = d.MontantHT, signeLe = d.EnvoyeLe }).ToList();
+            return Results.Ok(new { rattachee = true, projets = listeProjets, devisVente, commandes });
         });
 
         g.MapGet("/{id:guid}/pieces", async (Guid id, HttpContext http, Perimetre perimetre, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -480,12 +491,17 @@ public static class AffairesEndpoints
         });
 
         // Lien vers un projet, un devis ou une commande de vente : même client et même société que l'affaire, une seule affaire par pièce.
+        // Qui affecte les ingénieurs lie aussi le projet qu'il crée depuis une demande d'étude (D8) ; le commercial en est averti.
         g.MapPost("/{id:guid}/liens", async (Guid id, SaisieLien s, HttpContext http, CommercialDbContext db, Perimetre perimetre, IProjetsLookup projets,
-            IEnumerable<IPiecesAffaire> sources, IProjetsStatut statutProjets, ClaimsPrincipal user) =>
+            IEnumerable<IPiecesAffaire> sources, IProjetsStatut statutProjets, ServiceAvis avis, ClaimsPrincipal user) =>
         {
             var a = await perimetre.Affaires(user).FirstOrDefaultAsync(x => x.Id == id);
+            var parEtude = false;
+            if ((a is null || !PeutModifier(user, a)) && s.Type == TypesPiece.Projet && user.Peut(Droits.EtudesAffectation)
+                && (a ?? await db.Affaires.FirstOrDefaultAsync(x => x.Id == id)) is { EtudeDemandeeLe: not null } etudiee && user.VoitEntite(etudiee.Entite))
+                (a, parEtude) = (etudiee, true);
             if (a is null) return Results.NotFound();
-            if (!PeutModifier(user, a)) return RefusEntite.Refuser("Vous ne pouvez pas lier de pièce à cette affaire.");
+            if (!parEtude && !PeutModifier(user, a)) return RefusEntite.Refuser("Vous ne pouvez pas lier de pièce à cette affaire.");
             if (s.CibleId is not { } cible || s.Type is not (TypesPiece.Projet or TypesPiece.DevisVente or TypesPiece.CommandeVente))
                 return Conflit("Choisissez un projet, un devis de vente ou une commande de vente.");
             var partenaire = await db.Fiches.Where(f => f.Id == a.FicheId).Select(f => f.PartenaireId).FirstAsync();
@@ -542,6 +558,10 @@ public static class AffairesEndpoints
                 await db.SaveChangesAsync();
             }
             if (a.Statut != StatutsAffaire.Ratee) await PiecesAffaires.Creer(http.RequestServices).RecalculerAsync([a]);
+            if (parEtude && a.CommercialId is { } commercial && commercial != user.UserId())
+                await avis.AvertirAsync([commercial], GenresAvis.Affecte, $"Projet lié : {a.Code}",
+                    $"Le projet {numero} ({libelle}) a été créé depuis la demande d'étude et lié à l'affaire par {user.UserName()}.",
+                    $"/commercial/affaires/{a.Id}", a.Entite, user.UserName());
             return Results.Ok(new { statut = a.Statut });
         });
 

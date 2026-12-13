@@ -26,7 +26,7 @@ public static class EtatsLien
 /// (<see cref="IPiecesAffaire"/> source « negoce ») et livraison complète des commandes (<see cref="ICarnetVentes"/>).
 /// Seules comptent les pièces du client (partenaire de la fiche) et de la société de l'affaire, d'un projet non supprimé.
 /// Recalcul à l'ouverture de l'affaire, à la création ou au retrait d'un lien, à chaque avis de <see cref="ISuiviAffaires"/> et chaque nuit.
-/// Service construit à la demande (<see cref="Creer"/>) : le module, gelé, ne l'enregistre pas.
+/// Service enregistré dans le module par <see cref="Creer"/> (passe du 2026-12-13) : à injecter.
 /// </summary>
 public sealed class PiecesAffaires(CommercialDbContext db, IProjetsLookup projets, IDevisLookup devis, IEnumerable<IPiecesAffaire> sources,
     ICarnetProjets? carnetProjets, ICarnetVentes? carnetVentes, ServiceAvis avis, ILogger journal)

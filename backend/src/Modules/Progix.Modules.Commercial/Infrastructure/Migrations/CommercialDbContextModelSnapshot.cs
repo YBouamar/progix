@@ -553,6 +553,10 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
                     b.Property<Guid?>("AvisDCParId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AvisDCParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<string>("Conditions")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -565,6 +569,10 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
 
                     b.Property<Guid?>("DecisionParId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("DecisionParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<Guid>("DemandeurId")
                         .HasColumnType("uuid");
@@ -769,7 +777,9 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CleDoublon");
+                    b.HasIndex("CleDoublon")
+                        .IsUnique()
+                        .HasFilter("\"PartenaireId\" IS NULL");
 
                     b.HasIndex("PartenaireId")
                         .IsUnique()
@@ -1016,11 +1026,19 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
                     b.Property<Guid?>("RevueParId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RevueParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<DateTime?>("SaisieLe")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("SaisieParId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SaisieParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1030,6 +1048,10 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
 
                     b.Property<Guid?>("ValidationParId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ValidationParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.HasKey("Id");
 

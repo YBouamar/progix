@@ -25,6 +25,23 @@ public static class PrescripteursEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
+        // Recherche de partenaires en lecture seule pour rattacher une fiche (écran des fiches, lot 11) : nom, type et ville, aucune coordonnée.
+        // Ouverte à qui écrit sur une fiche, sans le droit « Clients et partenaires » ; sociétés du groupe exclues (D18).
+        app.MapGet("/api/commercial/partenaires", async (string? q, int? pageSize, IPartenairesLookup partenaires) =>
+        {
+            var texte = (q ?? "").Trim();
+            if (texte.Length < 2) return Results.Ok(new { total = 0, items = Array.Empty<object>() });
+            var fiches = await partenaires.FichesAsync(await partenaires.RechercherAsync(texte));
+            var retenus = fiches.Values.Where(p => p.EntiteGroupe is null).OrderBy(p => p.Nom).Take(Math.Clamp(pageSize ?? 20, 1, 50)).ToList();
+            var identites = await partenaires.IdentitesAsync(retenus.Select(p => p.Id));
+            return Results.Ok(new
+            {
+                total = retenus.Count,
+                items = retenus.Select(p => new { id = p.Id, nom = p.Nom, type = p.Type, typeLabel = LibellesTypesPartenaire.Libelle(p.Type), ville = identites.GetValueOrDefault(p.Id)?.Ville }),
+            });
+        }).WithTags("Commercial : prescripteurs").RequireAuthorization()
+            .Exige(u => u.Peut(Droits.ComTiers, Droits.Modification) || u.Peut(Droits.ComProspects, Droits.Modification), "Vous ne pouvez pas rattacher de fiche à un partenaire.");
+
         var g = app.MapGroup("/api/commercial/prescripteurs").WithTags("Commercial : prescripteurs").RequireAuthorization()
             .Exige(u => u.Peut(Droits.ComTiers) || u.Peut(Droits.ComAffaires) || u.Peut(Droits.ComProspects), "Vous n'avez pas accès aux prescripteurs.");
 
@@ -54,7 +71,7 @@ public static class PrescripteursEndpoints
                     var contact = c?.Contacts.FirstOrDefault();
                     return new
                     {
-                        id = p.Id, nom = p.Nom, type = p.Type, ville = identites.GetValueOrDefault(p.Id)?.Ville,
+                        id = p.Id, nom = p.Nom, type = p.Type, typeLabel = LibellesTypesPartenaire.Libelle(p.Type), ville = identites.GetValueOrDefault(p.Id)?.Ville,
                         telephone = Coord(user, c?.Telephone), email = Coord(user, c?.Email),
                         contact = contact is null ? null : new { nom = contact.Nom, fonction = contact.Fonction, telephone = Coord(user, contact.Telephone), email = Coord(user, contact.Email) },
                         affaires = usages.GetValueOrDefault(p.Id),
@@ -76,7 +93,7 @@ public static class PrescripteursEndpoints
             if (r.Id is null)
                 return Results.Conflict(new
                 {
-                    message = r.Refus ?? "Création refusée.", confirmable = r.Doublons.Bloquants.Count == 0 && r.Doublons.Probables.Count > 0, partenaires = Doublons(r.Doublons),
+                    message = r.Refus ?? "Création refusée.", confirmable = r.Doublons.Bloquants.Count == 0 && r.Doublons.Probables.Count > 0, partenaires = Doublons(r.Doublons, user),
                 });
             return Results.Ok(new { id = r.Id });
         });

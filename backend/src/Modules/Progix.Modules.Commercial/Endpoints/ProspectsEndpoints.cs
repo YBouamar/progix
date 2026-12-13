@@ -130,13 +130,13 @@ public static class ProspectsEndpoints
                 return Results.Conflict(new
                 {
                     message = $"{proposes[0].Nom} existe déjà dans PROGIX ({Motif(proposes[0].Motif)}) : ouvrez sa fiche au lieu de créer un prospect.",
-                    confirmable = false, partenaires = Doublons(doublons),
+                    confirmable = false, partenaires = Doublons(doublons, user),
                 });
             if (doublons.Probables.Count > 0 && s.MalgreDoublonsProbables != true)
                 return Results.Conflict(new
                 {
                     message = "Un client ou partenaire de PROGIX a le même téléphone : vérifiez qu'il ne s'agit pas du même avant de confirmer la création.",
-                    confirmable = true, partenaires = Doublons(doublons),
+                    confirmable = true, partenaires = Doublons(doublons, user),
                 });
 
             var entite = s.Entite ?? Perimetre.SocieteParDefaut(user);
@@ -272,7 +272,7 @@ public static class ProspectsEndpoints
                     var doublons = await ecriture.DoublonsAsync(nom, telephone, null, null);
                     var partenaire = doublons.Bloquants.Concat(doublons.Probables.Where(d => d.Motif != "telephone")).FirstOrDefault();
                     if (partenaire is not null) (statut, message) = ("partenaire", $"Déjà dans PROGIX : {partenaire.Nom} ({Motif(partenaire.Motif)}). Ouvrez sa fiche plutôt que de créer un prospect.");
-                    else if (doublons.Probables.FirstOrDefault() is { } memeTel) message = $"Même téléphone que {memeTel.Nom} (PROGIX) : à vérifier.";
+                    else if (doublons.Probables.FirstOrDefault() is { } memeTel) message = $"Même téléphone que {NomAuTelephone(memeTel, user)} : à vérifier.";
                 }
                 switch (statut)
                 {

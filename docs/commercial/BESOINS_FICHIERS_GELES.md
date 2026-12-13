@@ -1,6 +1,8 @@
 # Besoins relevés dans les fichiers gelés (à traiter par Expert Bastion entre deux paliers)
 
-| Origine | Besoin | Décision du coordinateur | Fait (2026-12-13, passe entre les paliers 1 et 2) |
+Première passe (paliers 1 et 2) : les six premières lignes. Deuxième passe (paliers 3 et 4, 2026-12-13) : les autres, avec la migration `NomsValidateursEtDoublonProspect`.
+
+| Origine | Besoin | Décision du coordinateur | Fait |
 |---|---|---|---|
 | Lot 8 | `IUtilisateursLookup.ParFonctionsAsync(codes)` pour lister les personnes d'une fonction (contournement actuel par `AvecDroitAsync`). | À ajouter. | Ajouté ; le lot 8 l'utilise (`ReclamationsEndpoints.cs`). |
 | Lot 16 | Contrat de lecture des activités et des catégories d'articles pour valider `Produit.Activite` et proposer `CategorieArticleId`. | À ajouter. | `IProjetsLookup.ActivitesAsync` et `ICategoriesArticlesLookup` (Négoce) ; validation dans `ParametresEndpoints.cs`, choix proposés à l'écran. |
@@ -8,16 +10,20 @@
 | Lot 4 | D8 : PDF du devis pour le technico-commercial. | Servir le devis signé et cacheté (`devis_signe`) par `IFichiersContenu` sous `/api/commercial/affaires/{id}/...` (lot 6). Brouillons masqués au technico-commercial. | Écrit dans la spécification (3.4, lot 6). |
 | Lot 4 | `BaseDeTest` : option pour remplacer un service dans les tests d'intégration. | Souhaitable. | `BaseDeTest.Substituer<T>` ; le test de panne du lot 4 n'ouvre plus de deuxième API. |
 | Lot 14 | Sélecteur d'affaire du client dans la saisie d'une réclamation. | Lot 12, une fois le lot 6 fait. | Ajouté à la liste du lot 12. |
-| Lot 5 | Enregistrer `Rattachement` dans `CommercialModule.cs` (`AddScoped`). | À ajouter. |
-| Lot 5 | Harmoniser `Fiches.PourPartenaireAsync` (lot 0) avec `Rattachement.FichePourPartenaireAsync` (fiche cliente seulement pour un type client ou un partenaire déjà facturé, D3). | À harmoniser sur la règle du lot 5. |
-| Lot 5 | Index unique sur `fiches.CleDoublon` (créations simultanées). | À ajouter (migration du schéma commercial). |
-| Lot 5 | Doublon par téléphone : ne pas nommer le partenaire à un technico-commercial (cohérent avec le masquage des coordonnées). | À appliquer. |
-| Lot 5 | Passage client à la première facture : l'appeler aussi depuis la tâche de nuit (lot 6). | Lot 6. |
-| Lot 11 | Rattachement d'une fiche à un partenaire : `PartenaireCombo` lit `/partenaires` (droit Clients exigé). Utiliser l'option `clients` (`/api/clients/recherche`) ou une recherche de partenaires tous types en lecture seule pour les commerciaux. | À traiter (lot 1 ou passe Bastion). |
-| Lot 11 | Libellés des types de partenaire absents des réponses (écrits en dur dans 3 écrans). | Ajouter `typeLabel` aux réponses. |
-| Lot 7 | `PartenaireLegal` : champs dédiés (RC, IF) au lieu de la chaîne `Identifiants`. | À ajouter. |
-| Lot 7 | Noms et dates des validateurs dans `OuvertureCompte` et `DemandePlafond` (migration commerciale). | À ajouter. |
-| Lot 13 | `GET /commercial/validations` : ajouter `modaliteDemandee` des plafonds. | Petit ajout (lot 7). |
-| Lot 13 | Cloche : bouton « Tout marquer comme lu » (`/notifications/commercial/tout-lu` existe). | Souhaitable. |
-| Lot 6 | Enregistrer `PiecesAffaires` en `AddScoped` dans `CommercialModule.cs`. | À ajouter. |
-| Lot 6 | Création d'un bon de livraison de projet (Facturation) : appeler `ISuiviAffaires` avec `livre`. | À ajouter. |
+| Lot 5 | Enregistrer `Rattachement` dans `CommercialModule.cs` (`AddScoped`). | À ajouter. | `AddScoped<Rattachement>()` dans `CommercialModule.cs`. |
+| Lot 5 | Harmoniser `Fiches.PourPartenaireAsync` (lot 0) avec `Rattachement.FichePourPartenaireAsync` (fiche cliente seulement pour un type client ou un partenaire déjà facturé, D3). | À harmoniser sur la règle du lot 5. | `Fiches` délègue à `Rattachement.FichePourPartenaireAsync` : fiche cliente pour un type client ou un partenaire facturé, prospect sinon, aucune pour une société du groupe. |
+| Lot 5 | Index unique sur `fiches.CleDoublon` (créations simultanées). | À ajouter (migration du schéma commercial). | Index unique filtré sur les fiches non rattachées (`PartenaireId` nul) : deux partenaires homonymes gardent chacun leur fiche. La migration renomme d'abord les doublons existants (suffixe ` #` et début de l'identifiant). |
+| Lot 5 | Doublon par téléphone : ne pas nommer le partenaire à un technico-commercial (cohérent avec le masquage des coordonnées). | À appliquer. | Sans `com_coordonnees`, un doublon trouvé par le seul téléphone s'affiche « Un client ou partenaire de PROGIX (même téléphone) », sans identifiant, type ni ville (vérification, création, import). |
+| Lot 5 | Passage client à la première facture : l'appeler aussi depuis la tâche de nuit (lot 6). | Lot 6. | Fait par le lot 6 (`RecalculAffaires` appelle `VerifierFacturesAsync`). |
+| Lot 11 | Rattachement d'une fiche à un partenaire : `PartenaireCombo` lit `/partenaires` (droit Clients exigé). Utiliser l'option `clients` (`/api/clients/recherche`) ou une recherche de partenaires tous types en lecture seule pour les commerciaux. | À traiter (lot 1 ou passe Bastion). | `GET /api/commercial/partenaires?q=` (`com_tiers` M ou `com_prospects` M ; nom, type, libellé, ville, sans coordonnées ni sociétés du groupe) ; `PartenaireCombo commercial` dans l'identité de la fiche. |
+| Lot 11 | Libellés des types de partenaire absents des réponses (écrits en dur dans 3 écrans). | Ajouter `typeLabel` aux réponses. | `LibellesTypesPartenaire` (noyau partagé) ; `typeLabel` dans l'identité, les clients, les prescripteurs et les doublons ; constantes retirées des écrans (gardée pour le filtre et la création des prescripteurs). |
+| Lot 7 | `PartenaireLegal` : champs dédiés (RC, IF) au lieu de la chaîne `Identifiants`. | À ajouter. | `PartenaireLegal.Rc` et `IdentifiantFiscal`, remplis par les Partenaires ; lus par l'identité et la demande d'ouverture. |
+| Lot 7 | Noms et dates des validateurs dans `OuvertureCompte` et `DemandePlafond` (migration commerciale). | À ajouter. | Colonnes `*ParNom` (ouverture : validation, revue, saisie ; plafond : avis DC, décision), dates déjà présentes ; affichées dans l'onglet Crédit et les validations. |
+| Lot 13 | `GET /commercial/validations` : ajouter `modaliteDemandee` des plafonds. | Petit ajout (lot 7). | Ajouté (et `avisDCParNom`) ; transmis à la décision. |
+| Lot 13 | Cloche : bouton « Tout marquer comme lu » (`/notifications/commercial/tout-lu` existe). | Souhaitable. | Bouton dans l'en-tête de la cloche quand il reste des non lus. |
+| Lot 6 | Enregistrer `PiecesAffaires` en `AddScoped` dans `CommercialModule.cs`. | À ajouter. | `AddScoped(PiecesAffaires.Creer)`. |
+| Lot 6 | Création d'un bon de livraison de projet (Facturation) : appeler `ISuiviAffaires` avec `livre`. | À ajouter. | `LivraisonsEndpoints` envoie `livre` (source Projets, cible le projet) après l'enregistrement ; une panne est journalisée sans bloquer le bon, le recalcul de nuit rattrape. |
+| Lot 9a | `AddScoped<ChiffreAffaires>()` dans `CommercialModule.cs`. | Seulement si la classe est dans l'arbre, sinon au coordinateur à la fusion du lot 9a. | Non fait : `C/Application/ChiffreAffaires.cs` n'est pas encore dans l'arbre principal ; à ajouter à la fusion du lot 9a. |
+| Lot 12 | `GET /api/commercial/affaires` : filtre `partenaireId` ou `ficheId`, `partenaireId` dans chaque ligne. | À ajouter. | Les deux filtres et `partenaireId` par ligne (`AffairesEndpoints.cs`). |
+| Lot 12 | `POST /affaires/{id}/liens` (projet) par qui détient `etudes_affectation` après une demande d'étude ; avertir le commercial. | À ajouter. | Lien d'un projet seulement, affaire à étude demandée, société visible ; avis « affecté » au commercial (lien `/commercial/affaires/{id}`) quand ce n'est pas lui qui lie. |
+| Lot 12 | `GET /affaires/{id}/candidats` : devis de vente. | À ajouter. | Liste `devisVente` (ni refusés ni annulés, pas déjà liés ni suivis par le lien de leur commande) par la nouvelle méthode `IPiecesAffaire.DevisDuClientAsync` (Négoce). |

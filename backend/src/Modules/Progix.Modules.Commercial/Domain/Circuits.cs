@@ -77,6 +77,7 @@ public static class CircuitOuverture
         o.DemandeLe = maintenant;
         o.Commentaire = string.IsNullOrWhiteSpace(commentaire) ? null : commentaire.Trim();
         o.ValidationParId = o.RevueParId = o.SaisieParId = null;
+        o.ValidationParNom = o.RevueParNom = o.SaisieParNom = null;
         o.ValidationLe = o.RevueLe = o.SaisieLe = null;
         o.UpdatedAt = maintenant;
     }

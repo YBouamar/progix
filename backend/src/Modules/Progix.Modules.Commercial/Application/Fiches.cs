@@ -1,38 +1,17 @@
-using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Commercial.Domain;
-using Progix.Modules.Commercial.Infrastructure;
-using Progix.SharedKernel;
 
 namespace Progix.Modules.Commercial.Application;
 
 /// <summary>
-/// Fiche commerciale d'un partenaire déjà présent dans PROGIX (service transverse, gelé après le lot 0) : créée à la première utilisation
-/// (réclamation, affaire, portefeuille), au statut client, sans commercial ni code tant que personne ne les renseigne. Pas de reprise massive.
+/// Fiche commerciale d'un partenaire déjà présent dans PROGIX (service transverse) : créée à la première utilisation (réclamation, affaire,
+/// portefeuille), sans reprise massive. Même règle que le rattachement du lot 5 (<see cref="Rattachement.FichePourPartenaireAsync"/>) :
+/// cliente si le partenaire est d'un type client ou déjà facturé (D3, BUSINESS_RULES 14), prospect sinon ; aucune fiche pour une société du groupe.
 /// </summary>
-public class Fiches(CommercialDbContext db, IPartenairesLookup partenaires)
+public class Fiches(Rattachement rattachement)
 {
-    /// <summary>Fiche du partenaire, créée si besoin ; null si le partenaire n'existe pas.</summary>
-    public async Task<FicheCommerciale?> PourPartenaireAsync(Guid partenaireId, CancellationToken ct = default)
-    {
-        var fiche = await db.Fiches.FirstOrDefaultAsync(f => f.PartenaireId == partenaireId, ct);
-        if (fiche is not null) return fiche;
-        var noms = await partenaires.NomsAsync([partenaireId], ct);
-        if (!noms.TryGetValue(partenaireId, out var nom)) return null;
-        fiche = new FicheCommerciale
-        {
-            PartenaireId = partenaireId, RaisonSociale = nom, CleDoublon = Cle(nom), Statut = StatutsTiers.Client,
-            StatutProspect = StatutsProspect.Qualifie, Source = "autre",
-        };
-        db.Fiches.Add(fiche);
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException)
-        {
-            // Création simultanée de la même fiche : l'index unique sur le partenaire a parlé, on relit.
-            db.Entry(fiche).State = EntityState.Detached;
-            fiche = await db.Fiches.FirstAsync(f => f.PartenaireId == partenaireId, ct);
-        }
-        return fiche;
-    }
+    /// <summary>Fiche du partenaire, créée si besoin ; null si le partenaire n'existe pas ou est une société du groupe.</summary>
+    public async Task<FicheCommerciale?> PourPartenaireAsync(Guid partenaireId, CancellationToken ct = default) =>
+        (await rattachement.FichePourPartenaireAsync(partenaireId, ct)).Fiche;
 
     /// <summary>Nom normalisé pour le contrôle des doublons : sans accents, casse ni ponctuation.</summary>
     public static string Cle(string nom)

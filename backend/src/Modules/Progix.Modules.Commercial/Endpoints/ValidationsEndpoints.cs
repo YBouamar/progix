@@ -46,14 +46,15 @@ public static class ValidationsEndpoints
             {
                 type = "ouverture", id = o.Id, ficheId = o.FicheId, client = Client(o.FicheId), entite = o.Entite, entiteLibelle = RefusEntite.Libelle(o.Entite),
                 etape = o.Etape, etapeLibelle = CircuitOuverture.Libelle(o.Etape), demandeParNom = o.DemandeParNom, demandeLe = o.DemandeLe, commentaire = o.Commentaire,
+                validationParNom = o.ValidationParNom, revueParNom = o.RevueParNom,
                 peutTraiter = CircuitOuverture.EnCours(o.Etape) && user.Peut(CircuitOuverture.Fonctionnalite(o.Etape)!),
             };
             object Plafond(DemandePlafond d) => new
             {
                 type = "plafond", id = d.Id, ficheId = d.FicheId, client = Client(d.FicheId), entite = d.Entite, entiteLibelle = RefusEntite.Libelle(d.Entite),
                 statut = d.Statut, action = d.Statut == StatutsPlafond.AttenteDirecteurCommercial ? "avis" : "decision", demandeurNom = d.DemandeurNom, demandeLe = d.CreatedAt,
-                plafondActuel = d.PlafondActuel, montantDemande = d.MontantDemande, garantie = d.Garantie, garantieLibelle = CircuitPlafond.LibelleGarantie(d.Garantie),
-                motif = d.Motif, avisDC = d.AvisDC, avisDCFavorable = d.AvisDCFavorable,
+                plafondActuel = d.PlafondActuel, montantDemande = d.MontantDemande, modaliteDemandee = d.ModaliteDemandee, garantie = d.Garantie, garantieLibelle = CircuitPlafond.LibelleGarantie(d.Garantie),
+                motif = d.Motif, avisDC = d.AvisDC, avisDCFavorable = d.AvisDCFavorable, avisDCParNom = d.AvisDCParNom,
                 peutTraiter = (d.Statut == StatutsPlafond.AttenteDirecteurCommercial && user.Peut(Droits.ComPlafondAvis)) || (d.Statut == StatutsPlafond.AttenteDirection && user.Peut(Droits.ComPlafondDecision)),
             };
 

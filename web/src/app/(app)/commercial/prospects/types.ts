@@ -43,7 +43,8 @@ export type ListeProspects = {
 };
 
 /** Partenaire existant proposé à la place d'un doublon. */
-export type PartenaireProche = { id: string; nom: string; type: string | null; ville: string | null; motif: string };
+/** Un partenaire trouvé par son seul téléphone arrive sans identifiant ni nom pour qui ne voit pas les coordonnées (technico-commercial). */
+export type PartenaireProche = { id: string | null; nom: string; type: string | null; typeLabel?: string | null; ville: string | null; motif: string };
 export type DoublonsPartenaires = { bloquants: PartenaireProche[]; probables: PartenaireProche[] };
 
 export const MOTIFS_DOUBLON: Record<string, string> = { ice: "même ICE", cin: "même CIN", nom: "même nom", telephone: "même téléphone" };

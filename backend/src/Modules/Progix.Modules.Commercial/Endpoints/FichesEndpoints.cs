@@ -88,8 +88,8 @@ public static class FichesEndpoints
                 var coord = (await partenaires.CoordonneesAsync([partenaireId])).GetValueOrDefault(partenaireId);
                 identite = new
                 {
-                    source = "partenaire", type, nature = ident?.Nature ?? f.Nature, adresse = ident?.Adresse, ville = ident?.Ville, ice = ident?.Ice, rc = ident?.Rc,
-                    cin = ident?.Cin, identifiants = legal?.Identifiants, manques = legal?.Manques ?? [],
+                    source = "partenaire", type, typeLabel = LibellesTypesPartenaire.Libelle(type), nature = ident?.Nature ?? f.Nature, adresse = ident?.Adresse, ville = ident?.Ville, ice = ident?.Ice, rc = ident?.Rc,
+                    cin = ident?.Cin, identifiantFiscal = legal?.IdentifiantFiscal, identifiants = legal?.Identifiants, manques = legal?.Manques ?? [],
                 };
                 coordonnees = new
                 {
@@ -99,7 +99,7 @@ public static class FichesEndpoints
             }
             else
             {
-                identite = new { source = "prospect", type = (string?)null, nature = f.Nature, adresse = f.Adresse, ville = f.Ville, ice = f.Ice, rc = f.Rc, identifiantFiscal = f.IdentifiantFiscal, patente = f.Patente, cin = f.Cin };
+                identite = new { source = "prospect", type = (string?)null, typeLabel = (string?)null, nature = f.Nature, adresse = f.Adresse, ville = f.Ville, ice = f.Ice, rc = f.Rc, identifiantFiscal = f.IdentifiantFiscal, patente = f.Patente, cin = f.Cin };
                 coordonnees = new
                 {
                     telephone = Coord(user, f.Telephone), email = Coord(user, f.Email),
@@ -223,7 +223,7 @@ public static class FichesEndpoints
                 {
                     message = r.Refus ?? "Rattachement refusé.",
                     confirmable = r.Doublons.Bloquants.Count == 0 && r.Doublons.Probables.Count > 0,
-                    partenaires = Doublons(r.Doublons),
+                    partenaires = Doublons(r.Doublons, user),
                 });
             return Results.Ok(new { ficheId = r.FicheId, partenaireId = r.PartenaireId, existant = r.Existant, reunie = r.FicheId != id });
         });
@@ -391,7 +391,7 @@ public static class FichesEndpoints
                     total,
                     items = lignes.Select(f => new
                     {
-                        partenaireId = f.PartenaireId, ficheId = (Guid?)f.Id, nom = f.RaisonSociale, type = types.GetValueOrDefault(f.PartenaireId!.Value)?.Type, ville = f.Ville,
+                        partenaireId = f.PartenaireId, ficheId = (Guid?)f.Id, nom = f.RaisonSociale, type = types.GetValueOrDefault(f.PartenaireId!.Value)?.Type, typeLabel = LibellesTypesPartenaire.Libelle(types.GetValueOrDefault(f.PartenaireId!.Value)?.Type), ville = f.Ville,
                         statut = f.Statut, titulaires = titulaires.GetValueOrDefault(f.Id) ?? [],
                     }),
                 });
@@ -409,7 +409,7 @@ public static class FichesEndpoints
                     var f = parPartenaire.GetValueOrDefault(c.Id);
                     return new
                     {
-                        partenaireId = (Guid?)c.Id, ficheId = f?.Id, nom = c.Nom, type = (string?)c.Type, ville = c.Ville, statut = f?.Statut ?? StatutsTiers.Client,
+                        partenaireId = (Guid?)c.Id, ficheId = f?.Id, nom = c.Nom, type = (string?)c.Type, typeLabel = LibellesTypesPartenaire.Libelle(c.Type), ville = c.Ville, statut = f?.Statut ?? StatutsTiers.Client,
                         titulaires = f is null ? [] : tit.GetValueOrDefault(f.Id) ?? [],
                     };
                 }),
@@ -435,11 +435,23 @@ public static class FichesEndpoints
     internal static void Tracer(CommercialDbContext db, Guid ficheId, ClaimsPrincipal user, string contenu) =>
         db.Activites.Add(new ActiviteCommerciale { Type = TypesActivite.Note, Contenu = contenu, FicheId = ficheId, AuteurId = user.UserId(), AuteurNom = user.UserName() });
 
-    internal static object Doublons(DoublonsPartenaire d) => new
+    /// <summary>Libellé d'un partenaire trouvé par son seul téléphone, pour qui ne voit pas les coordonnées.</summary>
+    internal const string PartenaireAuTelephone = "Un client ou partenaire de PROGIX (même téléphone)";
+
+    /// <summary>
+    /// Doublons à montrer. Un partenaire trouvé par son seul téléphone n'est pas nommé à qui ne voit pas les coordonnées (technico-commercial) :
+    /// sinon taper un numéro dirait qui le porte, alors que ce numéro lui est masqué. Il reste signalé, sans identifiant ni nom.
+    /// </summary>
+    internal static object Doublons(DoublonsPartenaire d, ClaimsPrincipal user) => new
     {
-        bloquants = d.Bloquants.Select(x => new { id = x.Id, nom = x.Nom, type = x.Type, ville = x.Ville, motif = x.Motif }),
-        probables = d.Probables.Select(x => new { id = x.Id, nom = x.Nom, type = x.Type, ville = x.Ville, motif = x.Motif }),
+        bloquants = d.Bloquants.Select(x => new { id = (Guid?)x.Id, nom = x.Nom, type = (string?)x.Type, typeLabel = (string?)LibellesTypesPartenaire.Libelle(x.Type), ville = x.Ville, motif = x.Motif }),
+        probables = d.Probables.Select(x => x.Motif == "telephone" && !Perimetre.VoitCoordonnees(user)
+            ? new { id = (Guid?)null, nom = PartenaireAuTelephone, type = (string?)null, typeLabel = (string?)null, ville = (string?)null, motif = x.Motif }
+            : new { id = (Guid?)x.Id, nom = x.Nom, type = (string?)x.Type, typeLabel = (string?)LibellesTypesPartenaire.Libelle(x.Type), ville = x.Ville, motif = x.Motif }),
     };
+
+    /// <summary>Nom d'un partenaire trouvé par son téléphone, ou une mention neutre pour qui ne voit pas les coordonnées.</summary>
+    internal static string NomAuTelephone(DoublonPartenaire d, ClaimsPrincipal user) => Perimetre.VoitCoordonnees(user) ? d.Nom : PartenaireAuTelephone;
 
     /// <summary>Titulaires par fiche (sociétés visibles par la personne).</summary>
     internal static async Task<Dictionary<Guid, List<Titulaire>>> Titulaires(CommercialDbContext db, ClaimsPrincipal user, IEnumerable<Guid> ficheIds)

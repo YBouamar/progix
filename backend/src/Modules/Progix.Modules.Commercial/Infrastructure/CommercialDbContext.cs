@@ -72,7 +72,9 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
             b.Property(x => x.Banque).HasMaxLength(100);
             b.Property(x => x.ImportRef).HasMaxLength(100);
             b.HasIndex(x => x.PartenaireId).IsUnique().HasFilter("\"PartenaireId\" IS NOT NULL");
-            b.HasIndex(x => x.CleDoublon);
+            // Deux prospects non rattachés ne portent pas le même nom normalisé (créations simultanées) ; une fiche rattachée est unique par partenaire,
+            // et deux partenaires de même nom (permis par PROGIX, avec un avertissement) gardent chacun leur fiche.
+            b.HasIndex(x => x.CleDoublon).IsUnique().HasFilter("\"PartenaireId\" IS NULL");
             b.HasIndex(x => x.Statut);
         });
         builder.Entity<ConditionsSociete>(b =>
@@ -230,6 +232,8 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
             b.Property(x => x.Statut).HasMaxLength(20);
             b.Property(x => x.AvisDC).HasMaxLength(2000);
             b.Property(x => x.ModaliteAccordee).HasMaxLength(200);
+            b.Property(x => x.AvisDCParNom).HasMaxLength(150);
+            b.Property(x => x.DecisionParNom).HasMaxLength(150);
             b.Property(x => x.Conditions).HasMaxLength(2000);
             b.HasIndex(x => new { x.FicheId, x.Entite });
             b.HasIndex(x => x.Statut);
@@ -240,6 +244,9 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
             b.Property(x => x.Entite).HasMaxLength(10);
             b.Property(x => x.Etape).HasMaxLength(30);
             b.Property(x => x.DemandeParNom).HasMaxLength(150);
+            b.Property(x => x.ValidationParNom).HasMaxLength(150);
+            b.Property(x => x.RevueParNom).HasMaxLength(150);
+            b.Property(x => x.SaisieParNom).HasMaxLength(150);
             b.Property(x => x.Commentaire).HasMaxLength(2000);
             b.HasIndex(x => new { x.FicheId, x.Entite }).IsUnique();
             b.HasIndex(x => x.Etape);

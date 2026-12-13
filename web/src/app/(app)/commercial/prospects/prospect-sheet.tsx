@@ -39,6 +39,7 @@ export function PanneauDoublons({ conflit, envoi, texteConfirmer, onConfirmer, o
   const [ouverture, setOuverture] = useState<string | null>(null);
 
   const ouvrir = async (p: PartenaireProche) => {
+    if (!p.id) return;
     setOuverture(p.id); setErreur("");
     try {
       const r = await api<{ id: string }>(`/commercial/fiches/partenaire/${p.id}`, { method: "POST" });
@@ -59,14 +60,17 @@ export function PanneauDoublons({ conflit, envoi, texteConfirmer, onConfirmer, o
       {tous.length > 0 && (
         <ul className="mt-2 flex flex-col gap-2">
           {tous.map((p) => (
-            <li key={`${p.id}-${p.motif}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-texte">
+            <li key={`${p.id ?? p.nom}-${p.motif}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-texte">
               <span className="font-semibold">{p.nom}</span>
               {p.ville && <span className="text-secondaire">{p.ville}</span>}
               <Badge ton="orange">{MOTIFS_DOUBLON[p.motif] ?? p.motif}</Badge>
-              <span className="ml-auto flex gap-2">
-                {onOuvert && <Button type="button" size="sm" variant="outline" disabled={envoi} onClick={() => onOuvert(p.id)}>Choisir ce partenaire</Button>}
-                <Button type="button" size="sm" variant="outline" disabled={ouverture !== null} onClick={() => ouvrir(p)}>{ouverture === p.id ? "Ouverture..." : "Ouvrir sa fiche"}</Button>
-              </span>
+              {/* Partenaire au même téléphone, non nommé à qui ne voit pas les coordonnées : ni choix ni ouverture. */}
+              {p.id && (
+                <span className="ml-auto flex gap-2">
+                  {onOuvert && <Button type="button" size="sm" variant="outline" disabled={envoi} onClick={() => onOuvert(p.id!)}>Choisir ce partenaire</Button>}
+                  <Button type="button" size="sm" variant="outline" disabled={ouverture !== null} onClick={() => ouvrir(p)}>{ouverture === p.id ? "Ouverture..." : "Ouvrir sa fiche"}</Button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

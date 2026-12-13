@@ -6,7 +6,7 @@ Activité commerciale, palier 3, développé le 2026-12-13 par Expert Quartz. Po
 
 | Route | Rôle | Condition |
 |---|---|---|
-| `GET /` | Liste et colonnes du pipeline (nombre et CA estimé par statut, CA en cours), filtres `q`, `commercialId`, `source`, `statut`, `entite` | périmètre |
+| `GET /` | Liste et colonnes du pipeline (nombre et CA estimé par statut, CA en cours), filtres `q`, `commercialId`, `source`, `statut`, `entite`, `ficheId`, `partenaireId` (ajoutés par la passe des paliers 3 et 4 ; `partenaireId` aussi dans chaque ligne) | périmètre |
 | `GET /options` | Commerciaux (sauf pour un technico-commercial), techniciens d'étude (ingénieurs actifs), statuts, unités | groupe |
 | `GET /{id}` | Fiche de l'affaire, **recalculée à l'ouverture** ; prescripteurs, concurrent, projet lié, liens et pièces, chronologie, livraisons prévues, droits | périmètre |
 | `POST /` ; `PUT /{id}` | Création, modification | `com_affaires` M (technico-commercial : ses affaires) |
@@ -15,8 +15,8 @@ Activité commerciale, palier 3, développé le 2026-12-13 par Expert Quartz. Po
 | `PUT /{id}/prochaine-action` | Fixer ou effacer (action faite) | `com_affaires` M |
 | `PUT /{id}/etude` | Étude et offre, technicien d'étude | idem, ou technicien d'étude (sans changer le technicien) |
 | `POST /{id}/demande-etude` ; `GET /{id}/demande-etude` | Demande d'étude (D8) ; données pour préremplir le projet | M ; lecture aussi pour `etudes_affectation` une fois l'étude demandée |
-| `GET /{id}/candidats` | Projets et commandes de vente du client et de la société de l'affaire, pas encore liés (recherche limitée côté serveur) | M |
-| `POST /{id}/liens` ; `DELETE /{id}/liens/{lienId}` | Lier, retirer un lien | M |
+| `GET /{id}/candidats` | Projets, devis de vente (ajoutés par la passe des paliers 3 et 4) et commandes de vente du client et de la société de l'affaire, pas encore liés (recherche limitée côté serveur) | M |
+| `POST /{id}/liens` ; `DELETE /{id}/liens/{lienId}` | Lier, retirer un lien | M ; lien d'un projet aussi par `etudes_affectation` une fois l'étude demandée, avec avis au commercial (passe des paliers 3 et 4) |
 | `GET /{id}/pieces` | Lecture des pièces liées | périmètre |
 | `GET /{id}/pieces/{devisId}/pdf` | Devis signé et cacheté (D8) | périmètre |
 | `GET`, `PUT /{id}/livraisons-prevues` | Livraisons prévues HT par mois | `com_carnet` (technico-commercial : ses affaires ; logistique : toutes) |
@@ -64,11 +64,11 @@ Groupe : `com_affaires`, `com_carnet`, qualité ingénieur ou `etudes_affectatio
 
 **Coordonnées du décideur** : masquées sans `com_coordonnees` (`{ valeur, masquee }`) ; une valeur existante cachée n'est ni contrôlée ni remplacée à l'enregistrement.
 
-**Tâche de nuit** (`commercial-recalcul-affaires`, 2 h) : recalcul des affaires non ratées qui ont au moins un lien, par paquets de 200 (rattrape les avis manqués, le bon de projet, qui n'envoie pas d'avis, un projet supprimé ou restauré, un bon de vente annulé) ; **passage client à la première facture** des fiches prospects rattachées que personne n'ouvre (`Rattachement.VerifierFacturesAsync`, D3, besoin du lot 5) ; purge des avis. Chaque partie est indépendante.
+**Tâche de nuit** (`commercial-recalcul-affaires`, 2 h) : recalcul des affaires non ratées qui ont au moins un lien, par paquets de 200 (rattrape les avis manqués, un avis perdu (le bon de projet envoie `livre` depuis la deuxième passe), un projet supprimé ou restauré, un bon de vente annulé) ; **passage client à la première facture** des fiches prospects rattachées que personne n'ouvre (`Rattachement.VerifierFacturesAsync`, D3, besoin du lot 5) ; purge des avis. Chaque partie est indépendante.
 
 ## Constats et points pour le coordinateur
 
-- Un **bon de livraison de projet** n'envoie aucun avis : la concrétisation d'une affaire liée à un projet se voit à l'ouverture de l'affaire ou après le recalcul de nuit (pas dans la liste avant). Si le métier veut l'immédiat, ajouter un appel de `ISuiviAffaires` (`livre`) à la création d'un bon dans la Facturation.
+- Un **bon de livraison de projet** envoie l'avis `livre` (ajouté par la deuxième passe sur les fichiers gelés, 2026-12-13) : l'affaire liée se concrétise dès le bon de la dernière dalle. Si l'avis se perd, l'ouverture de l'affaire ou le recalcul de nuit rattrape.
 - Le succès du service du devis signé n'est testé qu'en test unitaire (stockage S3 absent des tests d'intégration) ; les refus le sont en intégration.
 - `PiecesAffaires` et `Rattachement` sont construits à la demande (module gelé) : un enregistrement `AddScoped` serait plus propre au prochain passage sur `CommercialModule.cs`.
 - La liste des affaires est plafonnée à 1000 lignes (les plus récemment modifiées), sans pagination : suffisant pour l'écran en colonnes, à revoir si le volume grandit.

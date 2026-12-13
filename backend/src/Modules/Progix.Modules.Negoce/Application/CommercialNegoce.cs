@@ -237,6 +237,15 @@ public class PiecesAffaireNegoce(NegoceDbContext db, IPartenairesLookup partenai
             return new PieceAffaire(Source, TypesPiece.CommandeVente, d.Id, d.ParentId ?? d.Id, d.Numero, 1, d.Etat, d.Entite, d.ClientId, d.TotalHT, d.TotalTTC, null, d.CreatedAt);
         }).ToList();
     }
+
+    /// <summary>Devis de vente du client chez la société, ni refusés ni annulés, lus comme <see cref="PiecesAsync"/> (candidats au lien d'une affaire).</summary>
+    public async Task<IReadOnlyList<PieceAffaire>> DevisDuClientAsync(Guid clientId, string entite, CancellationToken ct = default)
+    {
+        var ids = await db.Documents.AsNoTracking()
+            .Where(d => d.Type == TypesVente.Devis && d.ClientId == clientId && d.Entite == entite && d.Etat != EtatsVente.Refuse && d.Etat != EtatsVente.Annule)
+            .Select(d => d.Id).ToListAsync(ct);
+        return (await PiecesAsync(ids, ct)).Where(p => p.Type == TypesPiece.DevisVente).ToList();
+    }
 }
 
 /// <summary>

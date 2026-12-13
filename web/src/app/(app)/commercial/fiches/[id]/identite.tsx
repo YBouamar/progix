@@ -35,7 +35,7 @@ export type DetailFiche = {
     importRef: string | null; devenuClientLe: string | null; archive: boolean; creeLe: string;
   };
   identite: {
-    source: "prospect" | "partenaire"; type: string | null; nature: string; adresse: string | null; ville: string | null; ice: string | null; rc: string | null; cin: string | null;
+    source: "prospect" | "partenaire"; type: string | null; typeLabel?: string | null; nature: string; adresse: string | null; ville: string | null; ice: string | null; rc: string | null; cin: string | null;
     identifiantFiscal?: string | null; patente?: string | null; identifiants?: string | null; manques?: string[];
   };
   coordonnees: { telephone: Coordonnee; email: Coordonnee; contacts: ContactFiche[] };
@@ -50,10 +50,6 @@ export type DetailFiche = {
   };
 };
 
-const TYPES_PARTENAIRE: Record<string, string> = {
-  client_final: "Client final", entreprise_construction: "Entreprise de construction", maitre_ouvrage: "Maître d'ouvrage", architecte: "Architecte",
-  bet: "Bureau d'études", bct: "Bureau de contrôle", fournisseur: "Fournisseur", sous_traitant: "Sous-traitant", agent: "Agent commercial",
-};
 const NATURES: Record<string, string> = { morale: "Personne morale", physique: "Personne physique", autre: "Autre" };
 
 const Valeur = ({ label, children }: { label: string; children?: React.ReactNode }) => (
@@ -74,7 +70,7 @@ export function Identite({ vue, options, onModifier, onCompleter }: { vue: Detai
       </div>
       <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Valeur label="Nature">{NATURES[i.nature] ?? i.nature}</Valeur>
-        {i.type && <Valeur label="Type de partenaire">{TYPES_PARTENAIRE[i.type] ?? i.type.replace(/_/g, " ")}</Valeur>}
+        {i.type && <Valeur label="Type de partenaire">{i.typeLabel ?? i.type}</Valeur>}
         <Valeur label="Ville">{i.ville ?? f.ville}</Valeur>
         <Valeur label="Adresse">{i.adresse ?? f.adresse}</Valeur>
         <Valeur label="Zone">{f.zone}</Valeur>
@@ -204,7 +200,7 @@ export function Actions({ vue, recharger }: { vue: DetailFiche; recharger: () =>
         <div className="flex flex-col gap-4">
           {erreur && <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-2.5 text-[13px] text-rouge-texte">{erreur}</div>}
           <Field label="Partenaire existant">
-            <PartenaireCombo id={choix.id} texte={choix.texte} placeholder="Rechercher un client ou un partenaire" onChange={(id, texte) => setChoix({ id, texte })} />
+            <PartenaireCombo commercial id={choix.id} texte={choix.texte} placeholder="Rechercher un client ou un partenaire" onChange={(id, texte) => setChoix({ id, texte })} />
           </Field>
           {conflit && <PanneauDoublons conflit={conflit} envoi={envoi} texteConfirmer="Créer le partenaire quand même" onConfirmer={() => lancer(null, true)} onOuvert={(id) => lancer(id, false)} />}
         </div>

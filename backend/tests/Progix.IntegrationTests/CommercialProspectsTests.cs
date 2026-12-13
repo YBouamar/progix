@@ -196,7 +196,12 @@ public class CommercialProspectsTests(BaseDeTest bd) : TestIntegration(bd)
         // Même téléphone seulement : confirmation possible.
         r = await tc.PostAsync(Prospects, new { raisonSociale = $"Chantier {s}", source = "terrain", telephone = tel });
         Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
-        Assert.True(JsonNode.Parse(await r.Content.ReadAsStringAsync())!["confirmable"]!.GetValue<bool>());
+        var parTelephone = JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
+        Assert.True(parTelephone["confirmable"]!.GetValue<bool>());
+        // Le technico-commercial ne voit pas les téléphones : le partenaire qui porte ce numéro n'est pas nommé (passe du 2026-12-13).
+        var anonyme = parTelephone["partenaires"]!["probables"]![0]!;
+        Assert.Null(anonyme["id"]);
+        Assert.DoesNotContain($"Sud Béton {s}", anonyme.Texte("nom"));
         await ProspectAsync(tc, $"Chantier {s}", telephone: tel, malgre: true);
 
         // Même nom qu'une fiche existante : refusé, la fiche est indiquée.

@@ -81,6 +81,14 @@ export function Notifications({ userId }: { userId: string }) {
     }
     router.push(a.lien);
   };
+  // « Tout marquer comme lu » : les avis commerciaux sont marqués lus sur le serveur, les avis d'étapes par la date de dernière consultation.
+  const toutLu = () => {
+    marquerVus();
+    if (avis.some((a) => a.commercial && !a.lu)) {
+      setAvis((l) => l.map((x) => (x.commercial ? { ...x, lu: true } : x)));
+      api("/notifications/commercial/tout-lu", { method: "POST" }).catch(() => undefined);
+    }
+  };
   const activer = async () => setPermission(await Notification.requestPermission());
   const Icone = permission === "granted" ? (nonLus > 0 ? BellRing : Bell) : BellOff;
 
@@ -97,7 +105,12 @@ export function Notifications({ userId }: { userId: string }) {
         <Dialog.Overlay className="fixed inset-0 z-40" />
         <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
-            <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
+            <div className="flex items-center justify-between gap-3">
+              <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
+              {nonLus > 0 && (
+                <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
+              )}
+            </div>
             <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, et vos nouvelles affectations, depuis sept jours.</Dialog.Description>
           </div>
           {permission !== "granted" && (

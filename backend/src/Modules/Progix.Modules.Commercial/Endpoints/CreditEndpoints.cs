@@ -144,7 +144,7 @@ public static class CreditEndpoints
                     {
                         message = r.Refus ?? "Rattachement refusé.",
                         confirmable = r.Doublons.Bloquants.Count == 0 && r.Doublons.Probables.Count > 0,
-                        partenaires = FichesEndpoints.Doublons(r.Doublons),
+                        partenaires = FichesEndpoints.Doublons(r.Doublons, user),
                     });
                 if (finale != f.Id)
                 {
@@ -188,6 +188,7 @@ public static class CreditEndpoints
             if (s.Decision == "refuser")
             {
                 if (CircuitOuverture.Refuser(o, moi, commentaire, maintenant) is { } erreurRefus) return FichesEndpoints.Conflit(erreurRefus);
+                Nommer(o, user);
                 FichesEndpoints.Tracer(db, f.Id, user, Trace($"Ouverture de compte refusée ({societe}).", commentaire));
                 await db.SaveChangesAsync();
                 await avis.AvertirAsync(aInformer, GenresAvis.Affecte, $"Ouverture de compte refusée : {f.RaisonSociale} ({societe})", commentaire!, lien, o.Entite, user.UserName());
@@ -204,6 +205,7 @@ public static class CreditEndpoints
                                   where c.Entite == o.Entite && c.CodeClient == code && c.FicheId != f.Id select x.RaisonSociale).FirstOrDefaultAsync();
                 if (pris is not null) return FichesEndpoints.Conflit($"Le code {code} est déjà attribué à {pris} chez {societe}.");
                 if (CircuitOuverture.Terminer(o, moi, s.Code, maintenant, out _) is { } erreurTerminer) return FichesEndpoints.Conflit(erreurTerminer);
+                Nommer(o, user);
 
                 var cond = await db.Conditions.FirstOrDefaultAsync(c => c.FicheId == f.Id && c.Entite == o.Entite);
                 if (cond is null) { cond = new ConditionsSociete { FicheId = f.Id, Entite = o.Entite }; db.Conditions.Add(cond); }
@@ -220,6 +222,7 @@ public static class CreditEndpoints
             }
 
             if (CircuitOuverture.Valider(o, moi, maintenant) is { } erreurValidation) return FichesEndpoints.Conflit(erreurValidation);
+            Nommer(o, user);
             FichesEndpoints.Tracer(db, f.Id, user, Trace(etape == EtapesOuverture.ValidationManager
                 ? $"Ouverture de compte validée par le manager commercial ({societe})." : $"Ouverture de compte revue par la direction des ressources ({societe}).", commentaire));
             await db.SaveChangesAsync();
@@ -288,6 +291,7 @@ public static class CreditEndpoints
             };
             var avisDOffice = user.Peut(Droits.ComPlafondAvis);
             CircuitPlafond.Demarrer(d, avisDOffice, user.UserId(), DateTime.UtcNow);
+            Nommer(d, user);
             db.DemandesPlafond.Add(d);
             FichesEndpoints.Tracer(db, f.Id, user, $"Demande de plafond de crédit chez {societe} : {FormatFr.DH(d.MontantDemande)}.");
             await db.SaveChangesAsync();
@@ -304,6 +308,7 @@ public static class CreditEndpoints
             if (d is null || !user.VoitEntite(d.Entite)) return Results.NotFound();
             if (!user.Peut(Droits.ComPlafondAvis)) return RefusEntite.Refuser("Seul le directeur commercial donne son avis sur une demande de plafond.");
             if (CircuitPlafond.DonnerAvis(d, user.UserId(), s.Decision, s.Avis, DateTime.UtcNow) is { } erreur) return FichesEndpoints.Conflit(erreur);
+            Nommer(d, user);
             var f = await db.Fiches.AsNoTracking().FirstAsync(x => x.Id == d.FicheId);
             var societe = RefusEntite.Libelle(d.Entite);
             var libelle = s.Decision switch { DecisionsPlafond.Favorable => "favorable", DecisionsPlafond.Defavorable => "défavorable", _ => "refus" };
@@ -325,6 +330,7 @@ public static class CreditEndpoints
             if (!user.Peut(Droits.ComPlafondDecision)) return RefusEntite.Refuser("Seule la direction générale décide d'un plafond de crédit.");
             var maintenant = DateTime.UtcNow;
             if (CircuitPlafond.Decider(d, user.UserId(), s.Decision, s.MontantAccorde, s.ModaliteAccordee, s.Conditions, maintenant) is { } erreur) return FichesEndpoints.Conflit(erreur);
+            Nommer(d, user);
             var f = await db.Fiches.AsNoTracking().FirstAsync(x => x.Id == d.FicheId);
             var societe = RefusEntite.Libelle(d.Entite);
             string titre, trace;
@@ -360,16 +366,15 @@ public static class CreditEndpoints
 
     /// <summary>
     /// Mentions manquantes pour demander l'ouverture d'un compte : le registre de commerce et l'identifiant fiscal. Un prospect les porte
-    /// lui-même ; après le rattachement, ils se lisent sur la fiche partenaire (« Identifiants » : « ICE x · RC y · IF z · Patente w »).
+    /// lui-même ; après le rattachement, ils se lisent sur la fiche partenaire (champs dédiés de <see cref="PartenaireLegal"/>).
     /// </summary>
     internal static async Task<List<string>> IdentiteAsync(IPartenairesLookup partenaires, FicheCommerciale f)
     {
         bool rc, fiscal;
         if (f.PartenaireId is { } pid)
         {
-            var segments = ((await partenaires.LegalAsync(pid))?.Identifiants ?? "").Split(" · ", StringSplitOptions.RemoveEmptyEntries);
-            rc = segments.Any(x => x.StartsWith("RC ", StringComparison.Ordinal));
-            fiscal = segments.Any(x => x.StartsWith("IF ", StringComparison.Ordinal));
+            var legal = await partenaires.LegalAsync(pid);
+            (rc, fiscal) = (!string.IsNullOrWhiteSpace(legal?.Rc), !string.IsNullOrWhiteSpace(legal?.IdentifiantFiscal));
         }
         else (rc, fiscal) = (!string.IsNullOrWhiteSpace(f.Rc), !string.IsNullOrWhiteSpace(f.IdentifiantFiscal));
         var manques = new List<string>();
@@ -387,11 +392,29 @@ public static class CreditEndpoints
             ? null : RefusEntite.Refuser($"Vous n'êtes pas le commercial titulaire de ce client chez {RefusEntite.Libelle(entite)}.");
     }
 
+    /// <summary>Nom de la personne qui vient de traiter une étape (validation, revue, saisie), recopié à côté de son identifiant.</summary>
+    internal static void Nommer(OuvertureCompte o, ClaimsPrincipal u)
+    {
+        var (moi, nom) = (u.UserId(), u.UserName());
+        if (o.ValidationParId == moi && o.ValidationParNom is null) o.ValidationParNom = nom;
+        if (o.RevueParId == moi && o.RevueParNom is null) o.RevueParNom = nom;
+        if (o.SaisieParId == moi && o.SaisieParNom is null) o.SaisieParNom = nom;
+    }
+
+    /// <summary>Nom de l'auteur de l'avis et de la décision d'un plafond, recopié à côté de son identifiant.</summary>
+    internal static void Nommer(DemandePlafond d, ClaimsPrincipal u)
+    {
+        var (moi, nom) = (u.UserId(), u.UserName());
+        if (d.AvisDCParId == moi && d.AvisDCParNom is null) d.AvisDCParNom = nom;
+        if (d.DecisionParId == moi && d.DecisionParNom is null) d.DecisionParNom = nom;
+    }
+
     internal static object DetailOuverture(OuvertureCompte o, ClaimsPrincipal user) => new
     {
         id = o.Id, ficheId = o.FicheId, entite = o.Entite, entiteLibelle = RefusEntite.Libelle(o.Entite), etape = o.Etape, etapeLibelle = CircuitOuverture.Libelle(o.Etape),
         demandeParId = o.DemandeParId, demandeParNom = o.DemandeParNom, demandeLe = o.DemandeLe, commentaire = o.Commentaire,
-        validationParId = o.ValidationParId, validationLe = o.ValidationLe, revueParId = o.RevueParId, revueLe = o.RevueLe, saisieParId = o.SaisieParId, saisieLe = o.SaisieLe,
+        validationParId = o.ValidationParId, validationParNom = o.ValidationParNom, validationLe = o.ValidationLe, revueParId = o.RevueParId, revueParNom = o.RevueParNom,
+        revueLe = o.RevueLe, saisieParId = o.SaisieParId, saisieParNom = o.SaisieParNom, saisieLe = o.SaisieLe,
         droits = new { peutTraiter = CircuitOuverture.EnCours(o.Etape) && user.Peut(CircuitOuverture.Fonctionnalite(o.Etape)!) && user.VoitEntite(o.Entite) },
     };
 
@@ -400,8 +423,8 @@ public static class CreditEndpoints
         id = d.Id, ficheId = d.FicheId, entite = d.Entite, entiteLibelle = RefusEntite.Libelle(d.Entite), statut = d.Statut,
         demandeurId = d.DemandeurId, demandeurNom = d.DemandeurNom, demandeLe = d.CreatedAt, plafondActuel = d.PlafondActuel, montantDemande = d.MontantDemande,
         modaliteDemandee = d.ModaliteDemandee, garantie = d.Garantie, garantieLibelle = CircuitPlafond.LibelleGarantie(d.Garantie), garantieDetail = d.GarantieDetail, motif = d.Motif,
-        avisDC = d.AvisDC, avisDCFavorable = d.AvisDCFavorable, avisDCLe = d.AvisDCLe, montantAccorde = d.MontantAccorde, modaliteAccordee = d.ModaliteAccordee,
-        conditions = d.Conditions, decisionLe = d.DecisionLe,
+        avisDC = d.AvisDC, avisDCFavorable = d.AvisDCFavorable, avisDCParNom = d.AvisDCParNom, avisDCLe = d.AvisDCLe, montantAccorde = d.MontantAccorde, modaliteAccordee = d.ModaliteAccordee,
+        conditions = d.Conditions, decisionParNom = d.DecisionParNom, decisionLe = d.DecisionLe,
         droits = new
         {
             peutDonnerAvis = d.Statut == StatutsPlafond.AttenteDirecteurCommercial && user.Peut(Droits.ComPlafondAvis),

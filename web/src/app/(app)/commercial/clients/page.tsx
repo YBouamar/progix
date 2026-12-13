@@ -14,11 +14,10 @@ import type { Referentiels } from "../prospects/types";
 import { Prescripteurs } from "./prescripteurs";
 
 type Titulaire = { entite: string; commercialId: string; commercialNom: string };
-type LigneClient = { partenaireId: string | null; ficheId: string | null; nom: string; type: string | null; ville: string | null; statut: string; titulaires: Titulaire[] };
+type LigneClient = { partenaireId: string | null; ficheId: string | null; nom: string; type: string | null; typeLabel: string | null; ville: string | null; statut: string; titulaires: Titulaire[] };
 type Liste = { total: number; items: LigneClient[] };
 
 const TAILLE = 50;
-const TYPES: Record<string, string> = { client_final: "Client final", entreprise_construction: "Entreprise de construction" };
 
 /**
  * Portefeuille clients : la direction voit tous les clients de PROGIX (la fiche se crée à l'ouverture si elle n'existe pas encore),
@@ -119,7 +118,7 @@ function Portefeuille({ direction }: { direction: boolean }) {
                   {vue.items.map((c, n) => (
                     <tr key={c.partenaireId ?? c.ficheId ?? n} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond" onClick={() => ouvrir(c)}>
                       <td className="px-4 py-3 font-semibold text-marine">{c.nom}</td>
-                      <td className="px-4 py-3 text-secondaire">{TYPES[c.type ?? ""] ?? c.type?.replace(/_/g, " ")}</td>
+                      <td className="px-4 py-3 text-secondaire">{c.typeLabel ?? c.type}</td>
                       <td className="px-4 py-3">{c.ville}</td>
                       <td className="px-4 py-3">
                         {c.titulaires.length === 0 ? <span className="font-semibold text-orange-texte">À affecter</span>

@@ -17,7 +17,7 @@ type LigneOuverture = {
 };
 type LignePlafond = {
   type: "plafond"; id: string; ficheId: string; client: string; entite: string; entiteLibelle: string; statut: string; action: "avis" | "decision";
-  demandeurNom: string | null; demandeLe: string; plafondActuel: number | null; montantDemande: number; garantieLibelle: string; motif: string | null;
+  demandeurNom: string | null; demandeLe: string; plafondActuel: number | null; montantDemande: number; modaliteDemandee: string | null; garantieLibelle: string; motif: string | null;
   avisDC: string | null; avisDCFavorable: boolean | null; peutTraiter: boolean;
 };
 type Validations = {
@@ -126,7 +126,7 @@ export default function ValidationsPage() {
 
       {action?.genre === "ouverture" && <TraiterOuverture ouvertureId={action.ligne.id} etape={action.ligne.etape} contexte={`${action.ligne.entiteLibelle} (${action.ligne.client})`} onFermer={() => setAction(null)} apres={apres} />}
       {action?.genre === "avis" && <AvisPlafond demandeId={action.ligne.id} montant={action.ligne.montantDemande} contexte={`${action.ligne.entiteLibelle} (${action.ligne.client})`} onFermer={() => setAction(null)} apres={apres} />}
-      {action?.genre === "decision" && <DecisionPlafond demandeId={action.ligne.id} montant={action.ligne.montantDemande} modalite={null} contexte={`${action.ligne.entiteLibelle} (${action.ligne.client})`} onFermer={() => setAction(null)} apres={apres} />}
+      {action?.genre === "decision" && <DecisionPlafond demandeId={action.ligne.id} montant={action.ligne.montantDemande} modalite={action.ligne.modaliteDemandee} contexte={`${action.ligne.entiteLibelle} (${action.ligne.client})`} onFermer={() => setAction(null)} apres={apres} />}
     </div>
   );
 }

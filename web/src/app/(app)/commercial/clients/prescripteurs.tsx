@@ -13,10 +13,11 @@ import { texteErreur } from "../parametres/utilitaires";
 import { type Conflit, lireConflit, PanneauDoublons } from "../prospects/prospect-sheet";
 
 type Contact = { nom: string; fonction: string | null; telephone: Coordonnee; email: Coordonnee };
-type Ligne = { id: string; nom: string; type: string; ville: string | null; telephone: Coordonnee; email: Coordonnee; contact: Contact | null; affaires: number };
+type Ligne = { id: string; nom: string; type: string; typeLabel: string | null; ville: string | null; telephone: Coordonnee; email: Coordonnee; contact: Contact | null; affaires: number };
 type Liste = { peutCreer: boolean; coordonneesMasquees: boolean; items: Ligne[] };
 
 /** Types proposés d'office ; tout autre partenaire cité dans une affaire apparaît aussi, et la recherche couvre tous les partenaires (D12). */
+/** Types proposés pour le filtre et la création (libellés de PROGIX) ; dans la liste, le libellé vient du serveur. */
 const TYPES: Record<string, string> = { maitre_ouvrage: "Maître d'ouvrage", architecte: "Architecte", bet: "Bureau d'études", bct: "Bureau de contrôle" };
 const libelleType = (t: string) => TYPES[t] ?? t.replace(/_/g, " ");
 
@@ -74,7 +75,7 @@ export function Prescripteurs() {
                     return (
                       <tr key={p.id} className="border-b border-bordure last:border-0">
                         <td className="px-4 py-3 font-semibold">{p.nom}</td>
-                        <td className="px-4 py-3 text-secondaire">{libelleType(p.type)}</td>
+                        <td className="px-4 py-3 text-secondaire">{p.typeLabel ?? libelleType(p.type)}</td>
                         <td className="px-4 py-3">{p.ville}</td>
                         <td className="px-4 py-3">{p.contact?.nom}{p.contact?.fonction && <div className="text-[12px] text-secondaire">{p.contact.fonction}</div>}</td>
                         <td className="px-4 py-3"><AffichageCoordonnee c={tel} lien="tel" /></td>

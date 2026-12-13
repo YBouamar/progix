@@ -46,6 +46,28 @@ public interface ICategoriesArticlesLookup
     Task<IReadOnlyList<CategorieArticleResume>> CategoriesAsync(CancellationToken ct = default);
 }
 
+/// <summary>
+/// Libellés des types de partenaire (codes du module Partenaires), pour que les autres modules renvoient un « typeLabel » sans écrire les
+/// libellés en dur. Un nouveau type s'ajoute ici.
+/// </summary>
+public static class LibellesTypesPartenaire
+{
+    public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
+    {
+        ["client_final"] = "Client final",
+        ["bet"] = "BET",
+        ["bct"] = "BCT",
+        ["architecte"] = "Architecte",
+        ["laboratoire"] = "Laboratoire",
+        ["entreprise_construction"] = "Entreprise de construction",
+        ["sous_traitant"] = "Sous-traitant",
+        ["maitre_ouvrage"] = "Maître d'ouvrage",
+    };
+
+    /// <summary>Libellé d'un type, ou le code s'il est inconnu ; null pour un type nul.</summary>
+    public static string? Libelle(string? code) => code is null ? null : Labels.GetValueOrDefault(code, code);
+}
+
 /// <summary>Coordonnées d'un partenaire, avec ses contacts.</summary>
 public record CoordonneesPartenaire(Guid Id, string? Telephone, string? Email, IReadOnlyList<ContactPartenaire> Contacts);
 
@@ -105,7 +127,10 @@ public record PartenaireFiche(Guid Id, string Nom, string Type, string? Contact,
 /// Identité légale d'un client. <c>Manques</c> liste les mentions obligatoires absentes pour facturer ou établir un contrat (ICE, registre de commerce) ;
 /// l'identifiant fiscal et la patente (ITP) n'empêchent ni l'un ni l'autre. <c>Type</c> : type du partenaire (client_final, bet, sous_traitant...).
 /// </summary>
-public record PartenaireLegal(Guid Id, string Nom, string Nature, string? Identifiants, string? Adresse, bool ExonereTva, IReadOnlyList<string> Manques, string? Type = null);
+/// <param name="Rc">Registre de commerce (personne morale), champ dédié ; null s'il manque.</param>
+/// <param name="IdentifiantFiscal">Identifiant fiscal (personne morale), champ dédié ; null s'il manque (ouverture de compte, activité commerciale).</param>
+public record PartenaireLegal(Guid Id, string Nom, string Nature, string? Identifiants, string? Adresse, bool ExonereTva, IReadOnlyList<string> Manques, string? Type = null,
+    string? Rc = null, string? IdentifiantFiscal = null);
 
 /// <summary>Accès en lecture aux devis validés pour la facturation.</summary>
 public interface IDevisLookup
@@ -755,6 +780,13 @@ public interface IPiecesAffaire
     /// pour « negoce », les devis et commandes de vente d'identifiants <paramref name="cibles"/>, et les commandes issues de ces devis.
     /// </summary>
     Task<IReadOnlyList<PieceAffaire>> PiecesAsync(IReadOnlyCollection<Guid> cibles, CancellationToken ct = default);
+
+    /// <summary>
+    /// Devis de vente d'un client chez une société, ni refusés ni annulés (candidats au lien d'une affaire) ; source « negoce » seulement,
+    /// vide pour les autres sources. Cessions entre sociétés du groupe exclues.
+    /// </summary>
+    Task<IReadOnlyList<PieceAffaire>> DevisDuClientAsync(Guid clientId, string entite, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<PieceAffaire>>([]);
 }
 
 /// <param name="CibleId">Projet (devis d'un projet) ou devis de vente d'origine (commande de vente), sinon la pièce elle-même.</param>

@@ -18,17 +18,8 @@ public static class TypesPartenaire
     /// </summary>
     public const string MaitreOuvrage = "maitre_ouvrage";
 
-    public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
-    {
-        [ClientFinal] = "Client final",
-        [Bet] = "BET",
-        [Bct] = "BCT",
-        [Architecte] = "Architecte",
-        [Laboratoire] = "Laboratoire",
-        [EntrepriseConstruction] = "Entreprise de construction",
-        [SousTraitant] = "Sous-traitant",
-        [MaitreOuvrage] = "Maître d'ouvrage",
-    };
+    /// <summary>Libellés des types, partagés avec les autres modules (<see cref="LibellesTypesPartenaire"/>).</summary>
+    public static IReadOnlyDictionary<string, string> Labels => LibellesTypesPartenaire.Labels;
 
     /// <summary>Types qui font d'un partenaire un client (BUSINESS_RULES 14) ; tout client d'un projet en est un aussi.</summary>
     public static readonly IReadOnlyList<string> Clients = [ClientFinal, EntrepriseConstruction];

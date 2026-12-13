@@ -19,11 +19,13 @@ public class DemandePlafond : Entity
     public string? AvisDC { get; set; }
     public bool? AvisDCFavorable { get; set; }
     public Guid? AvisDCParId { get; set; }
+    public string? AvisDCParNom { get; set; }
     public DateTime? AvisDCLe { get; set; }
     public decimal? MontantAccorde { get; set; }
     public string? ModaliteAccordee { get; set; }
     public string? Conditions { get; set; }
     public Guid? DecisionParId { get; set; }
+    public string? DecisionParNom { get; set; }
     public DateTime? DecisionLe { get; set; }
 }
 
@@ -37,10 +39,13 @@ public class OuvertureCompte : Entity
     public string DemandeParNom { get; set; } = "";
     public DateTime DemandeLe { get; set; } = DateTime.UtcNow;
     public Guid? ValidationParId { get; set; }
+    public string? ValidationParNom { get; set; }
     public DateTime? ValidationLe { get; set; }
     public Guid? RevueParId { get; set; }
+    public string? RevueParNom { get; set; }
     public DateTime? RevueLe { get; set; }
     public Guid? SaisieParId { get; set; }
+    public string? SaisieParNom { get; set; }
     public DateTime? SaisieLe { get; set; }
     public string? Commentaire { get; set; }
 }

@@ -22,6 +22,7 @@ public class CommercialModule : IModule
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
         services
             .AddScoped<Perimetre>().AddScoped<ServiceAvis>().AddScoped<Fiches>().AddScoped<NumerotationCommercial>()
+            .AddScoped<Rattachement>().AddScoped(PiecesAffaires.Creer)
             .AddScoped<EscaladeReclamations>().AddScoped<RecalculAffaires>().AddScoped<PhotoBalanceHebdo>()
             .AddScoped<IEntitesPieces, EntitesPiecesCommercial>().AddScoped<IReaffectationEntite, ReaffectationCommercial>()
             .AddScoped<ISuiviAffaires, SuiviAffaires>()

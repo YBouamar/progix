@@ -19,14 +19,15 @@ export type Ouverture = {
   id: string; ficheId: string; entite: string; entiteLibelle: string; etape: string; etapeLibelle: string;
   demandeParNom: string | null; demandeLe: string; commentaire: string | null;
   validationLe: string | null; revueLe: string | null; saisieLe: string | null;
+  validationParNom?: string | null; revueParNom?: string | null; saisieParNom?: string | null;
   droits: { peutTraiter: boolean };
 };
 
 export type DemandePlafond = {
   id: string; ficheId: string; entite: string; entiteLibelle: string; statut: string; demandeurNom: string | null; demandeLe: string;
   plafondActuel: number | null; montantDemande: number; modaliteDemandee: string | null; garantie: string; garantieLibelle: string; garantieDetail: string | null;
-  motif: string | null; avisDC: string | null; avisDCFavorable: boolean | null; avisDCLe: string | null;
-  montantAccorde: number | null; modaliteAccordee: string | null; conditions: string | null; decisionLe: string | null;
+  motif: string | null; avisDC: string | null; avisDCFavorable: boolean | null; avisDCLe: string | null; avisDCParNom?: string | null;
+  montantAccorde: number | null; modaliteAccordee: string | null; conditions: string | null; decisionLe: string | null; decisionParNom?: string | null;
   droits: { peutDonnerAvis: boolean; peutDecider: boolean };
 };
 
@@ -50,21 +51,21 @@ const Valeur = ({ label, children }: { label: string; children?: React.ReactNode
   </div>
 );
 
-/** Les trois étapes de l'ouverture de compte, dans l'ordre, avec la date de celles qui sont faites. */
+/** Les trois étapes de l'ouverture de compte, dans l'ordre, avec la date et l'auteur de celles qui sont faites. */
 function EtapesOuverture({ o }: { o: Ouverture }) {
-  const etapes: [string, string, string | null][] = [
-    ["validation_manager", "Manager commercial", o.validationLe],
-    ["revue_ressources", "Direction des ressources", o.revueLe],
-    ["saisie_comptabilite", "Comptabilité client", o.saisieLe],
+  const etapes: [string, string, string | null, string | null | undefined][] = [
+    ["validation_manager", "Manager commercial", o.validationLe, o.validationParNom],
+    ["revue_ressources", "Direction des ressources", o.revueLe, o.revueParNom],
+    ["saisie_comptabilite", "Comptabilité client", o.saisieLe, o.saisieParNom],
   ];
   return (
     <ol className="mt-3 grid gap-2 sm:grid-cols-3">
-      {etapes.map(([code, label, le]) => {
+      {etapes.map(([code, label, le, par]) => {
         const courante = o.etape === code;
         return (
           <li key={code} className={`rounded-lg border px-3 py-2 text-[13px] ${le ? "border-vert-texte/30 bg-vert-fond" : courante ? "border-orange-texte/40 bg-orange-fond" : "border-bordure"}`}>
             <div className="font-semibold">{label}</div>
-            <div className="text-[12px] text-secondaire">{le ? `Fait le ${formatDate(le)}` : courante ? "En attente" : "À venir"}</div>
+            <div className="text-[12px] text-secondaire">{le ? `Fait le ${formatDate(le)}${par ? ` par ${par}` : ""}` : courante ? "En attente" : "À venir"}</div>
           </li>
         );
       })}
@@ -187,8 +188,9 @@ function LignePlafond({ d, onAvis, onDecision }: { d: DemandePlafond; onAvis: ()
         {d.modaliteDemandee && ` · modalité : ${d.modaliteDemandee}`}
       </p>
       {d.motif && <p className="mt-1">Motif : {d.motif}</p>}
-      {d.avisDC && <p className="mt-1">Avis du directeur commercial ({d.avisDCFavorable ? "favorable" : "défavorable ou refus"}) : {d.avisDC}</p>}
+      {d.avisDC && <p className="mt-1">Avis du directeur commercial ({d.avisDCFavorable ? "favorable" : "défavorable ou refus"}{d.avisDCParNom ? `, ${d.avisDCParNom}` : ""}{d.avisDCLe ? `, le ${formatDate(d.avisDCLe)}` : ""}) : {d.avisDC}</p>}
       {d.statut === "accordee" && <p className="mt-1 font-semibold text-vert-texte">Accordé : {d.montantAccorde != null ? formatDH(d.montantAccorde) : ""}{d.modaliteAccordee ? ` · ${d.modaliteAccordee}` : ""}</p>}
+      {d.decisionLe && (d.statut === "accordee" || d.statut === "refusee") && <p className="mt-1 text-secondaire">Décision le {formatDate(d.decisionLe)}{d.decisionParNom ? ` par ${d.decisionParNom}` : ""}</p>}
       {d.conditions && <p className="mt-1">Conditions ou motif : {d.conditions}</p>}
       {(d.droits.peutDonnerAvis || d.droits.peutDecider) && (
         <div className="mt-2 flex flex-wrap gap-2">

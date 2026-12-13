@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -86,12 +87,12 @@ public static class LivraisonsEndpoints
             return Results.Ok(Dto(b, infos.GetValueOrDefault(b.ProjetId), noms));
         });
 
-        g.MapPost("/", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
-            EmettreAsync(input, db, projets, partenaires, suivi, stock, user));
+        g.MapPost("/", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, IEnumerable<ISuiviAffaires> affaires, ILoggerFactory journaux, ClaimsPrincipal user) =>
+            EmettreAsync(input, db, projets, partenaires, suivi, stock, user, affaires: affaires, journaux: journaux));
 
         // Bon d'intervention d'un projet de service (lot 5) : émis aussi par l'ingénieur en charge, qui n'a pas forcément les bons de livraison.
-        app.MapPost("/api/interventions/bons", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, ClaimsPrincipal user) =>
-            EmettreAsync(input, db, projets, partenaires, suivi, stock, user, interventionSeulement: true)).WithTags("Livraisons").RequireAuthorization();
+        app.MapPost("/api/interventions/bons", (LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi, ILivraisonLots stock, IEnumerable<ISuiviAffaires> affaires, ILoggerFactory journaux, ClaimsPrincipal user) =>
+            EmettreAsync(input, db, projets, partenaires, suivi, stock, user, interventionSeulement: true, affaires: affaires, journaux: journaux)).WithTags("Livraisons").RequireAuthorization();
     }
 
     /// <summary>
@@ -99,7 +100,7 @@ public static class LivraisonsEndpoints
     /// administratif, l'ingénieur en charge du projet, le chef de projet ou le directeur (décidé le 2026-12-12).
     /// </summary>
     internal static async Task<IResult> EmettreAsync(LivraisonInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ISuiviZones suivi,
-        ILivraisonLots stock, ClaimsPrincipal user, bool interventionSeulement = false)
+        ILivraisonLots stock, ClaimsPrincipal user, bool interventionSeulement = false, IEnumerable<ISuiviAffaires>? affaires = null, ILoggerFactory? journaux = null)
     {
             // Projet de l'autre société (compte limité à une société) : refus 403 commun à toutes les actions.
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
@@ -144,6 +145,11 @@ public static class LivraisonsEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             if (zones is not null) await suivi.MarquerLivreesAsync(projet.Id, ids, b.Numero, user.UserName());
+            // Activité commerciale : les affaires liées au projet se recalculent (concrétisée quand toutes les dalles commandées sont livrées, D16).
+            // Après l'enregistrement, jeton neutre ; une panne est journalisée sans faire échouer le bon.
+            foreach (var a in affaires ?? [])
+                try { await a.PieceChangeeAsync(new EvenementPiece(SourcesPieces.Projets, TypesPiece.BonLivraison, projet.Id, b.Id, EvenementsPiece.Livre), CancellationToken.None); }
+                catch (Exception ex) { journaux?.CreateLogger("Progix.Facturation").LogWarning(ex, "Suivi des affaires en échec pour le bon {Bon} : recalcul à la lecture.", b.Numero); }
             var noms = await partenaires.NomsAsync([projet.ClientId]);
             return Results.Ok(Dto(b, projet, noms));
     }

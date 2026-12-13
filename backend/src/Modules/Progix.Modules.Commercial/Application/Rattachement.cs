@@ -17,7 +17,7 @@ namespace Progix.Modules.Commercial.Application;
 /// <item>Statut « client » (D3) : d'office dès la première facture (lue par <see cref="IChiffreAffairesClients"/>, cessions exclues) ; la fin de
 /// l'ouverture de compte (lot 7) appelle <see cref="PasserClient"/>.</item>
 /// </list>
-/// Service non enregistré dans le module (fichier gelé) : les points d'accès le construisent avec ses dépendances.
+/// Service enregistré dans le module (passe du 2026-12-13) : à injecter ; les anciens points d'accès le construisent encore avec ses dépendances.
 /// </summary>
 public class Rattachement(CommercialDbContext db, IPartenairesEcriture ecriture, IPartenairesLookup partenaires, IEnumerable<IChiffreAffairesClients> chiffres)
 {

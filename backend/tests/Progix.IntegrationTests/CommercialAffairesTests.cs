@@ -121,7 +121,7 @@ public class CommercialAffairesTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
-    public async Task Toutes_les_dalles_livrees_concretisent_l_affaire_a_l_ouverture_et_par_le_recalcul_de_nuit()
+    public async Task Toutes_les_dalles_livrees_concretisent_l_affaire_a_la_livraison_et_par_le_recalcul_de_nuit()
     {
         var (p, client, dalles) = await Prep.ProjetLivrableAsync(Entites.Bbr, dalles: 2);
         var a1 = await AffaireDirAsync(await FicheAsync(client));
@@ -132,14 +132,29 @@ public class CommercialAffairesTests(BaseDeTest bd) : TestIntegration(bd)
         // Une dalle sur deux : toujours accrochée.
         await Prep.BonLivraisonAsync(p.Id(), [dalles[0]]);
         Assert.Equal("accrochee", (await Dir.GetOk($"{Affaires}/{a1}"))["affaire"]!.Texte("statut"));
+        // Le bon de la dernière dalle envoie l'avis « livre » (passe du 2026-12-13) : concrétisée tout de suite.
         await Prep.BonLivraisonAsync(p.Id(), [dalles[1]]);
-        Assert.Equal("accrochee", await StatutListeAsync(a1, code));
+        Assert.Equal("concretisee", await StatutListeAsync(a1, code));
 
-        // Recalcul de nuit (aucun avis à la livraison d'un bon de projet) : concrétisée.
+        // Avis perdu : le recalcul de nuit rattrape.
+        var (p2, client2, dalles2) = await Prep.ProjetLivrableAsync(Entites.Bbr);
+        var a2 = await AffaireDirAsync(await FicheAsync(client2));
+        await Session.Verifier(await LierAsync(Dir, a2, TypesPiece.Projet, p2.Id()), HttpStatusCode.OK, "lien du second projet");
+        var code2 = await CodeAsync(a2);
+        using (Bd.Substituer<ISuiviAffaires>(new SuiviMuet()))
+            await Prep.BonLivraisonAsync(p2.Id(), dalles2);
+        // La liste ne recalcule pas (l'ouverture du détail, si).
+        Assert.Equal("accrochee", await StatutListeAsync(a2, code2));
         var changements = await AvecServiceAsync(sp => sp.GetRequiredService<RecalculAffaires>().RecalculerAffairesAsync());
         Assert.True(changements >= 1);
-        Assert.Equal("concretisee", await StatutListeAsync(a1, code));
-        Assert.Equal("concretisee", (await Dir.GetOk($"{Affaires}/{a1}"))["pieces"]!.Texte("niveau"));
+        Assert.Equal("concretisee", await StatutListeAsync(a2, code2));
+        Assert.Equal("concretisee", (await Dir.GetOk($"{Affaires}/{a2}"))["pieces"]!.Texte("niveau"));
+    }
+
+    /// <summary>Suivi qui ignore les avis, pour simuler un avis perdu.</summary>
+    private sealed class SuiviMuet : ISuiviAffaires
+    {
+        public Task PieceChangeeAsync(EvenementPiece evenement, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     [FactIntegration]

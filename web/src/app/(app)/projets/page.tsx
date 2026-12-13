@@ -11,9 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
-import { ProjetSheet } from "./projet-sheet";
+import { ProjetSheet, type PreremplissageAffaire } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
-import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
+import { TON_STATUT, type ProjetDetail, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
 
@@ -48,12 +48,39 @@ function Projets() {
   useEffect(() => { api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, []);
 
   // « Nouveau projet » lancé depuis la recherche globale : la fiche de création s'ouvre, puis l'adresse est nettoyée.
+  // Depuis une affaire commerciale (demande d'étude, D8, « &affaire= ») : le projet est prérempli avec l'affaire, puis s'y lie à la création.
   const demandeCreation = adresse.get("nouveau") === "1";
+  const affaireDemandee = adresse.get("affaire");
+  const [prerempli, setPrerempli] = useState<(PreremplissageAffaire & { affaireId: string }) | null>(null);
+  const [erreurAffaire, setErreurAffaire] = useState("");
+  const [lienEchoue, setLienEchoue] = useState<{ projetId: string; projetCode: string; affaireId: string; affaireCode: string; message: string } | null>(null);
   useEffect(() => {
     if (!demandeCreation || !ecriture) return;
-    setCreation(true);
     router.replace("/projets");
-  }, [demandeCreation, ecriture, router]);
+    if (!affaireDemandee) { setCreation(true); return; }
+    type DemandeEtude = { affaireId: string; code: string; entite: string; clientId: string | null; client: string; libelle: string; ville: string | null; adresse: string | null; commercialId: string | null };
+    api<DemandeEtude>(`/commercial/affaires/${affaireDemandee}/demande-etude`)
+      .then((d) => {
+        if (!d.clientId) { setErreurAffaire(`Le client de l'affaire ${d.code} est encore un prospect : sa fiche doit être rattachée à un partenaire avant de créer le projet.`); return; }
+        setPrerempli({ affaireId: d.affaireId, affaireCode: d.code, libelle: d.libelle, clientId: d.clientId, client: d.client, entite: d.entite, ville: d.ville, adresse: d.adresse, commercialId: d.commercialId });
+        setCreation(true);
+      })
+      .catch((e) => setErreurAffaire(e instanceof ApiError && e.status === 404 ? "Cette affaire n'est pas accessible : le projet ne peut pas être créé depuis elle." : "L'affaire n'a pas pu être lue."));
+  }, [demandeCreation, affaireDemandee, ecriture, router]);
+
+  /** Projet créé depuis une affaire : il s'y lie ; si le lien échoue, le projet existe et l'affaire proposera de le lier (réserve L2). */
+  async function projetCree(p: ProjetDetail) {
+    const a = prerempli;
+    if (!a) { router.push(`/projets/${p.id}`); return; }
+    try {
+      await api(`/commercial/affaires/${a.affaireId}/liens`, { method: "POST", body: JSON.stringify({ type: "projet", cibleId: p.id }) });
+      router.push(`/projets/${p.id}`);
+    } catch (e) {
+      setCreation(false); setPrerempli(null);
+      setLienEchoue({ projetId: p.id, projetCode: p.code, affaireId: a.affaireId, affaireCode: a.affaireCode, message: e instanceof ApiError ? e.message : "Le lien a échoué." });
+      charger();
+    }
+  }
 
   useEffect(() => {
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
@@ -129,6 +156,18 @@ function Projets() {
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+      {erreurAffaire && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreurAffaire}</div>}
+      {lienEchoue && (
+        <div role="alert" className="mb-4 rounded-lg border border-orange-texte/40 bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
+          <p className="font-semibold">Le projet {lienEchoue.projetCode} est créé, mais il n&apos;a pas pu être lié à l&apos;affaire {lienEchoue.affaireCode} : {lienEchoue.message}</p>
+          <p className="mt-1">Le commercial de l&apos;affaire le retrouvera dans « Lier une pièce existante » de l&apos;affaire.</p>
+          <p className="mt-2 flex flex-wrap gap-4 font-semibold">
+            <Link href={`/projets/${lienEchoue.projetId}`} className="underline">Ouvrir le projet</Link>
+            <Link href={`/commercial/affaires/${lienEchoue.affaireId}`} className="underline">Ouvrir l&apos;affaire</Link>
+            <button type="button" className="cursor-pointer underline" onClick={() => setLienEchoue(null)}>Fermer</button>
+          </p>
+        </div>
+      )}
 
       {/* Téléphone : une carte par projet. */}
       <ul className="space-y-2 md:hidden">
@@ -232,8 +271,8 @@ function Projets() {
       )}
 
       {creation && ref && (
-        <ProjetSheet projet={null} referentiel={ref} onClose={() => setCreation(false)}
-          onSaved={(p) => router.push(`/projets/${p.id}`)} />
+        <ProjetSheet projet={null} referentiel={ref} prerempli={prerempli} onClose={() => { setCreation(false); setPrerempli(null); }}
+          onSaved={projetCree} />
       )}
     </div>
   );

@@ -8,3 +8,8 @@
 | Lot 4 | D8 : PDF du devis pour le technico-commercial. | Servir le devis signé et cacheté (`devis_signe`) par `IFichiersContenu` sous `/api/commercial/affaires/{id}/...` (lot 6). Brouillons masqués au technico-commercial. | Écrit dans la spécification (3.4, lot 6). |
 | Lot 4 | `BaseDeTest` : option pour remplacer un service dans les tests d'intégration. | Souhaitable. | `BaseDeTest.Substituer<T>` ; le test de panne du lot 4 n'ouvre plus de deuxième API. |
 | Lot 14 | Sélecteur d'affaire du client dans la saisie d'une réclamation. | Lot 12, une fois le lot 6 fait. | Ajouté à la liste du lot 12. |
+| Lot 5 | Enregistrer `Rattachement` dans `CommercialModule.cs` (`AddScoped`). | À ajouter. |
+| Lot 5 | Harmoniser `Fiches.PourPartenaireAsync` (lot 0) avec `Rattachement.FichePourPartenaireAsync` (fiche cliente seulement pour un type client ou un partenaire déjà facturé, D3). | À harmoniser sur la règle du lot 5. |
+| Lot 5 | Index unique sur `fiches.CleDoublon` (créations simultanées). | À ajouter (migration du schéma commercial). |
+| Lot 5 | Doublon par téléphone : ne pas nommer le partenaire à un technico-commercial (cohérent avec le masquage des coordonnées). | À appliquer. |
+| Lot 5 | Passage client à la première facture : l'appeler aussi depuis la tâche de nuit (lot 6). | Lot 6. |

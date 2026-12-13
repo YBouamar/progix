@@ -1,6 +1,6 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-12, branche `refonte-interface` (dernier commit `110ce50`, tout commité et poussé).
+**Dernière mise à jour** : 2026-12-12, branche `refonte-interface` (dernier commit `110ce50`, tout commité et poussé). Environnement de test installé sur https://progixx.bacybrains.com le même jour.
 
 Remplace les versions antérieures de ce fichier (dernière : 2026-11-24). Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
 
@@ -12,11 +12,13 @@ Remplace les versions antérieures de ce fichier (dernière : 2026-11-24). Les a
 - Modules backend : Identity, Partenaires, Projets, Devis, Fichiers, Facturation et **Négoce** (réintégré le 2026-12-12).
 - Tests d'intégration avec base, tests frontend, application mobile : absents.
 
-## Production (à confirmer)
+## Déploiement (constaté le 2026-12-12)
 
-- Dernier déploiement attesté : 2026-11-12 vers 1 h 45, commits jusqu'à `915d3f2` (`progix.bacybrains.com`, `/opt/apps/progix`). Une note de l'ancien PROGRESS parlait d'une mise en production du commit `21f4212` le 2026-11-15 : **non confirmée**, à vérifier sur le serveur (`git log -1`, `__EFMigrationsHistory`).
-- Une ligne de DECISIONS du 2026-12-11 dit la branche « déployée sur progixx.bacybrains.com ». Rien dans le dépôt (DEPLOIEMENT.md, `deploiement/`) ne montre ce déploiement ; PROPOSITION_STOCK_TENDONS parle d'une copie de base « prévue » pour cette adresse. **À confirmer** : traiter la branche comme non déployée tant que ce n'est pas vérifié.
-- Conséquence : toutes les migrations listées dans NEXT_STEPS (étape 1) restent à appliquer.
+- **Production** (`progix.bacybrains.com`, `/opt/apps/progix`) : toujours au commit `4a459d0` (2026-12-09, branche `main`). Elle n'a pas encore reçu la refonte : toutes les migrations listées dans NEXT_STEPS (étape 1) restent à appliquer.
+- **Environnement de test** (`progixx.bacybrains.com`) : installé le 2026-12-12 sur le même VPS, pile Docker séparée (projet « progix-test », `/opt/apps/progix-test`, branche `refonte-interface`, `docker-compose.test.yml`, secrets dans `.env.test` non suivi). Web sur le réseau `progix_default` (alias `progix-test-web`), bloc `progixx.bacybrains.com` ajouté au Caddy de la production. Sauvegarde de la base de production faite avant l'installation (`/opt/apps/progix/backups/`). Détails et commandes : DEPLOIEMENT.md.
+- Données de démonstration chargées sur le test : 30 comptes, 20 fonctions, 16 projets sur les 7 activités, négoce, production, services avec un bon d'intervention, pré-exécution, régions, compte `admin.becomar` limité à BECOMAR. Mot de passe des comptes : `ADMIN_PASSWORD` de `.env.test`.
+- Aucun SMTP configuré, ni en production ni en test : aucun courriel ne part.
+- **Accès temporaire à retirer** : la clé SSH « claude-progix-test », ajoutée dans `/root/.ssh/authorized_keys` du serveur pour l'installation, est à supprimer dès qu'elle ne sert plus.
 
 ## Terminé
 
@@ -97,7 +99,7 @@ Voir `git log` et BUSINESS_RULES.md : six modules d'origine, devis en trois éta
 
 ## Bugs connus et incohérences mineures
 
-- En local, les fichiers de démonstration BBR répondent 500 : leur contenu est absent du stockage local (MinIO non rempli). Sans effet attendu en production.
+- En local, tous les fichiers répondent 500 après un redémarrage : le S3 local (moto) garde les fichiers en mémoire et les perd. Sur une base neuve, les 159 fichiers de démonstration répondent 200. Ce n'est pas un bug de l'application.
 - Créer une nouvelle version d'un devis validé le passe à « Remplacé » : le projet n'a plus de devis validé (facturation refusée, commandé à 0) jusqu'à la validation de la nouvelle. Comportement existant, décision demandée.
 - Le rappel de paiement avant injection reste calculé sur les factures émises.
 - `deploiement/env.production.exemple` annonce un mot de passe avec symbole, mais Identity a `RequireNonAlphanumeric = false` (fichier de production, à corriger sur demande).

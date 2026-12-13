@@ -4,11 +4,16 @@
 
 Par ordre de priorité. Chaque étape doit pouvoir démarrer une session. Retirer une étape terminée lors du `/handoff`. Répartition des modèles pour déléguer : voir CLAUDE.md.
 
-## 1. Déployer la branche `refonte-interface` et la faire essayer par le métier
+## 1. Faire essayer la refonte par le métier, puis la mettre en production
 
-Contexte : la production n'a reçu de façon attestée que les commits jusqu'à `915d3f2` (2026-11-12). Tout le reste (recette de novembre, refonte, fonctions dynamiques, lots BECOMAR 1 à 5) est à mettre en ligne. Vérifier d'abord sur le serveur ce qui tourne vraiment (`git -C /opt/apps/progix log -1`, table `__EFMigrationsHistory` de chaque schéma) et si une copie `progixx.bacybrains.com` existe (une ligne de DECISIONS du 2026-12-11 le dit, rien ne le prouve).
+Contexte : l'environnement de test est **fait** (2026-12-12) : https://progixx.bacybrains.com, branche `refonte-interface`, données de démonstration chargées (procédure et commandes dans DEPLOIEMENT.md, section « Environnement de test »). La production est toujours au commit `4a459d0` (2026-12-09, branche `main`) et n'a pas reçu la refonte.
 
-Sauvegarde avant tout (`deploiement/sauvegarde.sh`), puis `git pull --ff-only`, `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`, contrôle des services et de `/api/health`. Ne pas toucher `.env`, `deploiement/` ni `docker-compose.prod.yml` sans demande explicite.
+Reste à faire :
+- Faire essayer le test par le métier et consigner les écarts dans PROGRESS.md (liste ci-dessous, « Après le déploiement »).
+- Décision de Yassine : mettre la refonte en production par `git checkout refonte-interface` sur le serveur, ou par fusion dans `main` puis `git pull --ff-only`.
+- Mise en production : sauvegarde (`deploiement/sauvegarde.sh`), la branche choisie, `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`, migrations (appliquées au démarrage de l'API), contrôle des services et de `/api/health`. Ne pas toucher `.env`, `deploiement/` ni `docker-compose.prod.yml` sans demande explicite.
+- **Reprise du stock** : l'essayer d'abord sur la copie (le test), avant de la faire en production.
+- Retirer la clé SSH « claude-progix-test » de `/root/.ssh/authorized_keys` quand elle ne sert plus.
 
 Migrations ajoutées depuis le 2026-11-12 (appliquées au démarrage de l'API, dans l'ordre de leur date) :
 
@@ -21,7 +26,7 @@ Migrations ajoutées depuis le 2026-11-12 (appliquées au démarrage de l'API, d
 | Facturation | `SuiviContrat` (11-22), `ChequeRetourneImpaye` (12-02), `LignesFactureUnite`, `BonsIntervention` (12-12) |
 | Négoce (nouveau schéma) | `Negoce`, `NegoceSignatureEtVerrouStock` (11-22), puis `StockParEntite`, `PrixVenteParEntite`, `CodeLogistiqueArticles`, `FournisseurSocieteGroupe`, `CessionGroupe`, `FactureCession`, `ProductionUsine`, `EssaisLaboratoire` (12-12) |
 
-Les migrations datées 11-11 et 11-12 (`ExportsAdaptConserves`, `PresenceUtilisateurs`, `ParametresEvaluation`) sont censées être déjà en production ; `ForfaitPropreEtMezzanine` et `RatioPassifSaisi` (11-14) aussi si la mise en ligne du 2026-11-15 est avérée : à contrôler dans `__EFMigrationsHistory`. Fichiers : `backend/src/Modules/*/Infrastructure/Migrations/` (le module Négoce a le même dossier).
+La production étant au commit `4a459d0`, vérifier dans `__EFMigrationsHistory` ce qui est déjà appliqué. Les migrations datées 11-11 et 11-12 (`ExportsAdaptConserves`, `PresenceUtilisateurs`, `ParametresEvaluation`) sont censées être déjà en production ; `ForfaitPropreEtMezzanine` et `RatioPassifSaisi` (11-14) aussi si la mise en ligne du 2026-11-15 est avérée : à contrôler dans `__EFMigrationsHistory`. Fichiers : `backend/src/Modules/*/Infrastructure/Migrations/` (le module Négoce a le même dossier).
 
 Après le déploiement :
 - **Reprise de l'ancien stock de la logistique** (onglet « État de stock », par le directeur, coût unitaire obligatoire par article) : l'essayer d'abord sur une copie de la base, puis la faire avant tout envoi de commande usine au chantier (PROPOSITION_STOCK_TENDONS.md).
@@ -44,11 +49,11 @@ Liste complète dans PROGRESS.md, « Hypothèses à faire confirmer ». À poser
 
 Critère de fin : chaque ligne « [hypothèse] » ou « [à confirmer] » de BUSINESS_RULES.md a une réponse ou une date de relance.
 
-## 4. Tests d'intégration avec base
+## 4. Tests d'intégration avec base (en grande partie fait le 2026-12-13)
 
-Compléter `backend/tests/Progix.Tests` par des tests sur PostgreSQL (conteneur de test) : numérotation par entité et par an (y compris BI, PRD, CMD, ACH), plafond des espèces, refus de modification de surface, situation financière, réaffectation d'entité, **contrôle de société** (404 sur pièce de l'autre société, 403 `RefusEntite` sur création), stock par entité et cession entre sociétés, reprise du stock, fonctions dynamiques (intergiciel `UseControleDroits`).
+Projet `backend/tests/Progix.IntegrationTests` (13 tests sur une vraie base PostgreSQL, base unique créée puis supprimée ; ignorés sans la variable `PROGIX_TEST_PG`) : numérotation par entité et par an (FAC, BL, BI, PRD, CMD, ACH), plafond des espèces, contrôle de société, fonctions dynamiques, stock par entité et cession, réaffectation. Service PostgreSQL ajouté au job backend de `.github/workflows/ci.yml`.
 
-Critère de fin : projet de tests d'intégration lancé par `dotnet test` et par `.github/workflows/ci.yml`, vert.
+Reste : vérifier le premier passage du job CI sur GitHub ; ajouter le refus de modification de surface, la situation financière et la reprise du stock. Critère de fin : CI verte avec les tests d'intégration exécutés.
 
 ## 5. Décisions à prendre (aucun code avant réponse)
 

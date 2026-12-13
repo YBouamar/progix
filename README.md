@@ -46,6 +46,24 @@ Mot de passe commun : `Progix#2026`
 | Responsable logistique | responsable.logistique |
 | Responsable chantier | responsable.chantier |
 | Chef de chantier | chef.chantier |
+| Chef de région | chef.region |
+| Technicien | technicien |
+| Responsable production | responsable.production |
+| Responsable qualité | responsable.qualite |
+| Magasinier | magasinier |
+| Gestionnaire de stock | gestionnaire.stock |
+| Responsable achats | responsable.achats |
+| Responsable ventes directes | responsable.ventes.directes |
+
+Comptes ajoutés par `scripts/donnees-demo.py` (voir plus bas), en plus de ceux créés par le serveur avec `Seed__DemoUsers` (un par fonction) :
+
+| Rôle | Identifiant |
+| --- | --- |
+| Technicien | ayoub.mrani |
+| Technicien | soufiane.kabbaj |
+| Chef de région | adil.benjelloun |
+| Chef de chantier | mounir.alaoui |
+| Administrateur limité à BECOMAR | admin.becomar |
 
 ## Données fictives
 

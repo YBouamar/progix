@@ -148,6 +148,31 @@ $C up -d
 
 Les évolutions de la base s'appliquent toutes seules au démarrage.
 
+## Environnement de test (progixx)
+
+Installé le 2026-12-12 sur le même VPS que la production : https://progixx.bacybrains.com. Il fait essayer la branche `refonte-interface` par le métier sans toucher à la production (toujours au commit `4a459d0`, branche `main`).
+
+- Pile Docker séparée, projet « progix-test », dans `/opt/apps/progix-test` : clone git de la branche `refonte-interface`, fichier `docker-compose.test.yml`, secrets dans `.env.test` (non suivi, généré sur le serveur).
+- Le web rejoint le réseau Docker de la production (`progix_default`, alias `progix-test-web`). Le Caddy de la production a un bloc `progixx.bacybrains.com` (Caddyfile du serveur modifié sur place ; copie de l'ancien sous `deploiement/Caddyfile.avant-progixx.*`).
+- Une sauvegarde de la base de production a été faite avant l'installation, dans `/opt/apps/progix/backups/`.
+- Aucun SMTP n'est configuré (test comme production) : aucun courriel ne part.
+
+Mettre à jour le test :
+
+```
+cd /opt/apps/progix-test && git pull --ff-only && docker compose -f docker-compose.test.yml --env-file .env.test up -d --build
+```
+
+Données de démonstration (déjà lancées avec succès le 2026-12-12 : 30 comptes, 20 fonctions, 16 projets sur les 7 activités) :
+
+```
+docker compose -f docker-compose.test.yml --env-file .env.test --profile demo run --rm demo
+```
+
+Elles passent par l'adresse publique, car en Production le cookie de session est `Secure`.
+
+Mot de passe de tous les comptes de test : la valeur de `ADMIN_PASSWORD` dans `.env.test` (`grep ADMIN_PASSWORD /opt/apps/progix-test/.env.test`). Ne jamais l'écrire dans un fichier suivi. Liste des comptes : README.
+
 ## Ce qui change par rapport à votre poste
 
 - HTTPS partout, certificat obtenu et renouvelé automatiquement.

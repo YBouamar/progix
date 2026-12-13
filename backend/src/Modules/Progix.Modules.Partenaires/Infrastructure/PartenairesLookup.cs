@@ -4,8 +4,42 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Partenaires;
 
-public class PartenairesLookup(PartenairesDbContext db) : IPartenairesLookup
+public class PartenairesLookup(PartenairesDbContext db, IProjetsLookup projets) : IPartenairesLookup
 {
+    /// <summary>Téléphone, courriel et contacts (activité commerciale) : le module Commercial les masque lui-même selon les droits.</summary>
+    public async Task<IReadOnlyDictionary<Guid, CoordonneesPartenaire>> CoordonneesAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var liste = ids.Distinct().ToList();
+        if (liste.Count == 0) return new Dictionary<Guid, CoordonneesPartenaire>();
+        var rows = await db.Partenaires.AsNoTracking().Include(p => p.Contacts).Where(p => liste.Contains(p.Id)).ToListAsync(ct);
+        return rows.ToDictionary(p => p.Id, p => new CoordonneesPartenaire(p.Id, p.Telephone, p.Email,
+            p.Contacts.OrderBy(c => c.CreatedAt).ThenBy(c => c.Nom).Select(c => new ContactPartenaire(c.Nom, c.Fonction, c.Telephone, c.Email)).ToList()));
+    }
+
+    /// <summary>
+    /// Clients au sens de BUSINESS_RULES 14 : types client final et entreprise de construction, plus tout client d'un projet non supprimé ;
+    /// non archivés ; fiche « société du groupe » exclue (décision D18). Le texte cherche dans le nom et la ville.
+    /// </summary>
+    public async Task<PageClients> ClientsAsync(string? texte, int page, int taille, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        taille = Math.Clamp(taille, 1, 100);
+        var desProjets = (await projets.ClientsDesProjetsAsync(ct)).ToList();
+        var types = Domain.TypesPartenaire.Clients.ToList();
+        var query = db.Partenaires.AsNoTracking()
+            .Where(p => !p.Archive && p.EntiteGroupe == null && (types.Contains(p.Type) || desProjets.Contains(p.Id)));
+        if (!string.IsNullOrWhiteSpace(texte))
+        {
+            var like = $"%{texte.Trim()}%";
+            query = query.Where(p => EF.Functions.ILike(p.RaisonSociale ?? "", like) || EF.Functions.ILike(p.Nom ?? "", like)
+                || EF.Functions.ILike(p.Prenom ?? "", like) || EF.Functions.ILike(p.Ville ?? "", like));
+        }
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderBy(p => p.RaisonSociale ?? p.Nom).ThenBy(p => p.Prenom).ThenBy(p => p.Id)
+            .Skip((page - 1) * taille).Take(taille).ToListAsync(ct);
+        return new PageClients(total, rows.Select(p => new ClientResume(p.Id, p.NomAffiche, p.Type, p.Ville, p.Ice)).ToList());
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> NomsAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var liste = ids.Distinct().ToList();

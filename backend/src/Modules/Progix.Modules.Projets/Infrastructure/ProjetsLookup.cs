@@ -5,7 +5,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets;
 
-public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLookup, IProjetsStatut
+public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateursLookup utilisateurs) : IProjetsLookup, IProjetsStatut
 {
     public async Task<string?> ModifierSurfaceDalleAsync(Guid projetId, Guid dalleId, decimal surface, CancellationToken ct = default)
     {
@@ -96,6 +96,37 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
     public Task DefinirCommercialSiAbsentAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default) =>
         db.Projets.Where(p => p.Id == projetId && !p.CommercialRepris && p.CommercialId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CommercialId, commercialId).SetProperty(p => p.CommercialNom, commercialNom).SetProperty(p => p.CommercialRepris, true), ct);
+
+    /// <summary>
+    /// Commercial du projet aligné sur celui de l'affaire liée (décision D2) : agit à chaque appel, contrairement à la reprise ci-dessus.
+    /// Même contrôle que la fiche projet : une personne active de qualité commercial ; le commercial déjà en place reste accepté, même devenu inactif.
+    /// </summary>
+    public async Task<string?> DefinirCommercialAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default)
+    {
+        var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == projetId, ct);
+        if (p is null) return "Projet introuvable.";
+        if (p.Supprime) return "Un projet supprimé est en lecture seule.";
+        if (p.CommercialId == commercialId)
+        {
+            if (p.CommercialRepris) return null;
+            p.CommercialRepris = true;
+        }
+        else
+        {
+            var c = (await utilisateurs.ParQualiteAsync(Droits.QualiteCommercial, ct)).FirstOrDefault(u => u.Id == commercialId);
+            if (c is null) return "Commercial introuvable ou inactif : le commercial d'un projet est une personne active de qualité commercial.";
+            p.CommercialId = c.Id;
+            p.CommercialNom = string.IsNullOrWhiteSpace(c.Nom) ? commercialNom.Trim() : c.Nom;
+            p.CommercialRepris = true;
+        }
+        p.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    /// <summary>Clients de tous les projets non supprimés : avec les types client, ils forment la liste des clients (BUSINESS_RULES 14).</summary>
+    public async Task<IReadOnlyCollection<Guid>> ClientsDesProjetsAsync(CancellationToken ct = default) =>
+        await db.Projets.AsNoTracking().Where(p => !p.Supprime).Select(p => p.ClientId).Distinct().ToListAsync(ct);
 
     public async Task<IReadOnlyCollection<Guid>> ProjetsDeActiviteAsync(string activite, CancellationToken ct = default) =>
         await db.Projets.AsNoTracking().Where(p => p.Activite == activite).Select(p => p.Id).ToListAsync(ct);

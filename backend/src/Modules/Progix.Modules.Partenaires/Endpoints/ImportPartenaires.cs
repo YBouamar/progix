@@ -57,12 +57,12 @@ public static class ImportPartenaires
             if (lignes.Count == 0) return Conflit("Le fichier ne contient aucune ligne à importer.");
             if (lignes.Count > Max) return Conflit($"Le fichier contient {lignes.Count} lignes : {Max} au plus par import.");
 
-            var existants = await db.Partenaires.AsNoTracking().Select(p => new { p.Ice, p.Cin, p.RaisonSociale, p.Nom, p.Prenom, p.Civilite, p.Nature, p.Telephone }).ToListAsync();
+            // Règle des doublons de la fiche (DoublonsPartenaires), appliquée à la base puis aux lignes déjà lues du fichier.
+            var existants = await db.Partenaires.AsNoTracking().Select(p => new { p.Ice, p.Cin, p.RaisonSociale, p.Nom, p.Prenom, p.Nature, p.Telephone }).ToListAsync();
             var ices = existants.Where(p => p.Ice != null).Select(p => p.Ice!).ToHashSet();
             var cins = existants.Where(p => p.Cin != null).Select(p => p.Cin!).ToHashSet();
-            var noms = existants.Select(p => PartenairesEndpoints.NomNormalise(p.Nature != Natures.Physique ? p.RaisonSociale : $"{p.Civilite} {p.Prenom} {p.Nom}"))
-                .Where(n => n.Length >= 3).ToHashSet();
-            var telephones = existants.Select(p => PartenairesEndpoints.Chiffres(p.Telephone)).Where(t => t.Length >= 9).ToHashSet();
+            var noms = existants.SelectMany(p => DoublonsPartenaires.ClesNom(p.Nature, p.RaisonSociale, p.Prenom, p.Nom)).ToHashSet();
+            var telephones = existants.Select(p => DoublonsPartenaires.Chiffres(p.Telephone)).Where(t => t.Length >= DoublonsPartenaires.ChiffresTelephone).ToHashSet();
 
             var resultat = new List<LigneImport>();
             var aCreer = new List<Partenaire>();
@@ -93,11 +93,12 @@ public static class ImportPartenaires
                     continue;
                 }
                 // Même nom ou même téléphone : la ligne est créée, l'avertissement invite à vérifier.
-                var cle = PartenairesEndpoints.NomNormalise(input.Nature == Natures.Physique ? $"{input.Civilite} {input.Prenom} {input.NomFamille}" : input.RaisonSociale);
-                var tel = PartenairesEndpoints.Chiffres(input.Telephone);
+                var cles = DoublonsPartenaires.ClesNom(input.Nature, input.RaisonSociale, input.Prenom, input.NomFamille);
+                var tel = DoublonsPartenaires.Chiffres(input.Telephone);
                 var avertissements = new List<string>();
-                if (cle.Length >= 3 && !noms.Add(cle)) avertissements.Add("même nom qu'un partenaire existant");
-                if (tel.Length >= 9 && !telephones.Add(tel)) avertissements.Add("même téléphone qu'un partenaire existant");
+                if (cles.Any(noms.Contains)) avertissements.Add("même nom qu'un partenaire existant");
+                noms.UnionWith(cles);
+                if (tel.Length >= DoublonsPartenaires.ChiffresTelephone && !telephones.Add(tel)) avertissements.Add("même téléphone qu'un partenaire existant");
 
                 var p = new Partenaire();
                 PartenairesEndpoints.Appliquer(p, input);
@@ -233,6 +234,7 @@ public static class ImportPartenaires
         [
             "Une ligne par client ou partenaire, dans le premier onglet. Remplacez les trois lignes d'exemple. Les colonnes marquées * sont obligatoires.",
             $"Type* : {string.Join(", ", TypesPartenaire.Labels.Values)}.",
+            "Maître d'ouvrage : pour un partenaire qui n'est que maître d'ouvrage. Un client, un promoteur ou tout autre partenaire peut être maître d'ouvrage d'un projet ou d'une affaire sans changer de type.",
             "Catégorie* : Personne morale, Personne physique ou Autre (un nom suffit, aucun identifiant légal exigé).",
             "Raison sociale ou nom* : raison sociale d'une personne morale ou d'un partenaire « Autre » ; nom de famille d'une personne physique (avec le prénom, obligatoire, dans la colonne Prénom).",
             "Personne morale : ICE de 15 chiffres. ICE et RC seront exigés pour établir une facture ou un contrat ; identifiant fiscal et patente restent facultatifs.",

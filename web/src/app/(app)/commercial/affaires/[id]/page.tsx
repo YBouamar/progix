@@ -72,7 +72,7 @@ export default function AffairePage() {
   const decideurCoord = a.decideurTelephone.valeur || a.decideurTelephone.masquee || a.decideurEmail.valeur || a.decideurEmail.masquee;
 
   return (
-    <div className="max-w-6xl">
+    <div className="max-w-6xl min-[1800px]:max-w-[1280px]">
       <Link href="/commercial/affaires" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-secondaire hover:text-texte">
         <ArrowLeft className="h-4 w-4" aria-hidden />Affaires
       </Link>
@@ -130,7 +130,7 @@ export default function AffairePage() {
         </div>
       )}
 
-      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mt-5 grid items-start gap-5 min-[1800px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Carte titre="Projet">
             <dl className="grid gap-x-5 gap-y-3.5 sm:grid-cols-2 xl:grid-cols-4">

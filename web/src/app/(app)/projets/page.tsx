@@ -15,7 +15,7 @@ import { ProjetSheet, type PreremplissageAffaire } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetDetail, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
-import { POST_TENSION, libelleActivite, useActivites } from "@/lib/activites";
+import { libelleActivite, useActivites } from "@/lib/activites";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -190,7 +190,7 @@ function Projets() {
                 )}
                 <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
               </span>
-              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.activite !== POST_TENSION ? libelleActivite(activites, p.activite) : null, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, libelleActivite(activites, p.activite), p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
             </Link>
             {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
@@ -226,7 +226,7 @@ function Projets() {
                 <td className="px-3 py-3 text-secondaire">{p.ville}</td>
                 <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
                 <td className="px-3 py-3 font-display">{p.entite}</td>
-                <td className="px-3 py-3 text-secondaire">{p.typeLabel}{p.activite !== POST_TENSION && <div className="text-[12px] font-semibold text-marine">{libelleActivite(activites, p.activite)}</div>}</td>
+                <td className="px-3 py-3 text-secondaire">{p.typeLabel}<div className="text-[12px] font-semibold text-marine">{libelleActivite(activites, p.activite)}</div></td>
                 <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
                 <td className="whitespace-nowrap px-3 py-3">
                   <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>

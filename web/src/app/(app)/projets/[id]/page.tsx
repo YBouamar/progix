@@ -171,7 +171,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
               <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
               <Badge>{p.entite} · {p.entiteLabel}</Badge>
-              {p.activite !== POST_TENSION && <Badge ton="violet">{libelleActivite(activites, p.activite)}</Badge>}
+              <Badge ton="violet">{libelleActivite(activites, p.activite)}</Badge>
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>

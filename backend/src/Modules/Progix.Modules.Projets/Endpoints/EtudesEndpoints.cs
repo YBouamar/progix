@@ -31,6 +31,8 @@ public static class EtudesEndpoints
         {
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
+            // Ingénieurs du projet (devis, pré-exécution et exécution), affectés au niveau du projet (décidé le 2026-12-14).
+            var duProjet = db.Affectations.AsNoTracking().Where(a => a.Fin == null && Fonctions.Ingenieurs.Contains(a.Fonction));
             var query = from d in db.Dalles.AsNoTracking()
                         join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                         where !p.Supprime
@@ -40,7 +42,8 @@ public static class EtudesEndpoints
                 var like = $"%{q.Trim()}%";
                 query = query.Where(x => EF.Functions.ILike(x.p.Code, like) || EF.Functions.ILike(x.p.Libelle, like) || EF.Functions.ILike(x.p.Ville ?? "", like));
             }
-            if (ingenieur is { } u) query = query.Where(x => actives.Any(a => a.DalleId == x.d.Id && a.UserId == u));
+            // Filtre par ingénieur : ingénieur de l'étude de la dalle, ou ingénieur du projet dans l'un de ses deux rôles.
+            if (ingenieur is { } u) query = query.Where(x => actives.Any(a => a.DalleId == x.d.Id && a.UserId == u) || duProjet.Any(a => a.ProjetId == x.p.Id && a.UserId == u));
 
             var terminees = await query.CountAsync(x => x.d.EtudeTermineeLe != null);
             var enCours = await query.CountAsync(x => x.d.EtudeTermineeLe == null && actives.Any(a => a.DalleId == x.d.Id));
@@ -59,13 +62,15 @@ public static class EtudesEndpoints
                 .Skip((n - 1) * TaillePage).Take(TaillePage).ToListAsync();
             var ids = rows.Select(r => r.d.Id).ToList();
             var affectations = await actives.Where(a => ids.Contains(a.DalleId)).OrderBy(a => a.UserNom).ToListAsync();
+            var projetsPage = rows.Select(r => r.p.Id).Distinct().ToList();
+            var roles = await duProjet.Where(a => projetsPage.Contains(a.ProjetId)).ToListAsync();
             var moi = user.UserId();
 
             var items = new List<object>();
             foreach (var r in rows)
             {
                 var pieces = await fichiers.CategoriesAsync(EtudeDalle.Contexte, r.d.Id);
-                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, Affecte(user)));
+                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, Affecte(user), roles.Where(a => a.ProjetId == r.p.Id).ToList()));
             }
 
             return Results.Ok(new
@@ -82,6 +87,46 @@ public static class EtudesEndpoints
                 peutAffecter = Affecte(user),
             });
         });
+
+        // Dossier d'étude d'un projet (décidé le 2026-12-14) : l'en-tête du projet, ses deux ingénieurs et l'étude de chacune de ses dalles.
+        g.MapGet("/projet/{projetId:guid}", async (Guid projetId, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        {
+            if (!Voit(user)) return Results.Forbid();
+            var p = await db.Projets.AsNoTracking().DeLaSociete(user).FirstOrDefaultAsync(x => x.Id == projetId);
+            if (p is null) return Results.NotFound();
+            var dalles = await db.Dalles.AsNoTracking().Where(d => d.ProjetId == projetId).OrderBy(d => d.Numero).ToListAsync();
+            var ids = dalles.Select(d => d.Id).ToList();
+            var affectations = await db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null && ids.Contains(a.DalleId)).OrderBy(a => a.UserNom).ToListAsync();
+            var roles = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == projetId && a.Fin == null && Fonctions.Ingenieurs.Contains(a.Fonction)).ToListAsync();
+            var moi = user.UserId();
+            var etudes = new List<object>();
+            foreach (var d in dalles)
+                etudes.Add(Vue(d, p, affectations.Where(a => a.DalleId == d.Id).ToList(), await fichiers.CategoriesAsync(EtudeDalle.Contexte, d.Id), moi, Affecte(user), roles));
+            var client = (await partenaires.NomsAsync([p.ClientId])).GetValueOrDefault(p.ClientId, "");
+            return Results.Ok(new
+            {
+                projet = new
+                {
+                    id = p.Id, code = p.Code, libelle = p.Libelle, client, ville = p.Ville, entite = p.Entite, activite = p.Activite,
+                    statut = p.Statut, statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque, supprime = p.Supprime,
+                },
+                etudes,
+                pieces = EtudeDalle.Pieces.Select(x => new { code = x.Code, label = x.Label }),
+                ingenieurs = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
+            });
+        });
+
+        // Les deux ingénieurs du projet depuis le dossier d'étude : mêmes règles que l'équipe du projet, limitées aux rôles d'ingénieur.
+        g.MapGet("/projet/{projetId:guid}/equipe", async (Guid projetId, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        {
+            if (!Voit(user)) return Results.Forbid();
+            if (!await db.Projets.AsNoTracking().DeLaSociete(user).AnyAsync(x => x.Id == projetId)) return Results.NotFound();
+            return Results.Ok(await EquipeEndpoints.Equipe(projetId, db, users, user));
+        });
+        g.MapPost("/projet/{projetId:guid}/equipe", (Guid projetId, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            EquipeEndpoints.AffecterAsync(projetId, input, db, users, user, Fonctions.Ingenieurs));
+        g.MapPost("/projet/{projetId:guid}/equipe/{aid:guid}/retirer", (Guid projetId, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            EquipeEndpoints.RetirerAsync(projetId, aid, db, users, user, Fonctions.Ingenieurs));
 
         // Étude d'une dalle, avec l'historique de ses affectations.
         g.MapGet("/{dalleId:guid}", async (Guid dalleId, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -166,15 +211,17 @@ public static class EtudesEndpoints
         var p = await db.Projets.AsNoTracking().FirstAsync(x => x.Id == d.ProjetId);
         var toutes = await db.AffectationsEtude.AsNoTracking().Where(a => a.DalleId == dalleId).OrderByDescending(a => a.CreatedAt).ToListAsync();
         var pieces = await fichiers.CategoriesAsync(EtudeDalle.Contexte, dalleId);
+        var roles = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == p.Id && a.Fin == null && Fonctions.Ingenieurs.Contains(a.Fonction)).ToListAsync();
         return Results.Ok(new
         {
-            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), Affecte(user)),
+            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), Affecte(user), roles),
             historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar }),
         });
     }
 
-    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, bool responsable)
+    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, bool responsable, List<Affectation>? roles = null)
     {
+        string? Role(string fonction) => roles?.Where(a => a.ProjetId == p.Id && a.Fonction == fonction).Select(a => a.UserNom).FirstOrDefault();
         var terminee = d.EtudeTermineeLe is not null;
         var affecte = actives.Any(a => a.UserId == moi);
         var etat = EtudeDalle.Etat(terminee, actives.Count);
@@ -184,6 +231,7 @@ public static class EtudesEndpoints
             reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), surface = d.Surface,
             etat, etatLabel = EtudeDalle.Labels[etat],
             ingenieurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
+            ingenieurDevis = Role(Fonctions.IngenieurDevis), ingenieurExecution = Role(Fonctions.Ingenieur),
             pieces = pieces.Where(c => EtudeDalle.Pieces.Any(x => x.Code == c)),
             termineeLe = d.EtudeTermineeLe, termineePar = d.EtudeTermineePar,
             peutTerminer = !p.Supprime && EtudeDalle.RefusTerminer(terminee, affecte) is null,

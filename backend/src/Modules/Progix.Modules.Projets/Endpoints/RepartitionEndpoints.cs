@@ -39,13 +39,13 @@ public static class RepartitionEndpoints
 
         var g = app.MapGroup("/api/repartition").WithTags("Répartition").RequireAuthorization();
 
-        // Projets en cours et leurs ingénieurs.
+        // Projets en cours et leurs ingénieurs, dans chacun des deux rôles.
         g.MapGet("/ingenieurs", async (ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             if (!user.Peut(Droits.ChargeIngenieurs)) return Results.Forbid();
             var projets = await db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Statut != StatutsProjet.Termine).OrderByDescending(p => p.DateCreation).ToListAsync();
             var ids = projets.Select(p => p.Id).ToList();
-            var affectations = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync();
+            var affectations = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && Fonctions.Ingenieurs.Contains(a.Fonction) && a.Fin == null).ToListAsync();
             var dalles = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => new { d.ProjetId, d.EtapesFaites }).ToListAsync();
             return Results.Ok(new
             {
@@ -54,7 +54,9 @@ public static class RepartitionEndpoints
                 {
                     id = p.Id, code = p.Code, libelle = p.Libelle, statut = p.Statut, statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque,
                     dalles = dalles.Count(d => d.ProjetId == p.Id), realisees = dalles.Count(d => d.ProjetId == p.Id && d.EtapesFaites >= Etapes.Total),
-                    ingenieurs = affectations.Where(a => a.ProjetId == p.Id).Select(a => new { affectationId = a.Id, userId = a.UserId }),
+                    // Deux rôles (décidé le 2026-12-14) : ingénieur de pré-exécution et d'exécution, et ingénieur du devis.
+                    ingenieurs = affectations.Where(a => a.ProjetId == p.Id && a.Fonction == Fonctions.Ingenieur).Select(a => new { affectationId = a.Id, userId = a.UserId }),
+                    ingenieursDevis = affectations.Where(a => a.ProjetId == p.Id && a.Fonction == Fonctions.IngenieurDevis).Select(a => new { affectationId = a.Id, userId = a.UserId }),
                 }),
             });
         });

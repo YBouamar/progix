@@ -11,18 +11,25 @@ import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
 type Personne = { id: string; nom: string };
 type Equipe = {
-  ingenieurs: Membre[]; chefsChantier: Membre[]; techniciens: Membre[];
+  /** Deux rôles d'ingénieur (décidé le 2026-12-14) : le devis, puis la pré-exécution et l'exécution (`ingenieurs`, ancien ingénieur de réalisation). */
+  ingenieursDevis: Membre[]; ingenieurs: Membre[]; chefsChantier: Membre[]; techniciens: Membre[];
   candidats: { ingenieurs: Personne[]; chefsChantier: Personne[]; techniciens: Personne[] };
   droits: { ingenieurs: boolean; chefsChantier: boolean };
 };
 
-export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { projetId: string; lectureSeule: boolean; prestation?: boolean }) {
+/**
+ * Équipe du projet. `ingenieursSeulement` : les deux rôles d'ingénieur seuls, lus et réglés par le dossier d'étude
+ * (`/etudes/projet/...`), accessible avec les droits de la page Études.
+ */
+export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingenieursSeulement = false }: {
+  projetId: string; lectureSeule: boolean; prestation?: boolean; ingenieursSeulement?: boolean;
+}) {
   const [equipe, setEquipe] = useState<Equipe | null>(null);
   const [erreur, setErreur] = useState("");
   const [info, setInfo] = useState("");
   const [nouvelle, setNouvelle] = useState<FonctionPersonnel | null>(null);
   const { user } = useAuth();
-  const base = `/projets/${projetId}/equipe`;
+  const base = ingenieursSeulement ? `/etudes/projet/${projetId}/equipe` : `/projets/${projetId}/equipe`;
 
   useEffect(() => { api<Equipe>(base).then(setEquipe).catch(() => undefined); }, [base]);
 
@@ -74,6 +81,27 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { p
     );
   };
 
+  const ingenieurs = (
+    <>
+      <div>
+        <Bloc titre="Ingénieur du devis" fonction="ingenieur_devis" membres={equipe.ingenieursDevis} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
+        <p className="mt-2 text-[12px] text-attenue">Affecté au devis du projet. Le même ingénieur peut aussi tenir la pré-exécution et l&apos;exécution.</p>
+      </div>
+      <div>
+        <Bloc titre="Ingénieur de pré-exécution et d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
+        <p className="mt-2 text-[12px] text-attenue">Un seul ingénieur par rôle : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique.</p>
+      </div>
+    </>
+  );
+
+  if (ingenieursSeulement) return (
+    <div className="rounded-xl border border-bordure bg-white p-4 md:p-6">
+      <h3 className="mb-4 text-[15px] font-bold">Ingénieurs du projet</h3>
+      {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
+      <div className="grid gap-6 sm:grid-cols-2">{ingenieurs}</div>
+    </div>
+  );
+
   return (
     <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -91,24 +119,21 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { p
       {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
         const fonction = nouvelle;
         setNouvelle(null);
-        // Un ingénieur créé devient l'ingénieur de réalisation si l'on a ce droit ; sinon il est seulement proposé.
+        // Un ingénieur créé devient l'ingénieur de pré-exécution et d'exécution si l'on a ce droit ; sinon il est seulement proposé.
         if (fonction === "ingenieur" && equipe.droits.ingenieurs) await agir(base, { fonction: "ingenieur", userId: p.id });
         else setEquipe(await api<Equipe>(base));
         setInfo(fonction === "ingenieur"
-          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur de réalisation" : " aux ingénieurs"}. Identifiant : ${p.login}.`
+          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur de pré-exécution et d'exécution" : " aux ingénieurs"}. Identifiant : ${p.login}.`
           : `${p.nom} est ajouté aux dessinateurs : il se choisit dans le tableau des dalles. Identifiant : ${p.login}.`);
       }} />}
       <div className="grid gap-6 sm:grid-cols-2">
-        <div>
-          <Bloc titre="Ingénieur de réalisation" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
-          <p className="mt-2 text-[12px] text-attenue">Un seul à la fois : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique. L&apos;ingénieur qui établit un devis se choisit sur le devis.</p>
-        </div>
+        {ingenieurs}
         <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} />
         {/* Services (lot 5) : ingénieurs et techniciens affectés réalisent les étapes ; plusieurs techniciens à la fois. */}
         {(prestation || equipe.techniciens.some((m) => !m.fin)) && (
           <div>
             <Bloc titre="Techniciens" fonction="technicien" membres={equipe.techniciens} candidats={equipe.candidats.techniciens} droit={equipe.droits.ingenieurs} />
-            <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de réalisation (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
+            <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de pré-exécution et d&apos;exécution (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
           </div>
         )}
       </div>

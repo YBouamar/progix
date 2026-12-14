@@ -85,7 +85,7 @@ public static class ATraiterEndpoints
             items.AddRange(mesExecutions.Where(x => x.AffectePar != nom).Select(x => (x.CreatedAt,
                 Affectation(x.Id, x.CreatedAt, $"{x.p.Code}-{x.d.Suffixe} · {x.p.Libelle}", "Vous êtes affecté à l'exécution de cette dalle.", x.AffectePar, "/execution"))));
             items.AddRange(mesProjets.Select(x => (x.CreatedAt,
-                Affectation(x.Id, x.CreatedAt, $"{x.p.Code} · {x.p.Libelle}", x.Fonction == Fonctions.ChefChantier ? "Vous êtes affecté à ce projet comme chef de chantier." : "Vous êtes affecté à ce projet.", null, $"/projets/{x.p.Id}"))));
+                Affectation(x.Id, x.CreatedAt, $"{x.p.Code} · {x.p.Libelle}", Fonctions.Labels.TryGetValue(x.Fonction, out var role) ? $"Vous êtes affecté à ce projet comme {role.ToLowerInvariant()}." : "Vous êtes affecté à ce projet.", null, $"/projets/{x.p.Id}"))));
 
             return Results.Ok(new { maintenant, items = items.OrderByDescending(i => i.Le).Take(50).Select(i => i.Vue) });
         }).WithTags("Tableau de bord").RequireAuthorization();

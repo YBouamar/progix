@@ -78,8 +78,9 @@ public static class TableauDeBordEndpoints
             }
             else if (limite && (user.AQualite(Droits.QualiteIngenieur) || user.AQualite(Droits.QualiteChefChantier)))
             {
-                var fonction = user.AQualite(Droits.QualiteIngenieur) ? Fonctions.Ingenieur : Fonctions.ChefChantier;
-                var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && a.Fonction == fonction && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
+                // Un ingénieur suit les projets où il tient l'un des deux rôles (devis, pré-exécution et exécution).
+                var fonctions = user.AQualite(Droits.QualiteIngenieur) ? Fonctions.Ingenieurs : [Fonctions.ChefChantier];
+                var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && fonctions.Contains(a.Fonction) && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets auxquels vous êtes affecté";
             }

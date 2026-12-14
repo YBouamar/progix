@@ -17,63 +17,27 @@ public static class EquipeEndpoints
     // Qui peut être affecté, et qui peut affecter.
 
 
-    /// <summary>Affecter un ingénieur : niveau « écriture » sur le module Répartition des ingénieurs (directeur, chef de projet et ingénieur en chef d'origine).</summary>
-    private static bool PeutIngenieurs(ClaimsPrincipal u) => u.Peut(Droits.EtudesAffectation);
+    /// <summary>Affecter un ingénieur (devis, ou pré-exécution et exécution) : fonctionnalité « Affecter les ingénieurs » (directeur, chef de projet et ingénieur en chef d'origine).</summary>
+    internal static bool PeutIngenieurs(ClaimsPrincipal u) => u.Peut(Droits.EtudesAffectation);
     private static bool PeutDessinateurs(ClaimsPrincipal u) => u.Peut(Droits.ExecutionAffectation);
     private static bool PeutChefsChantier(ClaimsPrincipal u) => u.Peut(Droits.ChantierAffectation);
+
+    /// <summary>Droit d'affecter ou de retirer une personne à une fonction de l'équipe du projet.</summary>
+    private static bool PeutFonction(ClaimsPrincipal u, string fonction) =>
+        Fonctions.EstIngenieur(fonction) || fonction == Fonctions.Technicien ? PeutIngenieurs(u) : PeutChefsChantier(u);
 
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/projets/{id:guid}").WithTags("Équipe").RequireAuthorization();
 
         g.MapGet("/equipe", async (Guid id, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            Results.Ok(await Equipe(id, db, users, user, PeutIngenieurs(user))));
+            Results.Ok(await Equipe(id, db, users, user)));
 
-        g.MapPost("/equipe", async (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-        {
-            var peutIngenieurs = PeutIngenieurs(user);
-            var (qualite, droit) = input.Fonction switch
-            {
-                Fonctions.Ingenieur => (Droits.QualiteIngenieur, peutIngenieurs),
-                Fonctions.ChefChantier => (Droits.QualiteChefChantier, PeutChefsChantier(user)),
-                Fonctions.Technicien => (Droits.QualiteTechnicien, peutIngenieurs),
-                _ => ("", false),
-            };
-            if (qualite.Length == 0) return Results.NotFound();
-            if (!droit) return Results.Forbid();
-            var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
-            if (projet is null) return Results.NotFound();
-            if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
-            var personne = (await users.ParQualiteAsync(qualite)).FirstOrDefault(u => u.Id == input.UserId);
-            if (personne is null) return ProjetsEndpoints.Conflit("Cette personne ne peut pas être affectée à cette fonction.");
-            if (await db.Affectations.AnyAsync(a => a.ProjetId == id && a.Fonction == input.Fonction && a.UserId == input.UserId && a.Fin == null))
-                return ProjetsEndpoints.Conflit($"{personne.Nom} est déjà sur ce projet.");
-            // Un seul ingénieur de réalisation à la fois : le nouveau remplace le précédent, dont l'affectation est close (l'historique reste).
-            if (input.Fonction == Fonctions.Ingenieur)
-                foreach (var ancien in await db.Affectations.Where(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync())
-                {
-                    ancien.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
-                    ancien.UpdatedAt = DateTime.UtcNow;
-                }
-            db.Affectations.Add(new Affectation
-            {
-                ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow),
-            });
-            await db.SaveChangesAsync();
-            return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
-        });
+        g.MapPost("/equipe", (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            AffecterAsync(id, input, db, users, user, null));
 
-        g.MapPost("/equipe/{aid:guid}/retirer", async (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-        {
-            var peutIngenieurs = PeutIngenieurs(user);
-            var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
-            if (a is null) return Results.NotFound();
-            if (!(a.Fonction is Fonctions.Ingenieur or Fonctions.Technicien ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
-            a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
-            a.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync();
-            return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
-        });
+        g.MapPost("/equipe/{aid:guid}/retirer", (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            RetirerAsync(id, aid, db, users, user, null));
 
         g.MapPut("/dalles/{did:guid}/dessinateur", async (Guid id, Guid did, DessinateurInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
@@ -94,7 +58,48 @@ public static class EquipeEndpoints
         });
     }
 
-    private static async Task<object> Equipe(Guid id, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, bool peutIngenieurs)
+    /// <summary>
+    /// Affecte une personne à une fonction de l'équipe du projet. <paramref name="permises"/> limite les fonctions acceptées
+    /// (les ingénieurs seulement depuis le dossier d'étude) ; null les accepte toutes.
+    /// </summary>
+    internal static async Task<IResult> AffecterAsync(Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, string[]? permises)
+    {
+        if (Fonctions.Qualite(input.Fonction) is not { } qualite || (permises is not null && !permises.Contains(input.Fonction))) return Results.NotFound();
+        if (!PeutFonction(user, input.Fonction)) return Results.Forbid();
+        var projet = await db.Projets.AsNoTracking().DeLaSociete(user).FirstOrDefaultAsync(p => p.Id == id);
+        if (projet is null) return Results.NotFound();
+        if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+        var personne = (await users.ParQualiteAsync(qualite)).FirstOrDefault(u => u.Id == input.UserId);
+        if (personne is null) return ProjetsEndpoints.Conflit("Cette personne ne peut pas être affectée à cette fonction.");
+        var actives = await db.Affectations.Where(a => a.ProjetId == id && a.Fin == null).ToListAsync();
+        if (Fonctions.RefusAffecter(actives, input.Fonction, personne.Id, personne.Nom) is { } motif) return ProjetsEndpoints.Conflit(motif);
+        // Un seul ingénieur par rôle à la fois : le nouveau remplace le précédent, dont l'affectation est close (l'historique reste).
+        foreach (var ancien in Fonctions.AClore(actives, input.Fonction, personne.Id))
+        {
+            ancien.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+            ancien.UpdatedAt = DateTime.UtcNow;
+        }
+        db.Affectations.Add(new Affectation
+        {
+            ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow),
+        });
+        await db.SaveChangesAsync();
+        return Results.Ok(await Equipe(id, db, users, user));
+    }
+
+    /// <summary>Retire une personne de l'équipe : l'affectation est close et reste dans l'historique.</summary>
+    internal static async Task<IResult> RetirerAsync(Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, string[]? permises)
+    {
+        var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
+        if (a is null || (permises is not null && !permises.Contains(a.Fonction))) return Results.NotFound();
+        if (!PeutFonction(user, a.Fonction)) return Results.Forbid();
+        a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+        a.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Results.Ok(await Equipe(id, db, users, user));
+    }
+
+    internal static async Task<object> Equipe(Guid id, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
     {
         var rows = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == id).ToListAsync();
         object Liste(string fonction) => rows.Where(a => a.Fonction == fonction)
@@ -104,6 +109,8 @@ public static class EquipeEndpoints
             (await users.ParQualiteAsync(qualite)).Select(u => new { id = u.Id, nom = u.Nom });
         return new
         {
+            // Deux rôles d'ingénieur (décidé le 2026-12-14) : le devis, puis la pré-exécution et l'exécution.
+            ingenieursDevis = Liste(Fonctions.IngenieurDevis),
             ingenieurs = Liste(Fonctions.Ingenieur),
             chefsChantier = Liste(Fonctions.ChefChantier),
             // Techniciens de l'équipe des services (lot 5) : plusieurs à la fois.
@@ -115,7 +122,7 @@ public static class EquipeEndpoints
                 chefsChantier = await Candidats(Droits.QualiteChefChantier),
                 dessinateurs = await Candidats(Droits.QualiteDessinateur),
             },
-            droits = new { ingenieurs = peutIngenieurs, chefsChantier = PeutChefsChantier(user), dessinateurs = PeutDessinateurs(user) },
+            droits = new { ingenieurs = PeutIngenieurs(user), chefsChantier = PeutChefsChantier(user), dessinateurs = PeutDessinateurs(user) },
         };
     }
 }

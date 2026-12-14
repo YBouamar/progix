@@ -1,38 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Search, Wand2, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
+import { cn, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { Sheet } from "@/components/ui/sheet";
-import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
-import { Documents } from "@/components/documents";
-import { GenerationFondPlan } from "./fond-plan";
+import { AttenteLignes } from "@/components/ui/attente";
+import { Pieces, TON_ETUDE as TON, type Etude, type Personne, type Piece } from "./etude-dalle";
 import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
-type Etude = {
-  dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
-  reference: string; niveauLabel: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
-  ingenieurs: { userId: string; nom: string; depuis: string }[]; pieces: string[];
-  termineeLe: string | null; termineePar: string | null; peutTerminer: boolean; peutRouvrir: boolean; peutModifierIngenieurs: boolean; peutDeposer: boolean;
-};
-type Piece = { code: string; label: string };
-type Personne = { id: string; nom: string };
 type Liste = {
   items: Etude[]; total: number; page: number; pageSize: number;
   compteurs: { etat: string; label: string; nb: number }[]; pieces: Piece[]; ingenieurs: Personne[]; peutAffecter: boolean;
 };
-type Detail = { etude: Etude; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null }[] };
 
-const TON = { a_affecter: "orange", en_cours: "violet", terminee: "vert" } as const;
+/** Dossier d'étude du projet, ouvert sur la dalle choisie (décidé le 2026-12-14 : il remplace le panneau latéral). */
+const dossier = (e: Etude) => `/etudes/${e.projetId}#dalle-${e.dalleId}`;
+
+/** Ingénieurs du projet dans ses deux rôles, sous le libellé du projet. */
+function RolesProjet({ e }: { e: Etude }) {
+  return (
+    <div className="text-[12px] text-secondaire">
+      Devis : {e.ingenieurDevis ?? "non affecté"} · Pré-exécution et exécution : {e.ingenieurExecution ?? "non affecté"}
+    </div>
+  );
+}
 
 /** Menu Étude : une étude par dalle de projet, ses ingénieurs, ses pièces et son état. */
 export default function EtudesPage() {
@@ -45,7 +42,6 @@ export default function EtudesPage() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Liste | null>(null);
   const [erreur, setErreur] = useState("");
-  const [ouverte, setOuverte] = useState<string | null>(null);
   // Vue en colonnes (par état) ou liste paginée ; un état choisi dans les filtres affiche toujours la liste.
   const [vue, setVue] = useVue("etudes");
   const [rev, setRev] = useState(0);
@@ -71,7 +67,7 @@ export default function EtudesPage() {
     }
   }, [page, etat, q, ingenieur]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationEtude", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
+  useActualisation(["type:AffectationEtude", "type:Affectation", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -120,7 +116,7 @@ export default function EtudesPage() {
             ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
             onVoirTout={(cle) => filtre(cle, setEtat)}
             carte={(e) => (
-              <Carte key={e.dalleId} onClick={() => setOuverte(e.dalleId)}>
+              <Carte key={e.dalleId} onClick={() => router.push(dossier(e))}>
                 <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
                 <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
                 <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null, e.ville].filter(Boolean).join(" · ")}</span>
@@ -128,6 +124,7 @@ export default function EtudesPage() {
                   <Pieces pieces={data.pieces} deposees={e.pieces} />
                   <span className="truncate text-[12px] text-secondaire">{e.ingenieurs.length ? e.ingenieurs.map((i) => i.nom).join(", ") : "Aucun ingénieur"}</span>
                 </span>
+                <RolesProjet e={e} />
               </Carte>
             )} />
         </>
@@ -142,21 +139,22 @@ export default function EtudesPage() {
               <th className="px-4 py-3 font-semibold">Projet</th>
               <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th>
-              <th className="px-4 py-3 font-semibold">Ingénieurs</th>
+              <th className="px-4 py-3 font-semibold">Ingénieurs de l&apos;étude</th>
               <th className="px-4 py-3 font-semibold">Pièces</th>
               <th className="px-4 py-3 font-semibold">État</th>
-              <th className="px-4 py-3"><span className="sr-only">Affectation et étude</span></th>
+              <th className="px-4 py-3"><span className="sr-only">Dossier d&apos;étude</span></th>
             </tr>
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`)}
-                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`); }}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(dossier(e))}
+                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(dossier(e)); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
                 <td className="min-w-[220px] px-4 py-3">
                   <div className="font-semibold">{e.projetLibelle}</div>
                   {e.ville && <div className="text-[13px] text-secondaire">{e.ville}</div>}
+                  <RolesProjet e={e} />
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-secondaire">{e.niveauLabel}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-display">{e.surface > 0 ? formatSurface(e.surface) : "À renseigner"}</td>
@@ -167,8 +165,8 @@ export default function EtudesPage() {
                   <Pieces pieces={data.pieces} deposees={e.pieces} />
                 </td>
                 <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge></td>
-                <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
-                  <Button variant="outline" size="sm" onClick={() => setOuverte(e.dalleId)}>Affectation et étude</Button>
+                <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <span className="text-[13px] font-semibold text-marine">Dossier d&apos;étude</span>
                 </td>
               </tr>
             ))}
@@ -197,151 +195,6 @@ export default function EtudesPage() {
       )}
       </>)}
 
-      {ouverte && data && (
-        <FicheEtude dalleId={ouverte} pieces={data.pieces} ingenieurs={data.ingenieurs}
-          onClose={() => { setOuverte(null); charger(); setRev((r) => r + 1); }} />
-      )}
     </div>
-  );
-}
-
-/** Les quatre pièces de l'étude, dans l'ordre du travail : pleine quand un fichier est déposé. */
-function Pieces({ pieces, deposees }: { pieces: Piece[]; deposees: string[] }) {
-  const nb = pieces.filter((p) => deposees.includes(p.code)).length;
-  return (
-    <div className="flex items-center gap-0.5" title={pieces.map((p) => `${p.label} : ${deposees.includes(p.code) ? "déposé" : "manquant"}`).join("\n")}>
-      {pieces.map((p) => (
-        <span key={p.code} aria-hidden className={cn("h-2 w-5 rounded-sm", deposees.includes(p.code) ? "bg-[#1e9e58]" : "bg-bordure")} />
-      ))}
-      <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{nb}/{pieces.length}</span>
-    </div>
-  );
-}
-
-function FicheEtude({ dalleId, pieces, ingenieurs, onClose }: { dalleId: string; pieces: Piece[]; ingenieurs: Personne[]; onClose: () => void }) {
-  const [d, setD] = useState<Detail | null>(null);
-  const [erreur, setErreur] = useState("");
-  const [envoi, setEnvoi] = useState(false);
-  const [confirmation, setConfirmation] = useState(false);
-  // Les blocs de pièces sont rechargés après chaque action : leurs droits de dépôt en dépendent.
-  const [version, setVersion] = useState(0);
-  const [generation, setGeneration] = useState(false);
-
-  useEffect(() => {
-    api<Detail>(`/etudes/${dalleId}`).then(setD).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
-  }, [dalleId]);
-
-  async function agir(chemin: string, corps?: object) {
-    setEnvoi(true); setErreur("");
-    try {
-      setD(await api<Detail>(`/etudes/${dalleId}/${chemin}`, { method: "POST", body: JSON.stringify(corps ?? {}) }));
-      setVersion((v) => v + 1);
-    } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : "Action impossible.");
-    } finally {
-      setEnvoi(false); setConfirmation(false);
-    }
-  }
-
-  const e = d?.etude;
-  const libres = e ? ingenieurs.filter((i) => !e.ingenieurs.some((x) => x.userId === i.id)) : [];
-
-  return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={e ? `Étude de la dalle ${e.reference}` : "Étude de dalle"}
-      description={e ? `${e.projetLibelle}, ${e.niveauLabel}${e.surface > 0 ? `, ${formatSurface(e.surface)}` : ""}` : undefined}
-      footer={e && (e.peutTerminer || e.peutRouvrir) ? (
-        <>
-          {e.peutRouvrir && <Button variant="outline" disabled={envoi} onClick={() => agir("rouvrir")}>Rouvrir l&apos;étude</Button>}
-          {e.peutTerminer && <Button disabled={envoi} onClick={() => setConfirmation(true)}><Check size={16} />Déclarer l&apos;étude terminée</Button>}
-        </>
-      ) : undefined}>
-      {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
-      {!e ? (!erreur && <AttenteFiche className="border-0 p-0" />) : (
-        <div className="space-y-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
-            {e.termineeLe && <span className="text-[13px] text-secondaire">Terminée par {e.termineePar} le {formatDateHeure(e.termineeLe)}. Les pièces sont figées.</span>}
-            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?fichiers=${e.dalleId}#execution`}>Documents de la dalle</Link></Button>
-            <Link href={`/projets/${e.projetId}#execution`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
-          </div>
-
-          <section>
-            <h3 className="text-[15px] font-bold">Ingénieurs de l&apos;étude</h3>
-            {e.ingenieurs.length === 0 ? (
-              <p className="mt-2 text-[13px] text-secondaire">
-                Aucun ingénieur n&apos;est affecté. {e.peutModifierIngenieurs ? "Choisissez-en un ci-dessous." : "L'ingénieur en chef, le chef de projet ou le directeur affecte les ingénieurs."}
-              </p>
-            ) : (
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {e.ingenieurs.map((i) => (
-                  <li key={i.userId} className="flex items-center gap-1.5 rounded-full border border-bordure-forte bg-fond py-1 pl-3 pr-1.5 text-[13px] font-semibold">
-                    {i.nom}
-                    <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)}</span>
-                    {e.peutModifierIngenieurs ? (
-                      <button type="button" disabled={envoi} aria-label={`Retirer ${i.nom} de l'étude`} title="Retirer de l'étude"
-                        onClick={() => agir(`ingenieurs/${i.userId}/retirer`)}
-                        className="cursor-pointer rounded-full p-1 text-secondaire hover:bg-rouge-fond hover:text-rouge-texte"><X size={14} /></button>
-                    ) : <span className="w-1.5" />}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {e.peutModifierIngenieurs && libres.length > 0 && (
-              <Select className="mt-3 w-auto" value="" disabled={envoi} aria-label="Affecter un ingénieur"
-                onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value }); }}>
-                <option value="">Affecter un ingénieur</option>
-                {libres.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
-              </Select>
-            )}
-          </section>
-
-          <section>
-            <h3 className="text-[15px] font-bold">Pièces de l&apos;étude</h3>
-            <p className="mt-1 text-[13px] text-secondaire">Dans l&apos;ordre du travail : le plan reçu du client, le fond de plan préparé pour ADAPT, la sortie du calcul, puis le plan de principe.</p>
-            <ol className="mt-3 space-y-4">
-              {pieces.map((p, i) => (
-                <li key={p.code} className="rounded-lg border border-bordure p-4">
-                  <Documents compact key={`${p.code}-${version}`} contexte="etude_dalle" cibleId={dalleId} categorie={p.code} titre={`${i + 1}. ${p.label}`} />
-                  {p.code === "fond_plan" && e.peutDeposer && (
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <Button variant="outline" size="sm" onClick={() => setGeneration(true)}><Wand2 size={15} />Générer depuis le plan de coffrage</Button>
-                      <span className="text-[12px] text-attenue">Dalle, poteaux, voiles et réservations proposés, à vérifier avant le dépôt.</span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {d.historique.length > 0 && (
-            <section>
-              <h3 className="text-[15px] font-bold">Historique des affectations</h3>
-              <ul className="mt-2 divide-y divide-bordure text-[13px]">
-                {d.historique.map((h, i) => (
-                  <li key={i} className="py-2">
-                    <span className="font-semibold">{h.nom}</span>, affecté par {h.par} le {formatDate(h.debut)}
-                    {h.fin && <span className="text-secondaire">, retiré par {h.retirePar} le {formatDate(h.fin)}</span>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      )}
-
-      {generation && e && (
-        <GenerationFondPlan dalleId={dalleId} reference={e.reference} onClose={() => setGeneration(false)}
-          onDepose={() => { setGeneration(false); setVersion((v) => v + 1); }} />
-      )}
-
-      <Modal open={confirmation} onOpenChange={setConfirmation} title="Déclarer l'étude terminée"
-        description="Les pièces de l'étude seront figées et ses ingénieurs ne pourront plus être changés. L'ingénieur en chef, le chef de projet ou le directeur peut rouvrir l'étude."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setConfirmation(false)}>Annuler</Button>
-            <Button disabled={envoi} onClick={() => agir("terminer")}>Déclarer terminée</Button>
-          </>
-        } />
-    </Sheet>
   );
 }

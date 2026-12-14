@@ -12,7 +12,7 @@ namespace Progix.Modules.Facturation.Pdf;
 
 /// <summary>
 /// Charte commune de tous les PDF émis (maquette validée par Yassine le 2026-12-14) : police IBM Plex Sans, couleur foncée et couleur claire
-/// du modèle de la société émettrice (<see cref="ThemesEntite"/>), en-tête à barre fine ou à bandeau plein, blocs à trait, tableaux à en-tête clair,
+/// du modèle de la société émettrice (<see cref="ThemesEntite"/>), en-tête unique à barre fine (planche « Facture » de la maquette, 2026-12-14), blocs à trait, tableaux à en-tête clair,
 /// totaux à droite, conditions sur fond gris, signature électronique encadrée, pied de page sur une ligne avec la pagination.
 /// Seule la présentation vit ici : le contenu et les mentions restent dans chaque générateur.
 /// </summary>
@@ -23,8 +23,6 @@ internal sealed partial class Charte
     /// <summary>Gris des libellés et du pied de page, le plus clair autorisé (contraste suffisant, jamais plus clair que #767676).</summary>
     internal static readonly Color GrisDoux = Hex("#5b6170");
     internal static readonly Color Filet = Hex("#e4e6eb");
-    internal static readonly Color FiletFort = Hex("#d6d9e0");
-    internal static readonly Color FondGris = Hex("#f6f7f9");
     internal static readonly Color Blanc = Hex("#ffffff");
     internal static readonly Color Rouge = Hex("#a61b1b");
 
@@ -32,9 +30,6 @@ internal sealed partial class Charte
     internal const double Largeur = 17.4;
     private const double Corps = 9;
     internal const double CorpsTexte = Corps;
-
-    /// <summary>Barre fine en haut de page (facture et documents courants) ou bandeau plein foncé (devis).</summary>
-    internal enum StyleEntete { Barre, Bandeau }
 
     public Document Doc { get; }
     public Section S { get; }
@@ -69,21 +64,19 @@ internal sealed partial class Charte
     /// (mentions légales sur une ligne, « Page x / y »). Un titre terminé par « (ANNULÉ) », « (BROUILLON) »... affiche cet état sous le type.
     /// </summary>
     /// <param name="complement">Ligne discrète sous le numéro (ancienne numérotation...), facultative.</param>
-    internal static Charte Ouvrir(ParametresEntite e, string type, string numero, string? pastille, StyleEntete style = StyleEntete.Barre, string? complement = null)
+    internal static Charte Ouvrir(ParametresEntite e, string type, string numero, string? pastille, string? complement = null)
     {
         var (doc, s) = Nouveau(numero, e.RaisonSociale);
         var c = new Charte(doc, s, Theme(e));
-        var bandeau = style == StyleEntete.Bandeau;
         s.PageSetup.LeftMargin = s.PageSetup.RightMargin = "1.8cm";
-        s.PageSetup.HeaderDistance = bandeau ? "0.75cm" : "1.05cm";
-        s.PageSetup.TopMargin = bandeau ? "4.5cm" : "4.15cm";
+        s.PageSetup.HeaderDistance = "1.05cm";
+        s.PageSetup.TopMargin = "4.15cm";
         s.PageSetup.BottomMargin = "2.1cm"; s.PageSetup.FooterDistance = "0.8cm";
 
         var h = s.Headers.Primary;
-        c.Fond(h, 21, bandeau ? 3.75 : 0.22, c.Fonce);
-        var surFonce = bandeau;
-        var couleurNom = surFonce ? Blanc : c.Fonce;
-        var couleurCoord = surFonce ? c.Clair : Gris;
+        c.Fond(h, 21, 0.22, c.Fonce);
+        var couleurNom = c.Fonce;
+        var couleurCoord = Gris;
 
         var t = h.AddTable();
         t.Borders.Visible = false; t.LeftPadding = 0; t.RightPadding = 0;
@@ -96,17 +89,16 @@ internal sealed partial class Charte
         var i = 0;
         if (e.Logo is not null)
         {
-            // Logo dans un cadre blanc sur le bandeau ; il garde ses proportions dans 2,2 x 2 cm.
+            // Logo : il garde ses proportions dans 2,2 x 1,9 cm.
             var cl = r.Cells[i++];
             var boite = cl.Elements.AddTable(); boite.Borders.Visible = false; boite.AddColumn("2.3cm");
             var br = boite.AddRow(); br.Height = "2.1cm"; br.VerticalAlignment = VerticalAlignment.Center;
-            if (surFonce) br.Shading.Color = Blanc;
-            boite.LeftPadding = boite.RightPadding = surFonce ? 3 : 0;
+            boite.LeftPadding = boite.RightPadding = 0;
             var p = br.Cells[0].AddParagraph(); p.Format.Alignment = ParagraphAlignment.Center;
             var img = p.AddImage("base64:" + Convert.ToBase64String(e.Logo));
             img.LockAspectRatio = true;
             var (lw, lh) = TailleImage(e.Logo);
-            if (lw / lh > 2.1 / 1.9) img.Width = surFonce ? "2.1cm" : "2.2cm"; else img.Height = "1.9cm";
+            if (lw / lh > 2.1 / 1.9) img.Width = "2.2cm"; else img.Height = "1.9cm";
         }
         var id = r.Cells[i++];
         var nom = id.AddParagraph(e.RaisonSociale); nom.Format.Font.Size = 16; nom.Format.Font.Bold = true; nom.Format.Font.Color = couleurNom; nom.Format.SpaceAfter = 2;
@@ -123,14 +115,14 @@ internal sealed partial class Charte
         var d = r.Cells[i];
         var (titre, etat) = Etat(type);
         var pt = d.AddParagraph(Espace(titre)); pt.Format.Alignment = ParagraphAlignment.Right;
-        pt.Format.Font.Name = Polices.Fine; pt.Format.Font.Size = TailleTitre(Espace(titre), droite); pt.Format.Font.Color = surFonce ? Blanc : c.Fonce;
+        pt.Format.Font.Name = Polices.Fine; pt.Format.Font.Size = TailleTitre(Espace(titre), droite); pt.Format.Font.Color = c.Fonce;
         if (etat is not null)
         {
             var pe = d.AddParagraph(etat); pe.Format.Alignment = ParagraphAlignment.Right; pe.Format.Font.Name = Polices.DemiGras; pe.Format.Font.Size = 8.5;
-            pe.Format.Font.Color = surFonce ? c.Clair : Regex.IsMatch(etat, "ANNUL|REJET") ? Rouge : GrisDoux;
+            pe.Format.Font.Color = Regex.IsMatch(etat, "ANNUL|REJET") ? Rouge : GrisDoux;
         }
         var pn = d.AddParagraph(numero); pn.Format.Alignment = ParagraphAlignment.Right; pn.Format.Font.Name = Polices.Chasse; pn.Format.Font.Size = 10.5; pn.Format.SpaceBefore = 2;
-        pn.Format.Font.Color = surFonce ? Blanc : Texte;
+        pn.Format.Font.Color = Texte;
         if (complement is not null)
         {
             var pc = d.AddParagraph(complement); pc.Format.Alignment = ParagraphAlignment.Right; pc.Format.Font.Size = 8.5; pc.Format.Font.Color = couleurCoord;
@@ -144,7 +136,7 @@ internal sealed partial class Charte
             pp.Format.Shading.Color = c.Clair; pp.Format.Borders.Width = 2.5; pp.Format.Borders.Color = c.Clair; pp.Format.Borders.Distance = 0;
         }
 
-        // Pied de page : filet (trait clair épais pour le bandeau), mentions légales sur une ligne, pagination.
+        // Pied de page : filet de la couleur de la société, mentions légales sur une ligne, pagination.
         var mentions = string.Join(" · ", new[]
         {
             $"{e.RaisonSociale}{(e.FormeJuridique is null ? "" : $" {e.FormeJuridique}")}",
@@ -154,7 +146,7 @@ internal sealed partial class Charte
             e.Patente is null ? null : $"TP {e.Patente}",
             e.Cnss is null ? null : $"CNSS {e.Cnss}",
         }.Where(x => x is not null));
-        c.Pied(mentions, Largeur, bandeau);
+        c.Pied(mentions, Largeur);
         return c;
     }
 
@@ -166,7 +158,7 @@ internal sealed partial class Charte
         if (paysage) { s.PageSetup.PageWidth = "29.7cm"; s.PageSetup.PageHeight = "21cm"; }
         s.PageSetup.LeftMargin = s.PageSetup.RightMargin = "1.5cm"; s.PageSetup.TopMargin = "1.6cm"; s.PageSetup.BottomMargin = "1.9cm"; s.PageSetup.FooterDistance = "0.8cm";
         c.Fond(s.Headers.Primary, paysage ? 29.7 : 21, 0.22, c.Fonce);
-        c.Pied(pied, paysage ? 26.7 : 18, false);
+        c.Pied(pied, paysage ? 26.7 : 18);
         return c;
     }
 
@@ -179,13 +171,13 @@ internal sealed partial class Charte
         f.FillFormat.Color = couleur; f.LineFormat.Visible = false; f.WrapFormat.Style = WrapStyle.Through;
     }
 
-    private void Pied(string mentions, double largeur, bool trait)
+    private void Pied(string mentions, double largeur)
     {
         var t = S.Footers.Primary.AddTable();
         t.Borders.Visible = false; t.LeftPadding = 0; t.RightPadding = 0;
         t.AddColumn(Cm(largeur - 2.4)); t.AddColumn("2.4cm");
-        var r = t.AddRow(); r.TopPadding = trait ? 7 : 6;
-        foreach (var cell in new[] { r.Cells[0], r.Cells[1] }) { cell.Borders.Top.Width = trait ? 2.25 : 0.75; cell.Borders.Top.Color = trait ? Clair : Filet; }
+        var r = t.AddRow(); r.TopPadding = 6;
+        foreach (var cell in new[] { r.Cells[0], r.Cells[1] }) { cell.Borders.Top.Width = 0.75; cell.Borders.Top.Color = Fonce; }
         var g = r.Cells[0].AddParagraph(mentions); g.Format.Font.Size = 7.5; g.Format.Font.Color = GrisDoux;
         var p = r.Cells[1].AddParagraph(); p.Format.Alignment = ParagraphAlignment.Right; p.Format.Font.Size = 7.5; p.Format.Font.Color = GrisDoux;
         p.AddText("Page "); p.AddPageField(); p.AddText(" / "); p.AddNumPagesField();
@@ -246,7 +238,7 @@ internal sealed partial class Charte
         t.AddColumn(Cm(moitie)); t.AddColumn(Cm(gouttiere)); t.AddColumn(Cm(moitie));
         var r = t.AddRow(); r.TopPadding = 6;
         r.Cells[0].Borders.Top.Width = 1.5; r.Cells[0].Borders.Top.Color = Fonce;
-        r.Cells[2].Borders.Top.Width = 1.5; r.Cells[2].Borders.Top.Color = FiletFort;
+        r.Cells[2].Borders.Top.Width = 1.5; r.Cells[2].Borders.Top.Color = Fonce;
 
         var g = r.Cells[0];
         Etiquette(g, etiquette);
@@ -300,10 +292,10 @@ internal sealed partial class Charte
     }
 
     /// <summary>
-    /// Totaux à droite, montant en lettres à gauche. Total final en cartouche plein foncé, texte blanc (<paramref name="plein"/>,
-    /// facture et pièces de règlement) ou sur fond clair avec un filet foncé à gauche (devis, livraison).
+    /// Totaux à droite, montant en lettres à gauche. Total final en cartouche plein dans la couleur foncée de la société, texte blanc,
+    /// le même pour tous les documents (décidé le 2026-12-14).
     /// </summary>
-    internal void Totaux(IReadOnlyList<(string, string)> lignes, string titreTotal, string total, bool plein, string? amorceLettres = null, decimal? montantLettres = null)
+    internal void Totaux(IReadOnlyList<(string, string)> lignes, string titreTotal, string total, string? amorceLettres = null, decimal? montantLettres = null)
     {
         S.AddParagraph().Format.SpaceAfter = "0.15cm";
         const double droite = 10.0, gauche = Largeur - droite - 0.6;
@@ -331,9 +323,8 @@ internal sealed partial class Charte
         }
         if (lignes.Count > 0) x.AddRow().Height = "0.2cm";
         var f = x.AddRow(); f.TopPadding = 8; f.BottomPadding = 8; f.VerticalAlignment = VerticalAlignment.Center;
-        f.Shading.Color = plein ? Fonce : Clair;
-        if (!plein) { f.Cells[0].Borders.Left.Width = 3; f.Cells[0].Borders.Left.Color = Fonce; }
-        var couleur = plein ? Blanc : Fonce;
+        f.Shading.Color = Fonce;
+        var couleur = Blanc;
         var lt = f.Cells[0].AddParagraph(titreTotal); lt.Format.Font.Name = Polices.DemiGras; lt.Format.Font.Color = couleur; lt.Format.LeftIndent = "0.15cm";
         var vt = f.Cells[1].AddParagraph(total); vt.Format.Font.Bold = true; vt.Format.Font.Size = 11.5; vt.Format.Font.Color = couleur; vt.Format.RightIndent = "0.1cm";
         S.AddParagraph().Format.SpaceAfter = "0.2cm";
@@ -346,7 +337,7 @@ internal sealed partial class Charte
         var t = S.AddTable();
         t.Borders.Visible = false; t.LeftPadding = 9; t.RightPadding = 9; t.Rows.LeftIndent = 0; t.KeepTogether = true;
         t.AddColumn(Cm(largeur));
-        var r = t.AddRow(); r.Shading.Color = FondGris; r.TopPadding = 8; r.BottomPadding = 8;
+        var r = t.AddRow(); r.Shading.Color = Clair; r.TopPadding = 8; r.BottomPadding = 8;
         Etiquette(r.Cells[0], titre);
         return r.Cells[0];
     }
@@ -401,9 +392,9 @@ internal sealed partial class Charte
         for (var i = 0; i < 3; i++)
         {
             var b = r.Cells[i].Borders;
-            b.Top.Width = b.Bottom.Width = 0.75; b.Top.Color = b.Bottom.Color = Filet;
-            if (i == 0) { b.Left.Width = 0.75; b.Left.Color = Filet; }
-            if (i == 2) { b.Left.Width = b.Right.Width = 0.75; b.Left.Color = b.Right.Color = Filet; }
+            b.Top.Width = b.Bottom.Width = 0.75; b.Top.Color = b.Bottom.Color = Fonce;
+            if (i == 0) { b.Left.Width = 0.75; b.Left.Color = Fonce; }
+            if (i == 2) { b.Left.Width = b.Right.Width = 0.75; b.Left.Color = b.Right.Color = Fonce; }
         }
         r.Cells[0].VerticalAlignment = VerticalAlignment.Center;
         using (var gen = new QRCoder.QRCodeGenerator())
@@ -425,7 +416,7 @@ internal sealed partial class Charte
     internal void Cases(string hauteur, params string[] libelles)
     {
         S.AddParagraph().Format.SpaceAfter = "0.2cm";
-        var t = S.AddTable(); t.KeepTogether = true; t.Borders.Width = 0.75; t.Borders.Color = Filet; t.LeftPadding = 8; t.RightPadding = 8; t.Rows.LeftIndent = 0;
+        var t = S.AddTable(); t.KeepTogether = true; t.Borders.Width = 0.75; t.Borders.Color = Fonce; t.LeftPadding = 8; t.RightPadding = 8; t.Rows.LeftIndent = 0;
         foreach (var _ in libelles) t.AddColumn(Cm(Largeur / libelles.Length));
         var r = t.AddRow(); r.Height = hauteur; r.TopPadding = 8;
         for (var i = 0; i < libelles.Length; i++)

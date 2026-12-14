@@ -80,9 +80,9 @@ public static class ImpressionsEndpoints
             : new TableauPiecePdf(null, [new("Référence", 3.2), new("Désignation", 10.6), new("Quantité", 3.6, true)],
                 lignes.Select(l => (IReadOnlyList<string>)[l.Code, l.Designation, $"{Qte(l.Quantite)} {l.Unite}"]).ToList());
         TotauxPiecePdf? totaux = prix
-            ? new([new("Total hors taxes (HT)", FormatFr.DH(c.TotalHT)), new($"Montant de la TVA ({Tva.Taux:0.##} %)", FormatFr.DH(c.TotalTVA))], "Total toutes taxes comprises (TTC)", FormatFr.DH(c.TotalTTC), true,
+            ? new([new("Total hors taxes (HT)", FormatFr.DH(c.TotalHT)), new($"Montant de la TVA ({Tva.Taux:0.##} %)", FormatFr.DH(c.TotalTVA))], "Total toutes taxes comprises (TTC)", FormatFr.DH(c.TotalTTC),
                 "Arrêté le présent bon de commande à la somme de : ", c.TotalTTC)
-            : new([], "Nombre de lignes", lignes.Count.ToString(), false);
+            : new([], "Nombre de lignes", lignes.Count.ToString());
         return new PiecePdf(c.Entite, c.Annule ? "BON DE COMMANDE (ANNULÉ)" : "BON DE COMMANDE", c.Numero, $"Du {Date(c.DateCommande)}", null,
             "Fournisseur", f?.Nom ?? c.FournisseurNom, adresse.Length > 0 ? adresse : null, ids.Length > 0 ? ids : null, refs, [tableau], totaux,
             Notes: c.Notes, Annulation: c.Annule ? $"Commande annulée : {c.MotifAnnulation}" : null,

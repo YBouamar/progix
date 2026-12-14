@@ -53,7 +53,7 @@ public static class FichePdf
             if (ligne.Count == 1)
             {
                 // Titre de section sur toute la largeur.
-                row.Cells[0].MergeRight = n - 1; row.Shading.Color = Charte.FondGris;
+                row.Cells[0].MergeRight = n - 1; row.Shading.Color = ch.Clair;
                 var x = row.Cells[0].AddParagraph(ligne[0]); x.Format.Font.Name = Polices.DemiGras; x.Format.Alignment = ParagraphAlignment.Left; x.Format.Font.Color = ch.Fonce;
                 continue;
             }
@@ -78,7 +78,7 @@ public static class FichePdf
         ch.Signature(signature.SignePar, signature.SigneLe, lienVerification, "cette fiche", $"Exécution, {e.RaisonSociale} : nom, date et signature");
         // Signature de l'entreprise ou du chantier : celle saisie au doigt sur la tablette si elle existe, sinon une case à signer.
         s.AddParagraph().Format.SpaceAfter = "0.2cm";
-        var c = s.AddTable(); c.KeepTogether = true; c.Borders.Width = 0.75; c.Borders.Color = trait; c.LeftPadding = 8; c.RightPadding = 8; c.Rows.LeftIndent = 0;
+        var c = s.AddTable(); c.KeepTogether = true; c.Borders.Width = 0.75; c.Borders.Color = ch.Fonce; c.LeftPadding = 8; c.RightPadding = 8; c.Rows.LeftIndent = 0;
         c.AddColumn($"{Charte.Largeur.ToString(CultureInfo.InvariantCulture)}cm");
         var ligneC = c.AddRow(); ligneC.Height = "3cm"; ligneC.TopPadding = 8;
         var lib = ligneC.Cells[0].AddParagraph($"{(f.Type == "auto-controle" ? "Chantier" : "Entreprise, client")} : nom, date et signature{(string.IsNullOrWhiteSpace(f.ClientNom) ? "" : $" · {f.ClientNom}")}");

@@ -42,7 +42,7 @@ public static class PiecesPdf
         }
 
         if (p.Totaux is { } tot)
-            c.Totaux(tot.Lignes.Select(x => (x.Key, x.Value)).ToList(), tot.Titre, tot.Total, tot.Plein, tot.AmorceLettres, tot.MontantLettres);
+            c.Totaux(tot.Lignes.Select(x => (x.Key, x.Value)).ToList(), tot.Titre, tot.Total, tot.AmorceLettres, tot.MontantLettres);
         if (p.Notes is not null)
         {
             var n = c.S.AddParagraph(p.Notes); n.Format.SpaceBefore = "0.25cm"; n.Format.Font.Italic = true; n.Format.Font.Color = Charte.Gris;

@@ -663,8 +663,8 @@ public record TableauPiecePdf(string? Titre, IReadOnlyList<ColonnePiecePdf> Colo
 /// <param name="Droite">Nombres alignés à droite.</param>
 public record ColonnePiecePdf(string Titre, double Largeur, bool Droite = false);
 
-/// <param name="Plein">Total en cartouche plein foncé (pièce chiffrée) ; sinon fond clair à filet foncé.</param>
-public record TotauxPiecePdf(IReadOnlyList<KeyValuePair<string, string>> Lignes, string Titre, string Total, bool Plein, string? AmorceLettres = null, decimal? MontantLettres = null);
+/// <summary>Totaux à droite, total final en cartouche plein dans la couleur foncée de la société.</summary>
+public record TotauxPiecePdf(IReadOnlyList<KeyValuePair<string, string>> Lignes, string Titre, string Total, string? AmorceLettres = null, decimal? MontantLettres = null);
 
 /// <summary>Mise en page d'une <see cref="PiecePdf"/> (module Facturation). Renvoie null si la société émettrice n'est pas paramétrée.</summary>
 public interface IRenduPdfPiece

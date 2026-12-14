@@ -19,6 +19,8 @@ public static class OrdresFabricationEndpoints
 {
     private static readonly CultureInfo Fr = new("fr-FR");
     private static string Qte(decimal v) => v.ToString("#,0.##", Fr);
+    /// <summary>Longueurs et métrages : toujours deux décimales, au format français.</summary>
+    private static string M(decimal v) => FormatFr.Nombre(v);
     private static string Date(DateTime utc) => utc.AddHours(1).ToString("dd/MM/yyyy");
 
     public static void Map(IEndpointRouteBuilder app)
@@ -80,9 +82,9 @@ public static class OrdresFabricationEndpoints
         var tableaux = new List<TableauPiecePdf>
         {
             new($"Tendons ({tendons.Count})", [new("N°", 2.4), new("Type", 2.0), new("Sens", 1.8), new("Longueur (m)", 3.0, true), new("Torons (m)", 3.0, true), new("Ancrages", 2.4, true)],
-                tendons.Select(t => (IReadOnlyList<string>)[t.Numero, $"S{t.Torons}", t.Sens, Qte(t.Longueur), Qte(t.Longueur * t.Torons), t.Ancrages.ToString()]).ToList(), Vide: "Aucun tendon."),
+                tendons.Select(t => (IReadOnlyList<string>)[t.Numero, $"S{t.Torons}", t.Sens, M(t.Longueur), M(t.Longueur * t.Torons), t.Ancrages.ToString()]).ToList(), Vide: "Aucun tendon."),
             new("Synthèse par type d'ancrage", [new("Type", 3.0), new("Tendons", 3.0, true), new("Gaine (m)", 3.6, true), new("Torons (m)", 3.6, true), new("Ancrages", 3.0, true)],
-                tendons.GroupBy(t => t.Torons).OrderBy(g => g.Key).Select(g => (IReadOnlyList<string>)[$"S{g.Key}", g.Count().ToString(), Qte(g.Sum(t => t.Longueur)), Qte(g.Sum(t => t.Longueur * t.Torons)), g.Sum(t => t.Ancrages).ToString()]).ToList(), 3),
+                tendons.GroupBy(t => t.Torons).OrderBy(g => g.Key).Select(g => (IReadOnlyList<string>)[$"S{g.Key}", g.Count().ToString(), M(g.Sum(t => t.Longueur)), M(g.Sum(t => t.Longueur * t.Torons)), g.Sum(t => t.Ancrages).ToString()]).ToList(), 3),
         };
         if (c.Accessoires.Count > 0)
             tableaux.Add(new("Accessoires", [new("Accessoire", 12.4), new("Quantité", 5.0, true)],

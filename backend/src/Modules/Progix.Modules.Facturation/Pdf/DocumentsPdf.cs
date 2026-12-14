@@ -49,7 +49,7 @@ public static class DocumentsPdf
         if (f.AcompteDeduit > 0) { totaux.Add(("Total HT des prestations", DH(f.TotalHT))); totaux.Add(("Acompte déjà facturé, déduit", "- " + DH(f.AcompteDeduit))); }
         totaux.Add(("Total général hors taxes (HT)", DH(f.NetHT)));
         totaux.Add(($"Montant de la TVA ({f.TauxTva:0.##} %)", DH(f.Tva)));
-        c.Totaux(totaux, "Total toutes taxes comprises (TTC)", DH(f.TotalTTC), true, "Arrêtée la présente facture à la somme de : ", f.TotalTTC);
+        c.Totaux(totaux, "Total toutes taxes comprises (TTC)", DH(f.TotalTTC), "Arrêtée la présente facture à la somme de : ", f.TotalTTC);
 
         var conditions = new List<(string, string)>
         {
@@ -74,7 +74,7 @@ public static class DocumentsPdf
 
         var t = c.Tableau([(13.4, "Désignation", false), (2.6, "Total HT", true), (1.4, "TVA", true)]);
         Charte.LigneAvecGras(t, 1, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {f.Numero}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");
-        c.Totaux([("Total hors taxes (HT)", DH(a.MontantHT)), ($"Montant de la TVA ({a.TauxTva:0.##} %)", DH(a.Tva))], "Total de l'avoir (TTC)", DH(a.TotalTTC), true,
+        c.Totaux([("Total hors taxes (HT)", DH(a.MontantHT)), ($"Montant de la TVA ({a.TauxTva:0.##} %)", DH(a.Tva))], "Total de l'avoir (TTC)", DH(a.TotalTTC),
             "Arrêté le présent avoir à la somme de : ", a.TotalTTC);
         if (a.Annule) c.Annulation($"Avoir annulé : {a.MotifAnnulation}");
         c.Signature(a.SignePar ?? "", a.SigneLe ?? a.CreatedAt, lienVerification, "cet avoir");
@@ -89,7 +89,7 @@ public static class DocumentsPdf
         // Brouillon : document de travail imprimé avant l'envoi, sans signature ni QR code de vérification.
         var brouillon = d.Etat == "brouillon";
         var titre = d.Etat switch { "brouillon" => "DEVIS (BROUILLON)", "annule" => "DEVIS (REJETÉ)", "remplace" => "DEVIS (REMPLACÉ)", "expire" => "DEVIS (EXPIRÉ)", _ => "DEVIS" };
-        var c = Charte.Ouvrir(e, titre, $"{d.Numero} · v{d.Version}", $"Du {Date(d.DateDevis)}", Charte.StyleEntete.Bandeau);
+        var c = Charte.Ouvrir(e, titre, $"{d.Numero} · v{d.Version}", $"Du {Date(d.DateDevis)}");
         var s = c.S;
         if (partie != PartieDevis.ConditionsSeules)
         {
@@ -100,7 +100,7 @@ public static class DocumentsPdf
             {
                 var avis = s.AddParagraph("BROUILLON : document de travail non signé, sans valeur contractuelle. Les montants peuvent encore changer avant l'envoi du devis.");
                 avis.Format.Font.Bold = true; avis.Format.Font.Color = new Color(0xB4, 0x23, 0x18);
-                avis.Format.Shading.Color = new Color(0xFD, 0xEC, 0xEA); avis.Format.Borders.Distance = 5; avis.Format.SpaceAfter = "0.35cm";
+                avis.Format.Shading.Color = new Color(0xFD, 0xEC, 0xEA); avis.Format.Borders.Distance = 5; avis.Format.LeftIndent = 5; avis.Format.RightIndent = 5; avis.Format.SpaceAfter = "0.35cm";
             }
 
             // Activité hors post-tension (lot 4) : l'objet reprend le libellé de l'activité du projet.
@@ -127,7 +127,7 @@ public static class DocumentsPdf
             }
             totaux.Add(("Total hors taxes (HT)", DH(d.NetHT)));
             totaux.Add((d.ExonereTva ? "TVA (0 %, client exonéré)" : "Montant de la TVA (20 %)", DH(d.Tva)));
-            c.Totaux(totaux, "Total toutes taxes comprises (TTC)", DH(d.TotalTTC), false, "Arrêté le présent devis à la somme de : ", d.TotalTTC);
+            c.Totaux(totaux, "Total toutes taxes comprises (TTC)", DH(d.TotalTTC), "Arrêté le présent devis à la somme de : ", d.TotalTTC);
 
             if (d.Echeances.Count > 0)
             {
@@ -213,7 +213,7 @@ public static class DocumentsPdf
         var t = c.Tableau([(4.2, "Référence", false), (10.4, bi ? "Prestation réalisée" : "Dalle livrée", false), (2.8, "Surface (m²)", true)], true);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
             Charte.Ligne(t, l.Reference, p.HorsPostTension ? $"{p.ActiviteLibelle ?? "Zone"}, {l.Emplacement}" : $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
-        c.Totaux([(bi ? "Nombre de zones" : "Nombre de dalles", b.Lignes.Count.ToString())], bi ? "Surface totale des zones" : "Surface totale livrée", Nb(b.Surface) + " m²", false);
+        c.Totaux([(bi ? "Nombre de zones" : "Nombre de dalles", b.Lignes.Count.ToString())], bi ? "Surface totale des zones" : "Surface totale livrée", Nb(b.Surface) + " m²");
 
         c.Signature(b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, bi ? "ce bon d'intervention" : "ce bon de livraison",
             bi ? "Prestation réceptionnée par le client : nom, date, cachet et signature" : "Reçu par le client : nom, date, cachet et signature");
@@ -228,7 +228,7 @@ public static class DocumentsPdf
             "devis" => ("DEVIS", "ce devis", "Du"), "commande" => ("BON DE COMMANDE", "ce bon de commande", "Du"), "bl" => ("BON DE LIVRAISON", "ce bon de livraison", "Livré le"), "avoir" => ("AVOIR", "cet avoir", "Émis le"), _ => ("FACTURE", "cette facture", "Émise le"),
         };
         var devis = d.Type == "devis";
-        var c = Charte.Ouvrir(e, titre + (d.Annule ? " (ANNULÉ)" : ""), d.Numero, $"{pastille} {Date(d.Date)}", devis ? Charte.StyleEntete.Bandeau : Charte.StyleEntete.Barre);
+        var c = Charte.Ouvrir(e, titre + (d.Annule ? " (ANNULÉ)" : ""), d.Numero, $"{pastille} {Date(d.Date)}");
         var refs = new List<(string, string)>();
         if (d.Echeance is not null && d.Type is "devis" or "facture") refs.Add((devis ? "Valable jusqu'au" : "Date limite de paiement", Date(d.Echeance.Value)));
         if (d.Reference is not null) refs.Add((d.Type switch { "avoir" => "Sur la facture", "commande" => "Devis", _ => "Commande" }, d.Reference));
@@ -246,9 +246,9 @@ public static class DocumentsPdf
             else Charte.Ligne(t, l.Code, l.Designation, qte);
         }
         if (avecPrix)
-            c.Totaux([("Total hors taxes (HT)", DH(d.TotalHt)), ($"Montant de la TVA ({d.TauxTva:0.##} %)", DH(d.TotalTva))], d.Type == "avoir" ? "Total de l'avoir (TTC)" : "Total toutes taxes comprises (TTC)", DH(d.TotalTtc), !devis,
+            c.Totaux([("Total hors taxes (HT)", DH(d.TotalHt)), ($"Montant de la TVA ({d.TauxTva:0.##} %)", DH(d.TotalTva))], d.Type == "avoir" ? "Total de l'avoir (TTC)" : "Total toutes taxes comprises (TTC)", DH(d.TotalTtc),
                 d.Type switch { "devis" => "Arrêté le présent devis à la somme de : ", "commande" => "Arrêté le présent bon de commande à la somme de : ", "avoir" => "Arrêté le présent avoir à la somme de : ", _ => "Arrêtée la présente facture à la somme de : " }, d.TotalTtc);
-        else c.Totaux([("Nombre de lignes", d.Lignes.Count.ToString())], "Livraison", "Complète les lignes ci-dessus", false);
+        else c.Totaux([("Nombre de lignes", d.Lignes.Count.ToString())], "Livraison", "Complète les lignes ci-dessus");
 
         if (d.Notes is not null)
         {
@@ -287,7 +287,7 @@ public static class DocumentsPdf
             foreach (var d in x.Dalles) Charte.LigneAvecGras(t, 1, d.Reference, DH(d.Montant));
         }
 
-        c.Totaux([], x.Remboursement ? "Montant remboursé au client" : "Montant reçu", DH(x.Montant), true,
+        c.Totaux([], x.Remboursement ? "Montant remboursé au client" : "Montant reçu", DH(x.Montant),
             x.Remboursement ? "Remboursé au client la somme de : " : "Reçu la somme de : ", x.Montant);
         if (x.Annule) c.Annulation($"{(x.Remboursement ? "Remboursement" : "Règlement")} annulé : {x.MotifAnnulation}");
         c.Signature(x.SaisiPar, x.SigneLe ?? x.CreatedAt, lienVerification, "ce reçu", x.Remboursement ? "Cachet de la société, et signature du client pour acquit" : "Cachet de la société");

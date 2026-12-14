@@ -103,8 +103,8 @@ public static class ExportsTresorerie
         for (var i = 0; i < 4; i++)
         {
             var b = kr.Cells[i].Borders;
-            b.Top.Width = b.Bottom.Width = b.Left.Width = 0.75; b.Top.Color = b.Bottom.Color = b.Left.Color = Charte.Filet;
-            if (i == 3) { b.Right.Width = 0.75; b.Right.Color = Charte.Filet; kr.Cells[i].Shading.Color = c.Clair; }
+            b.Top.Width = b.Bottom.Width = b.Left.Width = 0.75; b.Top.Color = b.Bottom.Color = b.Left.Color = c.Fonce;
+            if (i == 3) { b.Right.Width = 0.75; b.Right.Color = c.Fonce; kr.Cells[i].Shading.Color = c.Clair; }
             var l = kr.Cells[i].AddParagraph(cartes[i].Item1); l.Format.Font.Color = i == 3 ? c.Fonce : Charte.GrisDoux;
             var v = kr.Cells[i].AddParagraph(Nb(cartes[i].Item2) + " DH"); v.Format.Font.Size = 12; v.Format.Font.Bold = true; v.Format.SpaceBefore = 2; if (i == 3) v.Format.Font.Color = c.Fonce;
         }

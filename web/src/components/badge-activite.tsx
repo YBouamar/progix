@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { libelleActivite, type ActiviteResume } from "@/lib/activites";
+import { libelleActivite, useActivites, type ActiviteResume } from "@/lib/activites";
 
 /** Classes complètes (Tailwind ne lit pas les noms construits) ; teintes définies dans globals.css. */
 const TEINTES = {
@@ -43,5 +43,19 @@ export function BadgeActivite({ code, activites, className }: { code: string; ac
     <span className={cn("inline-flex items-center whitespace-nowrap rounded-md px-2.5 py-0.5 text-[12px] font-semibold", TEINTES[teinteActivite(code)], className)}>
       {libelleActivite(activites, code)}
     </span>
+  );
+}
+
+/** Titre d'une page propre à une activité (décidé le 2026-12-14) : le titre, puis le badge du type, une fois les activités lues. */
+export function TitreActivite({ code, titre, aide }: { code: string; titre: string; aide?: string }) {
+  const activites = useActivites();
+  return (
+    <div className="mb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-display text-[20px] font-bold leading-tight">{titre}</h2>
+        {activites.length > 0 && <BadgeActivite code={code} activites={activites} />}
+      </div>
+      {aide && <p className="mt-0.5 text-[13px] text-secondaire">{aide}</p>}
+    </div>
   );
 }

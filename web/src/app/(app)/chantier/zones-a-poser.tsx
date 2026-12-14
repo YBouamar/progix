@@ -18,21 +18,27 @@ const ETAT: Record<ZonePose["etat"], [string, "neutre" | "violet" | "vert"]> = {
 const surface = (n: number) => `${n.toLocaleString("fr-FR")} m²`;
 
 /**
- * Zones des projets hors post-tension (dalles alvéolées, plancher réticulé, charpente béton) dont on suit le chantier : leur avancement et la pose,
- * close par le procès-verbal de fin de pose. Rien d'autre du projet n'est montré au chef de chantier.
+ * Zones d'une activité hors post-tension (dalles alvéolées, plancher réticulé, charpente béton...) dont on suit le chantier : leur avancement et la pose,
+ * close par le procès-verbal de fin de pose. Rien d'autre du projet n'est montré au chef de chantier. Une page par activité (décidé le 2026-12-14) ;
+ * `vide` est le message affiché sans zone (sans lui, la section disparaît, par exemple quand la fonction n'a pas le droit Chantier).
  */
-export function ZonesAPoser() {
+export function ZonesAPoser({ activite, vide }: { activite: string; vide?: string }) {
   const [zones, setZones] = useState<ZonePose[] | null>(null);
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const charger = useCallback(() => { api<ZonePose[]>("/chantier/zones").then(setZones).catch(() => setZones([])); }, []);
+  const charger = useCallback(() => {
+    api<ZonePose[]>(`/chantier/zones?activite=${encodeURIComponent(activite)}`).then(setZones).catch(() => setZones([]));
+  }, [activite]);
   useEffect(() => { charger(); }, [charger]);
-  if (!zones || zones.length === 0) return null;
+  if (!zones) return vide ? <div className="attente mb-6 h-40" /> : null;
+  if (zones.length === 0) {
+    return vide ? <p className="mb-6 rounded-xl border border-bordure bg-white px-6 py-14 text-center text-secondaire">{vide}</p> : null;
+  }
   const zone = zones.find((z) => z.dalleId === ouverte) ?? null;
   const aPoser = zones.filter((z) => z.etat === "a_poser").length;
   return (
     <section className="mb-6 rounded-xl border border-bordure bg-white">
       <div className="border-b border-bordure px-4 py-3 md:px-5">
-        <h2 className="font-display text-[16px] font-bold">Zones des autres activités</h2>
+        <h2 className="font-display text-[16px] font-bold">Zones à poser</h2>
         <p className="text-[13px] text-secondaire">{aPoser} zone{aPoser > 1 ? "s" : ""} à poser. La pose se clôt par le procès-verbal de fin de pose.</p>
       </div>
       <ul className="divide-y divide-bordure">
@@ -44,7 +50,7 @@ export function ZonesAPoser() {
                   <span className="flex-1 font-display font-bold text-marine md:flex-none">{z.reference}</span>
                   <span className="md:hidden"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
                 </span>
-                <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.activite, z.emplacement, surface(z.surface)].filter(Boolean).join(" · ")}</span>
+                <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.emplacement, surface(z.surface)].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="text-[13px] text-secondaire">{z.etat === "en_attente" ? `En attente : ${z.attente}` : z.etat === "posee" ? `Posée le ${formatDate(z.pose.faitLe!)}` : z.chefs.join(", ") || "Aucun chef de chantier"}</span>
               <span className="hidden md:inline"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>

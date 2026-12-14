@@ -182,6 +182,39 @@ public class RecetteCorrectionsSuiteTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal("Votre fonction n'a pas accès à la page Interventions.", await Session.Message(refus));
     }
 
+    /// <summary>Décision du 2026-12-14 : une page par activité ; l'inspection (Technique) et le renforcement (Chantier) se lisent séparément.</summary>
+    [FactIntegration]
+    public async Task Les_interventions_se_filtrent_par_activite()
+    {
+        await Prep.ActiviteSansDocumentsAsync("inspection");
+        await Prep.ActiviteSansDocumentsAsync("renforcement");
+        var client = await Prep.ClientAsync();
+        async Task<Guid> ZoneAsync(string activite)
+        {
+            var p = (await Prep.ProjetAsync(client, "BBR", activite: activite)).Id();
+            var z = await Prep.DalleAsync(p, 100, "Zone 1");
+            await Prep.DevisValideAsync(p, prixLibre: 10000, forfait: true);
+            return z;
+        }
+        var inspection = await ZoneAsync("inspection");
+        var renforcement = await ZoneAsync("renforcement");
+        static List<Guid> Zones(JsonNode n) => n.AsArray().Select(z => z!["dalleId"]!.GetValue<Guid>()).ToList();
+
+        var toutes = Zones(await Dir.GetOk("/api/interventions"));
+        Assert.Contains(inspection, toutes);
+        Assert.Contains(renforcement, toutes);
+        var inspections = Zones(await Dir.GetOk("/api/interventions?activite=inspection"));
+        Assert.Contains(inspection, inspections);
+        Assert.DoesNotContain(renforcement, inspections);
+        var renforcements = Zones(await Dir.GetOk("/api/interventions?activite=renforcement"));
+        Assert.Contains(renforcement, renforcements);
+        Assert.DoesNotContain(inspection, renforcements);
+        // Une activité qui n'est pas une prestation ne donne aucune intervention.
+        Assert.Empty(Zones(await Dir.GetOk("/api/interventions?activite=post_tension")));
+        // Les zones à poser du chantier se filtrent aussi : aucune zone de service n'y figure sous une autre activité.
+        Assert.DoesNotContain(Zones(await Dir.GetOk("/api/chantier/zones?activite=dalles_alveolees")), z => z == inspection || z == renforcement);
+    }
+
     /// <summary>La reprise de l'ancien stock concerne les deux sociétés : refusée à un compte limité à une société, avec un message.</summary>
     [FactIntegration]
     public async Task La_reprise_du_stock_est_refusee_a_un_compte_limite_a_une_societe()

@@ -13,7 +13,8 @@ namespace Progix.Modules.Projets.Endpoints;
 /// Interventions des services (lot 5) : zones des projets de service, triées par date prévue (les zones sans date à la fin). Un ingénieur
 /// ou un technicien limité à ses affectations ne voit que les projets de son équipe. Filtres (décidé le 2026-12-13) : période sur la date
 /// prévue (du, au, bornes comprises ; une zone sans date en sort), technicien affecté au projet, projet. Page ouverte à qui consulte les
-/// projets, et au responsable des chantiers par le droit « Interventions ».
+/// projets, et au responsable des chantiers par le droit « Interventions ». Filtre par activité (décidé le 2026-12-14) : chaque activité
+/// de service a sa page (inspection sous Technique, renforcement et réparation sous Chantier).
 /// </summary>
 public static class InterventionsEndpoints
 {
@@ -35,6 +36,13 @@ public static class InterventionsEndpoints
         return projets;
     }
 
+    /// <summary>
+    /// Activités de service retenues : toutes, ou la seule demandée (décidé le 2026-12-14 : une page par activité, l'inspection sous Technique,
+    /// le renforcement et la réparation sous Chantier). Une activité inconnue ou qui n'est pas une prestation ne retient rien.
+    /// </summary>
+    internal static List<string> CodesRetenus(IEnumerable<string> services, string? activite) =>
+        string.IsNullOrWhiteSpace(activite) ? services.ToList() : services.Where(c => c == activite.Trim()).ToList();
+
     /// <summary>Vrai si la zone entre dans la période : sans borne, toujours ; avec une borne, la date prévue doit exister et la respecter.</summary>
     internal static bool DansPeriode(DateOnly? datePrevue, DateOnly? du, DateOnly? au) =>
         (du is null && au is null) || (datePrevue is { } d && (du is null || d >= du) && (au is null || d <= au));
@@ -42,9 +50,9 @@ public static class InterventionsEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         // Valeurs proposées par les filtres : projets de service visibles et techniciens qui y sont affectés.
-        app.MapGet("/api/interventions/filtres", async (ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/interventions/filtres", async (string? activite, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            var codes = await db.Activites.AsNoTracking().Where(a => a.Prestation).Select(a => a.Code).ToListAsync();
+            var codes = CodesRetenus(await db.Activites.AsNoTracking().Where(a => a.Prestation).Select(a => a.Code).ToListAsync(), activite);
             var liste = await ProjetsServices(db, user, codes).OrderBy(p => p.Code).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle }).ToListAsync();
             var ids = liste.Select(p => p.id).ToList();
             var techniciens = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fin == null && a.Fonction == Fonctions.Technicien)
@@ -56,10 +64,10 @@ public static class InterventionsEndpoints
             });
         }).WithTags("Projets - suivi par activité").RequireAuthorization().Exige(PeutVoir, RefusAcces);
 
-        app.MapGet("/api/interventions", async (bool? terminees, DateOnly? du, DateOnly? au, Guid? technicienId, Guid? projetId, ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/interventions", async (bool? terminees, DateOnly? du, DateOnly? au, Guid? technicienId, Guid? projetId, string? activite, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
             var services = await db.Activites.AsNoTracking().Include(a => a.Etapes).Where(a => a.Prestation).ToDictionaryAsync(a => a.Code);
-            var codes = services.Keys.ToList();
+            var codes = CodesRetenus(services.Keys, activite);
             var projets = ProjetsServices(db, user, codes);
             if (projetId is { } pid) projets = projets.Where(p => p.Id == pid);
             if (technicienId is { } tid)
@@ -83,7 +91,7 @@ public static class InterventionsEndpoints
                 var prochaine = SuiviActivite.Prochaine(etapes, f);
                 return new
                 {
-                    projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = services[p.Activite].Libelle,
+                    projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = services[p.Activite].Libelle, activiteCode = p.Activite,
                     dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
                     emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))),
                     datePrevue = d.DatePrevue, faites = etapes.Count(e => f.Contains(e.Id)), total = etapes.Count, courante = prochaine?.Libelle,

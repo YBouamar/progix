@@ -18,7 +18,8 @@ import { DepensesProjet } from "../projets/[id]/depenses";
 import { useActualisation } from "@/lib/temps-reel";
 import { ChoixVue, useVue } from "@/components/colonnes";
 import { ParChantier } from "./par-chantier";
-import { ZonesAPoser } from "./zones-a-poser";
+import { TitreActivite } from "@/components/badge-activite";
+import { POST_TENSION } from "@/lib/activites";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
@@ -42,7 +43,10 @@ export default function ChantierPage() {
   return <Suspense><Chantier /></Suspense>;
 }
 
-/** Menu Chantier : les dalles à suivre sur le terrain, leur étape en cours et les chefs de chantier de leur projet. */
+/**
+ * Menu Chantier, page Post-tension : les dalles à suivre sur le terrain, leur étape en cours et les chefs de chantier de leur projet.
+ * Les zones des autres activités ont chacune leur page (décidé le 2026-12-14).
+ */
 function Chantier() {
   const params = useSearchParams();
   const { user } = useAuth();
@@ -92,7 +96,7 @@ function Chantier() {
 
   return (
     <div>
-      <ZonesAPoser />
+      <TitreActivite code={POST_TENSION} titre="Chantiers" aide="Les dalles de post-tension à suivre sur le terrain, en 11 étapes." />
       <div className="bande mb-4 flex flex-wrap gap-2">
         {onglets.map((o) => (
           <button key={o.etat} aria-pressed={etat === o.etat} onClick={() => filtre(o.etat, setEtat)}

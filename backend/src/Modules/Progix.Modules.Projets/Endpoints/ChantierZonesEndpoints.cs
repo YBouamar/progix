@@ -18,14 +18,18 @@ public static class ChantierZonesEndpoints
 {
     public record PoseInput(string? Remarque);
 
+    /// <summary>Une page de chantier par activité (décidé le 2026-12-14) : sans activité demandée, toutes les zones à poser.</summary>
+    internal static IQueryable<Projet> FiltreActivite(IQueryable<Projet> projets, string? activite) =>
+        string.IsNullOrWhiteSpace(activite) ? projets : projets.Where(p => p.Activite == activite.Trim());
+
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/chantier/zones").WithTags("Chantier").RequireAuthorization();
 
-        g.MapGet("/", async (ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? activite, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             var tous = user.Peut(Droits.ChantierAffectation) || user.AAccesComplet();
-            var projets = db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Activite != Activites.PostTension);
+            var projets = FiltreActivite(db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Activite != Activites.PostTension), activite);
             if (!tous) { var visibles = PerimetreChantier.Projets(db, user.UserId()); projets = projets.Where(p => visibles.Contains(p.Id)); }
             var liste = await projets.OrderBy(p => p.Code).ToListAsync();
             var codes = liste.Select(p => p.Activite).Distinct().ToList();
@@ -50,7 +54,7 @@ public static class ChantierZonesEndpoints
                     var etat = faites.Contains(pose.Id) ? "posee" : prochaine?.Id == pose.Id ? "a_poser" : "en_attente";
                     zones.Add(new
                     {
-                        projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = a.Libelle, dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
+                        projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = a.Libelle, activiteCode = p.Activite, dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
                         emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), surface = d.Surface,
                         etat, attente = etat == "en_attente" ? prochaine?.Libelle : null,
                         pose = new

@@ -8,6 +8,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, LogOut, Menu as IconeMenu, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth, type User } from "@/lib/auth";
+import type { ActiviteResume } from "@/lib/activites";
 import { accesPage, espaceCourant, espacesPour, itemPour, pagesEspace, raccourcisPour, REGLAGES, titrePour, type Espace, type NavItem } from "@/lib/nav";
 import { useDeroulant } from "@/lib/deroulant";
 import { ProjetCourantProvider, sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
@@ -76,6 +77,12 @@ function Cadre({ children }: { children: React.ReactNode }) {
     ]).then(([a, b, c]) => { if (actuel) setATraiter({ ...a, ...b, ...c }); });
     return () => { actuel = false; };
   }, [pathname, connecte, voitDevis, relecture]);
+  // Activités du paramétrage : une page de chantier (ou de Technique, pour l'inspection) par activité (décidé le 2026-12-14).
+  const [activites, setActivites] = useState<ActiviteResume[]>([]);
+  useEffect(() => {
+    if (!connecte) return;
+    api<{ activites: ActiviteResume[] }>("/parametres/activites").then((r) => setActivites(r.activites)).catch(() => setActivites([]));
+  }, [connecte]);
 
   if (loading || !user) {
     return (
@@ -85,13 +92,13 @@ function Cadre({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const espaces = espacesPour(user);
+  const espaces = espacesPour(user, activites);
   const fiche = estFicheProjet(pathname);
-  const espace = espaceCourant(espaces, pathname);
-  const acces = accesPage(user, pathname);
+  const espace = espaceCourant(espaces, pathname, activites);
+  const acces = accesPage(user, pathname, activites);
   const actif = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
   // Page courante du menu : celle dont l'adresse est la plus longue à précéder l'adresse ouverte (« Synthèse commerciale » ne couvre pas les autres pages commerciales).
-  const courante = itemPour(pathname)?.id;
+  const courante = itemPour(pathname, activites)?.id;
   const estCourante = (m: NavItem) => m.id === courante;
   const reglages = (user.droits?.parametrage ?? 0) >= 1;
   const nbEspace = (e: Espace) => pagesEspace(e).reduce((t, m) => t + (aTraiter[m.id] || 0), 0);
@@ -120,7 +127,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
             <Image src="/marque/icone.png" alt="" width={32} height={32} className="h-8 w-8 md:h-7 md:w-7" />
             <span className="font-display text-[16px] font-bold tracking-wide max-md:hidden">PROGIX</span>
           </Link>
-          <h1 className="min-w-0 truncate text-lg font-bold md:hidden">{titrePour(pathname)}</h1>
+          <h1 className="min-w-0 truncate text-lg font-bold md:hidden">{titrePour(pathname, activites)}</h1>
           <nav aria-label="Espaces" className="flex-1 flex-wrap gap-0.5 max-md:hidden md:flex">
             {espaces.map((e) => {
               const courant = espaceAffiche?.id === e.id;
@@ -208,7 +215,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
           {/* Ordinateur : le fil d'Ariane ; le titre reste pour les lecteurs d'écran, chaque page affichant déjà le sien. */}
           <div className="mb-3 max-md:hidden">
             {fil && <div className="text-[13px] text-secondaire">{fil}</div>}
-            <h1 className="sr-only">{titrePour(pathname)}</h1>
+            <h1 className="sr-only">{titrePour(pathname, activites)}</h1>
           </div>
           {acces && acces.niveau === 0 ? (
             <div role="alert" className="rounded-xl border border-bordure bg-white px-6 py-14 text-center">
@@ -236,7 +243,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
             className={cn("relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] leading-tight",
               actif(m.href) ? "font-bold text-marine" : "font-semibold text-secondaire")}>
             <Icone d={m.icon} taille={22} epais={actif(m.href) ? 2.2 : 1.8} />
-            <span className="max-w-full truncate px-0.5">{m.id === "tdb" ? "Accueil" : m.id === "projets" ? "Projets" : m.label}</span>
+            <span className="max-w-full truncate px-0.5">{m.id === "tdb" ? "Accueil" : m.id === "projets" ? "Projets" : m.id === "chantier" ? "Chantier" : m.label}</span>
             <Pastille nb={aTraiter[m.id] || 0} className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] px-1 text-[10px]" />
           </Link>
         ))}

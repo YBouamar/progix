@@ -1,3 +1,5 @@
+import { POST_TENSION, type ActiviteResume } from "@/lib/activites";
+
 export type NavItem = { id: string; label: string; href: string; icon: string; pret?: boolean };
 
 const ITEMS: Record<string, NavItem> = {
@@ -11,7 +13,7 @@ const ITEMS: Record<string, NavItem> = {
   etude: { id: "etude", label: "Études de devis", href: "/etudes", pret: true, icon: "M3 17l10-10 4 4L7 21H3zM14 6l2-2 4 4-2 2M9 11l4 4" },
   execution: { id: "execution", label: "Plans d'exécution", href: "/execution", pret: true, icon: "M4 4h12l4 4v12H4zM16 4v4h4M8 13h8M8 17h5M8 9h3" },
   interventions: { id: "interventions", label: "Interventions", href: "/interventions", pret: true, icon: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" },
-  chantier: { id: "chantier", label: "Mes chantiers", href: "/chantier", pret: true, icon: "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01" },
+  chantier: { id: "chantier", label: "Chantier post-tension", href: "/chantier", pret: true, icon: "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01" },
   logistique: { id: "logistique", label: "Commandes usine", href: "/logistique", pret: true, icon: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   repIng: { id: "repIng", label: "Charge des ingénieurs", href: "/repartition/ingenieurs", pret: true, icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z" },
   perfDes: { id: "perfDes", label: "Performance des dessinateurs", href: "/performance/dessinateurs", pret: true, icon: "M3 3v18h18M7 15l4-5 3 3 5-7" },
@@ -85,7 +87,8 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
  */
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
   { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
-  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "interventions"] }] },
+  // Les interventions des services se lisent par activité (décidé le 2026-12-14) : inspection sous Technique, travaux sous Chantier.
+  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets"] }] },
   {
     id: "commercial", label: "Commercial", icon: ITEMS.devis.icon,
     groupes: [
@@ -112,25 +115,63 @@ export const REGLAGES = ITEMS.param;
 /** Une entrée apparaît dès que la fonction de la personne a au moins la lecture sur son module. */
 const visible = (u: Droits, id: string) => !MODULES[id] || [MODULES[id], ...(OU[id] ?? [])].some((c) => (u.droits?.[c] ?? 0) >= 1);
 
-/** Espaces de la personne, avec leurs pages visibles ; un espace sans page visible disparaît. */
-export function espacesPour(u: Droits): Espace[] {
+/**
+ * Activités rangées sous Technique (décidé le 2026-12-14) : les études et inspections ne sont pas des travaux de réalisation.
+ * Seule l'inspection l'est aujourd'hui ; le paramétrage des activités n'a pas d'option pour le régler.
+ */
+const ACTIVITES_TECHNIQUE = ["inspection"];
+
+/** Entrée du menu propre à une activité : son module d'habilitation, les autres droits qui l'ouvrent et son espace. */
+type ItemActivite = NavItem & { activite: string; module: string; ou: string[]; espace: "chantier" | "technique" };
+
+/**
+ * Une page par activité de réalisation (décidé le 2026-12-14) : la post-tension garde « /chantier » (suivi des dalles en 11 étapes) ;
+ * une activité de service ouvre ses interventions (`/interventions/{code}`, mêmes droits que la page Interventions), une autre activité
+ * ses zones à poser (`/chantier/{code}`, droit Chantier). Les activités viennent du paramétrage ; une activité désactivée n'a plus d'entrée.
+ */
+export function itemsActivites(activites: ActiviteResume[]): ItemActivite[] {
+  return activites.filter((a) => a.actif && !a.postTension && a.code !== POST_TENSION).map((a) => {
+    const service = !!a.prestation;
+    const technique = ACTIVITES_TECHNIQUE.includes(a.code);
+    return {
+      id: `activite:${a.code}`, label: a.libelle, activite: a.code, pret: true,
+      href: service ? `/interventions/${a.code}` : `/chantier/${a.code}`,
+      icon: technique ? ITEMS.interventions.icon : ITEMS.chantier.icon,
+      module: service ? MODULES.interventions : MODULES.chantier,
+      ou: service ? OU.interventions : [],
+      espace: technique ? "technique" : "chantier",
+    };
+  });
+}
+
+const visibleActivite = (u: Droits, i: ItemActivite) => [i.module, ...i.ou].some((c) => (u.droits?.[c] ?? 0) >= 1);
+
+/** Libellés courts dans le menu de l'espace (le titre complet sert ailleurs : recherche, page d'arrivée, barre du bas). */
+const COURTS: Record<string, string> = { chantier: "Post-tension" };
+
+/** Espaces de la personne, avec leurs pages visibles ; un espace sans page visible disparaît. Les activités ajoutent leurs pages. */
+export function espacesPour(u: Droits, activites: ActiviteResume[] = []): Espace[] {
+  const parActivite = itemsActivites(activites).filter((i) => visibleActivite(u, i));
   return ESPACES.map((e) => ({
     id: e.id, label: e.label, icon: e.icon,
-    groupes: e.groupes.map((g) => ({ titre: g.titre, items: g.ids.filter((i) => visible(u, i)).map((i) => ITEMS[i]) })).filter((g) => g.items.length > 0),
+    groupes: [
+      ...e.groupes.map((g) => ({ titre: g.titre, items: g.ids.filter((i) => visible(u, i)).map((i) => (COURTS[i] ? { ...ITEMS[i], label: COURTS[i] } : ITEMS[i])) })),
+      ...(e.id === "chantier" || e.id === "technique" ? [{ titre: "", items: parActivite.filter((i) => i.espace === e.id) as NavItem[] }] : []),
+    ].filter((g) => g.items.length > 0),
   })).filter((e) => e.groupes.length > 0);
 }
 
 export const pagesEspace = (e: Espace) => e.groupes.flatMap((g) => g.items);
 
 /** La page ouverte appartient à la page du menu dont l'adresse est la plus longue à la précéder. */
-export function itemPour(pathname: string): NavItem | undefined {
-  return Object.values(ITEMS).filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)))
+export function itemPour(pathname: string, activites: ActiviteResume[] = []): NavItem | undefined {
+  return [...Object.values(ITEMS), ...itemsActivites(activites)].filter((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0];
 }
 
 /** Espace de la page ouverte, parmi ceux de la personne. Une fiche de projet appartient à l'espace Projets. */
-export function espaceCourant(espaces: Espace[], pathname: string): Espace | undefined {
-  const item = itemPour(pathname);
+export function espaceCourant(espaces: Espace[], pathname: string, activites: ActiviteResume[] = []): Espace | undefined {
+  const item = itemPour(pathname, activites);
   return espaces.find((e) => pagesEspace(e).some((m) => m.id === item?.id));
 }
 
@@ -164,20 +205,24 @@ export function menuPour(u: Droits): NavItem[] {
  */
 const ACCES_PAR_API = [/^\/commercial\/fiches\/[^/]+$/, /^\/commercial\/reclamations(\/(?!nouvelle$)[^/]+)?$/];
 
-/** Accès de la personne à la page ouverte : son module, son niveau, et si ce module connaît l'écriture. */
-export function accesPage(u: Droits, pathname: string): { module: string; label: string; niveau: number; consultation: boolean } | null {
+/**
+ * Accès de la personne à la page ouverte : son module, son niveau, et si ce module connaît l'écriture.
+ * Une page d'activité (`/chantier/{code}`, `/interventions/{code}`) a les droits de la page qui la précède, même avant la lecture des activités.
+ */
+export function accesPage(u: Droits, pathname: string, activites: ActiviteResume[] = []): { module: string; label: string; niveau: number; consultation: boolean } | null {
   if (ACCES_PAR_API.some((r) => r.test(pathname))) return null;
-  const item = itemPour(pathname);
-  const code = item && item.href !== "/" ? MODULES[item.id] : undefined;
+  const item = itemPour(pathname, activites);
+  const parActivite = item && "module" in item ? (item as ItemActivite) : undefined;
+  const code = parActivite?.module ?? (item && item.href !== "/" ? MODULES[item.id] : undefined);
   if (!item || !code) return null;
-  const niveau = Math.max(u.droits?.[code] ?? 0, ...(OU[item.id] ?? []).map((c) => u.droits?.[c] ?? 0),
+  const niveau = Math.max(u.droits?.[code] ?? 0, ...(parActivite?.ou ?? OU[item.id] ?? []).map((c) => u.droits?.[c] ?? 0),
     ...(AUSSI[item.id] ?? []).map((c) => Math.min(u.droits?.[code] ?? 0, 1) * (u.droits?.[c] ?? 0)));
   return { module: code, label: item.label, niveau, consultation: CONSULTATION.includes(code) };
 }
 
-export function titrePour(pathname: string): string {
+export function titrePour(pathname: string, activites: ActiviteResume[] = []): string {
   if (/^\/projets\/[^/]+$/.test(pathname) && pathname !== "/projets/nouveau") return "Projet";
-  return itemPour(pathname)?.label ?? "Tableau de bord";
+  return itemPour(pathname, activites)?.label ?? "Tableau de bord";
 }
 
 /** Accès aux ventes directes : au moins une des entrées du menu « Ventes directes » qui portent des documents (devis et commandes, livraisons, factures). Sert à l'onglet de la fiche projet. */

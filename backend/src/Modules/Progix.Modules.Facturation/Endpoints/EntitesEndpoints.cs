@@ -10,7 +10,7 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Facturation.Endpoints;
 
 public record EntiteInput(string? RaisonSociale, string? FormeJuridique, decimal? Capital, string? Siege, string? Ville, string? Telephone, string? Email,
-    string? Ice, string? IdentifiantFiscal, string? Rc, string? TribunalRc, string? Patente, string? Cnss, string? Banque, string? Rib);
+    string? Ice, string? IdentifiantFiscal, string? Rc, string? TribunalRc, string? Patente, string? Cnss, string? Banque, string? Rib, string? Theme = null);
 
 public static class EntitesEndpoints
 {
@@ -19,6 +19,21 @@ public static class EntitesEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
+        // Modèles de couleur et couleur de chaque société : lus par tout l'écran (badges, liserés, en-têtes), sans droit particulier.
+        app.MapGet("/api/entites/themes", async (FacturationDbContext db) =>
+        {
+            var themes = await db.Entites.AsNoTracking().OrderBy(e => e.Code).Select(e => new { e.Code, e.Theme }).ToListAsync();
+            return Results.Ok(new
+            {
+                modeles = ThemesEntite.Modeles.Select(DtoTheme),
+                entites = Entites.Labels.Select(l => new
+                {
+                    code = l.Key, libelle = l.Value,
+                    theme = ThemesEntite.Pour(themes.FirstOrDefault(t => t.Code == l.Key)?.Theme, l.Key).Code,
+                }),
+            });
+        }).WithTags("Paramétrage").RequireAuthorization();
+
         var g = app.MapGroup("/api/parametres/entites").WithTags("Paramétrage").RequireAuthorization();
 
         g.MapGet("/", async (FacturationDbContext db, ClaimsPrincipal user) =>
@@ -35,9 +50,14 @@ public static class EntitesEndpoints
             var rib = Net(input.Rib)?.Replace(" ", "");
             if (rib is not null && (rib.Length != 24 || !rib.All(char.IsDigit))) return Conflit("Le RIB compte exactement 24 chiffres.");
             if (input.Capital is < 0) return Conflit("Le capital ne peut pas être négatif.");
+            // Couleur : un des modèles proposés, jamais une couleur libre. Absente, elle reste inchangée.
+            var theme = Net(input.Theme);
+            if (theme is not null && !ThemesEntite.Existe(theme))
+                return Conflit($"Le modèle de couleur « {theme} » n'existe pas. Choisissez parmi : {string.Join(", ", ThemesEntite.Modeles.Select(m => m.Nom))}.");
             e.RaisonSociale = input.RaisonSociale.Trim(); e.FormeJuridique = Net(input.FormeJuridique); e.Capital = input.Capital; e.Siege = Net(input.Siege); e.Ville = Net(input.Ville);
             e.Telephone = Net(input.Telephone); e.Email = Net(input.Email); e.Ice = ice; e.IdentifiantFiscal = Net(input.IdentifiantFiscal); e.Rc = Net(input.Rc);
             e.TribunalRc = Net(input.TribunalRc); e.Patente = Net(input.Patente); e.Cnss = Net(input.Cnss); e.Banque = Net(input.Banque); e.Rib = rib;
+            if (theme is not null) e.Theme = theme;
             e.ModifiePar = user.UserName(); e.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             // La fiche client ou fournisseur qui représente cette entité chez l'autre société suit son identité.
@@ -81,10 +101,12 @@ public static class EntitesEndpoints
     private static string? Net(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
+    private static object DtoTheme(ThemeEntite t) => new { code = t.Code, nom = t.Nom, fonce = t.Fonce, clair = t.Clair };
+
     private static object Dto(ParametresEntite e) => new
     {
         code = e.Code, raisonSociale = e.RaisonSociale, formeJuridique = e.FormeJuridique, capital = e.Capital, siege = e.Siege, ville = e.Ville, telephone = e.Telephone, email = e.Email,
         ice = e.Ice, identifiantFiscal = e.IdentifiantFiscal, rc = e.Rc, tribunalRc = e.TribunalRc, patente = e.Patente, cnss = e.Cnss, banque = e.Banque, rib = e.Rib,
-        logo = e.Logo is not null, modifiePar = e.ModifiePar, modifieLe = e.UpdatedAt,
+        logo = e.Logo is not null, theme = ThemesEntite.Pour(e.Theme, e.Code).Code, modifiePar = e.ModifiePar, modifieLe = e.UpdatedAt,
     };
 }

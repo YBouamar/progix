@@ -18,6 +18,7 @@ import { useActualisation } from "@/lib/temps-reel";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 type Execution = {
@@ -80,6 +81,7 @@ export default function ExecutionPage() {
 }
 
 function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir: (id: string) => void; onDessinateurs: (p: Personne[]) => void }) {
+  const { lisere } = useThemesEntite();
   const router = useRouter();
   const { user } = useAuth();
   const [etat, setEtat] = useState("");
@@ -166,7 +168,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
             ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
             onVoirTout={(cle) => filtre(cle === "attente_bct" || cle === "valide_bct" ? "termine" : cle, setEtat)}
             carte={(e) => (
-              <Carte key={e.dalleId} onClick={() => onOuvrir(e.dalleId)} alerte={e.enRetard}>
+              <Carte key={e.dalleId} onClick={() => onOuvrir(e.dalleId)} alerte={e.enRetard} style={lisere(e.projetCode)}>
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
                   {e.dossier && <span className="shrink-0 text-[12px] font-semibold text-secondaire">{e.dossier.typeLabel} {e.dossier.lettre}</span>}
@@ -202,7 +204,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`)}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`)} style={lisere(e.projetCode)}
                 onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
@@ -264,6 +266,7 @@ const jourLong = (jour: string) => {
 
 /** Suivi par jour : les dossiers ouverts chaque jour et les dalles planifiées ce jour-là, semaine par semaine. */
 function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) => void }) {
+  const { lisere } = useThemesEntite();
   const router = useRouter();
   const [au, setAu] = useState(() => iso(new Date()));
   const [data, setData] = useState<Jours | null>(null);
@@ -327,7 +330,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
               </thead>
               <tbody>
                 {j.lignes.map((l) => (
-                  <tr key={l.dossierId ?? l.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`)}
+                  <tr key={l.dossierId ?? l.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`)} style={lisere(l.reference)}
                     onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`); }}
                     className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                     <td className="whitespace-nowrap px-4 py-2.5 font-display font-bold text-marine">{l.reference}</td>

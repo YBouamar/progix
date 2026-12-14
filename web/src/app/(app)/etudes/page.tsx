@@ -13,6 +13,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { TON_ETUDE as TON, type Etude, type Personne } from "./etude-dalle";
 import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Liste = {
   items: Etude[]; total: number; page: number; pageSize: number;
@@ -33,6 +34,7 @@ function RolesProjet({ e }: { e: Etude }) {
 
 /** Menu Étude : une étude par dalle de projet, ses ingénieurs, ses pièces et son état. */
 export default function EtudesPage() {
+  const { lisere } = useThemesEntite();
   const router = useRouter();
   const { user } = useAuth();
   const [etat, setEtat] = useState("");
@@ -116,7 +118,7 @@ export default function EtudesPage() {
             ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
             onVoirTout={(cle) => filtre(cle, setEtat)}
             carte={(e) => (
-              <Carte key={e.dalleId} onClick={() => router.push(dossier(e))}>
+              <Carte key={e.dalleId} onClick={() => router.push(dossier(e))} style={lisere(e.reference)}>
                 <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
                 <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
                 <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null, e.ville].filter(Boolean).join(" · ")}</span>
@@ -143,7 +145,7 @@ export default function EtudesPage() {
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(dossier(e))}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(dossier(e))} style={lisere(e.reference)}
                 onKeyDown={(ev) => { if (ev.key === "Enter") router.push(dossier(e)); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>

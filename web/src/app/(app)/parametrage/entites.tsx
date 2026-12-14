@@ -5,11 +5,13 @@ import { api, ApiError } from "@/lib/api";
 import { cn, formatDateHeure, lireNombre } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { BadgeEntite } from "@/components/badge-entite";
+import { styleLisere, useThemesEntite, type ModeleTheme } from "@/lib/themes-entite";
 
 type Entite = {
   code: string; raisonSociale: string; formeJuridique: string | null; capital: number | null; siege: string | null; ville: string | null; telephone: string | null; email: string | null;
   ice: string | null; identifiantFiscal: string | null; rc: string | null; tribunalRc: string | null; patente: string | null; cnss: string | null; banque: string | null; rib: string | null;
-  logo: boolean; modifiePar: string | null; modifieLe: string | null;
+  logo: boolean; theme: string; modifiePar: string | null; modifieLe: string | null;
 };
 type Vue = { modifiable: boolean; entites: Entite[] };
 
@@ -23,7 +25,7 @@ export function EntitesParam() {
   if (!e) return null;
   return (
     <div className="rounded-xl border border-bordure bg-white p-6">
-      <h2 className="text-[15px] font-bold">Entités : identité légale et logo</h2>
+      <h2 className="text-[15px] font-bold">Entités : identité légale, logo et couleur</h2>
       <p className="mt-1 text-[13px] text-secondaire">Ces informations figurent sur les factures et les avoirs de chaque entité. Les valeurs de départ sont des données de test, à remplacer.</p>
       <div className="mt-4 flex gap-2">
         {vue.entites.map((x) => (
@@ -40,8 +42,9 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
   const [f, setF] = useState({
     raisonSociale: e.raisonSociale, formeJuridique: e.formeJuridique ?? "", capital: e.capital === null ? "" : String(e.capital).replace(".", ","), siege: e.siege ?? "", ville: e.ville ?? "",
     telephone: e.telephone ?? "", email: e.email ?? "", ice: e.ice ?? "", identifiantFiscal: e.identifiantFiscal ?? "", rc: e.rc ?? "", tribunalRc: e.tribunalRc ?? "",
-    patente: e.patente ?? "", cnss: e.cnss ?? "", banque: e.banque ?? "", rib: e.rib ?? "",
+    patente: e.patente ?? "", cnss: e.cnss ?? "", banque: e.banque ?? "", rib: e.rib ?? "", theme: e.theme,
   });
+  const { modeles, couleurs, rafraichir } = useThemesEntite();
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [version, setVersion] = useState(0);
   const fichier = useRef<HTMLInputElement>(null);
@@ -51,6 +54,8 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
     try {
       onChange(await api<Entite>(`/parametres/entites/${e.code}`, { method: "PUT", body: JSON.stringify({ ...f, capital: f.capital.trim() ? lireNombre(f.capital) : null }) }));
       setMessage({ ok: true, texte: "Entité enregistrée." });
+      // Badges, liserés et en-têtes reprennent aussitôt la nouvelle couleur.
+      await rafraichir();
     } catch (x) { echec(x, "Enregistrement impossible."); }
   };
   const deposer = async (file: File) => {
@@ -90,6 +95,8 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
           )}
         </div>
       </div>
+      <ChoixCouleur code={e.code} libelle={couleurs(e.code).libelle} modeles={modeles} valeur={f.theme} modifiable={modifiable}
+        onChange={(theme) => { setF({ ...f, theme }); setMessage(null); }} />
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {champ("raisonSociale", "Raison sociale", { required: true })}
         {champ("formeJuridique", "Forme juridique", { placeholder: "SARL ou SARL AU" })}
@@ -115,5 +122,47 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
         </div>
       ) : <p className="mt-4 text-[13px] text-secondaire">Consultation seule.</p>}
     </div>
+  );
+}
+
+/**
+ * Couleur de la société (décidé le 2026-12-14) : un des modèles proposés, jamais une couleur libre.
+ * Vrais boutons radio : flèches pour passer d'un modèle à l'autre, espace pour choisir.
+ */
+function ChoixCouleur({ code, libelle, modeles, valeur, modifiable, onChange }: {
+  code: string; libelle: string; modeles: ModeleTheme[]; valeur: string; modifiable: boolean; onChange: (theme: string) => void;
+}) {
+  const choisi = modeles.find((m) => m.code === valeur);
+  if (modeles.length === 0) return null;
+  const apercu = choisi ? { fonce: choisi.fonce, clair: choisi.clair, nom: choisi.nom, libelle } : undefined;
+  return (
+    <fieldset className="mt-4 rounded-lg border border-bordure p-4">
+      <legend className="px-1 text-[13px] font-semibold">Couleur de la société</legend>
+      <p className="text-[13px] text-secondaire">Elle distingue les projets de la société dans toute l&apos;application : badge, liseré des listes, en-tête de la fiche projet.</p>
+      <div role="radiogroup" aria-label={`Couleur de ${libelle}`} className="mt-3 flex flex-wrap gap-2">
+        {modeles.map((m) => (
+          <label key={m.code} className={cn("relative flex w-[84px] flex-col items-center gap-1.5 rounded-lg border-2 px-2 py-2.5 text-center text-[12px] font-semibold",
+            modifiable ? "cursor-pointer hover:bg-fond" : "cursor-not-allowed opacity-70",
+            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-marine",
+            m.code === valeur ? "border-marine bg-fond" : "border-transparent")}>
+            <input type="radio" name={`theme-${code}`} value={m.code} checked={m.code === valeur} disabled={!modifiable}
+              onChange={() => onChange(m.code)} className="sr-only" />
+            <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full border-[3px]" style={{ borderColor: m.fonce, backgroundColor: m.clair }}>
+              <span className="h-4 w-4 rounded-full" style={{ backgroundColor: m.fonce }} />
+            </span>
+            <span style={{ color: m.code === valeur ? m.fonce : undefined }}>{m.nom}</span>
+            {m.code === valeur && <span aria-hidden className="absolute right-1 top-1 text-[11px] text-marine">✓</span>}
+          </label>
+        ))}
+      </div>
+      {apercu && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-secondaire">
+          Aperçu :
+          <BadgeEntite entite={code} long apercu={apercu} />
+          <span className="rounded-lg border border-bordure bg-white py-1.5 pl-3.5 pr-3 font-display text-[13px] font-bold text-marine" style={styleLisere(apercu)}>{code}-2026-00001</span>
+          <span className="rounded-lg px-3 py-1.5 text-[13px] font-semibold" style={{ backgroundColor: apercu.clair, color: apercu.fonce }}>En-tête de projet</span>
+        </div>
+      )}
+    </fieldset>
   );
 }

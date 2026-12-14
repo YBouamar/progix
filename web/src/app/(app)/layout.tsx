@@ -18,6 +18,7 @@ import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
 import { TempsReel, useActualisation } from "@/lib/temps-reel";
 import { EtiquettesTableaux } from "@/lib/tableaux-cartes";
+import { ThemesEntiteProvider } from "@/lib/themes-entite";
 
 /** Une fiche de projet : son sommaire remplace les pages de l'espace dans la barre blanche. */
 const estFicheProjet = (pathname: string) => /^\/projets\/[^/]+$/.test(pathname) && pathname !== "/projets/nouveau";
@@ -46,7 +47,7 @@ function Pastille({ nb, className }: { nb: number; className?: string }) {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <ProjetCourantProvider><Cadre>{children}</Cadre></ProjetCourantProvider>;
+  return <ThemesEntiteProvider><ProjetCourantProvider><Cadre>{children}</Cadre></ProjetCourantProvider></ThemesEntiteProvider>;
 }
 
 function Cadre({ children }: { children: React.ReactNode }) {

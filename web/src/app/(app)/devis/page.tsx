@@ -14,6 +14,8 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { TON_ETAT, type DevisListe } from "./types";
 import { SupprimerDevis } from "./suppression";
 import { useActualisation } from "@/lib/temps-reel";
+import { useThemesEntite } from "@/lib/themes-entite";
+import { BadgeEntite } from "@/components/badge-entite";
 
 const PAGE = 20;
 /** Valeur du filtre Ingénieur pour les devis sans ingénieur. */
@@ -29,6 +31,7 @@ type Choix = { commerciaux: { id: string; nom: string }[]; projets: { id: string
 const PRINCIPAUX = [A_CREER, "brouillon", "envoye", "valide"];
 
 export default function DevisPage() {
+  const { lisere } = useThemesEntite();
   const router = useRouter();
   const [etat, setEtat] = useState("");
   const [saisie, setSaisie] = useState("");
@@ -194,10 +197,10 @@ export default function DevisPage() {
           </thead>
           <tbody>
             {montreACreer && aCreer.items.map((a) => (
-              <tr key={a.projetId} className="border-b border-bordure bg-orange-fond/40 last:border-0">
+              <tr key={a.projetId} style={lisere(a.entite)} className="border-b border-bordure bg-orange-fond/40 last:border-0">
                 <td className="whitespace-nowrap px-5 py-3">
                   <div className="font-display font-bold text-orange-texte">Devis à créer</div>
-                  <div className="text-[12px] text-attenue">{a.entite} · {a.dalles} dalle{a.dalles > 1 ? "s" : ""}{a.surface > 0 ? ` · ${formatSurface(a.surface)}` : ""}</div>
+                  <div className="mt-0.5 text-[12px] text-attenue"><BadgeEntite entite={a.entite} className="mr-1 align-middle" />{a.dalles} dalle{a.dalles > 1 ? "s" : ""}{a.surface > 0 ? ` · ${formatSurface(a.surface)}` : ""}</div>
                 </td>
                 <td className="px-5 py-3">
                   <Link href={`/projets/${a.projetId}`} className="font-semibold hover:text-marine hover:underline">{a.projetCode} · {a.projet}</Link>
@@ -216,10 +219,10 @@ export default function DevisPage() {
               </tr>
             ))}
             {devis.map((d) => (
-              <tr key={d.id} onClick={() => router.push(`/devis/${d.id}`)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
+              <tr key={d.id} onClick={() => router.push(`/devis/${d.id}`)} style={lisere(d.entite)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-5 py-3">
                   <div className={cn("font-display font-bold text-marine", d.etat === "remplace" && "line-through")}>{d.numero}</div>
-                  <div className="text-[12px] text-attenue">{d.entite} · Version {d.version}</div>
+                  <div className="mt-0.5 text-[12px] text-attenue"><BadgeEntite entite={d.entite} className="mr-1 align-middle" />Version {d.version}</div>
                   {d.variante && <div className="text-[12px] font-semibold text-secondaire">{d.variante}</div>}
                 </td>
                 <td className="px-5 py-3">

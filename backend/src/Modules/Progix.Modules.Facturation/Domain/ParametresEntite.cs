@@ -26,6 +26,9 @@ public class ParametresEntite : Entity
     public byte[]? Logo { get; set; }
     public string? LogoType { get; set; }
 
+    /// <summary>Modèle de couleur de la société (code de <see cref="ThemesEntite"/>), choisi dans sa fiche.</summary>
+    public string Theme { get; set; } = "ocean";
+
     public string? ModifiePar { get; set; }
 
     /// <summary>Valeurs de test, à remplacer dans le paramétrage.</summary>
@@ -35,13 +38,13 @@ public class ParametresEntite : Entity
         {
             Code = Entites.Apt, RaisonSociale = "AFRICA PT", FormeJuridique = "SARL", Capital = 1_000_000m, Siege = "123, boulevard de test, quartier Maârif", Ville = "Casablanca",
             Telephone = "05 22 00 00 01", Email = "contact@africapt.test", Ice = "000000000000001", IdentifiantFiscal = "10000001", Rc = "100001", TribunalRc = "Casablanca",
-            Patente = "30000001", Cnss = "1000001", Banque = "Banque de test", Rib = "000000000000000000000001",
+            Patente = "30000001", Cnss = "1000001", Banque = "Banque de test", Rib = "000000000000000000000001", Theme = ThemesEntite.DefautPour(Entites.Apt),
         },
         new()
         {
             Code = Entites.Bbr, RaisonSociale = "BECOMAR", FormeJuridique = "SARL", Capital = 500_000m, Siege = "45, zone industrielle de test", Ville = "Casablanca",
             Telephone = "05 22 00 00 02", Email = "contact@becomar.test", Ice = "000000000000002", IdentifiantFiscal = "10000002", Rc = "100002", TribunalRc = "Casablanca",
-            Patente = "30000002", Cnss = "1000002", Banque = "Banque de test", Rib = "000000000000000000000002",
+            Patente = "30000002", Cnss = "1000002", Banque = "Banque de test", Rib = "000000000000000000000002", Theme = ThemesEntite.DefautPour(Entites.Bbr),
         },
     ];
 }

@@ -14,6 +14,8 @@ import { useActualisation } from "@/lib/temps-reel";
 import { ChoixVue, Colonnes, useVue } from "@/components/colonnes";
 import { peut, useAuth } from "@/lib/auth";
 import { TYPES_MOUVEMENT } from "@/lib/negoce";
+import { useThemesEntite } from "@/lib/themes-entite";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Commande = {
   commandeId: string | null; numero: number; modifiee: boolean;
@@ -49,6 +51,7 @@ export default function LogistiquePage() {
 }
 
 function CommandesUsine() {
+  const { lisere } = useThemesEntite();
   const router = useRouter();
   const [etat, setEtat] = useState("");
   const [data, setData] = useState<Commandes | null>(null);
@@ -122,7 +125,7 @@ function CommandesUsine() {
           })}
           onVoirTout={(cle) => setEtat(cle)}
           carte={(c) => (
-            <div key={c.commandeId ?? c.dalleId} className={cn("flex flex-col gap-1 rounded-[10px] border bg-white px-3 py-2.5", c.etat === "attente" ? "border-rouge-vif/40" : "border-bordure")}>
+            <div key={c.commandeId ?? c.dalleId} style={lisere(c.entite)} className={cn("flex flex-col gap-1 rounded-[10px] border bg-white px-3 py-2.5", c.etat === "attente" ? "border-rouge-vif/40" : "border-bordure")}>
               <button type="button" onClick={() => ouvrir(c)} className="flex cursor-pointer flex-col gap-1 text-left">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-display text-[15px] font-bold text-marine">{c.reference}</span>
@@ -130,7 +133,7 @@ function CommandesUsine() {
                 </span>
                 <span className="text-[13px] font-semibold leading-snug">{c.projet}</span>
                 <span className="text-[12px] text-secondaire">{c.etat !== "a_commander" && `n° ${c.numero} · `}{c.contenu}</span>
-                {c.demandee && <span className="text-[12px] text-secondaire">Demandée le {formatDate(c.demandee)} · {c.entite}</span>}
+                <span className="flex flex-wrap items-center gap-2 text-[12px] text-secondaire"><BadgeEntite entite={c.entite} />{c.demandee && <>Demandée le {formatDate(c.demandee)}</>}</span>
                 {c.etat === "attente" && <span className="text-[12px] font-semibold text-rouge-texte">{c.validations}</span>}
               </button>
               {c.etat === "a_commander" && <Button size="sm" className="mt-1" onClick={() => setSuivi(c)}>{c.contenu === "Commande à créer" ? "Créer la commande" : "Continuer la saisie"}</Button>}
@@ -159,14 +162,14 @@ function CommandesUsine() {
             )}
             {commandesFiltrees.map((c) => (
               <tr key={c.commandeId ?? c.dalleId} tabIndex={0} role="link" aria-label={c.etat === "a_commander" ? `Créer la commande ${c.reference}` : `Détail de la commande ${c.reference}`}
-                onClick={() => ouvrir(c)}
+                onClick={() => ouvrir(c)} style={lisere(c.entite)}
                 onKeyDown={(e) => { if (e.key === "Enter") ouvrir(c); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond focus:outline-none focus:bg-fond">
                 <td className="whitespace-nowrap px-5 py-3" onClick={(e) => e.stopPropagation()}>
                   <Link href={`/projets/${c.projetId}`} className="font-display font-bold text-marine hover:underline">{c.reference}</Link>
                 </td>
                 <td className="px-5 py-3">{c.projet}</td>
-                <td className="px-5 py-3 font-display">{c.entite}</td>
+                <td className="whitespace-nowrap px-5 py-3"><BadgeEntite entite={c.entite} /></td>
                 <td className="whitespace-nowrap px-5 py-3 font-display text-secondaire">{c.demandee ? formatDate(c.demandee) : ""}</td>
                 <td className="px-5 py-3 text-secondaire">{c.etat !== "a_commander" && <span className="mr-1.5 font-display font-bold text-texte">n° {c.numero}</span>}{c.contenu}{c.modifiee && <span className="ml-2 rounded-full bg-orange-fond px-2 py-0.5 text-[12px] text-orange-texte">Modifiée</span>}</td>
                 <td className={cn("px-5 py-3 text-[13px]", c.etat === "attente" ? "font-semibold text-rouge-texte" : "text-secondaire")}>{c.validations}</td>

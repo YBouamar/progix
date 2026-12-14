@@ -14,6 +14,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
 import { type DepuisAffaire, EditionDocument } from "./edition";
 import { DetailDevis, DetailCommandeVente } from "./detail";
+import { BadgeEntite } from "@/components/badge-entite";
 
 export type Resume = { id: string; numero: string; entite: string; client: string; projetCode: string | null; date: string; etat: string; etatLabel: string; totalHt: number; totalTtc: number; parentNumero: string | null };
 
@@ -110,7 +111,7 @@ function Devis() {
             <tbody>
               {liste?.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(l.id)}>
-                  <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} · {l.entite}{l.parentNumero ? ` · depuis ${l.parentNumero}` : ""}</div></td>
+                  <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} <BadgeEntite entite={l.entite} className="ml-1 align-middle" />{l.parentNumero ? ` · depuis ${l.parentNumero}` : ""}</div></td>
                   <td className={TD}>{l.client}{l.projetCode && <div className="text-[12px] text-attenue">Projet {l.projetCode}</div>}</td>
                   <td className={TD}><Badge ton={tonEtatVente(l.etat)}>{l.etatLabel}</Badge></td>
                   <td className={`${TD} text-right font-display`}>{formatDH(l.totalHt)}</td>

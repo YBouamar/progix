@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { BadgeActivite } from "@/components/badge-activite";
 import { useActivites } from "@/lib/activites";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Intervention = {
   projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; activiteCode: string; dalleId: string; reference: string; emplacement: string;
@@ -29,6 +30,7 @@ const aujourdhui = () => new Date().toLocaleDateString("fr-CA");
  * les activités de service, avec leur badge.
  */
 export function ListeInterventions({ activite }: { activite?: string }) {
+  const { lisere } = useThemesEntite();
   const { user } = useAuth();
   const activites = useActivites();
   const ficheOuverte = peut(user, "projets");
@@ -121,8 +123,8 @@ export function ListeInterventions({ activite }: { activite?: string }) {
               <li key={z.dalleId}>
                 {/* Sans le droit Projets (responsable des chantiers), la ligne se lit sans ouvrir la fiche du projet. */}
                 {ficheOuverte
-                  ? <Link href={`/projets/${z.projetId}#execution`} className={cn(classe, "hover:bg-fond")}>{contenu}</Link>
-                  : <div className={classe}>{contenu}</div>}
+                  ? <Link href={`/projets/${z.projetId}#execution`} style={lisere(z.reference)} className={cn(classe, "hover:bg-fond")}>{contenu}</Link>
+                  : <div style={lisere(z.reference)} className={classe}>{contenu}</div>}
               </li>
             );
           })}

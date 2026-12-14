@@ -157,6 +157,7 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.RaisonSociale).HasMaxLength(200);
             b.Property(x => x.Capital).HasPrecision(16, 2);
             b.Property(x => x.Siege).HasMaxLength(300);
+            b.Property(x => x.Theme).HasMaxLength(20);
             foreach (var p in new[] { nameof(ParametresEntite.FormeJuridique), nameof(ParametresEntite.Ville), nameof(ParametresEntite.Telephone), nameof(ParametresEntite.Email),
                 nameof(ParametresEntite.Ice), nameof(ParametresEntite.IdentifiantFiscal), nameof(ParametresEntite.Rc), nameof(ParametresEntite.TribunalRc), nameof(ParametresEntite.Patente),
                 nameof(ParametresEntite.Cnss), nameof(ParametresEntite.Banque), nameof(ParametresEntite.Rib), nameof(ParametresEntite.LogoType), nameof(ParametresEntite.ModifiePar) })

@@ -17,6 +17,8 @@ import { TON_STATUT, type ProjetDetail, type ProjetListe, type Referentiel } fro
 import { useActualisation } from "@/lib/temps-reel";
 import { useActivites } from "@/lib/activites";
 import { BadgeActivite } from "@/components/badge-activite";
+import { BadgeEntite } from "@/components/badge-entite";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -37,6 +39,7 @@ function Projets() {
   const [entite, setEntite] = useState("");
   const [activite, setActivite] = useState("");
   const activites = useActivites();
+  const { lisere } = useThemesEntite();
   const [annee, setAnnee] = useState(String(ANNEE));
   const [supprimes, setSupprimes] = useState(false);
   const [saisie, setSaisie] = useState("");
@@ -173,9 +176,9 @@ function Projets() {
       {/* Téléphone : une carte par projet. */}
       <ul className="space-y-2 md:hidden">
         {data?.items.map((p) => (
-          <li key={p.id} className={cn("relative rounded-xl border border-bordure bg-white", p.supprime && "bg-fond")}>
+          <li key={p.id} className={cn("relative rounded-xl border border-bordure bg-white", p.supprime && "bg-fond")} style={lisere(p.entite)}>
             <Link href={`/projets/${p.id}`} className="block px-4 py-3">
-              <span className="mb-1.5 block"><BadgeActivite code={p.activite} activites={activites} /></span>
+              <span className="mb-1.5 flex flex-wrap items-center gap-1.5"><BadgeActivite code={p.activite} activites={activites} /><BadgeEntite entite={p.entite} /></span>
               <span className="flex items-center gap-2 pr-8">
                 <span className={cn("flex-1 font-display text-[13px] font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</span>
                 <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
@@ -192,7 +195,7 @@ function Projets() {
                 )}
                 <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
               </span>
-              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieurs non assignés"].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.typeLabel, p.ingenieurs || "Ingénieurs non assignés"].filter(Boolean).join(" · ")}</span>
             </Link>
             {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
@@ -219,7 +222,7 @@ function Projets() {
           </thead>
           <tbody>
             {data?.items.map((p) => (
-              <tr key={p.id} onClick={() => router.push(`/projets/${p.id}`)}
+              <tr key={p.id} onClick={() => router.push(`/projets/${p.id}`)} style={lisere(p.entite)}
                 className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", p.supprime && "bg-fond text-secondaire")}>
                 <td className="whitespace-nowrap px-3 py-3"><BadgeActivite code={p.activite} activites={activites} /></td>
                 <td className={cn("whitespace-nowrap px-3 py-3 font-display font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</td>
@@ -229,7 +232,7 @@ function Projets() {
                 </td>
                 <td className="px-3 py-3 text-secondaire">{p.ville}</td>
                 <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
-                <td className="px-3 py-3 font-display">{p.entite}</td>
+                <td className="whitespace-nowrap px-3 py-3"><BadgeEntite entite={p.entite} /></td>
                 <td className="px-3 py-3 text-secondaire">{p.typeLabel}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
                 <td className="whitespace-nowrap px-3 py-3">

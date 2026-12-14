@@ -537,6 +537,41 @@ public static class Entites
     };
 }
 
+/// <summary>Modèle de couleur proposé pour l'identité d'une société (décidé le 2026-12-14) : couleur foncée (texte, contour, liseré) et couleur claire (fond).</summary>
+public sealed record ThemeEntite(string Code, string Nom, string Fonce, string Clair);
+
+/// <summary>
+/// Liste fermée des modèles de couleur d'une société, choisie dans sa fiche (Paramétrage › Sociétés). Seule source :
+/// l'écran la lit par <c>GET /api/entites/themes</c>, les PDF la liront ici.
+/// </summary>
+public static class ThemesEntite
+{
+    public static readonly IReadOnlyList<ThemeEntite> Modeles =
+    [
+        new("ocean", "Océan", "#0b4f7c", "#e3f0f8"),
+        new("emeraude", "Émeraude", "#0f6b4a", "#e2f3ec"),
+        new("bordeaux", "Bordeaux", "#7d1d3a", "#f7e4ea"),
+        new("graphite", "Graphite", "#2f3542", "#e9ebef"),
+        new("cuivre", "Cuivre", "#9a4a12", "#fbeadd"),
+        new("indigo", "Indigo", "#3b3a99", "#e9e8f8"),
+    ];
+
+    /// <summary>Modèle de départ d'une société : Océan pour Africa PT / MK4, Bordeaux pour BECOMAR.</summary>
+    public static string DefautPour(string entite) => entite == Entites.Bbr ? "bordeaux" : "ocean";
+
+    public static bool Existe(string? code) => code is not null && Modeles.Any(m => m.Code == code);
+
+    /// <summary>Le modèle d'un code ; un code inconnu (ou absent) retombe sur le modèle de départ de la société.</summary>
+    public static ThemeEntite Pour(string? code, string entite) =>
+        Modeles.FirstOrDefault(m => m.Code == code) ?? Modeles.First(m => m.Code == DefautPour(entite));
+}
+
+/// <summary>Couleur de chaque société, tenue dans sa fiche (module Facturation), pour les autres modules (PDF, courriels).</summary>
+public interface IThemesEntites
+{
+    Task<ThemeEntite> ThemeAsync(string entite, CancellationToken ct = default);
+}
+
 public static class ClaimsExtensions
 {
     public static Guid UserId(this ClaimsPrincipal u) => Guid.Parse(u.FindFirstValue(ClaimTypes.NameIdentifier)!);

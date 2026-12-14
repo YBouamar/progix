@@ -13,6 +13,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SaisiePaiement } from "../projets/[id]/paiements";
 import { useActualisation } from "@/lib/temps-reel";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Kpi = { encaisse: number; depenses: number; solde: number };
 type Mouvement = { id: string; date: string; type: string; libelle: string; objet: string; entite: string; mode: string; modeLabel: string; montant: number; factureId: string | null; saisiPar: string; recu: string | null };
@@ -143,7 +144,7 @@ export default function TresoreriePage() {
                 <td className="whitespace-nowrap px-5 py-3 font-display">{formatDate(m.date)}</td>
                 <td className="px-5 py-3"><Badge ton={TYPES[m.type]?.[1] ?? "neutre"}>{TYPES[m.type]?.[0] ?? m.type}</Badge></td>
                 <td className="px-5 py-3"><div className="font-semibold">{m.libelle}</div><div className="text-[12px] text-attenue">{m.recu ? `${m.recu} · signé par` : "Saisi par"} {m.saisiPar}</div></td>
-                <td className="whitespace-nowrap px-5 py-3 text-[13px] text-secondaire"><div className="font-display">{m.objet}</div><div className="text-[12px] text-attenue">{m.entite}</div></td>
+                <td className="whitespace-nowrap px-5 py-3 text-[13px] text-secondaire"><div className="font-display">{m.objet}</div><div className="mt-0.5"><BadgeEntite entite={m.entite} className="" /></div></td>
                 <td className="px-5 py-3 text-[13px]">{m.modeLabel}</td>
                 <td className={cn("whitespace-nowrap px-5 py-3 text-right font-display font-bold", m.montant > 0 && "text-vert-texte")}>{signe(m.montant)}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right text-[12px]">

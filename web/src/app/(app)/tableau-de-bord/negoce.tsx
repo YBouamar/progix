@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ENTITES } from "@/lib/negoce";
 import { api } from "@/lib/api";
 import { cn, formatDH, formatNombre } from "@/lib/utils";
 import { Field, Select } from "@/components/ui/input";
 import { periodes, type NegoceTdb } from "./donnees";
+import { BadgeEntite } from "@/components/badge-entite";
 
 /** Carte d'indicateur : libellé, valeur, évolution éventuelle et règle de calcul. */
 export function Carte({ label, valeur, evolution, aide, ton, href }: { label: string; valeur: string; evolution?: { avant: number; v: number; hausseBonne: boolean } | null; aide?: string; ton?: "rouge" | "orange"; href?: string }) {
@@ -129,7 +129,7 @@ export function KpiNegoce({ debut, fin, entite, titre = "Ventes directes, achats
                 {s.aSurveiller.map((x) => (
                   <tr key={`${x.id}-${x.entite}`} className="border-b border-bordure last:border-0">
                     <td className="px-5 py-2.5 font-semibold">{x.designation}</td>
-                    <td className="px-5 py-2.5 text-secondaire">{ENTITES[x.entite] ?? x.entite}</td>
+                    <td className="px-5 py-2.5"><BadgeEntite entite={x.entite} long /></td>
                     <td className={cn("px-5 py-2.5 text-right font-display font-bold", x.stock <= 0 && "text-rouge-texte")}>{formatNombre(x.stock)} {x.unite}</td>
                     <td className="px-5 py-2.5 text-right font-display">{formatNombre(x.seuil)}</td>
                   </tr>

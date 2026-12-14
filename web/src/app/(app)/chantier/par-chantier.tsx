@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Dalle = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null; bloque: boolean;
@@ -23,6 +24,7 @@ type Chantier = { projetId: string; code: string; libelle: string; ville: string
  * avec une barre par dalle et les prochaines étapes. Une dalle s'ouvre sur son suivi.
  */
 export function ParChantier({ q, chef, rev, onSuivi }: { q: string; chef: string; rev: number; onSuivi: (s: { projetId: string; dalleId: string }) => void }) {
+  const { lisere } = useThemesEntite();
   const [dalles, setDalles] = useState<Dalle[] | null>(null);
   const [erreur, setErreur] = useState("");
 
@@ -63,7 +65,7 @@ export function ParChantier({ q, chef, rev, onSuivi }: { q: string; chef: string
             {enAttente.slice(0, 8).map((d) => (
               <li key={d.dalleId}>
                 <button type="button" onClick={() => onSuivi({ projetId: d.projetId, dalleId: d.dalleId })}
-                  className="flex w-full cursor-pointer flex-col rounded-lg bg-white px-3 py-2 text-left text-[13px] hover:ring-1 hover:ring-orange-texte/40">
+                  style={lisere(d.projetCode)} className="flex w-full cursor-pointer flex-col rounded-lg bg-white px-3 py-2 text-left text-[13px] hover:ring-1 hover:ring-orange-texte/40">
                   <span><span className="font-display font-bold text-marine">{d.reference}</span> · {d.projetLibelle}</span>
                   <span className="text-secondaire">{d.bloque ? "Projet bloqué" : `${d.etapeLabel} : ${d.attente}`}</span>
                 </button>
@@ -79,7 +81,7 @@ export function ParChantier({ q, chef, rev, onSuivi }: { q: string; chef: string
           const coulees = c.dalles.filter((d) => d.etapesFaites >= COULAGE).length;
           const suivantes = c.dalles.filter((d) => d.etapesFaites > 0 && d.etapesFaites < TOTAL).sort((a, b) => b.etapesFaites - a.etapesFaites).slice(0, 3);
           return (
-            <section key={c.projetId} className="flex flex-col gap-3 rounded-xl border border-bordure bg-white p-4">
+            <section key={c.projetId} className="flex flex-col gap-3 rounded-xl border border-bordure bg-white p-4" style={lisere(c.code)}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Link href={`/projets/${c.projetId}#execution`} className="font-display text-[17px] font-bold leading-snug hover:text-marine">{c.libelle}</Link>

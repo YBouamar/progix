@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { useActualisation } from "@/lib/temps-reel";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Ligne = { libelle: string; surface: number | null; prixM2: number | null; montantHT: number };
 type Facture = {
@@ -124,7 +125,7 @@ export default function FacturationPage() {
             <tbody>
               {avoirs?.map((a) => (
                 <tr key={a.id} onClick={() => ouvrir(a.factureId)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                  <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{a.numero}</div><div className="text-[12px] text-attenue">{a.entite}</div></td>
+                  <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{a.numero}</div><div className="mt-0.5"><BadgeEntite entite={a.entite} className="" /></div></td>
                   <td className="whitespace-nowrap px-5 py-3 font-display">{formatDate(a.dateAvoir)}</td>
                   <td className="whitespace-nowrap px-5 py-3"><div className="font-display">{a.factureNumero}</div><div className="text-[12px] text-secondaire">{a.total ? "Avoir total" : "Avoir partiel"}{a.annule ? " · annulé" : ""}</div></td>
                   <td className="px-5 py-3"><div className="font-semibold">{a.projet}</div><div className="text-[13px] text-secondaire">{a.client}</div></td>
@@ -153,7 +154,7 @@ export default function FacturationPage() {
           <tbody>
             {data?.items.map((f) => (
               <tr key={f.id} onClick={() => ouvrir(f.id)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{f.numero}</div><div className="text-[12px] text-attenue">{f.entite}</div></td>
+                <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{f.numero}</div><div className="mt-0.5"><BadgeEntite entite={f.entite} className="" /></div></td>
                 <td className="whitespace-nowrap px-5 py-3">
                   <div className="font-display">{formatDate(f.dateFacture)}</div>
                   <div className={cn("text-[12px]", f.statut === "retard" ? "font-semibold text-rouge-texte" : "text-secondaire")}>{f.statut === "retard" ? "Échue le" : "Échéance"} {formatDate(f.echeance)}</div>

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type StockEntite = { entite: string; stock: number; seuilAlerte: number; sousSeuil: boolean; coutMoyen: number | null; valeur: number | null };
 /** Ligne de l'état du stock : seuil et coût moyen n'existent que pour une entité choisie ; le détail par entité est dans `entites`. */
@@ -121,7 +122,7 @@ export default function StockPage() {
                   <tr key={m.id} className="border-b border-bordure last:border-0">
                     <td className={TD}>{formatDate(m.date)}</td>
                     <td className={TD}><div className="font-semibold">{m.designation}</div><div className="font-display text-[12px] text-attenue">{m.code}</div></td>
-                    {!entite && <td className={TD}>{ENTITES[m.entite] ?? m.entite}</td>}
+                    {!entite && <td className={TD}><BadgeEntite entite={m.entite} long /></td>}
                     <td className={TD}>{TYPES_MOUVEMENT[m.type] ?? m.type}</td>
                     <td className={`${TD} text-right font-display font-bold ${m.quantite < 0 ? "text-rouge-texte" : "text-vert-texte"}`}>{m.quantite > 0 ? "+" : ""}{formatQuantite(m.quantite)}</td>
                     <td className={TD}><div>{m.piece ?? m.motif ?? "-"}</div><div className="text-[12px] text-attenue">{m.par}{m.piece && m.motif ? ` · ${m.motif}` : ""}</div></td>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
 import { DetailFacture, type Avoir } from "./detail";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Facture = { id: string; numero: string; entite: string; client: string; projetCode: string | null; date: string; echeance: string | null; etat: string; totalHt: number; totalTtc: number; encaisse: number; reste: number; statut: string; parentNumero: string | null };
 
@@ -59,7 +60,7 @@ export default function FacturesPage() {
               <tbody>
                 {factures?.map((f) => (
                   <tr key={f.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(f.id)}>
-                    <td className={TD}><div className="font-display font-bold text-marine">{f.numero}</div><div className="text-[12px] text-attenue">{formatDate(f.date)} · {f.entite}{f.parentNumero ? ` · ${f.parentNumero}` : ""}</div></td>
+                    <td className={TD}><div className="font-display font-bold text-marine">{f.numero}</div><div className="text-[12px] text-attenue">{formatDate(f.date)} <BadgeEntite entite={f.entite} className="ml-1 align-middle" />{f.parentNumero ? ` · ${f.parentNumero}` : ""}</div></td>
                     <td className={TD}>{f.client}</td>
                     <td className={TD}><Badge ton={tonStatutFacture(f.statut)}>{LABEL_STATUT_FACTURE[f.statut] ?? f.statut}</Badge></td>
                     <td className={`${TD} text-right font-display`}>{formatDH(f.totalTtc)}</td>
@@ -77,7 +78,7 @@ export default function FacturesPage() {
             <tbody>
               {avoirs?.map((a) => (
                 <tr key={a.id} className="border-b border-bordure last:border-0">
-                  <td className={TD}><div className="font-display font-bold text-marine">{a.numero}</div><div className="text-[12px] text-attenue">{formatDate(a.date)} · {a.entite}</div></td>
+                  <td className={TD}><div className="font-display font-bold text-marine">{a.numero}</div><div className="text-[12px] text-attenue">{formatDate(a.date)} <BadgeEntite entite={a.entite} className="ml-1 align-middle" /></div></td>
                   <td className={TD}>{a.client}</td><td className={TD}>{a.parentNumero ?? "-"}</td>
                   <td className={TD}><Badge ton={tonEtatVente(a.etat)}>{a.etatLabel}</Badge></td>
                   <td className={`${TD} text-right font-display`}>{formatDH(a.totalTtc)}</td>

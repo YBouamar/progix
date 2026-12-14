@@ -11,6 +11,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { BadgeActivite } from "@/components/badge-activite";
+import { BadgeEntite } from "@/components/badge-entite";
+import { useThemesEntite } from "@/lib/themes-entite";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -48,6 +50,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const { user } = useAuth();
   const activites = useActivites();
+  const { couleurs } = useThemesEntite();
   // Commercial limité à son portefeuille : la fiche en consultation seulement (décidé le 2026-12-14).
   const consultationSeule = commercialLimite(user);
   const ecriture = peut(user, "equipe_projet", 2) && !consultationSeule;
@@ -169,12 +172,14 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       <Retour />
       <AvisActualisation visible={enAttente} onActualiser={actualiser} sujet="ce projet" />
       <div className="rounded-xl border border-bordure bg-white p-4 md:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        {/* En-tête aux couleurs de la société (décidé le 2026-12-14) : bandeau foncé en haut, fond clair, code dans la couleur foncée. */}
+        <div className="-mx-4 -mt-4 flex flex-wrap items-start justify-between gap-4 rounded-t-xl px-4 pb-4 pt-5 md:-mx-6 md:-mt-6 md:px-6 md:pb-5 md:pt-6"
+          style={{ backgroundColor: couleurs(p.entite).clair, boxShadow: `inset 0 4px 0 ${couleurs(p.entite).fonce}` }}>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
+              <span className="font-display text-[15px] font-bold" style={{ color: couleurs(p.entite).fonce }}>{p.code}</span>
               <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
-              <Badge>{p.entite} · {p.entiteLabel}</Badge>
+              <BadgeEntite entite={p.entite} long />
               <BadgeActivite code={p.activite} activites={activites} />
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}

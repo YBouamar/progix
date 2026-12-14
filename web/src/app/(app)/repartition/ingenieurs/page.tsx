@@ -8,6 +8,7 @@ import { cn, initiales } from "@/lib/utils";
 import { libelleCharge, texteCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { Badge } from "@/components/ui/badge";
 import { TON_STATUT } from "../../projets/types";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Personne = { id: string; nom: string };
 type Aff = { affectationId: string; userId: string };
@@ -24,6 +25,7 @@ const ROLES: { code: Role; label: string; fonction: "ingenieur_devis" | "ingenie
 type Vue = { personnes: Personne[]; projets: Projet[] };
 
 export default function RepartitionIngenieurs() {
+  const { lisere } = useThemesEntite();
   const { user } = useAuth();
   // Répartir (affecter ou retirer un ingénieur) demande l'écriture sur le module ; en lecture, le tableau se consulte seulement.
   const modifiable = peutEcrire(user, "repartition_ingenieurs");
@@ -103,7 +105,7 @@ export default function RepartitionIngenieurs() {
               {c.id !== "aucun" && charges?.get(c.id) && <div className="-mt-2 mb-3 px-1 text-[12px] text-secondaire">{texteCharge(charges.get(c.id)!)}</div>}
               <div className="space-y-2.5">
                 {cartes.map((p) => (
-                  <div key={p.id} draggable={modifiable} onDragStart={(e) => { glisse.current = { projetId: p.id, depuis: c.id }; e.dataTransfer.setData("text/plain", p.code); }}
+                  <div key={p.id} draggable={modifiable} style={lisere(p.code)} onDragStart={(e) => { glisse.current = { projetId: p.id, depuis: c.id }; e.dataTransfer.setData("text/plain", p.code); }}
                     className={cn("rounded-lg border border-bordure bg-white p-3", modifiable && "cursor-grab active:cursor-grabbing")}>
                     <div className="flex items-start justify-between gap-2">
                       <Link href={`/projets/${p.id}`} className="font-display text-[13px] font-bold text-marine hover:underline">{p.code}</Link>

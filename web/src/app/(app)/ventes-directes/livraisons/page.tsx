@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Alerte, LIGNE_CLIQUABLE, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur } from "@/components/negoce/commun";
 import { DetailLivraison } from "./detail";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Ligne = { id: string; numero: string; entite: string; client: string; date: string; etat: string; etatLabel: string; parentNumero: string | null };
 
@@ -48,7 +49,7 @@ export default function LivraisonsPage() {
             <tbody>
               {liste?.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(l.id)}>
-                  <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} · {l.entite}</div></td>
+                  <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} <BadgeEntite entite={l.entite} className="ml-1 align-middle" /></div></td>
                   <td className={TD}>{l.client}</td>
                   <td className={TD}>{l.parentNumero ?? "-"}</td>
                   <td className={TD}><Badge ton={tonEtatVente(l.etat)}>{l.etatLabel}</Badge></td>

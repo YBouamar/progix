@@ -22,6 +22,7 @@ import { ChoixVue, useVue } from "@/components/colonnes";
 import { ParChantier } from "./par-chantier";
 import { TitreActivite } from "@/components/badge-activite";
 import { POST_TENSION } from "@/lib/activites";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
@@ -51,6 +52,7 @@ export default function ChantierPage() {
  * Les zones des autres activités ont chacune leur page (décidé le 2026-12-14).
  */
 function Chantier() {
+  const { lisere } = useThemesEntite();
   const params = useSearchParams();
   const { user } = useAuth();
   const [etat, setEtat] = useState("");
@@ -142,7 +144,7 @@ function Chantier() {
       <ul className="space-y-2 md:hidden">
         {data?.items.map((l) => (
           <li key={l.dalleId}>
-            <div className="rounded-xl border border-bordure bg-white">
+            <div className="rounded-xl border border-bordure bg-white" style={lisere(l.projetCode)}>
               <button type="button" onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })}
                 className="block w-full cursor-pointer px-4 pt-3 pb-2 text-left">
                 <span className="flex items-center gap-2">
@@ -187,7 +189,7 @@ function Chantier() {
           </thead>
           <tbody>
             {data?.items.map((l) => (
-              <tr key={l.dalleId} tabIndex={0} onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })}
+              <tr key={l.dalleId} tabIndex={0} onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })} style={lisere(l.projetCode)}
                 onKeyDown={(ev) => { if (ev.key === "Enter" && ev.target === ev.currentTarget) setSuivi({ projetId: l.projetId, dalleId: l.dalleId }); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{l.reference}</td>

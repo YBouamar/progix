@@ -18,6 +18,8 @@ public class FacturationModule : IModule
             // Lectures de l'activité commerciale (lot 2) : CA facturé, créances et carnet des projets.
             .AddScoped<IChiffreAffairesClients, Infrastructure.ChiffreAffairesFacturation>().AddScoped<ICreancesClients, Infrastructure.CreancesFacturation>()
             .AddScoped<ICarnetProjets, Infrastructure.CarnetProjetsFacturation>()
+            // Couleur de chaque société (décidé le 2026-12-14).
+            .AddScoped<IThemesEntites, Infrastructure.ThemesEntitesFacturation>()
             .AddDbContext<FacturationDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", FacturationDbContext.Schema)));

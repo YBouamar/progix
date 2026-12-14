@@ -7,6 +7,7 @@ import { formatDate, formatNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useRelecture } from "@/lib/temps-reel";
 import { KpiNegoce } from "./negoce";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Commande = { dalleId: string; projetId: string; reference: string; projet: string; entite: string; demandee: string; etat: string; etatLabel: string };
 type Commandes = { compteurs: { etat: string; label: string; nb: number }[]; commandes: Commande[] };
@@ -51,7 +52,7 @@ export function TableauLogistique() {
             <tbody>
               {bas.map((a) => (
                 <tr key={`${a.entite}-${a.code}`} className="border-b border-bordure last:border-0">
-                  <td className="px-5 py-2.5 font-semibold">{a.article}</td><td className="px-5 py-2.5">{a.entite}</td>
+                  <td className="px-5 py-2.5 font-semibold">{a.article}</td><td className="px-5 py-2.5"><BadgeEntite entite={a.entite} /></td>
                   <td className="px-5 py-2.5 text-right font-display font-bold text-rouge-texte">{formatNombre(a.restant)} <span className="font-normal text-attenue">{a.unite}</span></td><td className="px-5 py-2.5 text-right font-display">{formatNombre(a.seuil)}</td>
                   <td className="px-5 py-2.5"><span className="block h-2 w-32 overflow-hidden rounded-full bg-fond"><span className="block h-full rounded-full bg-rouge-texte" style={{ width: `${Math.max(0, Math.min(100, a.seuil ? a.restant / a.seuil * 100 : 0))}%` }} /></span></td>
                 </tr>

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { AttenteFiche } from "@/components/ui/attente";
+import { BadgeEntite } from "@/components/badge-entite";
 
 type Tendon = { numero: string; torons: number; sens: string; longueur: number; ancrages: number; modifiee?: boolean; ajoutee?: boolean; avant?: string | null };
 type Modification = { le: string; par: string; etat: string; changements: string[] };
@@ -90,7 +91,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display text-[15px] font-bold text-marine">{d.reference}</span>
               <Badge ton={d.etat === "recue" ? "vert" : d.etat === "attente" || d.etat === "annulee" ? "neutre" : "orange"}>{d.etatLabel}</Badge>
-              <Badge>{d.entite} · {d.entiteLabel}</Badge>
+              <BadgeEntite entite={d.entite} long />
             </div>
             <h2 className="mt-2 text-2xl font-bold">Commande usine n° {d.numero}{d.numero === 1 ? " (initiale)" : " (complément)"}</h2>
             <div className="mt-1 text-secondaire">

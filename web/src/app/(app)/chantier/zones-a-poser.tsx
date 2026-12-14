@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
+import { useThemesEntite } from "@/lib/themes-entite";
 
 type ZonePose = {
   projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; surface: number;
@@ -23,6 +24,7 @@ const surface = (n: number) => `${n.toLocaleString("fr-FR")} m²`;
  * `vide` est le message affiché sans zone (sans lui, la section disparaît, par exemple quand la fonction n'a pas le droit Chantier).
  */
 export function ZonesAPoser({ activite, vide }: { activite: string; vide?: string }) {
+  const { lisere } = useThemesEntite();
   const [zones, setZones] = useState<ZonePose[] | null>(null);
   const [ouverte, setOuverte] = useState<string | null>(null);
   const charger = useCallback(() => {
@@ -44,7 +46,7 @@ export function ZonesAPoser({ activite, vide }: { activite: string; vide?: strin
       <ul className="divide-y divide-bordure">
         {zones.map((z) => (
           <li key={z.dalleId}>
-            <button type="button" onClick={() => setOuverte(z.dalleId)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
+            <button type="button" onClick={() => setOuverte(z.dalleId)} style={lisere(z.reference)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="flex-1 font-display font-bold text-marine md:flex-none">{z.reference}</span>

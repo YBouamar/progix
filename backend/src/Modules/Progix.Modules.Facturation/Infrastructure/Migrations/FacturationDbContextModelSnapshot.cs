@@ -983,6 +983,11 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("TribunalRc")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");

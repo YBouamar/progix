@@ -80,9 +80,10 @@ export function Colonnes<T>({ colonnes, carte, onVoirTout }: {
 }
 
 /** Carte d'un tableau en colonnes : un bouton qui ouvre la fiche. */
-export function Carte({ onClick, children, alerte }: { onClick: () => void; children: React.ReactNode; alerte?: boolean }) {
+/** `style` reçoit notamment le liseré de la société du projet (`lisere(...)` de lib/themes-entite). */
+export function Carte({ onClick, children, alerte, style }: { onClick: () => void; children: React.ReactNode; alerte?: boolean; style?: React.CSSProperties }) {
   return (
-    <button type="button" onClick={onClick}
+    <button type="button" onClick={onClick} style={style}
       className={cn("flex w-full cursor-pointer flex-col gap-1 rounded-[10px] border bg-white px-3 py-2.5 text-left transition-colors hover:border-marine",
         alerte ? "border-rouge-vif/40" : "border-bordure")}>
       {children}

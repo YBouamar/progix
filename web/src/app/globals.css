@@ -126,6 +126,18 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.005em; }
   .overflow-x-auto:has(> table.tableau-cartes) { overflow-x: visible; }
 }
 
+/*
+ * Liseré de société (décidé le 2026-12-14) : trait de 3 px dans la couleur de la société, posé par style={lisere(...)}
+ * (variable --lisere) sur une ligne ou une carte de projet. Ombre intérieure : ni les colonnes ni le contenu ne bougent.
+ * Sur une ligne de tableau, il se dessine sur la première cellule (une ombre de ligne n'est pas fiable dans un tableau).
+ */
+[style*="--lisere"]:not(tr) { box-shadow: inset 3px 0 0 var(--lisere); }
+tr[style*="--lisere"] > td:first-child { box-shadow: inset 3px 0 0 var(--lisere); }
+@media (max-width: 767px) {
+  table.tableau-cartes > tbody > tr[style*="--lisere"] { box-shadow: inset 3px 0 0 var(--lisere); }
+  table.tableau-cartes > tbody > tr[style*="--lisere"] > td:first-child { box-shadow: none; }
+}
+
 /* Téléphone tactile : un champ en dessous de 16 px fait zoomer la page à la saisie (iPhone) ; on l'évite partout. */
 @media (max-width: 767px) and (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }

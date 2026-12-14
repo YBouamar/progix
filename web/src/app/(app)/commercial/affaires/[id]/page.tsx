@@ -17,7 +17,7 @@ import { EditionAffaire } from "../edition";
 import { LivraisonsPrevues, Pieces } from "../pieces";
 import { libelleListe, STATUTS_PROJET, type DetailAffaire, type OptionsAffaires, type ReferentielsAffaires } from "../types";
 import { Cloture } from "./cloture";
-import { DemandeEtude, Etude } from "./etude";
+import { DemandeDevis, Etude } from "./etude";
 import { Chronologie, ProchaineAction } from "./suivi";
 
 const ETAPES = ["contact", "en_etude", "devis_remis", "negociation", "accrochee", "concretisee"] as const;
@@ -95,7 +95,7 @@ export default function AffairePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {droits.peutModifier && !ratee && <DemandeEtude affaire={a} recharger={recharger} />}
+          {droits.peutModifier && !ratee && <DemandeDevis affaire={a} />}
           {droits.peutModifier && <Button variant="outline" onClick={() => setEdition(true)}><Pencil className="h-4 w-4" aria-hidden />Modifier</Button>}
         </div>
       </div>

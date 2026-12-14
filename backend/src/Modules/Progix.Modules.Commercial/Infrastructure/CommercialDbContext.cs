@@ -35,6 +35,7 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
     public DbSet<AvisCommercial> Avis => Set<AvisCommercial>();
     public DbSet<ParametreCommercial> Parametres => Set<ParametreCommercial>();
     public DbSet<CompteurCommercial> Compteurs => Set<CompteurCommercial>();
+    public DbSet<DemandeDevis> DemandesDevis => Set<DemandeDevis>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration) =>
         configuration.Properties<decimal>().HavePrecision(14, 2);
@@ -294,6 +295,31 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
             b.Property(x => x.Lien).HasMaxLength(300);
             b.Property(x => x.Par).HasMaxLength(150);
             b.HasIndex(x => new { x.UserId, x.Lu, x.CreatedAt });
+        });
+        builder.Entity<DemandeDevis>(b =>
+        {
+            b.ToTable("demandes_devis");
+            b.Property(x => x.Code).HasMaxLength(20);
+            b.Property(x => x.Entite).HasMaxLength(10);
+            b.Property(x => x.CommercialNom).HasMaxLength(150);
+            b.Property(x => x.CreeParNom).HasMaxLength(150);
+            b.Property(x => x.Libelle).HasMaxLength(200);
+            b.Property(x => x.Ville).HasMaxLength(100);
+            b.Property(x => x.TypeConstruction).HasMaxLength(60);
+            b.Property(x => x.Note).HasMaxLength(2000);
+            b.Property(x => x.Statut).HasMaxLength(20);
+            b.Property(x => x.DecideParNom).HasMaxLength(150);
+            b.Property(x => x.MotifAnnulation).HasMaxLength(1000);
+            b.Property(x => x.ActiviteProjet).HasMaxLength(60);
+            b.Property(x => x.IngenieurDevisNom).HasMaxLength(150);
+            b.Property(x => x.IngenieurExecutionNom).HasMaxLength(150);
+            b.Property(x => x.ProjetCode).HasMaxLength(40);
+            b.Property(x => x.DevisNumero).HasMaxLength(40);
+            b.OwnsMany(x => x.Estimations, e => e.ToJson());
+            b.HasIndex(x => x.Code).IsUnique();
+            b.HasIndex(x => new { x.Statut, x.Entite });
+            b.HasIndex(x => x.CommercialId);
+            b.HasIndex(x => x.FicheId);
         });
         builder.Entity<ParametreCommercial>(b =>
         {

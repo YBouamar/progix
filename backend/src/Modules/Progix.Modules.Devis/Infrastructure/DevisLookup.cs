@@ -47,6 +47,11 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
             pre.Where(p => p.ProjetId == id).Select(p => p.ValideeLe).Max()));
     }
 
+    /// <summary>Devis validés depuis la date : référence de prix de l'estimation d'une demande de devis (décidé le 2026-12-14).</summary>
+    public async Task<IReadOnlyList<DevisReference>> ValidesDepuisAsync(DateTime depuis, CancellationToken ct = default) =>
+        await db.Devis.AsNoTracking().Where(d => d.Etat == EtatsDevis.Valide && d.ValideLe != null && d.ValideLe >= depuis)
+            .Select(d => new DevisReference(d.Id, d.ProjetId, d.ValideLe!.Value, d.NetHT, d.SurfaceTotale)).ToListAsync(ct);
+
     public async Task<string?> DevisSurAutreSurfaceAsync(Guid dalleId, decimal surface, CancellationToken ct = default)
     {
         // Un brouillon reprend la surface à jour ; un devis remplacé ou annulé ne compte plus.

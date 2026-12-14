@@ -1682,11 +1682,36 @@ def affaires(demo, ventes):
         demo.de(par if par != "directeur.commercial" else "directeur.commercial").put(f"/commercial/affaires/{a['id']}/livraisons-prevues", {"lignes": lignes}); carnet += 1
     palmiers = next((a for a in dc.get("/commercial/affaires")["items"] if a["projet"] == "Résidence du Domaine des Palmiers"), None)
     if palmiers and demo.de("salma.rami").get(f"/commercial/affaires/{palmiers['id']}").get("etudeDemandeeLe") is None:
-        demo.de("salma.rami").post(f"/commercial/affaires/{palmiers['id']}/demande-etude", {"commentaire": "Plans d'architecte reçus, étude de trame à lancer."})
+        # La demande d'étude est devenue la demande de devis (2026-12-14) : envoyée au chef de projet depuis l'affaire.
+        demo.de("salma.rami").post("/commercial/demandes-devis", {"ficheId": palmiers["ficheId"], "affaireId": palmiers["id"], "typeConstruction": "immeuble",
+                                                                  "surface": 1200, "activites": ["post_tension"],
+                                                                  "note": "Plans d'architecte reçus, étude de trame à lancer."})
         dc.put(f"/commercial/affaires/{palmiers['id']}/etude", {"planArchiRecu": True, "planArchiFormat": "PDF", "planBARecu": False, "planBAFormat": None, "optimisationEtude": True,
                                                                  "etudeComparative": False, "etudeParasismique": True, "planDePose": False, "priseDeCotes": False, "devisUnite": "m2",
                                                                  "technicienId": demo.users["yasmine.cherkaoui"], "debutEtude": jour(3), "dateOffre": None})
-    dire(f"  livraisons prévues saisies sur {carnet} affaires accrochées, étude demandée sur une affaire")
+    dire(f"  livraisons prévues saisies sur {carnet} affaires accrochées, devis demandé sur une affaire")
+    demandes_devis(demo)
+
+
+def demandes_devis(demo):
+    """Demandes de devis (2026-12-14) : deux en attente pour le chef de projet, une validée (projet, ingénieurs et devis brouillon créés)."""
+    s = demo.de("salma.rami")
+    fiches = s.get("/commercial/demandes-devis/clients")
+    deja = {d["client"] for d in demo.de("chef.projet").get("/commercial/demandes-devis?statut=")["items"]}
+    faites = 0
+    for (nom, type_, surface, activites, note), valider in zip(
+            [("Résidence", "immeuble", 2400, ["post_tension"], "R+6 sur deux sous-sols, plans BA à venir."),
+             ("Villa", "villa", 380, ["post_tension"], "Villa avec porte-à-faux de 6 m côté jardin.")], [False, True]):
+        fiche = next((f for f in fiches if f["nom"] not in deja), None)
+        if not fiche: break
+        deja.add(fiche["nom"])
+        d = s.post("/commercial/demandes-devis", {"ficheId": fiche["id"], "entite": "APT", "libelle": f"{nom} {fiche['nom']}", "typeConstruction": type_,
+                                                  "surface": surface, "activites": activites, "note": note})
+        faites += 1
+        if valider:
+            ing = demo.users.get("yasmine.cherkaoui")
+            if ing: demo.de("chef.projet").post(f"/commercial/demandes-devis/{d['id']}/valider", {"ingenieurDevisId": ing, "ingenieurExecutionId": ing, "malgreDoublons": True})
+    dire(f"  {faites + 1} demandes de devis, dont une validée par le chef de projet")
 
 
 

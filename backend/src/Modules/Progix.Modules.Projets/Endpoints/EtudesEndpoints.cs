@@ -28,7 +28,7 @@ public static class EtudesEndpoints
         var g = app.MapGroup("/api/etudes").WithTags("Étude").RequireAuthorization();
 
         // Liste des études : toutes les dalles des projets non supprimés, filtrées par état, texte ou ingénieur.
-        g.MapGet("/", async (string? etat, string? q, Guid? ingenieur, int? page, ProjetsDbContext db, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? ingenieur, string? role, int? page, ProjetsDbContext db, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
@@ -43,8 +43,15 @@ public static class EtudesEndpoints
                 var like = $"%{q.Trim()}%";
                 query = query.Where(x => EF.Functions.ILike(x.p.Code, like) || EF.Functions.ILike(x.p.Libelle, like) || EF.Functions.ILike(x.p.Ville ?? "", like));
             }
-            // Filtre par ingénieur : ingénieur de l'étude de la dalle, ou ingénieur du projet dans l'un de ses deux rôles.
-            if (ingenieur is { } u) query = query.Where(x => actives.Any(a => a.DalleId == x.d.Id && a.UserId == u) || duProjet.Any(a => a.ProjetId == x.p.Id && a.UserId == u));
+            // Filtre par ingénieur, dans le rôle choisi (décidé le 2026-12-14) : étude de la dalle, ingénieur du devis, ingénieur de pré-exécution
+            // et d'exécution ; sans rôle, l'un des trois.
+            if (ingenieur is { } u)
+                query = role switch
+                {
+                    "etude" => query.Where(x => actives.Any(a => a.DalleId == x.d.Id && a.UserId == u)),
+                    Fonctions.IngenieurDevis or Fonctions.Ingenieur => query.Where(x => duProjet.Any(a => a.ProjetId == x.p.Id && a.UserId == u && a.Fonction == role)),
+                    _ => query.Where(x => actives.Any(a => a.DalleId == x.d.Id && a.UserId == u) || duProjet.Any(a => a.ProjetId == x.p.Id && a.UserId == u)),
+                };
 
             var terminees = await query.CountAsync(x => x.d.EtudeTermineeLe != null);
             var enCours = await query.CountAsync(x => x.d.EtudeTermineeLe == null && actives.Any(a => a.DalleId == x.d.Id));

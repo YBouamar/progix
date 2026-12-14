@@ -97,6 +97,14 @@ public static class ProjetsEndpoints
         {
             var erreurs = await Valider(input, partenaires, db, null);
             var commercial = await Commercial(input, users, erreurs, null);
+            // Ingénieurs choisis à la création (décidé le 2026-12-14) : deux rôles distincts, devis et exécution, réservés à qui affecte les ingénieurs.
+            var ingenieurs = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).ToDictionary(u => u.Id);
+            foreach (var (champ, id) in new[] { ("ingenieurDevisId", input.IngenieurDevisId), ("ingenieurExecutionId", input.IngenieurExecutionId) })
+            {
+                if (id is not Guid iid) continue;
+                if (!EquipeEndpoints.PeutIngenieurs(user)) erreurs[champ] = ["Votre fonction ne permet pas d'affecter les ingénieurs."];
+                else if (!ingenieurs.ContainsKey(iid)) erreurs[champ] = ["Ingénieur introuvable ou inactif."];
+            }
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -109,6 +117,10 @@ public static class ProjetsEndpoints
             p.Activite = input.Activite ?? Activites.PostTension;
             db.Projets.Add(p);
             await db.SaveChangesAsync();
+            // Affectations lancées le jour de la création ; aucun devis n'existe encore, rien à reporter sur les brouillons.
+            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            if (input.IngenieurDevisId is Guid idDevis) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.IngenieurDevis, ingenieurs[idDevis], jour);
+            if (input.IngenieurExecutionId is Guid idExe) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.Ingenieur, ingenieurs[idExe], jour);
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).Exige(Droits.ProjetsFiche, Droits.Modification);
@@ -332,7 +344,7 @@ public static class ProjetsEndpoints
     /// <summary>Agents commerciaux proposés comme commercial du projet.</summary>
 
     /// <summary>Commercial choisi, vérifié parmi les agents commerciaux actifs ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
-    private static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
+    internal static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
     {
         if (i.CommercialId is not Guid cid) return null;
         if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.TechnicoCommercial);
@@ -342,7 +354,7 @@ public static class ProjetsEndpoints
     }
 
     /// <param name="typeActuel">Type déjà porté par le projet : il reste accepté même s'il n'est plus proposé.</param>
-    private static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, string? typeActuel, string? activiteActuelle = null)
+    internal static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, string? typeActuel, string? activiteActuelle = null)
     {
         var e = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
@@ -360,7 +372,7 @@ public static class ProjetsEndpoints
         return e;
     }
 
-    private static void Appliquer(Projet p, ProjetInput i, UtilisateurFiche? commercial)
+    internal static void Appliquer(Projet p, ProjetInput i, UtilisateurFiche? commercial)
     {
         p.CommercialId = commercial?.Id;
         p.CommercialNom = commercial?.Nom;

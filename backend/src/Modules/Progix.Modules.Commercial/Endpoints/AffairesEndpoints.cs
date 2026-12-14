@@ -13,7 +13,8 @@ namespace Progix.Modules.Commercial.Endpoints;
 
 /// <summary>
 /// Affaires (/api/commercial/affaires), lot 6 : pipeline et dates, perte et concurrents, comptes rendus, étude et offre, prochaine action,
-/// liens vers les pièces de PROGIX et lecture de ces pièces, PDF du devis signé et cacheté (D8), demande d'étude, livraisons prévues.
+/// liens vers les pièces de PROGIX et lecture de ces pièces, PDF du devis signé et cacheté (D8), livraisons prévues. La demande d'étude est devenue
+/// la demande de devis (DemandesDevisEndpoints, 2026-12-14).
 /// Statuts automatiques d'après les pièces liées (D4, D16) : <see cref="PiecesAffaires"/>, recalculé à l'ouverture de l'affaire.
 /// Chaque point d'accès pose sa propre condition d'accès (« Exige ») : le contrôle par chemin de ControleDroits ne couvre pas /api/commercial.
 /// <list type="bullet">
@@ -37,7 +38,6 @@ public static class AffairesEndpoints
         bool EtudeParasismique, bool PlanDePose, bool PriseDeCotes, string? DevisUnite, Guid? TechnicienId, DateOnly? DebutEtude, DateOnly? DateOffre);
     public record SaisieProchaineAction(string? Action, DateOnly? Date);
     public record SaisieLien(string? Type, Guid? CibleId);
-    public record SaisieDemandeEtude(string? Commentaire);
     public record LignePrevision(int Annee, int Mois, decimal? Montant);
     public record SaisiePrevisions(List<LignePrevision>? Lignes);
 
@@ -414,27 +414,8 @@ public static class AffairesEndpoints
             return Results.NoContent();
         });
 
-        // ---------- Demande d'étude (D8) : avis à qui affecte les ingénieurs ; l'ingénieur crée le projet depuis l'affaire.
-
-        g.MapPost("/{id:guid}/demande-etude", async (Guid id, SaisieDemandeEtude s, CommercialDbContext db, Perimetre perimetre, ServiceAvis avis, ClaimsPrincipal user) =>
-        {
-            var a = await perimetre.Affaires(user).FirstOrDefaultAsync(x => x.Id == id);
-            if (a is null) return Results.NotFound();
-            if (!PeutModifier(user, a)) return RefusEntite.Refuser("Vous ne pouvez pas demander l'étude de cette affaire.");
-            if (a.Statut == StatutsAffaire.Ratee) return Conflit("Cette affaire est ratée : rouvrez-la avant de demander l'étude.");
-            var commentaire = Net(s.Commentaire);
-            if (commentaire is { Length: > 1000 }) return Results.ValidationProblem(new Dictionary<string, string[]> { ["commentaire"] = ["Le commentaire compte 1000 caractères au plus."] });
-            var client = await db.Fiches.Where(f => f.Id == a.FicheId).Select(f => f.RaisonSociale).FirstAsync();
-            var relance = a.EtudeDemandeeLe is not null;
-            a.EtudeDemandeeLe = DateTime.UtcNow;
-            a.UpdatedAt = DateTime.UtcNow;
-            Tracer(db, a, user, $"{(relance ? "Étude demandée de nouveau" : "Étude demandée")} aux ingénieurs{(commentaire is null ? "." : $" : {commentaire}")}");
-            await db.SaveChangesAsync();
-            await avis.AvertirDetenteursAsync(Droits.EtudesAffectation, GenresAvis.AValider, $"Étude demandée : {a.Code}",
-                $"{client} · {a.Projet}{(commentaire is null ? "" : $" · {commentaire}")} (demandé par {user.UserName()}).",
-                $"/projets?nouveau=1&affaire={a.Id}", a.Entite, user.UserName());
-            return Results.NoContent();
-        });
+        // ---------- Demande d'étude (D8) : remplacée le 2026-12-14 par la demande de devis (DemandesDevisEndpoints), qui garde la date
+        // de la demande sur l'affaire. La lecture ci-dessous sert encore aux avis déjà envoyés (projet prérempli depuis l'affaire).
 
         // Données de l'affaire pour préremplir le projet créé par l'ingénieur (D8) : ouvertes à qui affecte les ingénieurs, après la demande.
         g.MapGet("/{id:guid}/demande-etude", async (Guid id, CommercialDbContext db, Perimetre perimetre, ClaimsPrincipal user) =>
@@ -652,7 +633,7 @@ public static class AffairesEndpoints
     internal static bool PeutPrevoir(ClaimsPrincipal u, Affaire a) =>
         u.Peut(Droits.ComCarnet, Droits.Modification) && (!Perimetre.LimiteAuPortefeuille(u) || a.CommercialId == u.UserId());
 
-    private static void Tracer(CommercialDbContext db, Affaire a, ClaimsPrincipal? user, string contenu) =>
+    internal static void Tracer(CommercialDbContext db, Affaire a, ClaimsPrincipal? user, string contenu) =>
         db.Activites.Add(new ActiviteCommerciale
         {
             Type = TypesActivite.Note, Contenu = contenu, AffaireId = a.Id, FicheId = a.FicheId, AuteurId = user?.UserId(), AuteurNom = user?.UserName() ?? PiecesAffaires.Auteur,

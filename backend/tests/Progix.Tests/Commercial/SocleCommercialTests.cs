@@ -19,7 +19,7 @@ public class SocleCommercialTests
     [Fact]
     public void Les_cinq_fonctions_sont_ajoutees_en_version_9_et_l_agent_commercial_est_retire()
     {
-        Assert.Equal(9, Droits.VersionCatalogue);
+        Assert.True(Droits.VersionCatalogue >= 9);
         Assert.All(Nouvelles, r => Assert.Equal(9, Droits.FonctionsAjoutees[r]));
         Assert.All(Nouvelles, r => Assert.Contains(Roles.Proposees, d => d.Code == r));
         Assert.DoesNotContain(Roles.Proposees, d => d.Code == Roles.AgentCommercial);

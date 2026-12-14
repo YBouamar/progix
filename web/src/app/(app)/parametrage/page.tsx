@@ -15,6 +15,7 @@ import { CategoriesDepenseParam } from "./categories-depense";
 import { ForfaitsParam } from "./forfaits";
 import { TypesConstructionParam } from "./types-construction";
 import { ActivitesParam } from "./activites";
+import { DemandesDevisParam } from "./demandes-devis";
 
 type Params = {
   forceKn: number; sectionMm2: number; moduleMpa: number; pertesPct: number; mmParMetre: number;
@@ -162,6 +163,7 @@ export default function ParametragePage() {
           <div className="empty:hidden"><TypesConstructionParam /></div>
           <div className="empty:hidden"><DevisParam /></div>
           <div className="empty:hidden"><ForfaitsParam /></div>
+          <div className="empty:hidden"><DemandesDevisParam /></div>
         </div>
         <div {...panneau("activites")} className={cn(actif !== "activites" && "hidden")}>
           <div className="empty:hidden"><ActivitesParam /></div>

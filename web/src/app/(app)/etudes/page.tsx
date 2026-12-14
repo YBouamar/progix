@@ -39,6 +39,8 @@ export default function EtudesPage() {
   const { user } = useAuth();
   const [etat, setEtat] = useState("");
   const [ingenieur, setIngenieur] = useState("");
+  // Rôle filtré avec l'ingénieur (décidé le 2026-12-14) : étude de la dalle, ingénieur du devis, ou de pré-exécution et d'exécution.
+  const [role, setRole] = useState("");
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -48,7 +50,7 @@ export default function EtudesPage() {
   const [vue, setVue] = useVue("etudes");
   const [rev, setRev] = useState(0);
   const enColonnes = vue === "colonnes" && !etat;
-  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(ingenieur ? { ingenieur } : {}) };
+  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(ingenieur ? { ingenieur } : {}), ...(ingenieur && role ? { role } : {}) };
   const tableau = useColonnesApi<Etude>("/etudes", ["a_affecter", "en_cours", "terminee"], filtres, rev, enColonnes);
 
   useEffect(() => {
@@ -62,12 +64,13 @@ export default function EtudesPage() {
       if (etat) p.set("etat", etat);
       if (q) p.set("q", q);
       if (ingenieur) p.set("ingenieur", ingenieur);
+      if (ingenieur && role) p.set("role", role);
       setData(await api<Liste>(`/etudes?${p}`));
       setErreur("");
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, etat, q, ingenieur]);
+  }, [page, etat, q, ingenieur, role]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation(["type:AffectationEtude", "type:Affectation", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
@@ -102,6 +105,14 @@ export default function EtudesPage() {
           {estIngenieur && user && <option value={user.id}>Mes études</option>}
           {data?.ingenieurs.filter((i) => i.id !== user?.id).map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
         </Select>
+        {ingenieur && (
+          <Select className="w-auto" value={role} onChange={(e) => filtre(e.target.value, setRole)} aria-label="Rôle de l'ingénieur">
+            <option value="">Dans tous ses rôles</option>
+            <option value="etude">Étude de la dalle</option>
+            <option value="ingenieur_devis">Ingénieur du devis</option>
+            <option value="ingenieur">Ingénieur de pré-exécution et d&apos;exécution</option>
+          </Select>
+        )}
         <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
       </div>
 

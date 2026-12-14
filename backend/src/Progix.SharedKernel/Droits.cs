@@ -22,8 +22,9 @@ public static class Droits
     /// 8 : page Interventions ouverte au responsable des chantiers (décidé le 2026-12-13).
     /// 9 : activité commerciale (intégration d'Accroch', décidée le 2026-12-13) et ses cinq fonctions d'origine ;
     ///     l'agent commercial est remplacé par le technico-commercial (décision D6).
+    /// 10 : demandes de devis (décidées le 2026-12-14) : création par le commercial, décision du chef de projet.
     /// </summary>
-    public const int VersionCatalogue = 9;
+    public const int VersionCatalogue = 10;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -120,6 +121,8 @@ public static class Droits
         ComReclamations = "com_reclamations", ComReclamationsQualite = "com_reclamations_qualite", ComReclamationsReaffectation = "com_reclamations_reaffectation",
         ComOuvertureValidation = "com_ouverture_validation", ComOuvertureRevue = "com_ouverture_revue", ComOuvertureSaisie = "com_ouverture_saisie",
         ComPlafondAvis = "com_plafond_avis", ComPlafondDecision = "com_plafond_decision", ComRapport = "com_rapport", ComParametres = "com_parametres";
+    /// <summary>Demandes de devis (version 10, décidées le 2026-12-14) : création et suivi côté commercial, décision côté projets.</summary>
+    public const string ComDemandesDevis = "com_demandes_devis", DemandesDevisDecision = "demandes_devis_decision";
 
     /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
     public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int>
@@ -131,6 +134,12 @@ public static class Droits
     /// resteraient muets chez une fonction déjà réglée. Seules les fonctionnalités du groupe sont ajoutées, au niveau d'origine ; le reste du réglage ne bouge pas.
     /// </summary>
     public static readonly IReadOnlyDictionary<int, string> GroupesCompletes = new Dictionary<int, string> { [9] = GroupeActiviteCommerciale };
+
+    /// <summary>
+    /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
+    /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -161,6 +170,8 @@ public static class Droits
         A(ProjetsSuppression, "Supprimer un projet non engagé", GroupeProjets, Habilitations.GestionProjets, CP, IC, ING),
         A(ProjetsSuppressionEngage, "Supprimer un projet engagé, restaurer un projet", GroupeProjets, Habilitations.GestionProjets, CP),
         A(ProjetsBlocage, "Bloquer et débloquer un projet", GroupeProjets, Habilitations.GestionProjets),
+        // Version 10 : la demande de devis validée crée le projet, ses affectations d'ingénieurs et un devis brouillon (décidé le 2026-12-14).
+        A(DemandesDevisDecision, "Valider ou annuler une demande de devis (projet et devis brouillon)", GroupeProjets, Habilitations.GestionProjets, CP),
         N(TableauDirection, "Tableau de bord de la direction (statuts, blocages, validations attendues)", GroupeProjets, Consultation, Habilitations.Tresorerie, C(CP, RA, ADM)),
         A(ProjetsEntite, "Changer d'entité (avant contrat signé et chantier commencé)", GroupeProjets, Habilitations.GestionProjets, CP, RA, IC, ING),
         A(ProjetsEntiteLibre, "Changer d'entité sans condition", GroupeProjets, Habilitations.GestionProjets, CP, RA),
@@ -271,6 +282,7 @@ public static class Droits
         A(ComCoordonnees, "Voir les téléphones et courriels des clients, prescripteurs et décideurs", GroupeActiviteCommerciale, "", DCOM, MCOM, SEC, CCLI, RA, CP, ADM),
         A(ComPortefeuille, "Affecter les clients et les affaires aux commerciaux", GroupeActiviteCommerciale, "", DCOM, MCOM),
         N(ComAffaires, "Affaires : pipeline, étude, comptes rendus", GroupeActiviteCommerciale, Suppression, "", S(DCOM, MCOM), M(TCO), C(SEC, CP, ADM)),
+        N(ComDemandesDevis, "Demandes de devis : création et suivi", GroupeActiviteCommerciale, Modification, "", M(TCO, DCOM, MCOM, SEC), C(CP)),
         N(ComCarnet, "Carnet de commandes et prévisions de livraison", GroupeActiviteCommerciale, Modification, "", M(TCO, DCOM, MCOM, RL), C(RA, CP, ADM)),
         N(ComObjectifs, "Objectifs des commerciaux", GroupeActiviteCommerciale, Modification, "", M(DCOM), C(TCO, MCOM, CP)),
         N(ComCa, "Chiffre d'affaires commercial réalisé et prévu", GroupeActiviteCommerciale, Modification, "", M(DCOM), C(TCO, MCOM, CCLI, RA, CP, ADM)),

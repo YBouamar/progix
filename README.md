@@ -80,6 +80,12 @@ Pour essayer l'activité commerciale : `nabil.fassi` voit tout le module (équip
 `omar.bennani` et `karim.lahlou` (BECOMAR) ou `salma.rami` (Africa PT) ont leur portefeuille de prospects, clients et affaires, limité à leur société ;
 `khadija.senhaji` saisit les codes client ; `responsable.qualite` traite les réclamations ; `directeur` tranche les plafonds de crédit.
 
+Demandes de devis (version 10 du catalogue des droits, 2026-12-14) : `salma.rami` crée une demande (Commercial › Activité commerciale ›
+Demandes de devis, ou « Demander un devis » sur une affaire) ; `chef.projet` la valide ou l'annule (Projets › Demandes de devis) et règle le seuil
+d'alerte (Paramétrage › Projets et devis). Droits : « Demandes de devis : création et suivi » (`com_demandes_devis`, technico-commercial, directeur
+et manager commerciaux, secrétariat ; consultation pour le chef de projet) et « Valider ou annuler une demande de devis » (`demandes_devis_decision`,
+chef de projet ; le directeur a tout).
+
 ## Données fictives
 
 Une fois PROGIX démarré, cette commande remplit la base de données inventées :
@@ -95,7 +101,7 @@ concurrents ; une trentaine de prospects de sources variées (dont un import au 
 des prospects qualifiés, un devenu client avec son ouverture de compte terminée et d'autres en cours (revue, validation, refus) ;
 des demandes de plafond de crédit (accordées, en attente d'avis, favorable) ; 23 affaires dans tous les statuts (accrochées à un projet de post-tension
 avec devis validé, concrétisées par une vente directe livrée, ratées avec motif et concurrent, accrochées sans pièce) avec comptes rendus, prochaines actions
-et livraisons prévues ; objectifs par commercial et par société, prévisions de CA et import du CA historique ; des réclamations à chaque étape
+et livraisons prévues ; trois demandes de devis (deux en attente, une validée avec son projet et son devis brouillon) ; objectifs par commercial et par société, prévisions de CA et import du CA historique ; des réclamations à chaque étape
 dont une hors délai ; des retours impayés régularisés ou non, côté projets comme côté vente directe ; des clients rattachés aux commerciaux
 (balance âgée et carnet de commandes remplis).
 Tout passe par l'API, avec les comptes de démonstration : les règles métier et les numérotations s'appliquent comme à l'écran.

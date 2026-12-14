@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { TON_STATUT } from "../projets/types";
 import { useRelecture } from "@/lib/temps-reel";
 
-type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number };
+/** `roles` : rôles de l'ingénieur sur le projet (devis, pré-exécution et exécution), absent pour les autres fonctions. */
+type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number; roles?: string[] | null };
 type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; etape: number; etapeLabel: string; faites: number; verrou: string | null; aFaire: boolean };
 type Vue = { perimetre: string; nbProjets: number; nbDalles: number; dallesRealisees: number; dallesEnCours: number; enRealisation: number; actions: number; projets: Projet[]; dalles: Dalle[] };
 
@@ -59,7 +60,7 @@ function MesProjets({ v, client }: { v: Vue; client?: boolean }) {
             {v.projets.map((p) => (
               <tr key={p.id} className="border-b border-bordure last:border-0">
                 <td className="whitespace-nowrap px-5 py-2.5"><Link href={liens.projet(p)} className="font-display font-bold text-marine hover:underline">{p.code}</Link></td>
-                <td className="px-5 py-2.5 font-semibold">{p.libelle}</td>
+                <td className="px-5 py-2.5 font-semibold">{p.libelle}{p.roles?.length ? <div className="text-[12px] font-normal text-secondaire">Mon rôle : {p.roles.join(" et ").toLowerCase()}</div> : null}</td>
                 {client && <td className="px-5 py-2.5 text-secondaire">{p.client}</td>}
                 <td className="px-5 py-2.5"><Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>{p.bloque && <Badge ton="rouge" className="ml-1.5">Bloqué</Badge>}</td>
                 <td className="px-5 py-2.5">

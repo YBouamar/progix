@@ -97,6 +97,20 @@ public static class EquipeEndpoints
         return Results.Ok(await Equipe(id, db, users, user));
     }
 
+    /// <summary>
+    /// Affecte un ingénieur à l'un des deux rôles (devis, ou pré-exécution et exécution) et enregistre : l'ingénieur déjà en place dans ce rôle
+    /// est remplacé (son affectation est close) ; la même personne déjà dans ce rôle le garde. Création de projet et demande de devis validée.
+    /// </summary>
+    internal static async Task AffecterIngenieurAsync(ProjetsDbContext db, Guid projetId, string fonction, UtilisateurFiche personne, DateOnly lancement)
+    {
+        var actives = await db.Affectations.Where(a => a.ProjetId == projetId && a.Fin == null).ToListAsync();
+        if (Fonctions.RefusAffecter(actives, fonction, personne.Id, personne.Nom) is not null) return;
+        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var ancien in Fonctions.AClore(actives, fonction, personne.Id)) { ancien.Fin = jour; ancien.UpdatedAt = DateTime.UtcNow; }
+        db.Affectations.Add(new Affectation { ProjetId = projetId, Fonction = fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = jour, Lancement = lancement });
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Retire une personne de l'équipe : l'affectation est close et reste dans l'historique.</summary>
     internal static async Task<IResult> RetirerAsync(Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis,
         ClaimsPrincipal user, string[]? permises)

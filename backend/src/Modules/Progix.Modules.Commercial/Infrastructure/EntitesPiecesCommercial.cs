@@ -9,7 +9,8 @@ namespace Progix.Modules.Commercial.Infrastructure;
 /// </summary>
 public class EntitesPiecesCommercial(CommercialDbContext db) : IEntitesPieces
 {
-    public const string Affaires = "commercial/affaires", Reclamations = "commercial/reclamations", Plafonds = "commercial/plafonds", Ouvertures = "commercial/ouvertures";
+    public const string Affaires = "commercial/affaires", Reclamations = "commercial/reclamations", Plafonds = "commercial/plafonds", Ouvertures = "commercial/ouvertures",
+        DemandesDevis = "commercial/demandes-devis";
 
     public Task<string?> EntiteAsync(string famille, Guid id, CancellationToken ct = default) => famille switch
     {
@@ -17,6 +18,7 @@ public class EntitesPiecesCommercial(CommercialDbContext db) : IEntitesPieces
         Reclamations => db.Reclamations.AsNoTracking().Where(x => x.Id == id).Select(x => (string?)x.Entite).FirstOrDefaultAsync(ct),
         Plafonds => db.DemandesPlafond.AsNoTracking().Where(x => x.Id == id).Select(x => (string?)x.Entite).FirstOrDefaultAsync(ct),
         Ouvertures => db.Ouvertures.AsNoTracking().Where(x => x.Id == id).Select(x => (string?)x.Entite).FirstOrDefaultAsync(ct),
+        DemandesDevis => db.DemandesDevis.AsNoTracking().Where(x => x.Id == id).Select(x => (string?)x.Entite).FirstOrDefaultAsync(ct),
         _ => Task.FromResult<string?>(null),
     };
 }

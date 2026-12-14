@@ -60,6 +60,8 @@ public static class TableauDeBordEndpoints
             var actifs = db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime);
             List<Projet> projets;
             HashSet<Guid>? mesDalles = null;
+            // Rôles de l'ingénieur sur chacun de ses projets (devis, pré-exécution et exécution), affichés sur son tableau de bord.
+            Dictionary<Guid, List<string>>? mesRoles = null;
             string perimetre;
             // Une fonction limitée à ses affectations voit ses projets ; les autres supervisent l'ensemble.
             var limite = user.SeulementAffectations();
@@ -80,8 +82,13 @@ public static class TableauDeBordEndpoints
             {
                 // Un ingénieur suit les projets où il tient l'un des deux rôles (devis, pré-exécution et exécution).
                 var fonctions = user.AQualite(Droits.QualiteIngenieur) ? Fonctions.Ingenieurs : [Fonctions.ChefChantier];
-                var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && fonctions.Contains(a.Fonction) && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
+                var miennes = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && fonctions.Contains(a.Fonction) && a.Fin == null)
+                    .Select(a => new { a.ProjetId, a.Fonction }).ToListAsync();
+                var ids = miennes.Select(a => a.ProjetId).Distinct().ToList();
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
+                if (user.AQualite(Droits.QualiteIngenieur))
+                    mesRoles = miennes.GroupBy(a => a.ProjetId).ToDictionary(g => g.Key,
+                        g => Fonctions.Ingenieurs.Where(f => g.Any(a => a.Fonction == f)).Select(f => f == Fonctions.IngenieurDevis ? "Devis" : "Pré-exécution et exécution").ToList());
                 perimetre = "Projets auxquels vous êtes affecté";
             }
             else if (limite && user.AQualite(Droits.QualiteDessinateur))
@@ -142,6 +149,7 @@ public static class TableauDeBordEndpoints
                     id = p.Id, code = p.Code, libelle = p.Libelle, client = noms.GetValueOrDefault(p.ClientId, ""), statut = p.Statut,
                     statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque,
                     dalles = dalles.Count(d => d.ProjetId == p.Id), realisees = dalles.Count(d => d.ProjetId == p.Id && d.EtapesFaites >= Etapes.Total),
+                    roles = mesRoles?.GetValueOrDefault(p.Id),
                 }),
                 dalles = lignes.Take(60),
             });

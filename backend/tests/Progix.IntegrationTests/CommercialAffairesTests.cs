@@ -354,10 +354,14 @@ public class CommercialAffairesTests(BaseDeTest bd) : TestIntegration(bd)
         await Session.Verifier(await autre.Session.PutAsync($"{Affaires}/{affaire}", new { projet = "Villa", source = "terrain", commercialId = tc.Id }),
             HttpStatusCode.Forbidden, "changement de commercial par le technico-commercial");
 
-        var chef = await PersonneAsync(Roles.IngenieurChef);
-        await autre.Session.PostOk($"{Affaires}/{affaire}/demande-etude", new { commentaire = "Plans archi joints au dossier" });
+        // La demande d'étude est devenue la demande de devis (2026-12-14) : l'avis part à qui décide (chef de projet).
+        var chef = await PersonneAsync(Roles.ChefProjet);
+        var demande = (await autre.Session.PostOk("/api/commercial/demandes-devis", new
+        {
+            ficheId = fiche, affaireId = affaire, typeConstruction = "immeuble", surface = 800m, activites = new[] { "post_tension" }, note = "Plans archi joints au dossier",
+        })).Id();
         var avis = (await chef.Session.GetOk("/api/notifications/commercial"))["items"]!.AsArray();
-        Assert.Contains(avis, x => x!.Texte("lien") == $"/projets?nouveau=1&affaire={affaire}");
+        Assert.Contains(avis, x => x!.Texte("lien") == $"/demandes-devis/{demande}");
         var prerempli = await chef.Session.GetOk($"{Affaires}/{affaire}/demande-etude");
         Assert.Equal((await Dir.GetOk($"{Affaires}/{affaire}"))["affaire"]!.Texte("projet"), prerempli.Texte("libelle"));
         Assert.Equal(autre.Id, prerempli["commercialId"]!.GetValue<Guid>());

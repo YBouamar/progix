@@ -5,7 +5,8 @@ import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { peutEcrire, useAuth } from "@/lib/auth";
+import { peut, peutEcrire, useAuth } from "@/lib/auth";
+import { AIDE_CHARGE, libelleCharge, useCharge, type Charges } from "@/lib/charge";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { PartenaireCombo } from "@/components/partenaire-combo";
@@ -24,6 +25,13 @@ type Doublon = { doublon: boolean; id?: string; code?: string; client?: string; 
 export type PreremplissageAffaire = {
   affaireCode: string; libelle: string; clientId: string; client: string; entite: string; ville: string | null; adresse: string | null; commercialId: string | null;
 };
+
+/** Ingénieurs proposés pour un rôle, du moins chargé au plus chargé, avec leur charge. */
+function optionsIngenieurs(charges: Charges | null) {
+  return [...(charges?.values() ?? [])]
+    .sort((a, b) => a.enCours - b.enCours || (a.delaiMoyen ?? Number.MAX_VALUE) - (b.delaiMoyen ?? Number.MAX_VALUE) || a.nom.localeCompare(b.nom, "fr"))
+    .map((c) => <option key={c.userId} value={c.userId}>{libelleCharge(c.nom, c)}</option>);
+}
 
 export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved, prerempli }: {
   projet: ProjetDetail | null; referentiel: Referentiel; onClose: () => void; onSaved: (p: ProjetDetail) => void;
@@ -61,6 +69,12 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const [doublon, setDoublon] = useState<Doublon | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [nouveauClient, setNouveauClient] = useState<Compteur[] | null>(null);
+  // Ingénieurs choisis à la création (décidé le 2026-12-14) : deux rôles distincts, devis puis pré-exécution et exécution, par qui affecte les ingénieurs.
+  const affecteIngenieurs = !projet && peut(user, "etudes_affectation");
+  const [chargeDevis] = useCharge(affecteIngenieurs ? "ingenieur_devis" : null);
+  const [chargeExe] = useCharge(affecteIngenieurs ? "ingenieur" : null);
+  const [ingenieurDevisId, setIngenieurDevisId] = useState("");
+  const [ingenieurExecutionId, setIngenieurExecutionId] = useState("");
 
   useEffect(() => {
     const l = libelle.trim();
@@ -82,6 +96,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
         libelle, clientId: client.id ?? "00000000-0000-0000-0000-000000000000",
         proprietaireId: proprio.id, proprietaireLibre: proprio.id ? null : proprio.texte,
         entite, activite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
+        ...(affecteIngenieurs ? { ingenieurDevisId: ingenieurDevisId || null, ingenieurExecutionId: ingenieurExecutionId || null } : {}),
       });
       onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
     } catch (e) {
@@ -204,6 +219,24 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             </Field>
           </div>
           <p className="-mt-3 text-[12px] text-attenue">Types de construction et commerciaux se gèrent avec le bouton à côté du champ. Le commercial du projet est repris sur ses devis ; le forfait se règle sur la fiche du projet.</p>
+
+          {affecteIngenieurs && chargeDevis && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Ingénieur du devis" error={err("ingenieurDevisId")}>
+                  <Select value={ingenieurDevisId} aria-invalid={!!err("ingenieurDevisId")} onChange={(e) => setIngenieurDevisId(e.target.value)}>
+                    <option value="">Plus tard</option>{optionsIngenieurs(chargeDevis)}
+                  </Select>
+                </Field>
+                <Field label="Ingénieur de l'exécution" error={err("ingenieurExecutionId")}>
+                  <Select value={ingenieurExecutionId} aria-invalid={!!err("ingenieurExecutionId")} onChange={(e) => setIngenieurExecutionId(e.target.value)}>
+                    <option value="">Plus tard</option>{optionsIngenieurs(chargeExe)}
+                  </Select>
+                </Field>
+              </div>
+              <p className="-mt-3 text-[12px] text-attenue">Pré-exécution et exécution pour le second rôle ; le même ingénieur peut tenir les deux. {AIDE_CHARGE}.</p>
+            </>
+          )}
 
           <Field label="Description">
             <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)}

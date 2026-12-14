@@ -36,7 +36,7 @@ public static class DroitsFonctions
         var aReprendre = await db.Roles.Where(r => (!r.DroitsInitialises || r.VersionDroits < Droits.VersionCatalogue) && r.Name != null).ToListAsync(ct);
         if (aReprendre.Count == 0) return;
         // Une fonction réglée à la main garde ses réglages : seule sa version avance. Une fonction d'origine reçoit en plus,
-        // à leur niveau d'origine, les fonctionnalités des groupes apportés depuis sa version (activité commerciale en version 9).
+        // à leur niveau d'origine, les fonctionnalités des groupes apportés depuis sa version (activité commerciale en version 9, demandes de devis en 10).
         var existants = await db.Droits.AsNoTracking().Select(d => new { d.RoleId, d.Fonctionnalite }).ToListAsync(ct);
         foreach (var r in aReprendre.Where(r => r.ReglageManuel && r.DroitsInitialises))
         {
@@ -62,6 +62,9 @@ public static class DroitsFonctions
     public static IEnumerable<(string Code, int Niveau)> Completements(string fonction, int depuis) =>
         Droits.GroupesCompletes.Where(g => g.Key > depuis)
             .SelectMany(g => Droits.Catalogue.Where(f => f.Groupe == g.Value))
+            // Fonctionnalités isolées d'une version (demandes de devis en version 10), hors des groupes déjà complétés.
+            .Concat(Droits.FonctionnalitesCompletees.Where(v => v.Key > depuis).SelectMany(v => v.Value).Select(Droits.Trouver).OfType<Droits.Fonctionnalite>())
+            .DistinctBy(f => f.Code)
             .Select(f => (f.Code, f.NiveauOrigine(fonction)))
             .Where(x => x.Item2 > Droits.Aucun);
 }

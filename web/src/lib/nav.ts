@@ -32,6 +32,8 @@ const ITEMS: Record<string, NavItem> = {
   cTableau: { id: "cTableau", label: "Synthèse commerciale", href: "/commercial", pret: true, icon: "M3 3v18h18M7 14l3-3 3 3 5-6" },
   cProspects: { id: "cProspects", label: "Prospects", href: "/commercial/prospects", pret: true, icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 9-5.2M19 15v6M16 18h6" },
   cAffaires: { id: "cAffaires", label: "Affaires", href: "/commercial/affaires", pret: true, icon: "M3 7h18v13H3zM8 7V4h8v3M3 12h18" },
+  // Demandes de devis (décidées le 2026-12-14) : créées côté Commercial, décidées par le chef de projet (même page, rangée aussi sous Projets).
+  demandesDevis: { id: "demandesDevis", label: "Demandes de devis", href: "/demandes-devis", pret: true, icon: "M6 2h9l5 5v15H6zM14 2v6h6M12 11v6M9 14h6" },
   cCarnet: { id: "cCarnet", label: "Carnet de commandes", href: "/commercial/carnet", pret: true, icon: "M4 4h16v16H4zM4 9h16M9 4v16" },
   cClients: { id: "cClients", label: "Portefeuille clients", href: "/commercial/clients", pret: true, icon: "M3 7h18v12H3zM8 7V5h8v2M3 12h18M12 11v2" },
   cReclamations: { id: "cReclamations", label: "Réclamations", href: "/commercial/reclamations", pret: true, icon: "M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" },
@@ -54,6 +56,7 @@ const MODULES: Record<string, string> = {
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
   aArticles: "negoce_articles", aFournisseurs: "negoce_fournisseurs", aCommandes: "negoce_achats", aStock: "negoce_stock",
   pProduction: "production_declarations",
+  demandesDevis: "com_demandes_devis",
   cTableau: "com_tableau", cProspects: "com_prospects", cAffaires: "com_affaires", cCarnet: "com_carnet", cClients: "com_tiers", cReclamations: "com_reclamations",
   cRecouvrement: "com_recouvrement", cValidations: "com_tiers", cObjectifs: "com_objectifs", cCa: "com_ca", cParametres: "com_parametres",
 };
@@ -72,6 +75,17 @@ const OU: Record<string, string[]> = {
   cValidations: ["com_ouverture_validation", "com_ouverture_revue", "com_ouverture_saisie", "com_plafond_avis", "com_plafond_decision"],
   cAffaires: ["etude"],
   cReclamations: ["com_reclamations_qualite"],
+  // Qui décide des demandes de devis (chef de projet, direction) ouvre la liste sans les créer.
+  demandesDevis: ["demandes_devis_decision"],
+};
+
+/**
+ * Entrées rangées dans un espace seulement pour certains droits : la liste des demandes de devis apparaît sous Projets pour qui les décide,
+ * sous Commercial pour qui les crée ou les suit.
+ */
+const RESTREINTS: Record<string, Record<string, string[]>> = {
+  projets: { demandesDevis: ["demandes_devis_decision"] },
+  commercial: { demandesDevis: ["com_demandes_devis"] },
 };
 
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
@@ -88,12 +102,12 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
   { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
   // Les interventions des services se lisent par activité (décidé le 2026-12-14) : inspection sous Technique, travaux sous Chantier.
-  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets"] }] },
+  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "demandesDevis"] }] },
   {
     id: "commercial", label: "Commercial", icon: ITEMS.devis.icon,
     groupes: [
       { titre: "", ids: ["devis", "clients"] },
-      { titre: "Activité commerciale", ids: ["cTableau", "cProspects", "cAffaires", "cCarnet"] },
+      { titre: "Activité commerciale", ids: ["cTableau", "cProspects", "cAffaires", "demandesDevis", "cCarnet"] },
       { titre: "Suivi des clients", ids: ["cClients", "cReclamations", "cRecouvrement", "cValidations"] },
       { titre: "Pilotage commercial", ids: ["cObjectifs", "cCa", "cParametres"] },
     ],
@@ -144,6 +158,9 @@ export function itemsActivites(activites: ActiviteResume[]): ItemActivite[] {
   });
 }
 
+/** Une entrée restreinte dans un espace n'y apparaît qu'avec l'un des droits nommés (voir RESTREINTS). */
+const visibleDans = (u: Droits, espace: string, id: string) => !RESTREINTS[espace]?.[id] || RESTREINTS[espace][id].some((c) => (u.droits?.[c] ?? 0) >= 1);
+
 const visibleActivite = (u: Droits, i: ItemActivite) => [i.module, ...i.ou].some((c) => (u.droits?.[c] ?? 0) >= 1);
 
 /** Libellés courts dans le menu de l'espace (le titre complet sert ailleurs : recherche, page d'arrivée, barre du bas). */
@@ -155,7 +172,7 @@ export function espacesPour(u: Droits, activites: ActiviteResume[] = []): Espace
   return ESPACES.map((e) => ({
     id: e.id, label: e.label, icon: e.icon,
     groupes: [
-      ...e.groupes.map((g) => ({ titre: g.titre, items: g.ids.filter((i) => visible(u, i)).map((i) => (COURTS[i] ? { ...ITEMS[i], label: COURTS[i] } : ITEMS[i])) })),
+      ...e.groupes.map((g) => ({ titre: g.titre, items: g.ids.filter((i) => visible(u, i) && visibleDans(u, e.id, i)).map((i) => (COURTS[i] ? { ...ITEMS[i], label: COURTS[i] } : ITEMS[i])) })),
       ...(e.id === "chantier" || e.id === "technique" ? [{ titre: "", items: parActivite.filter((i) => i.espace === e.id) as NavItem[] }] : []),
     ].filter((g) => g.items.length > 0),
   })).filter((e) => e.groupes.length > 0);

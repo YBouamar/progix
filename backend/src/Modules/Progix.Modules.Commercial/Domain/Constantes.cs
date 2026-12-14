@@ -98,11 +98,13 @@ public static class GenresAvis
 public static class ClesParametre
 {
     public const string HeuresH24 = "heures_h24", HeuresH48 = "heures_h48", HeuresPlus48h = "heures_plus_48h", JoursVerification = "jours_verification",
-        JoursActions = "jours_actions", MoisAvis = "mois_conservation_avis";
+        JoursActions = "jours_actions", MoisAvis = "mois_conservation_avis",
+        /// <summary>Seuil d'alerte de réponse aux demandes de devis, en jours (réglé par le chef de projet, 3 par défaut).</summary>
+        JoursReponseDemandeDevis = "jours_reponse_demande_devis";
 }
 
-/// <summary>Types de numéros du module : affaires AFF-00001-2026, réclamations RCL-00001-2026 (REC est pris par les reçus de paiement).</summary>
+/// <summary>Types de numéros du module : affaires AFF-00001-2026, réclamations RCL-00001-2026 (REC est pris par les reçus de paiement), demandes de devis DDV-00001-2026.</summary>
 public static class TypesNumero
 {
-    public const string Affaire = "AFF", Reclamation = "RCL";
+    public const string Affaire = "AFF", Reclamation = "RCL", DemandeDevis = "DDV";
 }

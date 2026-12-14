@@ -15,7 +15,8 @@ public record ProjetDetail(Guid Id, string Code, string Libelle, string Entite, 
 
 public record ProjetInput(string Libelle, Guid ClientId, Guid? ProprietaireId, string? ProprietaireLibre,
     string Entite, string TypeConstruction, string? Description,
-    string? Adresse, string? Ville, DateOnly? DateCreation, Guid? CommercialId = null, string? Activite = null);
+    string? Adresse, string? Ville, DateOnly? DateCreation, Guid? CommercialId = null, string? Activite = null,
+    Guid? IngenieurDevisId = null, Guid? IngenieurExecutionId = null);
 
 public record MotifInput(string? Motif);
 

@@ -104,7 +104,7 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
           {e.peutModifierIngenieurs && libres.length > 0 && (
             <Select className="h-9 w-full max-w-full text-[13px] sm:w-auto" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${e.reference}`}
               onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value, lancement }); }}>
-              <option value="">Affecter un ingénieur</option>
+              <option value="">Affecter un ingénieur à l&apos;étude de la dalle</option>
               {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
             </Select>
           )}

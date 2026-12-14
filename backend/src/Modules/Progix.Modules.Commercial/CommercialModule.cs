@@ -26,7 +26,8 @@ public class CommercialModule : IModule
             .AddScoped<EscaladeReclamations>().AddScoped<RecalculAffaires>().AddScoped<PhotoBalanceHebdo>()
             .AddScoped<IEntitesPieces, EntitesPiecesCommercial>().AddScoped<IReaffectationEntite, ReaffectationCommercial>()
             .AddScoped<ISuiviAffaires, SuiviAffaires>().AddScoped<IPortefeuilleCommercial, PortefeuilleCommercial>()
-            .AddScoped<IContexteFichiers, FichiersReclamation>().AddScoped<IContexteFichiers, FichiersFiche>()
+            .AddScoped<IContexteFichiers, FichiersReclamation>().AddScoped<IContexteFichiers, FichiersFiche>().AddScoped<IContexteFichiers, FichiersDemandeDevis>()
+            .AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>()
             .AddDbContext<CommercialDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
                 configuration.GetConnectionString("Postgres"),
                 npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", CommercialDbContext.Schema)));
@@ -49,6 +50,7 @@ public class CommercialModule : IModule
         TableauDeBordEndpoints.Map(app);
         RapportEndpoints.Map(app);
         ParametresEndpoints.Map(app);
+        DemandesDevisEndpoints.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)
@@ -63,6 +65,7 @@ public class CommercialModule : IModule
             taches.AddOrUpdate<EscaladeReclamations>("commercial-escalade-reclamations", j => j.ExecuterAsync(), "*/15 * * * *");
             taches.AddOrUpdate<RecalculAffaires>("commercial-recalcul-affaires", j => j.ExecuterAsync(), Cron.Daily(2));
             taches.AddOrUpdate<PhotoBalanceHebdo>("commercial-photo-balance", j => j.ExecuterAsync(), Cron.Weekly(DayOfWeek.Monday, 5));
+            taches.AddOrUpdate<AlerteDemandesDevis>("commercial-alerte-demandes-devis", j => j.ExecuterAsync(), Cron.Hourly());
         }
     }
 }

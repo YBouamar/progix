@@ -44,6 +44,8 @@ function ecrans(f: Record<string, number> = {}): Record<string, number> {
   d.repartition_ingenieurs = (f.charge_ingenieurs ?? 0) > 0 ? ((f.etudes_affectation ?? 0) > 0 ? 2 : 1) : 0;
   // Activité commerciale : chaque écran et chaque action du circuit porte le code de sa fonctionnalité (com_...).
   for (const [code, n] of Object.entries(f)) if (code.startsWith("com_")) d[code] = Math.min(2, n);
+  // Demandes de devis (2026-12-14) : qui les décide agit sur l'écran (pas de bandeau « lecture seule »).
+  d.demandes_devis_decision = (f.demandes_devis_decision ?? 0) > 0 ? 2 : 0;
   return d;
 }
 

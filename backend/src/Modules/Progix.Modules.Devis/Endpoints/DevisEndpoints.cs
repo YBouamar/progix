@@ -227,33 +227,10 @@ public static class DevisEndpoints
             if (projet.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             if (projet.Dalles.Count == 0) return Conflit("Ajoutez au moins une dalle au projet avant de créer un devis.");
 
-            var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var prm = await db.ParametresAsync();
             // L'ingénieur du devis du projet est repris d'office (décidé le 2026-12-14) ; à défaut, un ingénieur qui crée le devis en devient
             // l'ingénieur, et celui du projet ; sinon il se choisit sur le devis.
             var createur = user.AQualite(Droits.QualiteIngenieur) ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == user.UserId()) : null;
-            var (ingenieur, aReporter) = await synchro.PourNouveauAsync(projet.Id, createur is null ? null : new PersonneAffectee(createur.Id, createur.Nom));
-            var d = new DevisEntete
-            {
-                Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
-                CreePar = user.UserName(), ModalitesContrat = prm.Modalites, DureeValidite = prm.DureeValidite,
-                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
-                PrixLibre = projet.HorsPostTension, Activite = projet.ActiviteLibelle,
-                Evenements = [new EvenementDevis { Quoi = "Devis créé", Qui = user.UserName() }],
-                Echeances = prm.Echeances.Select(x => new Echeance { Label = x.Label, Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList(),
-                Lignes = projet.Dalles.Select((dalle, i) =>
-                {
-                    var l = new LigneDevis { DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface };
-                    if (!projet.HorsPostTension) RepriseAdapt(l, dalle);
-                    return l;
-                }).ToList(),
-            };
-            Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
-            db.Devis.Add(d);
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-            await synchro.ApresCreationAsync(projet.Id, ingenieur, aReporter);
+            var d = await NouveauAsync(db, projet, partenaires, synchro, user.UserName(), createur is null ? null : new PersonneAffectee(createur.Id, createur.Nom));
             return Results.Created($"/api/devis/{d.Id}", await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
@@ -424,6 +401,40 @@ public static class DevisEndpoints
     /// et le cumul de Tendon/Duct Length (gaine). Sans import ADAPT, la ligne reste telle quelle.
     /// Un seul export lu : seule sa part est reprise (PTTotal : ratio actif et câbles ; RebarTotal : ratio passif).
     /// </summary>
+    /// <summary>
+    /// Crée un devis brouillon sur toutes les dalles du projet, avec les valeurs proposées du paramétrage et l'ingénieur du devis du projet
+    /// (ou, à défaut, <paramref name="createur"/>). Sert à l'écran et à la demande de devis validée (contrat <see cref="IDevisCreation"/>).
+    /// </summary>
+    internal static async Task<DevisEntete> NouveauAsync(DevisDbContext db, ProjetResume projet, IPartenairesLookup partenaires, SynchroIngenieurDevis synchro,
+        string par, PersonneAffectee? createur)
+    {
+        var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var prm = await db.ParametresAsync();
+        var (ingenieur, aReporter) = await synchro.PourNouveauAsync(projet.Id, createur);
+        var d = new DevisEntete
+        {
+            Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
+            CreePar = par, ModalitesContrat = prm.Modalites, DureeValidite = prm.DureeValidite,
+            CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
+            PrixLibre = projet.HorsPostTension, Activite = projet.ActiviteLibelle,
+            Evenements = [new EvenementDevis { Quoi = "Devis créé", Qui = par }],
+            Echeances = prm.Echeances.Select(x => new Echeance { Label = x.Label, Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList(),
+            Lignes = projet.Dalles.Select((dalle, i) =>
+            {
+                var l = new LigneDevis { DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface };
+                if (!projet.HorsPostTension) RepriseAdapt(l, dalle);
+                return l;
+            }).ToList(),
+        };
+        Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
+        db.Devis.Add(d);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await synchro.ApresCreationAsync(projet.Id, ingenieur, aReporter);
+        return d;
+    }
+
     internal static bool RepriseAdapt(LigneDevis l, DalleResume dalle)
     {
         if (dalle.Adapt is not { } a) return false;

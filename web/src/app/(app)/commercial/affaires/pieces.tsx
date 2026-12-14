@@ -182,7 +182,7 @@ export function Pieces({ vue, recharger }: { vue: DetailAffaire; recharger: () =
         </p>
       )}
       {a.etudeDemandeeLe && sansProjet && droits.peutLier && (
-        <p className="mb-4 text-[13px] text-secondaire">Étude demandée : si l&apos;ingénieur a créé le projet sans qu&apos;il soit lié, retrouvez-le avec « Lier une pièce existante ».</p>
+        <p className="mb-4 text-[13px] text-secondaire">Devis demandé : le projet créé à la validation de la demande se lie seul ; un projet créé autrement se retrouve avec « Lier une pièce existante ».</p>
       )}
       {resume && <p className="mb-3 text-[13px] text-secondaire">D&apos;après les pièces : {resume}.</p>}
       {liens.length === 0 ? (

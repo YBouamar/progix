@@ -159,6 +159,9 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
         return null;
     }
 
+    public async Task<IReadOnlyList<TypeConstructionResume>> TypesConstructionAsync(CancellationToken ct = default) =>
+        await db.TypesConstruction.AsNoTracking().OrderBy(t => t.Ordre).Select(t => new TypeConstructionResume(t.Code, t.Libelle, t.Actif)).ToListAsync(ct);
+
     public async Task<IReadOnlyList<ActiviteResume>> ActivitesAsync(CancellationToken ct = default) =>
         await db.Activites.AsNoTracking().OrderBy(a => a.Ordre).Select(a => new ActiviteResume(a.Code, a.Libelle, a.Actif, a.Prestation)).ToListAsync(ct);
 

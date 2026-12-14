@@ -534,6 +534,158 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
                     b.ToTable("conditions_societe", "commercial");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Commercial.Domain.DemandeDevis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActiviteProjet")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<List<string>>("Activites")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid?>("AffaireId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AlerteRetardLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("CommercialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CommercialNom")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreeParId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CreeParNom")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("DecideLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DecideParId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DecideParNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid?>("DevisId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DevisNumero")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Entite")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("EstimationDevis")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("EstimationHT")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal?>("EstimationTTC")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("FicheId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("IngenieurDevisId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IngenieurDevisNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid?>("IngenieurExecutionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IngenieurExecutionNom")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Libelle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotifAnnulation")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("PlansCopies")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ProjetCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("ProjetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("Surface")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<string>("TypeConstruction")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Ville")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("CommercialId");
+
+                    b.HasIndex("FicheId");
+
+                    b.HasIndex("Statut", "Entite");
+
+                    b.ToTable("demandes_devis", "commercial");
+                });
+
             modelBuilder.Entity("Progix.Modules.Commercial.Domain.DemandePlafond", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1506,6 +1658,49 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("listes", "commercial");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Commercial.Domain.DemandeDevis", b =>
+                {
+                    b.OwnsMany("Progix.Modules.Commercial.Domain.EstimationActiviteDemande", "Estimations", b1 =>
+                        {
+                            b1.Property<Guid>("DemandeDevisId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("Activite")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<string>("Base")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<int>("Devis")
+                                .HasColumnType("integer");
+
+                            b1.Property<decimal?>("MontantHT")
+                                .HasPrecision(14, 2)
+                                .HasColumnType("numeric(14,2)");
+
+                            b1.Property<decimal?>("PrixM2")
+                                .HasPrecision(14, 2)
+                                .HasColumnType("numeric(14,2)");
+
+                            b1.HasKey("DemandeDevisId", "Id");
+
+                            b1.ToTable("demandes_devis", "commercial");
+
+                            b1.ToJson("Estimations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("DemandeDevisId");
+                        });
+
+                    b.Navigation("Estimations");
                 });
 #pragma warning restore 612, 618
         }

@@ -103,14 +103,15 @@ public class CommercialPasseFichiersGelesTests(BaseDeTest bd) : TestIntegration(
         var tc = (await tcSession.GetOk("/api/auth/me")).Id();
         var chef = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(Roles.IngenieurChef));
         var client = await Prep.ClientAsync();
-        var (_, affaire) = await AffaireAsync(client, tc);
+        var (fiche, affaire) = await AffaireAsync(client, tc);
         var projet = (await Prep.ProjetAsync(client, Entites.Bbr)).Id();
 
         // Sans demande d'étude : l'affaire reste hors de portée de l'ingénieur.
         var r = await chef.PostAsync($"{Affaires}/{affaire}/liens", new { type = TypesPiece.Projet, cibleId = projet });
         Assert.True(r.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, $"{(int)r.StatusCode} reçu sans demande d'étude");
 
-        await Dir.PostOk($"{Affaires}/{affaire}/demande-etude", new { commentaire = (string?)null });
+        // La demande d'étude est devenue la demande de devis (2026-12-14) : liée à l'affaire, elle ouvre toujours le lien à l'ingénieur.
+        await Dir.PostOk("/api/commercial/demandes-devis", new { ficheId = fiche, affaireId = affaire, typeConstruction = "immeuble", surface = 500m, activites = new[] { "post_tension" } });
         await Session.Verifier(await chef.PostAsync($"{Affaires}/{affaire}/liens", new { type = TypesPiece.Projet, cibleId = projet }), HttpStatusCode.OK, "lien par l'ingénieur");
         var pieces = await Dir.GetOk($"{Affaires}/{affaire}/pieces");
         Assert.Contains(pieces["liens"]!.AsArray(), l => l!["cibleId"]!.GetValue<Guid>() == projet);

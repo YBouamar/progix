@@ -158,6 +158,50 @@ public interface IDevisLookup
     /// </summary>
     Task<IReadOnlyDictionary<Guid, RemisesProjet>> RemisesAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, RemisesProjet>>(new Dictionary<Guid, RemisesProjet>());
+
+    /// <summary>
+    /// Devis validés depuis une date (validation à partir de <paramref name="depuis"/>), avec leur net HT et leur surface totale : base de l'estimation
+    /// indicative d'une demande de devis (décidé le 2026-12-14). Seul l'état « validé » compte (un devis remplacé ou rejeté est écarté).
+    /// </summary>
+    Task<IReadOnlyList<DevisReference>> ValidesDepuisAsync(DateTime depuis, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<DevisReference>>([]);
+}
+
+/// <summary>Devis validé servant de référence de prix : projet, date de validation, net HT et surface totale chiffrée (m²).</summary>
+public record DevisReference(Guid DevisId, Guid ProjetId, DateTime ValideLe, decimal NetHT, decimal Surface);
+
+/// <summary>Projet créé par un autre module (validation d'une demande de devis, décidé le 2026-12-14).</summary>
+/// <param name="Surface">Surface estimée : le projet naît avec une dalle (ou zone) de cette surface, pour qu'un devis puisse s'ouvrir.</param>
+/// <param name="CommercialId">Commercial du projet s'il est une personne active de qualité commercial ; sinon le projet n'en a pas.</param>
+/// <param name="DetailZone">Détail porté par la dalle créée (« Surface estimée de la demande DDV-... »).</param>
+public record NouveauProjet(string Entite, string Libelle, Guid ClientId, string Activite, string TypeConstruction, string? Ville, string? Adresse,
+    string? Description, Guid? CommercialId, decimal Surface, string DetailZone);
+
+/// <summary>Résultat d'une création : le projet, ou le motif du refus prêt à afficher.</summary>
+public record ProjetCree(Guid? Id, string? Code, string? Refus);
+
+/// <summary>
+/// Création d'un projet et affectation de ses ingénieurs depuis un autre module (demande de devis validée par le chef de projet, décidé le 2026-12-14).
+/// Les droits sont vérifiés par l'appelant ; le module Projets applique ses propres règles (type, activité, client, un ingénieur par rôle).
+/// </summary>
+public interface IProjetsCreation
+{
+    Task<ProjetCree> CreerAsync(NouveauProjet projet, string par, CancellationToken ct = default);
+
+    /// <summary>
+    /// Affecte un ingénieur à l'un des deux rôles du projet : <c>ingenieur_devis</c> (devis) ou <c>ingenieur</c> (pré-exécution et exécution),
+    /// lancé à la date donnée. Rend le motif d'un refus, ou null ; un ingénieur qui tient déjà ce rôle le garde (null).
+    /// </summary>
+    Task<string?> AffecterIngenieurAsync(Guid projetId, string fonction, Guid userId, DateOnly lancement, CancellationToken ct = default);
+}
+
+/// <summary>Devis brouillon créé par un autre module, ou motif du refus.</summary>
+public record DevisCree(Guid? Id, string? Numero, string? Refus);
+
+/// <summary>Ouverture d'un devis brouillon sur un projet (demande de devis validée, décidé le 2026-12-14) : mêmes règles qu'une création à l'écran.</summary>
+public interface IDevisCreation
+{
+    Task<DevisCree> CreerBrouillonAsync(Guid projetId, string par, CancellationToken ct = default);
 }
 
 /// <summary>Remises d'un projet : dates de remise de ses devis au client, et date de validation de sa pré-exécution (null si elle n'est pas validée).</summary>
@@ -243,7 +287,12 @@ public interface IProjetsLookup
 
     /// <summary>Activités des projets (Paramétrage, « Activités et étapes »), désactivées comprises, dans leur ordre : validation du produit d'intérêt d'une liste commerciale.</summary>
     Task<IReadOnlyList<ActiviteResume>> ActivitesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ActiviteResume>>([]);
+
+    /// <summary>Types de construction (Paramétrage), désactivés compris, dans leur ordre : demande de devis (décidé le 2026-12-14).</summary>
+    Task<IReadOnlyList<TypeConstructionResume>> TypesConstructionAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TypeConstructionResume>>([]);
 }
+
+public record TypeConstructionResume(string Code, string Libelle, bool Actif);
 
 public record Intervenant(string Role, string RoleLabel, Guid PartenaireId);
 

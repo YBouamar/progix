@@ -16,6 +16,8 @@ public class ThemesEntiteTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Contains(entites, e => e!.Texte("code") == "APT");
         Assert.Contains(entites, e => e!.Texte("code") == "BBR");
         Assert.All(entites, e => Assert.Contains(vue["modeles"]!.AsArray(), m => m!.Texte("code") == e!.Texte("theme")));
+        // BECOMAR part en Graphite (migration BecomarGraphite, 2026-12-14) ; les autres tests remettent sa couleur d'avant.
+        Assert.Equal("graphite", entites.First(e => e!.Texte("code") == "BBR")!.Texte("theme"));
     }
 
     [FactIntegration]

@@ -556,8 +556,8 @@ public static class ThemesEntite
         new("indigo", "Indigo", "#3b3a99", "#e9e8f8"),
     ];
 
-    /// <summary>Modèle de départ d'une société : Océan pour Africa PT / MK4, Bordeaux pour BECOMAR.</summary>
-    public static string DefautPour(string entite) => entite == Entites.Bbr ? "bordeaux" : "ocean";
+    /// <summary>Modèle de départ d'une société : Océan pour Africa PT / MK4, Graphite pour BECOMAR (Bordeaux jusqu'au 2026-12-14).</summary>
+    public static string DefautPour(string entite) => entite == Entites.Bbr ? "graphite" : "ocean";
 
     public static bool Existe(string? code) => code is not null && Modeles.Any(m => m.Code == code);
 

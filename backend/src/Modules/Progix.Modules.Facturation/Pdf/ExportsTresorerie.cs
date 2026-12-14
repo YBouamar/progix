@@ -1,8 +1,6 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using MigraDoc.DocumentObjectModel;
-using MigraDoc.DocumentObjectModel.Tables;
-using MigraDoc.Rendering;
 using Progix.Modules.Facturation.Domain;
 using Progix.Modules.Facturation.Endpoints;
 using Progix.SharedKernel;
@@ -86,65 +84,47 @@ public static class ExportsTresorerie
         return ms.ToArray();
     }
 
-    public static byte[] Pdf(TresorerieEndpoints.Journal j, string editePar)
+    /// <param name="theme">Couleur de la société filtrée ; Graphite, neutre, pour toutes les sociétés.</param>
+    public static byte[] Pdf(TresorerieEndpoints.Journal j, string editePar, ThemeEntite? theme = null)
     {
-        Polices.Installer();
-        var marine = new Color(0x1B, 0x2A, 0x6B); var gris = new Color(0x5B, 0x61, 0x78); var trait = new Color(0xCF, 0xD4, 0xE2); var blanc = new Color(0xFF, 0xFF, 0xFF);
-        var doc = new Document { Info = { Title = $"Journal de trésorerie, {Mois(j.Debut)}" } };
-        var normal = doc.Styles[StyleNames.Normal]!; normal.Font.Name = Polices.Famille; normal.Font.Size = 8;
-        var s = doc.AddSection();
-        s.PageSetup = doc.DefaultPageSetup.Clone();
-        // A4 paysage : dimensions données explicitement, la copie des réglages par défaut fige le format portrait.
-        s.PageSetup.PageWidth = "29.7cm"; s.PageSetup.PageHeight = "21cm";
-        s.PageSetup.LeftMargin = s.PageSetup.RightMargin = "1.5cm"; s.PageSetup.TopMargin = "1.5cm"; s.PageSetup.BottomMargin = "1.8cm";
         const double largeur = 26.7;
+        var c = Charte.Interne(theme ?? ThemesEntite.Modeles.First(m => m.Code == "graphite"), $"Journal de trésorerie, {Mois(j.Debut)}", true,
+            $"PROGIX · document interne, édité par {editePar} le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}");
+        var s = c.S;
 
-        var titre = s.AddParagraph($"Journal de trésorerie, {Mois(j.Debut)}"); titre.Format.Font.Size = 15; titre.Format.Font.Bold = true; titre.Format.Font.Color = marine;
-        var sous = s.AddParagraph(Filtres(j)); sous.Format.Font.Color = gris; sous.Format.SpaceAfter = "0.4cm";
+        var titre = s.AddParagraph($"Journal de trésorerie, {Mois(j.Debut)}"); titre.Format.Font.Size = 16; titre.Format.Font.Name = Polices.DemiGras; titre.Format.Font.Color = c.Fonce;
+        var sous = s.AddParagraph(Filtres(j)); sous.Format.Font.Color = Charte.Gris; sous.Format.SpaceAfter = "0.4cm";
 
-        var k = s.AddTable(); k.Borders.Width = 0.5; k.Borders.Color = trait; k.LeftPadding = 6; k.RightPadding = 6;
+        // Chiffres du mois : quatre cartes, la dernière (mois précédent) sur fond clair.
+        var k = s.AddTable(); k.Borders.Visible = false; k.LeftPadding = 9; k.RightPadding = 9; k.Rows.LeftIndent = 0;
         for (var i = 0; i < 4; i++) k.AddColumn($"{(largeur / 4).ToString(CultureInfo.InvariantCulture)}cm");
-        var kr = k.AddRow(); kr.TopPadding = 5; kr.BottomPadding = 5;
+        var kr = k.AddRow(); kr.TopPadding = 7; kr.BottomPadding = 7;
         var cartes = new (string, decimal)[] { ("Encaissé, remboursements déduits", j.Mois.Encaisse), ("Dépenses", j.Mois.Depenses), ("Solde du mois", j.Mois.Solde), ($"Solde de {Mois(j.Debut.AddMonths(-1))}", j.Precedent.Solde) };
         for (var i = 0; i < 4; i++)
         {
-            var l = kr.Cells[i].AddParagraph(cartes[i].Item1); l.Format.Font.Color = gris;
-            var v = kr.Cells[i].AddParagraph(Nb(cartes[i].Item2) + " DH"); v.Format.Font.Size = 11; v.Format.Font.Bold = true;
+            var b = kr.Cells[i].Borders;
+            b.Top.Width = b.Bottom.Width = b.Left.Width = 0.75; b.Top.Color = b.Bottom.Color = b.Left.Color = Charte.Filet;
+            if (i == 3) { b.Right.Width = 0.75; b.Right.Color = Charte.Filet; kr.Cells[i].Shading.Color = c.Clair; }
+            var l = kr.Cells[i].AddParagraph(cartes[i].Item1); l.Format.Font.Color = i == 3 ? c.Fonce : Charte.GrisDoux;
+            var v = kr.Cells[i].AddParagraph(Nb(cartes[i].Item2) + " DH"); v.Format.Font.Size = 12; v.Format.Font.Bold = true; v.Format.SpaceBefore = 2; if (i == 3) v.Format.Font.Color = c.Fonce;
         }
-        s.AddParagraph().Format.SpaceAfter = "0.3cm";
+        s.AddParagraph().Format.SpaceAfter = "0.35cm";
 
-        var t = s.AddTable(); t.Borders.Visible = false; t.LeftPadding = 4; t.RightPadding = 4;
-        var colonnes = new (double, string, bool)[] { (2.2, "Date", false), (3.4, "Type", false), (7.3, "Libellé", false), (4.2, "Projet ou dalle", false), (1.5, "Entité", false), (2.2, "Mode", false), (2.8, "Reçu", false), (3.1, "Montant (DH)", true) };
-        foreach (var c in colonnes) t.AddColumn($"{c.Item1.ToString(CultureInfo.InvariantCulture)}cm").Format.Alignment = c.Item3 ? ParagraphAlignment.Right : ParagraphAlignment.Left;
-        var h = t.AddRow(); h.HeadingFormat = true; h.Shading.Color = marine; h.TopPadding = 4; h.BottomPadding = 4;
-        for (var i = 0; i < colonnes.Length; i++) { var p = h.Cells[i].AddParagraph(colonnes[i].Item2); p.Format.Font.Color = blanc; p.Format.Font.Bold = true; }
+        var colonnes = new (double, string, bool)[] { (2.2, "Date", false), (3.4, "Type", false), (6.9, "Libellé", false), (4.2, "Projet ou dalle", false), (1.5, "Entité", false), (2.2, "Mode", false), (3.2, "Reçu", false), (3.1, "Montant (DH)", true) };
+        var t = c.Tableau(colonnes);
         foreach (var m in j.Mouvements.OrderBy(x => x.Date).ThenBy(x => x.Type))
-        {
-            var r = t.AddRow(); r.TopPadding = 3; r.BottomPadding = 3; r.Borders.Bottom.Width = 0.5; r.Borders.Bottom.Color = trait;
-            var v = new[] { m.Date.ToString("dd/MM/yyyy"), Type(m.Type), m.Libelle, m.Objet, m.Entite, Mode(m.Mode), m.Recu ?? "", Nb(m.Montant) };
-            for (var i = 0; i < v.Length; i++) r.Cells[i].AddParagraph(v[i]);
-        }
-        var tot = t.AddRow(); tot.TopPadding = 4; tot.BottomPadding = 4; tot.Shading.Color = new Color(0xF4, 0xF5, 0xF9);
-        tot.Cells[0].MergeRight = 6; var tl = tot.Cells[0].AddParagraph($"Total des {j.Mouvements.Count} mouvement(s) affiché(s)"); tl.Format.Font.Bold = true;
-        tot.Cells[7].AddParagraph(Nb(j.Mouvements.Sum(m => m.Montant))).Format.Font.Bold = true;
+            Charte.LigneAvecGras(t, 7, m.Date.ToString("dd/MM/yyyy"), Type(m.Type), m.Libelle, m.Objet, m.Entite, Mode(m.Mode), m.Recu ?? "", Nb(m.Montant));
+        var tot = t.AddRow(); tot.TopPadding = 6; tot.BottomPadding = 6; tot.Shading.Color = c.Clair;
+        tot.Cells[0].MergeRight = 6; var tl = tot.Cells[0].AddParagraph($"Total des {j.Mouvements.Count} mouvement(s) affiché(s)"); tl.Format.Font.Name = Polices.DemiGras; tl.Format.Font.Color = c.Fonce;
+        var tv = tot.Cells[7].AddParagraph(Nb(j.Mouvements.Sum(m => m.Montant))); tv.Format.Font.Bold = true; tv.Format.Font.Color = c.Fonce;
 
         if (j.AEchoir.Count > 0)
         {
-            var e = s.AddParagraph($"Effets à échoir : {j.AEchoir.Count} effet(s), {Nb(j.AEchoir.Sum(x => x.Montant))} DH, comptés à leur date d'échéance.");
-            e.Format.SpaceBefore = "0.4cm"; e.Format.Font.Bold = true;
+            var e = c.Rubrique($"Effets à échoir : {j.AEchoir.Count} effet(s), {Nb(j.AEchoir.Sum(x => x.Montant))} DH, comptés à leur date d'échéance.");
+            e.Format.Font.Size = Charte.CorpsTexte;
             foreach (var x in j.AEchoir.OrderBy(v => v.Echeance))
                 s.AddParagraph($"Échéance le {x.Echeance:dd/MM/yyyy} · {x.Client} · {x.Facture}{(x.Reference is null ? "" : $" · effet {x.Reference}")} · {Nb(x.Montant)} DH");
         }
-
-        var pied = s.Footers.Primary.AddParagraph(); pied.Format.Font.Size = 7; pied.Format.Font.Color = gris;
-        pied.Format.TabStops.AddTabStop($"{largeur.ToString(CultureInfo.InvariantCulture)}cm", TabAlignment.Right);
-        pied.AddText($"PROGIX · document interne, édité par {editePar} le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}");
-        pied.AddTab(); pied.AddText("Page "); pied.AddPageField(); pied.AddText(" sur "); pied.AddNumPagesField();
-
-        var rendu = new PdfDocumentRenderer { Document = doc };
-        rendu.RenderDocument();
-        using var ms = new MemoryStream();
-        rendu.PdfDocument.Save(ms);
-        return ms.ToArray();
+        return c.Rendu();
     }
 }

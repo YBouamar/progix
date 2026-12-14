@@ -2,7 +2,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Tests.Noyau;
 
-/// <summary>Modèles de couleur d'une société (décidé le 2026-12-14) : liste fermée de six modèles, couleur de départ par société.</summary>
+/// <summary>Modèles de couleur d'une société (décidé le 2026-12-14) : liste fermée de six modèles, couleur de départ par société (BECOMAR en Graphite depuis le 2026-12-14).</summary>
 public class ThemesEntiteTests
 {
     [Fact]
@@ -18,7 +18,7 @@ public class ThemesEntiteTests
     public void Chaque_societe_a_sa_couleur_de_depart()
     {
         Assert.Equal("ocean", ThemesEntite.DefautPour(Entites.Apt));
-        Assert.Equal("bordeaux", ThemesEntite.DefautPour(Entites.Bbr));
+        Assert.Equal("graphite", ThemesEntite.DefautPour(Entites.Bbr));
     }
 
     [Theory]
@@ -32,7 +32,7 @@ public class ThemesEntiteTests
     [Fact]
     public void Un_code_inconnu_retombe_sur_la_couleur_de_depart_de_la_societe()
     {
-        Assert.Equal("bordeaux", ThemesEntite.Pour("inconnu", Entites.Bbr).Code);
+        Assert.Equal("graphite", ThemesEntite.Pour("inconnu", Entites.Bbr).Code);
         Assert.Equal("ocean", ThemesEntite.Pour(null, Entites.Apt).Code);
         Assert.Equal("cuivre", ThemesEntite.Pour("cuivre", Entites.Apt).Code);
     }

@@ -29,6 +29,14 @@ Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEM
 
 ## Terminé
 
+### Nouveau design des PDF (2026-12-14, soir)
+
+- Tous les PDF émis refaits d'après la maquette validée (facture, avoir, devis et conditions d'offre, bon de livraison et d'intervention, reçu de paiement et de remboursement, documents de vente directe, contrat, attestation, bordereaux, fiches de chantier, journal de trésorerie) : charte commune `backend/src/Modules/Progix.Modules.Facturation/Pdf/Charte.cs`, couleur du modèle de la société émettrice, police IBM Plex Sans embarquée (OFL).
+- BECOMAR en Graphite par défaut, migration de données `BecomarGraphite` (seulement si BBR est encore en Bordeaux).
+- Test `ChartePdfTests` : chaque type de PDF se génère pour chaque société ; avec `PROGIX_APERCUS_PDF=<dossier>`, les exemplaires y sont écrits pour relecture.
+- Pas de générateur PDF pour les bons de commande, commandes d'achat ni commandes usine : rien à refaire de ce côté.
+- Non déployé.
+
 ### Session du 2026-12-13 au 2026-12-14 (commitée et poussée)
 
 | Sujet | Contenu |

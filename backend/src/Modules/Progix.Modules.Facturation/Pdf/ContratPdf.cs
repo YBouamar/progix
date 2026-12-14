@@ -41,26 +41,22 @@ public static class ContratPdf
     public static byte[] Generer(Contrat c, ProjetResume p, PartenaireIdentite client, IReadOnlyList<(string Role, PartenaireIdentite Qui)> moe,
         DevisDocument devis, ParametresEntite e, string lienVerification)
     {
-        var (doc, s) = DocumentsPdf.Cadre(e, c.Numero);
+        var ch = Charte.Ouvrir(e, c.Annule ? "CONTRAT (ANNULÉ)" : "CONTRAT", c.Numero, $"Fait le {c.DateContrat:dd/MM/yyyy}",
+            complement: c.AncienNumero is null ? null : $"Ancien numéro : {c.AncienNumero}");
+        var s = ch.S;
         void P(string texte, bool gras = false, string avant = "0.15cm", ParagraphAlignment align = ParagraphAlignment.Justify)
         {
-            var x = s.AddParagraph(texte); x.Format.Font.Size = 9; x.Format.Font.Bold = gras; x.Format.SpaceBefore = avant; x.Format.Alignment = align;
+            var x = s.AddParagraph(texte); x.Format.Font.Bold = gras; x.Format.SpaceBefore = avant; x.Format.Alignment = align;
         }
-        void Article(string titre)
-        {
-            var x = s.AddParagraph(titre); x.Format.Font.Size = 9.5; x.Format.Font.Bold = true; x.Format.Font.Color = DocumentsPdf.Marine; x.Format.SpaceBefore = "0.45cm"; x.Format.KeepWithNext = true;
-        }
+        void Article(string titre) => ch.Rubrique(titre, "0.45cm");
         void Puces(IEnumerable<string> lignes)
         {
             foreach (var l in lignes)
             {
-                var x = s.AddParagraph(); x.Format.Font.Size = 9; x.Format.LeftIndent = "0.8cm"; x.Format.FirstLineIndent = "-0.4cm"; x.Format.SpaceBefore = "0.08cm"; x.Format.Alignment = ParagraphAlignment.Justify;
+                var x = s.AddParagraph(); x.Format.LeftIndent = "0.8cm"; x.Format.FirstLineIndent = "-0.4cm"; x.Format.SpaceBefore = "0.08cm"; x.Format.Alignment = ParagraphAlignment.Justify;
                 x.AddText("•  " + l);
             }
         }
-
-        var titre = s.AddParagraph(c.Annule ? "CONTRAT (ANNULÉ)" : "CONTRAT"); titre.Format.Font.Size = 16; titre.Format.Font.Bold = true; titre.Format.Alignment = ParagraphAlignment.Center; titre.Format.Font.Color = DocumentsPdf.Marine;
-        var num = s.AddParagraph($"N° {c.Numero}{(c.AncienNumero is null ? "" : $" · ancien numéro {c.AncienNumero}")}"); num.Format.Alignment = ParagraphAlignment.Center; num.Format.Font.Color = DocumentsPdf.Gris; num.Format.SpaceAfter = "0.3cm";
 
         P("Entre :", true);
         var siege = string.Join(", ", new[] { e.Siege, e.Ville }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -78,7 +74,7 @@ public static class ContratPdf
             P("Le « Fournisseur » a pris connaissance que la maîtrise d'œuvre du projet est composée de :");
             foreach (var (role, qui) in moe)
             {
-                var x = s.AddParagraph(); x.Format.Font.Size = 9; x.Format.LeftIndent = "0.8cm"; x.Format.SpaceBefore = "0.1cm";
+                var x = s.AddParagraph(); x.Format.LeftIndent = "0.8cm"; x.Format.SpaceBefore = "0.1cm";
                 x.AddFormattedText($"{TitresMoe.GetValueOrDefault(role, role.ToUpperInvariant())} : ", TextFormat.Bold);
                 x.AddText($"{qui.Nom}{(string.IsNullOrWhiteSpace(qui.Telephone) ? "" : $", tél. {qui.Telephone}")}");
             }
@@ -150,19 +146,11 @@ public static class ContratPdf
         P("« Le Client » et le « Fournisseur » s'engagent à régler à l'amiable les difficultés auxquelles pourraient donner lieu l'interprétation et l'exécution du présent contrat, quelle que soit la nature du différend. Si le conflit ne trouve pas de résolution complète, il sera porté devant le tribunal de commerce de Casablanca.");
 
         P($"Fait à {c.Lieu}, en double exemplaire, le {c.DateContrat:dd/MM/yyyy}.", true, "0.5cm");
-        if (c.Annule) { var a = s.AddParagraph($"Contrat annulé : {c.MotifAnnulation}"); a.Format.Font.Bold = true; a.Format.Font.Color = new Color(0xA6, 0x1B, 0x1B); a.Format.SpaceBefore = "0.2cm"; }
-        DocumentsPdf.Signature(s, c.SignePar ?? "", c.SigneLe ?? c.CreatedAt, lienVerification, "ce contrat", "Signé électroniquement pour le « Fournisseur »");
+        if (c.Annule) ch.Annulation($"Contrat annulé : {c.MotifAnnulation}").Format.SpaceBefore = "0.2cm";
+        ch.Signature(c.SignePar ?? "", c.SigneLe ?? c.CreatedAt, lienVerification, "ce contrat", "Signé électroniquement pour le « Fournisseur »");
         // Deux cases pour les signatures manuscrites et les cachets, apposés après impression.
-        s.AddParagraph().Format.SpaceAfter = "0.2cm";
-        var cases = s.AddTable();
-        cases.KeepTogether = true; cases.Borders.Width = 0.5; cases.Borders.Color = new Color(0xCF, 0xD4, 0xE2); cases.LeftPadding = 6; cases.RightPadding = 6;
-        cases.AddColumn($"{(DocumentsPdf.Largeur / 2).ToString(System.Globalization.CultureInfo.InvariantCulture)}cm"); cases.AddColumn($"{(DocumentsPdf.Largeur / 2).ToString(System.Globalization.CultureInfo.InvariantCulture)}cm");
-        var ligne = cases.AddRow(); ligne.Height = "3.6cm"; ligne.TopPadding = 6;
-        foreach (var (i, texte) in new[] { (0, "Pour le « Client » : signature et cachet"), (1, "Pour le « Fournisseur » : signature et cachet") })
-        {
-            var x = ligne.Cells[i].AddParagraph(texte); x.Format.Font.Size = 8; x.Format.Font.Bold = true; x.Format.Font.Color = DocumentsPdf.Gris;
-        }
-        return DocumentsPdf.Rendu(doc);
+        ch.Cases("3.6cm", "Pour le « Client » : signature et cachet", "Pour le « Fournisseur » : signature et cachet");
+        return ch.Rendu();
     }
 
     /// <summary>Désignation du client : société avec son siège et ses identifiants, ou personne avec son état civil.</summary>

@@ -15,7 +15,8 @@ import { ProjetSheet, type PreremplissageAffaire } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetDetail, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
-import { libelleActivite, useActivites } from "@/lib/activites";
+import { useActivites } from "@/lib/activites";
+import { BadgeActivite } from "@/components/badge-activite";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -133,6 +134,12 @@ function Projets() {
           <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
           <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé, client ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
+        {activites.length > 1 && (
+          <Select className="w-auto max-md:flex-1" value={activite} onChange={(e) => filtre(e.target.value, setActivite)} aria-label="Type">
+            <option value="">Type : tous</option>
+            {activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}
+          </Select>
+        )}
         <Select className="w-auto max-md:flex-1" value={annee} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
           <option value={ANNEE}>Période : {ANNEE}</option>
           <option value={ANNEE - 1}>{ANNEE - 1}</option>
@@ -142,12 +149,6 @@ function Projets() {
           <option value="">Entité : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
-        {activites.length > 1 && (
-          <Select className="w-auto max-md:flex-1" value={activite} onChange={(e) => filtre(e.target.value, setActivite)} aria-label="Activité">
-            <option value="">Activité : toutes</option>
-            {activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}
-          </Select>
-        )}
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
             onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />
@@ -174,6 +175,7 @@ function Projets() {
         {data?.items.map((p) => (
           <li key={p.id} className={cn("relative rounded-xl border border-bordure bg-white", p.supprime && "bg-fond")}>
             <Link href={`/projets/${p.id}`} className="block px-4 py-3">
+              <span className="mb-1.5 block"><BadgeActivite code={p.activite} activites={activites} /></span>
               <span className="flex items-center gap-2 pr-8">
                 <span className={cn("flex-1 font-display text-[13px] font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</span>
                 <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
@@ -190,7 +192,7 @@ function Projets() {
                 )}
                 <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
               </span>
-              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, libelleActivite(activites, p.activite), p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
             </Link>
             {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
@@ -201,12 +203,13 @@ function Projets() {
         <table className="w-full text-left max-md:hidden">
           <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
+              <th className="px-3 py-3 font-semibold">Type</th>
               <th className="px-3 py-3 font-semibold">Code</th>
               <th className="px-3 py-3 font-semibold">Libellé et client</th>
               <th className="px-3 py-3 font-semibold">Ville</th>
               <th className="px-3 py-3 font-semibold">Créé le</th>
               <th className="px-3 py-3 font-semibold">Entité</th>
-              <th className="px-3 py-3 font-semibold">Type</th>
+              <th className="px-3 py-3 font-semibold">Construction</th>
               <th className="px-3 py-3 font-semibold">Ingénieur</th>
               <th className="px-3 py-3 font-semibold">Statut</th>
               <th className="px-3 py-3 text-right font-semibold">Dalles</th>
@@ -218,6 +221,7 @@ function Projets() {
             {data?.items.map((p) => (
               <tr key={p.id} onClick={() => router.push(`/projets/${p.id}`)}
                 className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", p.supprime && "bg-fond text-secondaire")}>
+                <td className="whitespace-nowrap px-3 py-3"><BadgeActivite code={p.activite} activites={activites} /></td>
                 <td className={cn("whitespace-nowrap px-3 py-3 font-display font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</td>
                 <td className="min-w-[190px] px-3 py-3">
                   <div className="font-semibold">{p.libelle}</div>
@@ -226,7 +230,7 @@ function Projets() {
                 <td className="px-3 py-3 text-secondaire">{p.ville}</td>
                 <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(p.dateCreation)}</td>
                 <td className="px-3 py-3 font-display">{p.entite}</td>
-                <td className="px-3 py-3 text-secondaire">{p.typeLabel}<div className="text-[12px] font-semibold text-marine">{libelleActivite(activites, p.activite)}</div></td>
+                <td className="px-3 py-3 text-secondaire">{p.typeLabel}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
                 <td className="whitespace-nowrap px-3 py-3">
                   <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>

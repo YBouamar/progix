@@ -25,6 +25,26 @@
   --color-violet-fond: #ece9fb;
   --color-violet-texte: #4c3aa8;
 
+  /* Types de projet (BadgeActivite) : teintes distinctes des tons de statut ci-dessus, contraste du texte d'au moins 4,5:1. */
+  --color-type-bleu-fond: #e6eaf7;
+  --color-type-bleu-texte: #1b2a6b;
+  --color-type-sarcelle-fond: #d6f1ee;
+  --color-type-sarcelle-texte: #0a5a54;
+  --color-type-rose-fond: #fce3ee;
+  --color-type-rose-texte: #9a1b56;
+  --color-type-ciel-fond: #dcf0fb;
+  --color-type-ciel-texte: #0b5780;
+  --color-type-brun-fond: #f0e4d4;
+  --color-type-brun-texte: #6a3c10;
+  --color-type-ardoise-fond: #dde4ec;
+  --color-type-ardoise-texte: #2b3a4f;
+  --color-type-citron-fond: #faf0b8;
+  --color-type-citron-texte: #5f5000;
+  --color-type-prune-fond: #f4e1f4;
+  --color-type-prune-texte: #6b1f6b;
+  --color-type-olive-fond: #e9e8cc;
+  --color-type-olive-texte: #555010;
+
   /* Couleur de la gaine des câbles de précontrainte : réservée au tracé du câble et au repère du menu. */
   --color-gaine: #f2913d;
 }

@@ -10,6 +10,7 @@ import { sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/secti
 import { Sheet } from "@/components/ui/sheet";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { BadgeActivite } from "@/components/badge-activite";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -171,7 +172,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
               <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
               <Badge>{p.entite} · {p.entiteLabel}</Badge>
-              <Badge ton="violet">{libelleActivite(activites, p.activite)}</Badge>
+              <BadgeActivite code={p.activite} activites={activites} />
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>

@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, ChevronDown, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { peut, peutSupprimerEngage, peutSupprimerProjet, peutEcrire, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
+import { commercialLimite, peut, peutSupprimerEngage, peutSupprimerProjet, peutEcrire, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
 import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
 import { sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
 import { Sheet } from "@/components/ui/sheet";
@@ -48,7 +48,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const { user } = useAuth();
   const activites = useActivites();
-  const ecriture = peut(user, "equipe_projet", 2);
+  // Commercial limité à son portefeuille : la fiche en consultation seulement (décidé le 2026-12-14).
+  const consultationSeule = commercialLimite(user);
+  const ecriture = peut(user, "equipe_projet", 2) && !consultationSeule;
   const direction = peutSupprimerEngage(user);
   // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
   // le sommaire de la barre blanche (ordinateur) ou le sélecteur (téléphone) la change.
@@ -290,20 +292,20 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "equipes" && (
         <>
-          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} prestation={estPrestation(activites, p.activite)} />
+          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} prestation={estPrestation(activites, p.activite)} />
           <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
         </>
       )}
       {onglet === "devis" && (
         <>
-          <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+          <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} />
           {/* Études des dalles (affectation, clôture), avec les droits de la page Études (décidé le 2026-12-14). */}
           {peut(user, "etudes") && p.activite === POST_TENSION && <EtudesProjet key={`etudes-${version}`} projetId={p.id} />}
         </>
       )}
-      {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime} onChange={chargerDevisSansPdf} />}
-      {onglet === "execution" && p.activite !== POST_TENSION && <ZonesActivite key={`zones-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} />}
-      {onglet === "execution" && p.activite === POST_TENSION && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
+      {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} onChange={chargerDevisSansPdf} />}
+      {onglet === "execution" && p.activite !== POST_TENSION && <ZonesActivite key={`zones-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime && !consultationSeule} lectureSeule={p.supprime || consultationSeule} />}
+      {onglet === "execution" && p.activite === POST_TENSION && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime && !consultationSeule} lectureSeule={p.supprime || consultationSeule} onSuivi={charger}
         extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
       {onglet === "contrat" && (
         <>
@@ -321,9 +323,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </>
       )}
       {onglet === "documents" && (
-        <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+        <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime || consultationSeule} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
       )}
-      {onglet === "messagerie" && <RemarquesProjet key={`remarques-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
+      {onglet === "messagerie" && <RemarquesProjet key={`remarques-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} />}
 
       {edition && ref && (
         <ProjetSheet projet={p} referentiel={ref} onReferentiel={setRef} onClose={() => setEdition(false)} onSaved={(n) => { setP(n); setEdition(false); }} />

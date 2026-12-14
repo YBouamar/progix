@@ -197,7 +197,7 @@ public static class AuthEndpoints
         var profil = f?.Profil;
         return new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, role?.Base ?? roleCode, role?.Label ?? roleCode, role?.VoitMontants ?? false, user.IsActive, user.PhoneNumber, user.LastLoginAt, user.UserName ?? "",
             roleCode, droits, user.DateArrivee, user.DateDepart,
-            profil is null ? null : Progix.SharedKernel.Droits.Catalogue.ToDictionary(x => x.Code, x => profil.Niveau(x.Code)),
+            profil is null ? null : Progix.SharedKernel.Droits.Catalogue.ToDictionary(x => x.Code, x => profil.NiveauEffectif(x.Code)),
             profil?.Qualites, profil?.SeulementAffectations ?? false, profil?.AccesComplet ?? false, profil?.PageArrivee, user.Entite);
     }
 

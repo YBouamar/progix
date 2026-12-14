@@ -5,7 +5,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets;
 
-public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateursLookup utilisateurs) : IProjetsLookup, IProjetsStatut
+public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateursLookup utilisateurs, IPortefeuilleCommercial portefeuille) : IProjetsLookup, IProjetsStatut
 {
     public async Task<string?> ModifierSurfaceDalleAsync(Guid projetId, Guid dalleId, decimal surface, CancellationToken ct = default)
     {
@@ -62,6 +62,16 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
 
     public Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
         PerimetreChantier.Projets(db, userId).AnyAsync(p => p == projetId, ct);
+
+    public async Task<bool> ConcerneCommercialAsync(Guid projetId, Guid userId, CancellationToken ct = default)
+    {
+        var p = await db.Projets.AsNoTracking().Where(x => x.Id == projetId).Select(x => new { x.CommercialId, x.ClientId, x.Entite }).FirstOrDefaultAsync(ct);
+        // Projet inexistant : le point d'accès répond lui-même qu'il n'existe pas.
+        if (p is null) return true;
+        if (p.CommercialId == userId) return true;
+        if (PerimetreCommercial.Concerne(p.ClientId, p.Entite, await portefeuille.ClientsAsync(userId, ct))) return true;
+        return (await devis.ProjetsDuCommercialAsync(userId, ct)).Contains(projetId);
+    }
 
     public async Task<IReadOnlyList<ProjetResume>> ParClientAsync(Guid clientId, CancellationToken ct = default)
     {

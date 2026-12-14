@@ -31,7 +31,7 @@ public class UtilisateursLookup(UserManager<AppUser> users, HabilitationsService
     public async Task<IReadOnlyList<UtilisateurFiche>> AvecDroitAsync(string fonctionnalite, int niveau = Droits.Consultation, CancellationToken ct = default)
     {
         var liste = new List<UtilisateurFiche>();
-        foreach (var code in await FonctionsAsync(p => p.Niveau(fonctionnalite) >= niveau, ct))
+        foreach (var code in await FonctionsAsync(p => p.NiveauEffectif(fonctionnalite) >= niveau, ct))
             liste.AddRange((await users.GetUsersInRoleAsync(code)).Where(u => u.IsActive).Select(u => new UtilisateurFiche(u.Id, u.FullName, code)));
         return liste.DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
     }

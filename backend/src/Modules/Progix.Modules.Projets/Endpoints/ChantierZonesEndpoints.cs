@@ -26,11 +26,13 @@ public static class ChantierZonesEndpoints
     {
         var g = app.MapGroup("/api/chantier/zones").WithTags("Chantier").RequireAuthorization();
 
-        g.MapGet("/", async (string? activite, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? activite, ProjetsDbContext db, IFichiersLookup fichiers, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             var tous = user.Peut(Droits.ChantierAffectation) || user.AAccesComplet();
             var projets = FiltreActivite(db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && p.Activite != Activites.PostTension), activite);
-            if (!tous) { var visibles = PerimetreChantier.Projets(db, user.UserId()); projets = projets.Where(p => visibles.Contains(p.Id)); }
+            // Un commercial limité ne voit que les zones des projets qui le concernent, sans pouvoir les poser (décidé le 2026-12-14).
+            if (user.CommercialLimite()) projets = await PerimetreCommercial.FiltrerAsync(projets, user, db, devis, portefeuille);
+            else if (!tous) { var visibles = PerimetreChantier.Projets(db, user.UserId()); projets = projets.Where(p => visibles.Contains(p.Id)); }
             var liste = await projets.OrderBy(p => p.Code).ToListAsync();
             var codes = liste.Select(p => p.Activite).Distinct().ToList();
             var activites = await db.Activites.AsNoTracking().Include(a => a.Etapes).Where(a => codes.Contains(a.Code)).ToDictionaryAsync(a => a.Code);
@@ -61,7 +63,7 @@ public static class ChantierZonesEndpoints
                         {
                             etapeZoneId = lp?.Id, libelle = pose.Libelle, documentExige = SuiviActivite.DocumentExige(pose), faitPar = lp?.FaitPar, faitLe = lp?.FaitLe, remarque = lp?.Remarque,
                             documents = lp is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, lp.Id),
-                            peutPoser = etat == "a_poser" && peut && !p.Bloque,
+                            peutPoser = etat == "a_poser" && peut && !p.Bloque && !user.CommercialLimite(),
                         },
                         chefs = chefs.Where(c => c.ProjetId == p.Id).OrderBy(c => c.UserNom).Select(c => c.UserNom),
                     });

@@ -1,6 +1,6 @@
 # Règles métier de PROGIX
 
-**Dernière mise à jour** : 2026-12-14 (charge des collaborateurs proposés à une affectation ; navigation : une page de chantier par activité, études et inspections sous Technique)
+**Dernière mise à jour** : 2026-12-14 (charge des collaborateurs proposés à une affectation ; navigation : une page de chantier par activité, études et inspections sous Technique ; commerciaux : leurs projets seulement, en consultation)
 
 Sources : règles décidées (cadrage du 2026-10-22) et règles observées dans le code. Chaque règle indique où elle vit dans le code. Les écarts entre une règle décidée et le code sont listés dans [PROGRESS.md](PROGRESS.md), section « Écarts ».
 
@@ -369,6 +369,10 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 **Périmètre et sociétés** [code lot 0, service `Perimetre`]
 
 - Technico-commercial : son portefeuille (fiches dont il est titulaire chez une société), ses affaires (commercial ou technicien d'étude), ses chiffres. Direction commerciale, manager, secrétariat et fonctions de consultation : tout.
+- [décidé 2026-12-14, Yassine, code] **Projets d'un commercial** : « pour les commerciaux le plus important c'est qu'ils ne peuvent voir que les projets qui les concernent et uniquement en mode consultation ». Vaut pour toute fonction commerciale limitée à son portefeuille (qualité commercial et « seulement ses affectations » : technico-commercial, ancien agent commercial ; pas la direction commerciale ni le manager), quand sa fonction lui ouvre les projets.
+  - Un projet le **concerne** s'il en est le commercial (commercial du projet, ou commercial d'un devis non annulé du projet, comme son tableau de bord) ou si le client du projet est dans son portefeuille **chez la société du projet** (titulaire de la fiche commerciale, comme la balance et les impayés). Rien d'autre (pas les affaires dont il est technicien d'étude).
+  - Liste des projets, fiche et toutes ses sections, pages du Chantier par activité (post-tension, zones à poser, interventions de renforcement et réparation), filtres des interventions, tableau de bord et fichiers des projets : seulement ses projets, filtrés par l'API ; un autre projet ouvert par son adresse est refusé (403, « Ce projet ne vous concerne pas... »). La société du compte (D7) s'applique en plus.
+  - **Consultation seulement**, quel que soit le réglage de sa fonction : les fonctionnalités des groupes Projets, Technique et Chantier sont ramenées à la consultation et leurs actions retirées (étapes, validations, affectations) ; l'API refuse toute écriture sur les projets, le chantier, les interventions, la technique, les affectations et les fichiers des projets (403, « En tant que commercial, vous consultez les projets qui vous concernent sans pouvoir les modifier. ») ; l'écran ne montre aucun bouton d'action (remarques, documents, équipe compris). « Fonctions et droits » garde le réglage tel quel. Son activité commerciale ne change pas.
 - Sans droit sur les affaires, on ne voit que celles dont on est le technicien d'étude, et l'on y coche l'étude et l'offre et écrit des comptes rendus [lot 6].
 - Réclamations : le technico-commercial voit celles de ses clients ou qu'il a enregistrées ; sans droit sur les réclamations, on voit celles dont on est responsable ou qu'on a enregistrées.
 - Affaires, réclamations, ouvertures de compte et demandes de plafond portent une société ; un compte limité ne voit que la sienne (404 sur une pièce de l'autre). La fiche commerciale est commune aux deux sociétés. Société par défaut d'une création : celle du compte, sinon BECOMAR.

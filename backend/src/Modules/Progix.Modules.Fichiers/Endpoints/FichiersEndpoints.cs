@@ -28,11 +28,13 @@ public static class FichiersEndpoints
 
         // Liste des fichiers d'une cible : celle d'une pièce ou d'un projet de l'autre société répond comme une cible inexistante.
         g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, EntitesFichiers entites,
-            ClaimsPrincipal user, CancellationToken ct) =>
+            IProjetsLookup projets, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
             if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(contexte, cibleId, ct))) return Results.NotFound();
-            var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
+            var commercial = await RefusCommercialAsync(ctx, cibleId, user, projets, ct);
+            if (commercial is { Lecture: true }) return Refus(ControleDroits.RefusProjetCommercial);
+            var ouvert = commercial is null && ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))
                 .OrderByDescending(f => f.CreatedAt).ToListAsync();
@@ -45,11 +47,12 @@ public static class FichiersEndpoints
 
         // Un fichier s'envoie en trois temps : ouverture, morceaux de 8 Mo, clôture. Rien de volumineux ne transite en une seule requête.
         g.MapPost("/envois", async (EnvoiInput input, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, EntitesFichiers entites,
-            ClaimsPrincipal user, CancellationToken ct) =>
+            IProjetsLookup projets, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == input.Contexte);
             // Dépôt sur une pièce ou un projet de l'autre société : même réponse que pour une cible inexistante.
             if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(input.Contexte, input.CibleId, ct))) return Results.NotFound();
+            if (await RefusCommercialAsync(ctx, input.CibleId, user, projets, ct) is { } commercial) return Refus(commercial.Message);
             if (!ctx.PeutDeposer(user)) return Results.Forbid();
             var categorie = string.IsNullOrWhiteSpace(input.Categorie) ? null : input.Categorie;
             if (await ctx.RefusPourAsync(user, input.CibleId, categorie, ct) is { } refus) return Conflit(refus);
@@ -99,18 +102,23 @@ public static class FichiersEndpoints
             return Results.Ok(Dto(f, user, true));
         });
 
-        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, CancellationToken ct) =>
+        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, IProjetsLookup projets,
+            ClaimsPrincipal user, CancellationToken ct) =>
         {
             var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime, ct);
             if (f is null) return Results.NotFound();
+            if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } ctx && await RefusCommercialAsync(ctx, f.CibleId, user, projets, ct) is { Lecture: true })
+                return Refus(ControleDroits.RefusProjetCommercial);
             return Results.Stream(await stockage.LireAsync(f.Cle, ct), f.ContentType, f.Nom);
         });
 
         // Suppression : le fichier quitte la liste, son contenu est effacé du stockage un mois plus tard.
-        g.MapDelete("/{id:guid}", async (Guid id, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
+        g.MapDelete("/{id:guid}", async (Guid id, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var f = await db.Fichiers.FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime);
             if (f is null) return Results.NotFound();
+            if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } cible && await RefusCommercialAsync(cible, f.CibleId, user, projets, default) is { } commercial)
+                return Refus(commercial.Message);
             if (!PeutSupprimer(f, user)) return Results.Forbid();
             if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } ctx && await ctx.RefusPourAsync(user, f.CibleId, f.Categorie) is { } refus) return Conflit(refus);
             f.Supprime = true;
@@ -122,6 +130,23 @@ public static class FichiersEndpoints
     }
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });
+
+    private static IResult Refus(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
+
+    /// <summary>Refus opposé à un commercial limité à son portefeuille ; <paramref name="Lecture"/> : la lecture aussi lui est fermée.</summary>
+    private sealed record RefusCommercial(string Message, bool Lecture);
+
+    /// <summary>
+    /// Fichiers d'un projet pour un commercial limité à son portefeuille (décidé le 2026-12-14) : consultation seulement, et seulement pour les
+    /// projets qui le concernent. Null : aucun refus (pas un commercial limité, ou cible hors projet comme une réclamation ou une fiche commerciale).
+    /// </summary>
+    private static async Task<RefusCommercial?> RefusCommercialAsync(IContexteFichiers ctx, Guid cibleId, ClaimsPrincipal user, IProjetsLookup projets, CancellationToken ct)
+    {
+        if (!user.CommercialLimite() || await ctx.ProjetAsync(cibleId, ct) is not { } projet) return null;
+        return await projets.ConcerneCommercialAsync(projet, user.UserId(), ct)
+            ? new RefusCommercial(ControleDroits.RefusEcritureCommercial, false)
+            : new RefusCommercial(ControleDroits.RefusProjetCommercial, true);
+    }
 
     private static bool PeutSupprimer(Fichier f, ClaimsPrincipal user) =>
         f.AjouteParId == user.UserId() || user.Peut(Droits.FichiersSuppression);

@@ -23,10 +23,14 @@ public static class InterventionsEndpoints
     /// <summary>Accès à la page : le droit propre, ou la consultation des projets (accès d'avant la décision du 2026-12-13).</summary>
     internal static bool PeutVoir(ClaimsPrincipal u) => u.Peut(Droits.Interventions) || u.Peut(Droits.Projets);
 
-    /// <summary>Projets de service visibles par la personne : sa société, et ses affectations si elle y est limitée.</summary>
-    private static IQueryable<Projet> ProjetsServices(ProjetsDbContext db, ClaimsPrincipal user, List<string> codes)
+    /// <summary>
+    /// Projets de service visibles par la personne : sa société, et ses affectations si elle y est limitée ; pour un commercial limité,
+    /// les projets qui le concernent (décidé le 2026-12-14).
+    /// </summary>
+    private static async Task<IQueryable<Projet>> ProjetsServicesAsync(ProjetsDbContext db, ClaimsPrincipal user, List<string> codes, IDevisLookup devis, IPortefeuilleCommercial portefeuille)
     {
         var projets = db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime && codes.Contains(p.Activite));
+        if (user.CommercialLimite()) return await PerimetreCommercial.FiltrerAsync(projets, user, db, devis, portefeuille);
         if (user.SeulementAffectations())
         {
             var moi = user.UserId();
@@ -50,10 +54,10 @@ public static class InterventionsEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         // Valeurs proposées par les filtres : projets de service visibles et techniciens qui y sont affectés.
-        app.MapGet("/api/interventions/filtres", async (string? activite, ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/interventions/filtres", async (string? activite, ProjetsDbContext db, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             var codes = CodesRetenus(await db.Activites.AsNoTracking().Where(a => a.Prestation).Select(a => a.Code).ToListAsync(), activite);
-            var liste = await ProjetsServices(db, user, codes).OrderBy(p => p.Code).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle }).ToListAsync();
+            var liste = await (await ProjetsServicesAsync(db, user, codes, devis, portefeuille)).OrderBy(p => p.Code).Select(p => new { id = p.Id, code = p.Code, libelle = p.Libelle }).ToListAsync();
             var ids = liste.Select(p => p.id).ToList();
             var techniciens = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fin == null && a.Fonction == Fonctions.Technicien)
                 .Select(a => new { id = a.UserId, nom = a.UserNom }).Distinct().ToListAsync();
@@ -64,11 +68,12 @@ public static class InterventionsEndpoints
             });
         }).WithTags("Projets - suivi par activité").RequireAuthorization().Exige(PeutVoir, RefusAcces);
 
-        app.MapGet("/api/interventions", async (bool? terminees, DateOnly? du, DateOnly? au, Guid? technicienId, Guid? projetId, string? activite, ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/interventions", async (bool? terminees, DateOnly? du, DateOnly? au, Guid? technicienId, Guid? projetId, string? activite, ProjetsDbContext db,
+            IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             var services = await db.Activites.AsNoTracking().Include(a => a.Etapes).Where(a => a.Prestation).ToDictionaryAsync(a => a.Code);
             var codes = CodesRetenus(services.Keys, activite);
-            var projets = ProjetsServices(db, user, codes);
+            var projets = await ProjetsServicesAsync(db, user, codes, devis, portefeuille);
             if (projetId is { } pid) projets = projets.Where(p => p.Id == pid);
             if (technicienId is { } tid)
             {

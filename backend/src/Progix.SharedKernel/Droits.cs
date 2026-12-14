@@ -322,8 +322,26 @@ public static class Droits
     /// <summary>Droits d'une fonction.</summary>
     public sealed record Profil(bool AccesComplet, IReadOnlyDictionary<string, int> Niveaux, IReadOnlyList<string> Qualites, bool SeulementAffectations, string? PageArrivee)
     {
+        /// <summary>Niveau réglé dans « Fonctions et droits » (celui qu'affiche et modifie l'écran des fonctions).</summary>
         public int Niveau(string code) => AccesComplet ? Trouver(code)?.Maximum ?? Aucun : Niveaux.TryGetValue(code, out var n) ? n : Aucun;
+
+        /// <summary>Fonction commerciale limitée à son portefeuille (technico-commercial) : voir <see cref="GroupesConsultationCommerciale"/>.</summary>
+        public bool CommercialLimite => !AccesComplet && SeulementAffectations && Qualites.Contains(QualiteCommercial);
+
+        /// <summary>
+        /// Niveau appliqué : le niveau réglé, sauf pour une fonction commerciale limitée à son portefeuille, qui consulte seulement les projets
+        /// (décidé le 2026-12-14) : les fonctionnalités des projets, de la technique et du chantier sont ramenées à la consultation, leurs actions retirées.
+        /// </summary>
+        public int NiveauEffectif(string code)
+        {
+            var n = Niveau(code);
+            if (n == Aucun || !CommercialLimite || Trouver(code) is not { } f || !GroupesConsultationCommerciale.Contains(f.Groupe)) return n;
+            return f.Action ? Aucun : Math.Min(n, Consultation);
+        }
     }
+
+    /// <summary>Groupes de fonctionnalités qu'une fonction commerciale limitée à son portefeuille ne fait que consulter (décidé le 2026-12-14).</summary>
+    public static readonly IReadOnlyList<string> GroupesConsultationCommerciale = [GroupeProjets, GroupeTechnique, GroupeChantier];
 
     /// <summary>Droits d'une fonction d'origine, tels qu'ils étaient codés avant les fonctions dynamiques.</summary>
     public static Profil Origine(string role) => role == Roles.Directeur
@@ -367,7 +385,8 @@ public static class Droits
     public static IEnumerable<Claim> Revendications(Profil p)
     {
         if (p.AccesComplet) yield return new Claim(ClaimAccesComplet, "1");
-        foreach (var (code, niveau) in p.Niveaux.Where(x => x.Value > Aucun)) yield return new Claim(ClaimDroit, $"{code}={niveau}");
+        foreach (var code in p.Niveaux.Keys)
+            if (p.NiveauEffectif(code) is var niveau and > Aucun) yield return new Claim(ClaimDroit, $"{code}={niveau}");
         foreach (var q in p.Qualites) yield return new Claim(ClaimQualite, q);
         if (p.SeulementAffectations) yield return new Claim(ClaimPerimetre, "1");
     }
@@ -395,6 +414,12 @@ public static class DroitsUtilisateur
 
     /// <summary>Vrai si la personne est limitée aux projets, dalles ou devis qui lui sont affectés.</summary>
     public static bool SeulementAffectations(this ClaimsPrincipal u) => !u.AAccesComplet() && u.HasClaim(Droits.ClaimPerimetre, "1");
+
+    /// <summary>
+    /// Vrai pour une fonction commerciale limitée à son portefeuille (technico-commercial : qualité commercial et périmètre limité) :
+    /// elle ne voit que les projets qui la concernent, en consultation (décidé le 2026-12-14, voir <see cref="IProjetsLookup.ConcerneCommercialAsync"/>).
+    /// </summary>
+    public static bool CommercialLimite(this ClaimsPrincipal u) => u.SeulementAffectations() && u.AQualite(Droits.QualiteCommercial);
 
     /// <summary>Société imposée à la personne (elle ne travaille que pour elle), ou null si elle voit les deux.</summary>
     public static string? EntiteImposee(this ClaimsPrincipal u) => u.FindFirst(Droits.ClaimEntite)?.Value;

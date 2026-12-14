@@ -28,7 +28,8 @@ public static class ChantierEndpoints
         var g = app.MapGroup("/api/chantier").WithTags("Chantier").RequireAuthorization();
 
         // Liste des dalles : toutes pour les responsables, celles de ses chantiers pour un chef de chantier.
-        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, int? taille, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, int? taille, ProjetsDbContext db, IUtilisateursLookup users, IDevisLookup devis,
+            IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var responsable = Responsable(user);
@@ -38,7 +39,13 @@ public static class ChantierEndpoints
                         join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                         where !p.Supprime && p.Activite == Domain.Activites.PostTension
                         select new { d, p, Chefs = chefs.Count(a => a.ProjetId == p.Id) };
-            if (!responsable) { var visibles = PerimetreChantier.Projets(db, moi); query = query.Where(x => visibles.Contains(x.p.Id)); }
+            // Un commercial limité ne voit que les chantiers des projets qui le concernent (décidé le 2026-12-14).
+            if (user.CommercialLimite())
+            {
+                var siens = (await PerimetreCommercial.ProjetsAsync(db, devis, portefeuille, moi)).ToList();
+                query = query.Where(x => siens.Contains(x.p.Id));
+            }
+            else if (!responsable) { var visibles = PerimetreChantier.Projets(db, moi); query = query.Where(x => visibles.Contains(x.p.Id)); }
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
@@ -102,8 +109,10 @@ public static class ChantierEndpoints
         });
 
         // Chefs de chantier d'un projet, avec l'historique des affectations.
-        g.MapGet("/projets/{projetId:guid}/chefs", async (Guid projetId, ProjetsDbContext db, ClaimsPrincipal user) =>
-            !Voit(user) ? Results.Forbid() : await ChefsAsync(db, projetId, user));
+        // Un commercial limité les consulte pour les projets qui le concernent (décidé le 2026-12-14).
+        g.MapGet("/projets/{projetId:guid}/chefs", async (Guid projetId, ProjetsDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
+            !Voit(user) ? Results.Forbid()
+            : await ChefsAsync(db, projetId, user, user.CommercialLimite() && await projets.ConcerneCommercialAsync(projetId, user.UserId())));
 
         // Affecter un chef de chantier au projet : il suit toutes ses dalles.
         g.MapPost("/projets/{projetId:guid}/chefs", async (Guid projetId, AffecterInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -142,13 +151,13 @@ public static class ChantierEndpoints
         });
     }
 
-    private static async Task<IResult> ChefsAsync(ProjetsDbContext db, Guid projetId, ClaimsPrincipal user)
+    private static async Task<IResult> ChefsAsync(ProjetsDbContext db, Guid projetId, ClaimsPrincipal user, bool commercialConcerne = false)
     {
         var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projetId);
         if (projet is null) return Results.NotFound();
         var toutes = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.ChefChantier).OrderByDescending(a => a.CreatedAt).ToListAsync();
         var moi = user.UserId();
-        if (ChantierDalle.RefusAcces(Responsable(user), await PerimetreChantier.Projets(db, moi).AnyAsync(p => p == projetId)) is { } refus)
+        if (ChantierDalle.RefusAcces(Responsable(user), commercialConcerne || await PerimetreChantier.Projets(db, moi).AnyAsync(p => p == projetId)) is { } refus)
             return Results.Json(new { message = refus }, statusCode: StatusCodes.Status403Forbidden);
         return Results.Ok(new
         {

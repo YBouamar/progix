@@ -149,11 +149,32 @@ public static class ControleDroits
         return http.Response.WriteAsJsonAsync(new { message }, http.RequestAborted);
     }
 
+    /// <summary>Refus d'une écriture dans un projet par un commercial limité à son portefeuille (décidé le 2026-12-14).</summary>
+    public const string RefusEcritureCommercial = "En tant que commercial, vous consultez les projets qui vous concernent sans pouvoir les modifier.";
+
+    /// <summary>Refus d'un projet qui ne concerne pas le commercial (ni son commercial, ni un client de son portefeuille).</summary>
+    public const string RefusProjetCommercial = "Ce projet ne vous concerne pas : vous n'en êtes pas le commercial et son client n'est pas dans votre portefeuille.";
+
+    // Projets, chantier et technique : familles qu'un commercial limité à son portefeuille ne fait que consulter (décidé le 2026-12-14).
+    // Les fichiers des projets sont contrôlés par leur point d'accès, qui connaît le projet de la cible.
+    private static readonly Regex FamillesProjet = new(
+        @"^/api/(projets|chantier|interventions|etudes|execution|pre-execution|repartition|charge|fabrication|logistique)(/|$)", RegexOptions.Compiled);
+
+    /// <summary>Vrai si la requête touche aux projets, au chantier ou à la technique (familles fermées en écriture au commercial limité).</summary>
+    public static bool EstFamilleProjet(string chemin) => FamillesProjet.IsMatch(chemin);
+
     /// <summary>Contrôle chaque requête authentifiée de l'API.</summary>
     public static IApplicationBuilder UseControleDroits(this IApplicationBuilder app) => app.Use(async (http, suite) =>
     {
         var user = http.User;
         var chemin = http.Request.Path.Value ?? "";
+        // Commercial limité à son portefeuille (décidé le 2026-12-14) : les projets en consultation seulement, quel que soit le réglage de sa fonction.
+        if (user.Identity?.IsAuthenticated == true && user.CommercialLimite() && EstFamilleProjet(chemin)
+            && !(HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method) || HttpMethods.IsOptions(http.Request.Method)))
+        {
+            await Refuser(http, RefusEcritureCommercial);
+            return;
+        }
         if (user.Identity?.IsAuthenticated == true && Resoudre(http.Request.Method, chemin) is { } r && !user.Peut(r.Fonctionnalite, r.Requis))
         {
             // Le suivi des chantiers ouvre le suivi des dalles à qui n'a pas les projets.
@@ -193,8 +214,18 @@ public static class ControleDroits
                     break;
                 }
         }
+        // Un commercial limité à son portefeuille n'entre que dans les projets qui le concernent (décidé le 2026-12-14).
+        if (user.Identity?.IsAuthenticated == true && user.CommercialLimite())
+        {
+            var vise = ProjetVise(chemin) ?? (EstFamilleProjet(chemin) ? ProjetDemande(http.Request.Query) : null);
+            if (vise is { } pid && !await http.RequestServices.GetRequiredService<IProjetsLookup>().ConcerneCommercialAsync(pid, user.UserId(), http.RequestAborted))
+            {
+                await Refuser(http, RefusProjetCommercial);
+                return;
+            }
+        }
         // Sans les projets, une personne limitée à ses affectations n'entre dans un projet que si elle y suit le chantier.
-        if (user.Identity?.IsAuthenticated == true && !user.Peut(Droits.Projets) && user.SeulementAffectations() && ProjetVise(chemin) is { } projet
+        else if (user.Identity?.IsAuthenticated == true && !user.Peut(Droits.Projets) && user.SeulementAffectations() && ProjetVise(chemin) is { } projet
             && !await http.RequestServices.GetRequiredService<IProjetsLookup>().AccesChantierAsync(projet, user.UserId(), http.RequestAborted))
         {
             await Refuser(http, "Vous n'êtes pas affecté à ce chantier.");

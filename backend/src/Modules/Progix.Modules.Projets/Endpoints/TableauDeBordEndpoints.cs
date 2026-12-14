@@ -54,7 +54,7 @@ public static class TableauDeBordEndpoints
         }).WithTags("Tableau de bord").RequireAuthorization().Exige(Droits.TableauDirection);
 
         // Tableau de bord personnel, sans aucun montant : les projets et les dalles de la personne connectée, selon son rôle.
-        app.MapGet("/api/tableau-de-bord/mes-projets", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, ClaimsPrincipal user) =>
+        app.MapGet("/api/tableau-de-bord/mes-projets", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             var moi = user.UserId();
             var actifs = db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime);
@@ -65,10 +65,10 @@ public static class TableauDeBordEndpoints
             var limite = user.SeulementAffectations();
             if (limite && user.AQualite(Droits.QualiteCommercial))
             {
-                // Projets dont il est le commercial, plus ceux qu'un ancien devis lui attribue.
-                var ids = await devis.ProjetsDuCommercialAsync(moi);
-                projets = await actifs.Where(p => p.CommercialId == moi || ids.Contains(p.Id)).ToListAsync();
-                perimetre = "Projets dont vous êtes le commercial";
+                // Projets qui le concernent (décidé le 2026-12-14) : dont il est le commercial (projet ou devis), ou dont le client est dans son portefeuille.
+                var ids = (await PerimetreCommercial.ProjetsAsync(db, devis, portefeuille, moi)).ToList();
+                projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
+                perimetre = "Projets dont vous êtes le commercial ou dont le client est dans votre portefeuille";
             }
             else if (limite && user.AQualite(Droits.QualiteChefRegion))
             {

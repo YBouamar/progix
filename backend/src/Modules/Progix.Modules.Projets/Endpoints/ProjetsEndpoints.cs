@@ -25,13 +25,14 @@ public static class ProjetsEndpoints
             commerciaux = (await users.ParQualiteAsync(Droits.QualiteCommercial)).Select(u => new { id = u.Id, nom = u.Nom }),
         }));
 
-        g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, string? statut, string? entite,
-            int? annee, string? q, bool? supprimes, string? activite, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user,
+            string? statut, string? entite, int? annee, string? q, bool? supprimes, string? activite, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
-            var query = db.Projets.AsNoTracking().Where(p => p.Supprime == del);
+            // Société du compte, et pour un commercial limité, seulement les projets qui le concernent (décidé le 2026-12-14).
+            var query = await PerimetreCommercial.FiltrerAsync(db.Projets.AsNoTracking().DeLaSociete(user).Where(p => p.Supprime == del), user, db, devis, portefeuille);
             if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(p => p.Entite == entite);
             if (!string.IsNullOrWhiteSpace(activite)) query = query.Where(p => p.Activite == activite);
             if (annee is int a)

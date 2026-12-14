@@ -97,6 +97,12 @@ export const peut = (u: User | null, fonctionnalite: string, n = 1) => niveau(u,
 export const aQualite = (u: User | null, qualite: string) => !!u?.qualites?.includes(qualite);
 /** Limitée à ses affectations (ses projets, ses dalles, ses devis). */
 export const limiteeAffectations = (u: User | null) => !!u?.seulementAffectations;
+/**
+ * Commercial limité à son portefeuille (technico-commercial) : il ne voit que les projets qui le concernent, en consultation seulement
+ * (décidé le 2026-12-14). L'API ramène déjà ses droits sur les projets, la technique et le chantier à la consultation ; l'écran masque en plus
+ * les actions qui ne dépendent pas d'un droit (remarques, documents, équipe).
+ */
+export const commercialLimite = (u: User | null) => !!u?.seulementAffectations && !u?.accesComplet && aQualite(u, "commercial");
 /** Création d'un projet et modification de sa fiche : module « Création des projets » en écriture (fonctions commerciales et ingénieurs par défaut). */
 export const peutGererProjets = (u: User | null) => peutEcrire(u, "gestion_projets");
 /** Suppression d'un projet : sans condition, ou tant que le projet n'a pas avancé (contrôlé par le serveur). */

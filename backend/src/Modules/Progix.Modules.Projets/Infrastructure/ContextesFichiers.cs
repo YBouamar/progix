@@ -13,6 +13,8 @@ public class FichiersProjet(ProjetsDbContext db) : IContexteFichiers
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
 
+    public Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => Task.FromResult<Guid?>(cibleId);
+
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
         var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
@@ -28,6 +30,8 @@ public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
     public string? FamillePiece => "dalles";
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => await ProjetsFichiers.DeLaDalleAsync(db, cibleId, ct);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -49,6 +53,9 @@ public class FichiersEtapeZone(ProjetsDbContext db) : IContexteFichiers
     public string? FamillePiece => EntitesPiecesProjets.EtapeZone;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) =>
+        await ProjetsFichiers.DeLaDalleAsync(db, await db.EtapesZone.AsNoTracking().Where(x => x.Id == cibleId).Select(x => (Guid?)x.DalleId).FirstOrDefaultAsync(ct), ct);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -86,6 +93,9 @@ public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
     public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY];
     public bool PeutDeposer(ClaimsPrincipal user) => PeutDeposerPlans(user);
 
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) =>
+        await ProjetsFichiers.DeLaDalleAsync(db, await db.VersionsPlans.AsNoTracking().Where(x => x.Id == cibleId).Select(x => (Guid?)x.DalleId).FirstOrDefaultAsync(ct), ct);
+
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
         var v = await db.VersionsPlans.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
@@ -106,6 +116,8 @@ public abstract class FichiersEtape(ProjetsDbContext db) : IContexteFichiers
 {
     public abstract string Contexte { get; }
     public string? FamillePiece => "dalles";
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => await ProjetsFichiers.DeLaDalleAsync(db, cibleId, ct);
     public abstract IReadOnlyList<string> Categories { get; }
     public virtual bool ImagesSeulement => false;
     protected abstract int Etape(string? categorie);
@@ -150,6 +162,9 @@ public class FichiersRapport(ProjetsDbContext db) : IContexteFichiers
     public string Contexte => Nom;
     public string? FamillePiece => EntitesPiecesProjets.RapportEcrasement;
     public IReadOnlyList<string> Categories => [];
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) =>
+        await ProjetsFichiers.DeLaDalleAsync(db, await db.RapportsEcrasement.AsNoTracking().Where(x => x.Id == cibleId).Select(x => (Guid?)x.DalleId).FirstOrDefaultAsync(ct), ct);
     public bool PeutDeposer(ClaimsPrincipal user) =>
         user.Peut(Droits.Etape(NumeroEtape));
 
@@ -172,6 +187,8 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => EtudeDalle.Contexte;
     public string? FamillePiece => "dalles";
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => await ProjetsFichiers.DeLaDalleAsync(db, cibleId, ct);
     public IReadOnlyList<string> Categories => EtudeDalle.Pieces.Select(p => p.Code).ToArray();
     public bool PeutDeposer(ClaimsPrincipal user) => user.Peut(Droits.Etudes);
 
@@ -198,12 +215,21 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 /// Exports ADAPT d'origine (PTTotal, RebarTotal), gardés avec la dalle pour être rouverts.
 /// Ils entrent seulement par l'import, qui les lit : ni dépôt direct ni suppression.
 /// </summary>
-public class FichiersAdapt : IContexteFichiers
+public class FichiersAdapt(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => AdaptDalle.Contexte;
     public string? FamillePiece => "dalles";
+
+    public async Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => await ProjetsFichiers.DeLaDalleAsync(db, cibleId, ct);
     public IReadOnlyList<string> Categories => [AdaptDalle.CategoriePt, AdaptDalle.CategorieRebar, AdaptDalle.CategoriePtPreExecution, AdaptDalle.CategorieRebarPreExecution];
     public bool PeutDeposer(ClaimsPrincipal user) => false;
     public Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default) =>
         Task.FromResult<string?>("Les exports ADAPT se déposent par l'import, depuis le devis ou la fiche de la dalle.");
+}
+
+/// <summary>Projet d'une cible de fichier rattachée à une dalle (décidé le 2026-12-14 : fichiers des projets d'un commercial limité).</summary>
+internal static class ProjetsFichiers
+{
+    public static async Task<Guid?> DeLaDalleAsync(ProjetsDbContext db, Guid? dalleId, CancellationToken ct) =>
+        dalleId is not { } id ? null : await db.Dalles.AsNoTracking().Where(d => d.Id == id).Select(d => (Guid?)d.ProjetId).FirstOrDefaultAsync(ct);
 }

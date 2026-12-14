@@ -226,6 +226,11 @@ public interface IProjetsLookup
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
     /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>
     Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
+    /// <summary>
+    /// Vrai si le projet concerne ce commercial (décidé le 2026-12-14) : il en est le commercial (sur le projet ou sur un de ses devis non annulés),
+    /// ou son client est dans son portefeuille chez la société du projet. Sans module Projets : jamais.
+    /// </summary>
+    Task<bool> ConcerneCommercialAsync(Guid projetId, Guid userId, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Vrai si la personne est l'ingénieur en charge du projet (ingénieur de réalisation de l'équipe), qui pilote les services (lot 5).</summary>
     Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Projets d'une activité (supprimés compris), pour filtrer tableaux de bord et listes par activité.</summary>
@@ -241,6 +246,18 @@ public interface IProjetsLookup
 }
 
 public record Intervenant(string Role, string RoleLabel, Guid PartenaireId);
+
+/// <summary>Client tenu par un commercial chez une société : partenaire de la fiche dont il est titulaire (portefeuille, activité commerciale).</summary>
+public record ClientDuPortefeuille(Guid PartenaireId, string Entite);
+
+/// <summary>
+/// Portefeuille d'un commercial, lu dans le module Commercial (fiches rattachées à un partenaire dont il est titulaire chez une société).
+/// Sert au périmètre des projets d'un technico-commercial (décidé le 2026-12-14).
+/// </summary>
+public interface IPortefeuilleCommercial
+{
+    Task<IReadOnlyList<ClientDuPortefeuille>> ClientsAsync(Guid commercialId, CancellationToken ct = default);
+}
 
 /// <param name="Dalles">Nombre de dalles du projet : un devis ne se crée qu'avec au moins une dalle.</param>
 public record ProjetSansDevis(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, Guid? CommercialId, string? CommercialNom, int Dalles, decimal Surface, DateTime Cree);
@@ -276,6 +293,13 @@ public interface IContexteFichiers
     /// (« devis », « dalles », « encaissements »...). Null : la cible ne porte pas de société, le fichier reste visible de tous.
     /// </summary>
     string? FamillePiece => null;
+
+    /// <summary>
+    /// Projet auquel appartient la cible (le projet, une de ses dalles, une étape ou une pièce d'une dalle), ou null si la cible n'est pas
+    /// une pièce de projet. Un commercial limité à son portefeuille ne lit que les fichiers des projets qui le concernent et n'en dépose ni
+    /// n'en supprime aucun (décidé le 2026-12-14).
+    /// </summary>
+    Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => Task.FromResult<Guid?>(null);
 }
 
 /// <summary>Accès en lecture aux fichiers déposés pour les autres modules.</summary>

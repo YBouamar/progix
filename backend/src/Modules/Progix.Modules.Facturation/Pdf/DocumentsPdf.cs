@@ -220,18 +220,18 @@ public static class DocumentsPdf
         return c.Rendu();
     }
 
-    /// <summary>Devis, bon de livraison, facture ou avoir d'une vente directe : mêmes en-tête, pied de page, signature et QR code que la post-tension.</summary>
+    /// <summary>Devis, bon de commande, bon de livraison, facture ou avoir d'une vente directe : mêmes en-tête, pied de page, signature et QR code que la post-tension.</summary>
     public static byte[] VenteDirecte(DocumentVentePdf d, ParametresEntite e, string lienVerification)
     {
         var (titre, quoi, pastille) = d.Type switch
         {
-            "devis" => ("DEVIS", "ce devis", "Du"), "bl" => ("BON DE LIVRAISON", "ce bon de livraison", "Livré le"), "avoir" => ("AVOIR", "cet avoir", "Émis le"), _ => ("FACTURE", "cette facture", "Émise le"),
+            "devis" => ("DEVIS", "ce devis", "Du"), "commande" => ("BON DE COMMANDE", "ce bon de commande", "Du"), "bl" => ("BON DE LIVRAISON", "ce bon de livraison", "Livré le"), "avoir" => ("AVOIR", "cet avoir", "Émis le"), _ => ("FACTURE", "cette facture", "Émise le"),
         };
         var devis = d.Type == "devis";
         var c = Charte.Ouvrir(e, titre + (d.Annule ? " (ANNULÉ)" : ""), d.Numero, $"{pastille} {Date(d.Date)}", devis ? Charte.StyleEntete.Bandeau : Charte.StyleEntete.Barre);
         var refs = new List<(string, string)>();
         if (d.Echeance is not null && d.Type is "devis" or "facture") refs.Add((devis ? "Valable jusqu'au" : "Date limite de paiement", Date(d.Echeance.Value)));
-        if (d.Reference is not null) refs.Add((d.Type == "avoir" ? "Sur la facture" : "Commande", d.Reference));
+        if (d.Reference is not null) refs.Add((d.Type switch { "avoir" => "Sur la facture", "commande" => "Devis", _ => "Commande" }, d.Reference));
         if (d.ProjetCode is not null) refs.Add(("Projet", d.ProjetCode));
         c.Parties(d.Type is "facture" ? "Facturé à" : "Client", d.ClientNom, d.ClientAdresse, d.ClientIdentifiants, refs);
 
@@ -247,7 +247,7 @@ public static class DocumentsPdf
         }
         if (avecPrix)
             c.Totaux([("Total hors taxes (HT)", DH(d.TotalHt)), ($"Montant de la TVA ({d.TauxTva:0.##} %)", DH(d.TotalTva))], d.Type == "avoir" ? "Total de l'avoir (TTC)" : "Total toutes taxes comprises (TTC)", DH(d.TotalTtc), !devis,
-                d.Type switch { "devis" => "Arrêté le présent devis à la somme de : ", "avoir" => "Arrêté le présent avoir à la somme de : ", _ => "Arrêtée la présente facture à la somme de : " }, d.TotalTtc);
+                d.Type switch { "devis" => "Arrêté le présent devis à la somme de : ", "commande" => "Arrêté le présent bon de commande à la somme de : ", "avoir" => "Arrêté le présent avoir à la somme de : ", _ => "Arrêtée la présente facture à la somme de : " }, d.TotalTtc);
         else c.Totaux([("Nombre de lignes", d.Lignes.Count.ToString())], "Livraison", "Complète les lignes ci-dessus", false);
 
         if (d.Notes is not null)
@@ -257,6 +257,8 @@ public static class DocumentsPdf
         }
         if (d.Type == "facture") c.PetiteMention(d.TauxTva == 0 ? $"{MentionExoneration} {MentionRetard}" : MentionRetard);
         if (d.Annule) c.Annulation($"Document annulé : {d.MotifAnnulation}");
+        // Commande de vente : document interne, jamais signé électroniquement (pas de QR) ; cases d'accord à signer après impression.
+        if (d.Type == "commande") { c.Cases("3cm", "Bon pour accord du client : date, cachet et signature", "Cachet de la société"); return c.Rendu(); }
         c.Signature(d.SignePar, d.SigneLe, lienVerification, quoi, d.Type switch { "devis" => "Bon pour accord : date, cachet et signature du client", "bl" => "Reçu par le client : nom, date, cachet et signature", _ => "Cachet de la société" });
         return c.Rendu();
     }

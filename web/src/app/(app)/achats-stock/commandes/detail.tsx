@@ -13,6 +13,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { Alerte, Totaux, messageErreur } from "@/components/negoce/commun";
 import { Annulation } from "@/components/negoce/annulation";
+import { LienPdf } from "@/components/lien-pdf";
 
 type Ligne = { id: string; code: string; designation: string; unite: string; quantite: number; quantiteRecue: number; reste: number; prixUnitaire: number | null };
 type Detail = {
@@ -52,6 +53,7 @@ export function DetailCommande({ id, onFermer, onChange }: { id: string; onFerme
       footer={<>
         {ecrit && annuleAchats && modifiable && <Button variant="outline" className="mr-auto text-rouge-texte" onClick={() => setAnnulation(true)}>Annuler la commande</Button>}
         {recoit && !d.cession && !d.annule && d.etat !== "recue" && <Button onClick={() => setReception(true)}>Enregistrer une réception</Button>}
+        <LienPdf chemin={`/negoce/achats/${d.id}/pdf`}>Bon de commande</LienPdf>
         <Button variant="outline" onClick={onFermer}>Fermer</Button>
       </>}>
       <Alerte message={erreur} />

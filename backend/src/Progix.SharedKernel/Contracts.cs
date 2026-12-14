@@ -632,13 +632,45 @@ public interface IRenduPdfVente
     Task<byte[]?> RendreAsync(DocumentVentePdf document, string lienVerification, CancellationToken ct = default);
 }
 
-/// <param name="Type">devis, bl, facture ou avoir.</param>
+/// <param name="Type">devis, commande, bl, facture ou avoir (la commande ne se signe pas : pas de QR code).</param>
 /// <param name="Reference">Document parent à rappeler (facture d'un avoir, commande d'un bon), sinon null.</param>
 public record DocumentVentePdf(string Type, string Numero, string Entite, DateOnly Date, DateOnly? Echeance, string ClientNom, string? ClientAdresse, string? ClientIdentifiants,
     string? ProjetCode, string? Reference, decimal TauxTva, IReadOnlyList<LigneVentePdf> Lignes, decimal TotalHt, decimal TotalTva, decimal TotalTtc,
     string? Notes, bool Annule, string? MotifAnnulation, string SignePar, DateTime SigneLe);
 
 public record LigneVentePdf(string Code, string Designation, string Unite, decimal Quantite, decimal PrixUnitaire, decimal MontantHt);
+
+/// <summary>
+/// Pièce imprimable sans signature électronique (bon de commande fournisseur, ordre de fabrication...) : le module qui la tient en donne
+/// le contenu, le module Facturation la met en page dans la charte des PDF et la couleur de la société émettrice.
+/// </summary>
+/// <param name="Type">Type en capitales (« BON DE COMMANDE ») ; un état final entre parenthèses (« (ANNULÉ) ») s'affiche sous le type.</param>
+/// <param name="Pastille">Date principale de la pièce, dans la pastille de l'en-tête (« Du 14/12/2026 »).</param>
+/// <param name="EtiquetteTiers">Intitulé du bloc de gauche (« Fournisseur », « Client ») ; null : pas de bloc tiers.</param>
+/// <param name="Detail">Encadré sur fond gris « libellé : valeur » (titre <paramref name="TitreDetail"/>), facultatif.</param>
+/// <param name="Cases">Cases de signature manuscrite et de cachet, apposés après impression.</param>
+public record PiecePdf(string Entite, string Type, string Numero, string? Pastille, string? Complement,
+    string? EtiquetteTiers, string? TiersNom, string? TiersAdresse, string? TiersIdentifiants,
+    IReadOnlyList<KeyValuePair<string, string>> References, IReadOnlyList<TableauPiecePdf> Tableaux, TotauxPiecePdf? Totaux = null,
+    string? TitreDetail = null, IReadOnlyList<KeyValuePair<string, string>>? Detail = null, string? Notes = null, string? Annulation = null,
+    IReadOnlyList<string>? Cases = null);
+
+/// <param name="ColonneGras">Colonne en demi-gras (montant), -1 : aucune.</param>
+/// <param name="Vide">Texte d'une ligne unique quand le tableau n'a aucune ligne.</param>
+public record TableauPiecePdf(string? Titre, IReadOnlyList<ColonnePiecePdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, int ColonneGras = -1, string? Vide = null);
+
+/// <param name="Largeur">Largeur relative ; les colonnes sont mises à l'échelle de la page.</param>
+/// <param name="Droite">Nombres alignés à droite.</param>
+public record ColonnePiecePdf(string Titre, double Largeur, bool Droite = false);
+
+/// <param name="Plein">Total en cartouche plein foncé (pièce chiffrée) ; sinon fond clair à filet foncé.</param>
+public record TotauxPiecePdf(IReadOnlyList<KeyValuePair<string, string>> Lignes, string Titre, string Total, bool Plein, string? AmorceLettres = null, decimal? MontantLettres = null);
+
+/// <summary>Mise en page d'une <see cref="PiecePdf"/> (module Facturation). Renvoie null si la société émettrice n'est pas paramétrée.</summary>
+public interface IRenduPdfPiece
+{
+    Task<byte[]?> RendreAsync(PiecePdf piece, CancellationToken ct = default);
+}
 
 /// <summary>
 /// Besoin de stock d'une commande usine, désigné par son code de la logistique : « toron » (en mètres de toron), « gaine:4 » (en mètres),

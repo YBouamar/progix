@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { AttenteFiche } from "@/components/ui/attente";
 import { BadgeEntite } from "@/components/badge-entite";
+import { LienPdf } from "@/components/lien-pdf";
 
 type Tendon = { numero: string; torons: number; sens: string; longueur: number; ancrages: number; modifiee?: boolean; ajoutee?: boolean; avant?: string | null };
 type Modification = { le: string; par: string; etat: string; changements: string[] };
@@ -100,6 +101,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <LienPdf chemin={`/logistique/commandes/${d.commandeId}/pdf`}>Ordre de fabrication</LienPdf>
             {SUIVANT[d.etat] && (SUIVANT[d.etat][0] === "recue" ? d.peutRecevoir : d.peutPreparer) && <Button onClick={() => changer(SUIVANT[d.etat][0])}>{SUIVANT[d.etat][1]}</Button>}
             {d.peutAnnuler && d.etat !== "annulee" && d.etat !== "recue" && <Button variant="outline" onClick={() => setAnnulation("")}>Annuler la commande</Button>}
           </div>

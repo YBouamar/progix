@@ -14,6 +14,7 @@ import { PartenaireCombo } from "@/components/partenaire-combo";
 import { Alerte, EntiteSelect, Totaux, messageErreur } from "@/components/negoce/commun";
 import { Annulation } from "@/components/negoce/annulation";
 import { SignatureDoc } from "@/components/signature-doc";
+import { LienPdf } from "@/components/lien-pdf";
 import { Reprise } from "@/components/negoce/reprise";
 import { EditionDocument, type DocumentExistant } from "./edition";
 
@@ -161,6 +162,7 @@ export function DetailCommandeVente({ id, onFermer, onChange }: { id: string; on
       footer={<>
         {supprime && sansEnfant && <Button variant="outline" className="mr-auto text-rouge-texte" onClick={() => setMode("suppression")}>Supprimer</Button>}
         {annule && actif && sansEnfant && <Button variant="outline" className="text-rouge-texte" onClick={() => setMode("annulation")}>Annuler la commande</Button>}
+        <LienPdf chemin={`/negoce/commandes/${d.id}/pdf`}>Bon de commande</LienPdf>
         {facture && actif && <Button variant="outline" onClick={() => setMode("facture")}>Facturer ce qui est livré</Button>}
         {livre && actif && <Button onClick={() => setMode("livraison")}>Créer un bon de livraison</Button>}
       </>}>

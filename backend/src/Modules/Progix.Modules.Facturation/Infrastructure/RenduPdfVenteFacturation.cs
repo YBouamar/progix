@@ -14,6 +14,16 @@ public class RenduPdfVenteFacturation(FacturationDbContext db) : IRenduPdfVente
     }
 }
 
+/// <summary>Pièces sans signature des autres modules (bons de commande fournisseur, ordres de fabrication), dans la charte de la société émettrice.</summary>
+public class RenduPdfPieceFacturation(FacturationDbContext db) : IRenduPdfPiece
+{
+    public async Task<byte[]?> RendreAsync(PiecePdf piece, CancellationToken ct = default)
+    {
+        var e = await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == piece.Entite, ct);
+        return e is null ? null : PiecesPdf.Generer(piece, e);
+    }
+}
+
 /// <summary>Espèces encaissées en post-tension, pour le plafond mensuel par client.</summary>
 public class EspecesFacturation(FacturationDbContext db) : IEspecesClient
 {

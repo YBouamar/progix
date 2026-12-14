@@ -39,6 +39,7 @@ public class ProjetsModule : IModule
         TypesConstructionEndpoints.Map(app);
         ActivitesEndpoints.Map(app);
         SuiviActiviteEndpoints.Map(app);
+        OrdresFabricationEndpoints.Map(app);
         FabricationEndpoints.Map(app);
         ChantierZonesEndpoints.Map(app);
         InterventionsEndpoints.Map(app);

@@ -417,7 +417,7 @@ internal sealed partial class Charte
         var signe = c.AddParagraph(); signe.AddText("Signé électroniquement par "); signe.AddFormattedText(par, TextFormat.Bold);
         signe.AddText(" le "); signe.AddFormattedText(DocumentsPdf.Maroc(le).ToString("dd/MM/yyyy 'à' HH:mm"), TextFormat.Bold); signe.AddText(".");
         var aide = c.AddParagraph($"Scannez le QR code pour vérifier l'authenticité de {quoi}."); aide.Format.Font.Size = 8.5; aide.Format.Font.Color = Gris; aide.Format.SpaceBefore = 3;
-        var url = c.AddParagraph(lien); url.Format.Font.Size = 7; url.Format.Font.Color = GrisDoux; url.Format.SpaceBefore = 2;
+        // Le lien de vérification n'est plus imprimé (décidé le 2026-12-14) : le QR code y mène.
         var cachet = r.Cells[2].AddParagraph(cachetLabel); cachet.Format.Font.Size = 8; cachet.Format.Font.Color = GrisDoux;
     }
 

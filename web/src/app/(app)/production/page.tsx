@@ -14,6 +14,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur, useArticles } from "@/components/negoce/commun";
 import { Annulation } from "@/components/negoce/annulation";
+import { LienPdf } from "@/components/lien-pdf";
 import { EditeurFabrication, type Article, type Zone } from "../projets/[id]/zones";
 
 type Ligne = { id: string; nom: string; actif: boolean; declarations: number };
@@ -263,7 +264,7 @@ function FicheLotProduction({ id, onFermer, onChange }: { id: string; onFermer: 
   const applicables = types.filter((t) => t.actif && (t.categorieIds.length === 0 || (f.categorieId !== null && t.categorieIds.includes(f.categorieId))));
   return (
     <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Lot ${d.numeroLot}`} description={`${d.designation} · ${formatDate(d.date)} · ${d.ligne} · ${d.numero}`}
-      footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
+      footer={<><LienPdf chemin={`/negoce/production/declarations/${d.id}/pdf`} className="mr-auto">Ordre de fabrication</LienPdf><Button variant="outline" onClick={onFermer}>Fermer</Button></>}>
       <Alerte message={erreur} />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         {d.annule ? <Badge>Déclaration annulée</Badge> : <Badge ton={TON_LOT[d.statutLot]}>{d.statutLotLabel}</Badge>}

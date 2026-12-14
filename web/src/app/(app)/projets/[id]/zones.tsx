@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
+import { LienPdf } from "@/components/lien-pdf";
 
 type EtapeDef = { id: string; libelle: string; nature: string; documentExige: string | null; fonctions: string[] };
 type EtapeZone = {
@@ -251,6 +252,7 @@ export function EditeurFabrication({ projetId, zone, articles, lectureSeule, onE
     ...articles.filter((a) => !f.besoins.some((b) => b.articleId === a.id)).map((a) => ({ id: a.id, designation: a.designation, unite: a.unite, besoin: null }))];
   return (
     <div className="mt-3 space-y-3 pl-10">
+      <div className="flex justify-end"><LienPdf chemin={`${base}/pdf`}>Ordre de fabrication</LienPdf></div>
       <table className="w-full text-[13px]">
         <thead className="text-[11px] text-secondaire">
           <tr><th className="py-1 text-left font-semibold">Article</th><th className="py-1 text-right font-semibold">Prévu</th><th className="py-1 text-right font-semibold">Rattaché</th><th className="py-1 text-right font-semibold">Reste</th></tr>

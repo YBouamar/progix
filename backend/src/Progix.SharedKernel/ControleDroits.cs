@@ -100,9 +100,9 @@ public static class ControleDroits
     private static readonly Regex SuiviDeChantier = new(
         @"^/api/projets/[0-9a-fA-F-]{36}/dalles/[0-9a-fA-F-]{36}/(etapes|tension|commandes?|injection|auto-controle|rapports-ecrasement|versions)(/|$)", RegexOptions.Compiled);
 
-    // Fabrication des zones des autres activités (lot 4) : la production y accède sans avoir les projets.
+    // Fabrication des zones des autres activités (lot 4) : la production y accède sans avoir les projets, ordre de fabrication imprimable compris.
     private static readonly Regex SuiviFabrication = new(
-        @"^/api/projets/[0-9a-fA-F-]{36}/suivi-activite(/lots-disponibles|/zones/[0-9a-fA-F-]{36}/(besoins|lots(/[0-9a-fA-F-]{36})?))?/?$", RegexOptions.Compiled);
+        @"^/api/projets/[0-9a-fA-F-]{36}/suivi-activite(/lots-disponibles|/zones/[0-9a-fA-F-]{36}/(besoins|pdf|lots(/[0-9a-fA-F-]{36})?))?/?$", RegexOptions.Compiled);
 
     /// <summary>Vrai si la production ouvre cette requête du projet (fabrication des zones) à qui n'a pas les projets.</summary>
     public static bool EstSuiviFabrication(string chemin) => SuiviFabrication.IsMatch(chemin);

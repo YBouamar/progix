@@ -107,10 +107,10 @@ public class ChartePdfTests
         var remb = new Encaissement { NumeroRecu = "REC-00022-2026", Entite = e.Code, ProjetCode = projet.Code, ProjetLibelle = projet.Libelle, ClientNom = client.Nom, DatePaiement = new DateOnly(2026, 12, 14), Mode = ModesPaiement.Virement, Montant = 2_500m, Remboursement = true, SaisiPar = "Comptable", SigneLe = Signe };
         yield return ("remboursement", DocumentsPdf.Recu(remb, facture, e, Lien));
 
-        foreach (var type in new[] { "devis", "bl", "facture", "avoir" })
+        foreach (var type in new[] { "devis", "commande", "bl", "facture", "avoir" })
         {
-            var vente = new DocumentVentePdf(type, $"{(type == "bl" ? "BL" : type == "avoir" ? "AV" : type == "devis" ? "DEV" : "FAC")}-00031-2026", e.Code, new DateOnly(2026, 12, 13), new DateOnly(2027, 1, 12), client.Nom, client.Adresse, client.Identifiants,
-                null, type == "avoir" ? "FAC-00030-2026" : "CMD-00009-2026", 20m,
+            var vente = new DocumentVentePdf(type, $"{(type == "bl" ? "BL" : type == "avoir" ? "AV" : type == "devis" ? "DEV" : type == "commande" ? "CMD" : "FAC")}-00031-2026", e.Code, new DateOnly(2026, 12, 13), new DateOnly(2027, 1, 12), client.Nom, client.Adresse, client.Identifiants,
+                null, type switch { "avoir" => "FAC-00030-2026", "commande" => "DEV-00030-2026", _ => "CMD-00009-2026" }, 20m,
                 [new LigneVentePdf("POU-12", "Poutrelle précontrainte 12 cm", "ml", 120.5m, 38.9m, 4_687.45m), new LigneVentePdf("HOU-16", "Hourdis béton 16 cm", "u", 850m, 6.2m, 5_270m), new LigneVentePdf("TRS-01", "Transport sur chantier, Casablanca", "forfait", 1m, 1_200m, 1_200m)],
                 11_157.45m, 2_231.49m, 13_388.94m, type == "avoir" ? "Retour de 50 hourdis cassés" : null, false, null, "Directeur commercial", Signe);
             yield return ($"vente-{type}", DocumentsPdf.VenteDirecte(vente, e, Lien));
@@ -145,6 +145,44 @@ public class ChartePdfTests
             Lignes = Enumerable.Range(1, 12).Select(i => (IReadOnlyList<string>)[$"C{i:00}", "S4", "18,40", "250", "62", "450", "61", "123", "125", "-1,6"]).ToList(),
         };
         yield return ("fiche-mise-en-tension", FichePdf.Generer(tension, projet, client.Nom, e, signature, Lien));
+
+        // Pièces sans signature (2026-12-14) : bon de commande fournisseur, ordres de fabrication de l'usine, de la commande usine et d'une zone.
+        var achat = new Progix.Modules.Negoce.Domain.CommandeAchat
+        {
+            Numero = "BCA-00004-2026", Entite = e.Code, FournisseurNom = "Aciers du Maroc", DateCommande = new DateOnly(2026, 12, 14), CreePar = "Responsable achats", Notes = "Livraison au dépôt de Berrechid, en semaine.",
+            Lignes = [new() { Code = "T15", Designation = "Toron T15,7 classe 1860", Unite = "t", Quantite = 12.5m, PrixUnitaire = 14_800m }, new() { Code = "GA-S4", Designation = "Gaine S4", Unite = "m", Quantite = 2_400m, PrixUnitaire = 9.6m }],
+        };
+        var fournisseur = new Progix.Modules.Negoce.Domain.Fournisseur { Nom = "Aciers du Maroc SA", Contact = "M. Alaoui", Telephone = "05 22 33 44 55", Adresse = "Zone industrielle Sidi Bernoussi", Ville = "Casablanca", Ice = "001234567000089" };
+        yield return ("bon-commande-fournisseur", PiecesPdf.Generer(Progix.Modules.Negoce.Endpoints.ImpressionsEndpoints.BonCommandeFournisseur(achat, fournisseur, true), e));
+        yield return ("bon-commande-fournisseur-sans-prix", PiecesPdf.Generer(Progix.Modules.Negoce.Endpoints.ImpressionsEndpoints.BonCommandeFournisseur(achat, null, false), e));
+
+        var declaration = new Progix.Modules.Negoce.Domain.DeclarationProduction
+        {
+            Numero = "PRD-00042-2026", Entite = e.Code, DateProduction = new DateOnly(2026, 12, 11), LigneNom = "Ligne de hourdis 1", Code = "HOU-16", Designation = "Hourdis béton 16 cm", Unite = "u",
+            QuantiteBonne = 1_180m, QuantiteRebut = 20m, NumeroLot = "HOU-16-261211-1", Par = "Chef de production", Notes = "Moule 3 changé en cours de poste.",
+        };
+        var essais = new List<Progix.Modules.Negoce.Domain.EssaiLot>
+        {
+            new() { TypeNom = "Résistance à la compression", Unite = "MPa", Minimum = 25m, DateEssai = new DateOnly(2026, 12, 18), AgeJours = 7, Valeur = 27.4m, Conforme = true, Par = "Laboratoire" },
+            new() { TypeNom = "Contrôle dimensionnel", DateEssai = new DateOnly(2026, 12, 12), AgeJours = 1, Conforme = true, Par = "Laboratoire" },
+        };
+        yield return ("ordre-fabrication-usine", PiecesPdf.Generer(Progix.Modules.Negoce.Endpoints.ImpressionsEndpoints.OrdreFabrication(declaration, essais, [($"{pre}-2026-00021", "Plancher haut rez-de-chaussée", 600m)]), e));
+
+        var p = new Progix.Modules.Projets.Domain.Projet { Code = $"{pre}-2026-00015", Libelle = projet.Libelle, Entite = e.Code, Adresse = "Lotissement Les Jardins, lot 12", Ville = "Casablanca" };
+        var dalle = new Progix.Modules.Projets.Domain.Dalle { ProjetId = p.Id, Numero = 1, Niveau = 1, Bloc = "Bloc A", Surface = 180m };
+        var etape = new Progix.Modules.Projets.Domain.EtapeDalle { Numero = 4, FaitPar = "Responsable logistique", FaitLe = Signe, ValidationTechniquePar = "Chef de projet", ValidationTechniqueLe = Signe, ValidationAdministrativePar = "Responsable administratif", ValidationAdministrativeLe = Signe };
+        var commande = new Progix.Modules.Projets.Domain.CommandeUsine
+        {
+            Surface = 180m, FabricationLe = Signe,
+            Lignes = Enumerable.Range(1, 18).Select(i => new Progix.Modules.Projets.Domain.LigneCommande { Numero = $"{(i <= 10 ? "X" : "Y")}{(i <= 10 ? i : i - 10):00}", Torons = i % 3 == 0 ? 7 : 4, Sens = i <= 10 ? "X" : "Y", Longueur = 12.5m + i * 0.35m, AncragesSaisis = 1 }).ToList(),
+            Accessoires = [new() { Libelle = "Chaises de 12 cm", Unite = "u", Quantite = 240 }, new() { Libelle = "Bouchons d'injection", Unite = "u", Quantite = 36 }],
+            Modifications = [new() { Le = Signe, Par = "Chef de projet", Etat = "preparee", Changements = ["X04 : longueur 13,90 m au lieu de 13,50 m"] }],
+        };
+        yield return ("ordre-fabrication-commande-usine", PiecesPdf.Generer(Progix.Modules.Projets.Endpoints.OrdresFabricationEndpoints.CommandeUsine(commande, etape, dalle, p, client.Nom), e));
+        p.Activite = "dalles_alveolees";
+        var besoins = new List<Progix.Modules.Projets.Domain.BesoinZone> { new() { ArticleId = Guid.Empty, Designation = "Dalle alvéolée 20 cm", Unite = "m²", Quantite = 180m }, new() { ArticleId = Guid.NewGuid(), Designation = "Poutrelle précontrainte 12 cm", Unite = "ml", Quantite = 64m } };
+        var lotsZone = new List<Progix.Modules.Projets.Domain.LotZone> { new() { ArticleId = Guid.Empty, NumeroLot = "DAL-20-261210-1", Designation = "Dalle alvéolée 20 cm", Unite = "m²", Quantite = 120m, Par = "Chef de production", CreatedAt = Signe } };
+        yield return ("ordre-fabrication-zone", PiecesPdf.Generer(Progix.Modules.Projets.Endpoints.OrdresFabricationEndpoints.Zone(p, dalle, "Dalles alvéolées", client.Nom, besoins, lotsZone, Signe), e));
 
         var mouvements = Enumerable.Range(1, 14).Select(i => new TresorerieEndpoints.Mouvement(Guid.NewGuid(), new DateOnly(2026, 12, i), i % 3 == 0 ? "depense" : "encaissement",
             i % 3 == 0 ? "Achat de torons, fournisseur de test" : $"Règlement facture FAC-000{i:00}-2026", $"{pre}-2026-00015", e.Code, i % 2 == 0 ? ModesPaiement.Cheque : ModesPaiement.Virement,

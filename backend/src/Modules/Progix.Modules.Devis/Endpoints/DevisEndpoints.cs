@@ -216,7 +216,8 @@ public static class DevisEndpoints
             return d is null ? Results.NotFound() : Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users,
+            SynchroIngenieurDevis synchro, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             // Un projet de l'autre société, pour un compte limité à une société, est refusé (403 commun).
@@ -229,8 +230,10 @@ public static class DevisEndpoints
             var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
             await using var tx = await db.Database.BeginTransactionAsync();
             var prm = await db.ParametresAsync();
-            // Un ingénieur qui crée le devis en devient l'ingénieur ; sinon il se choisit sur le devis.
-            var ingenieur = user.AQualite(Droits.QualiteIngenieur) ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == user.UserId()) : null;
+            // L'ingénieur du devis du projet est repris d'office (décidé le 2026-12-14) ; à défaut, un ingénieur qui crée le devis en devient
+            // l'ingénieur, et celui du projet ; sinon il se choisit sur le devis.
+            var createur = user.AQualite(Droits.QualiteIngenieur) ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == user.UserId()) : null;
+            var (ingenieur, aReporter) = await synchro.PourNouveauAsync(projet.Id, createur is null ? null : new PersonneAffectee(createur.Id, createur.Nom));
             var d = new DevisEntete
             {
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
@@ -250,13 +253,14 @@ public static class DevisEndpoints
             db.Devis.Add(d);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            await synchro.ApresCreationAsync(projet.Id, ingenieur, aReporter);
             return Results.Created($"/api/devis/{d.Id}", await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
         g.MapPost("/{id:guid}/adapt", ReprendreAdapt);
 
         g.MapPut("/{id:guid}", async (Guid id, DevisInput input, DevisDbContext db, IProjetsLookup projets,
-            IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IProjetsStatut statut, ClaimsPrincipal user) =>
+            IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IProjetsStatut statut, SynchroIngenieurDevis synchro, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -316,11 +320,16 @@ public static class DevisEndpoints
             d.DateDevis = input.DateDevis;
             d.DureeValidite = input.DureeValidite;
             d.Variante = string.IsNullOrWhiteSpace(input.Variante) ? null : input.Variante.Trim();
+            // L'ingénieur choisi sur le devis règle l'ingénieur du devis du projet (décidé le 2026-12-14), reporté plus bas une fois le devis enregistré.
+            var ingenieurAvant = d.IngenieurId;
             if (input.IngenieurId is Guid iid)
             {
-                var ing = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == iid);
-                if (ing is null) return Conflit("Ingénieur introuvable ou inactif.");
-                d.IngenieurId = ing.Id; d.IngenieurNom = ing.Nom;
+                if (iid != d.IngenieurId)
+                {
+                    var ing = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == iid);
+                    if (ing is null) return Conflit("Ingénieur introuvable ou inactif.");
+                    d.IngenieurId = ing.Id; d.IngenieurNom = ing.Nom;
+                }
             }
             else { d.IngenieurId = null; d.IngenieurNom = null; }
             // Le commercial est celui du projet : un brouillon reprend le commercial à jour.
@@ -360,6 +369,7 @@ public static class DevisEndpoints
             d.UpdatedAt = DateTime.UtcNow;
             if (ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
             await db.SaveChangesAsync();
+            if (d.IngenieurId != ingenieurAvant) await synchro.ChoisirAsync(d.ProjetId, d.IngenieurId, d.IngenieurNom);
             return Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });
 

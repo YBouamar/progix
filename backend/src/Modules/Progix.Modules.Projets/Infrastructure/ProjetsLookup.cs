@@ -103,6 +103,31 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
             .Select(p => p.Id).Take(200).ToListAsync(ct);
     }
 
+    public async Task<PersonneAffectee?> IngenieurDevisAsync(Guid projetId, CancellationToken ct = default) =>
+        await db.Affectations.AsNoTracking().Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.IngenieurDevis && a.Fin == null)
+            .OrderByDescending(a => a.Debut).ThenByDescending(a => a.CreatedAt).Select(a => new PersonneAffectee(a.UserId, a.UserNom)).FirstOrDefaultAsync(ct);
+
+    /// <summary>Ingénieur choisi sur un devis : il devient l'ingénieur du devis du projet (décidé le 2026-12-14), lancé aujourd'hui.</summary>
+    public async Task DefinirIngenieurDevisAsync(Guid projetId, Guid? userId, string? nom, CancellationToken ct = default)
+    {
+        if (!await db.Projets.AnyAsync(p => p.Id == projetId && !p.Supprime, ct)) return;
+        var actives = await db.Affectations.Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.IngenieurDevis && a.Fin == null).ToListAsync(ct);
+        var (aClore, ajouter) = Fonctions.ChoixIngenieurDevis(actives, userId);
+        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var a in aClore) { a.Fin = jour; a.UpdatedAt = DateTime.UtcNow; }
+        if (ajouter && userId is Guid id)
+            db.Affectations.Add(new Affectation { ProjetId = projetId, Fonction = Fonctions.IngenieurDevis, UserId = id, UserNom = nom ?? "", Debut = jour, Lancement = jour });
+        if (aClore.Count > 0 || ajouter) await db.SaveChangesAsync(ct);
+    }
+
+    public async Task DefinirIngenieurDevisSiAbsentAsync(Guid projetId, Guid userId, string nom, DateOnly debut, CancellationToken ct = default)
+    {
+        if (!await db.Projets.AnyAsync(p => p.Id == projetId, ct)) return;
+        if (await db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.Fonction == Fonctions.IngenieurDevis, ct)) return;
+        db.Affectations.Add(new Affectation { ProjetId = projetId, Fonction = Fonctions.IngenieurDevis, UserId = userId, UserNom = nom, Debut = debut, Lancement = debut });
+        await db.SaveChangesAsync(ct);
+    }
+
     public Task DefinirCommercialSiAbsentAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default) =>
         db.Projets.Where(p => p.Id == projetId && !p.CommercialRepris && p.CommercialId == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CommercialId, commercialId).SetProperty(p => p.CommercialNom, commercialNom).SetProperty(p => p.CommercialRepris, true), ct);

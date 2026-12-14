@@ -17,6 +17,7 @@ import { SuiviDalle } from "../projets/[id]/suivi";
 import { DepensesProjet } from "../projets/[id]/depenses";
 import { useActualisation } from "@/lib/temps-reel";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
+import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 import { ChoixVue, useVue } from "@/components/colonnes";
 import { ParChantier } from "./par-chantier";
 import { TitreActivite } from "@/components/badge-activite";
@@ -35,7 +36,8 @@ type Liste = {
 };
 type Chefs = {
   projetId: string; projetCode: string; projetLibelle: string; peutAffecter: boolean;
-  chefs: { userId: string; nom: string; depuis: string }[]; historique: { nom: string; debut: string; fin: string | null }[];
+  /** `lancement` : date de lancement du chantier pour ce chef (planification, décidée le 2026-12-14). */
+  chefs: { userId: string; nom: string; depuis: string; lancement: string }[]; historique: { nom: string; debut: string; fin: string | null; lancement: string }[];
 };
 
 const TON = { a_affecter: "orange", preparation: "neutre", a_realiser: "violet", commande: "neutre", terminee: "vert" } as const;
@@ -275,6 +277,7 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
   const [d, setD] = useState<Chefs | null>(null);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  const [lancement, setLancement] = useState(aujourdhui());
 
   useEffect(() => {
     api<Chefs>(`/chantier/projets/${projetId}/chefs`).then(setD).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
@@ -283,9 +286,9 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
   // Charge des chefs de chantier proposés (décidé le 2026-12-14), lue quand on peut affecter.
   const [charges, rechargerCharges] = useCharge(d?.peutAffecter ? "chef_chantier" : null);
 
-  async function agir(chemin: string, corps?: object) {
+  async function agir(chemin: string, corps?: object, method = "POST") {
     setEnvoi(true); setErreur("");
-    try { setD(await api<Chefs>(`/chantier/projets/${projetId}/${chemin}`, { method: "POST", body: JSON.stringify(corps ?? {}) })); rechargerCharges(); }
+    try { setD(await api<Chefs>(`/chantier/projets/${projetId}/${chemin}`, { method, body: JSON.stringify(corps ?? {}) })); rechargerCharges(); }
     catch (e) { setErreur(e instanceof ApiError ? e.message : "Action impossible."); }
     finally { setEnvoi(false); }
   }
@@ -308,7 +311,9 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
               {d.chefs.map((i) => (
                 <li key={i.userId} className="flex items-center gap-1.5 rounded-full border border-bordure-forte bg-fond py-1 pl-3 pr-1.5 text-[13px] font-semibold">
                   {i.nom}
-                  <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)}</span>
+                  <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)} ·{" "}
+                    <Lancement date={i.lancement} modifiable={d.peutAffecter} onEnregistrer={(date) => agir(`chefs/${i.userId}/lancement`, { date }, "PUT")} />
+                  </span>
                   {d.peutAffecter ? (
                     <button type="button" disabled={envoi} aria-label={`Retirer ${i.nom} du chantier`} title="Retirer du chantier"
                       onClick={() => agir(`chefs/${i.userId}/retirer`)}
@@ -320,8 +325,9 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
           )}
           {d.peutAffecter && libres.length > 0 && (
             <div>
+              <ChampLancement className="mb-2" valeur={lancement} onChange={setLancement} />
               <Select className="w-full max-w-full sm:w-auto" value="" disabled={envoi} aria-label="Affecter un chef de chantier"
-                onChange={(ev) => { if (ev.target.value) agir("chefs", { userId: ev.target.value }); }}>
+                onChange={(ev) => { if (ev.target.value) agir("chefs", { userId: ev.target.value, lancement }); }}>
                 <option value="">Affecter un chef de chantier</option>
                 {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
               </Select>
@@ -334,7 +340,7 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
               <ul className="mt-1 divide-y divide-bordure text-[13px]">
                 {d.historique.map((h, i) => (
                   <li key={i} className="py-1.5">
-                    <span className="font-semibold">{h.nom}</span>, du {formatDate(h.debut)} {h.fin ? `au ${formatDate(h.fin)}` : "à aujourd'hui"}
+                    <span className="font-semibold">{h.nom}</span>, du {formatDate(h.debut)} {h.fin ? `au ${formatDate(h.fin)}` : "à aujourd'hui"}, lancé le {formatDate(h.lancement)}
                   </li>
                 ))}
               </ul>

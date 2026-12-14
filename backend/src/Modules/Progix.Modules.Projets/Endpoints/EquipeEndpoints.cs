@@ -9,7 +9,10 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets.Endpoints;
 
-public record AffectationInput(string Fonction, Guid UserId);
+/// <param name="Lancement">Date de lancement du travail (planification, décidée le 2026-12-14) ; aujourd'hui si elle n'est pas donnée.</param>
+public record AffectationInput(string Fonction, Guid UserId, DateOnly? Lancement = null);
+/// <summary>Date de lancement modifiée après l'affectation.</summary>
+public record LancementInput(DateOnly Date);
 public record DessinateurInput(Guid? UserId);
 
 public static class EquipeEndpoints
@@ -33,11 +36,14 @@ public static class EquipeEndpoints
         g.MapGet("/equipe", async (Guid id, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
             Results.Ok(await Equipe(id, db, users, user)));
 
-        g.MapPost("/equipe", (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            AffecterAsync(id, input, db, users, user, null));
+        g.MapPost("/equipe", (Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis, ClaimsPrincipal user) =>
+            AffecterAsync(id, input, db, users, devis, user, null));
 
-        g.MapPost("/equipe/{aid:guid}/retirer", (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            RetirerAsync(id, aid, db, users, user, null));
+        g.MapPost("/equipe/{aid:guid}/retirer", (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis, ClaimsPrincipal user) =>
+            RetirerAsync(id, aid, db, users, devis, user, null));
+
+        g.MapPut("/equipe/{aid:guid}/lancement", (Guid id, Guid aid, LancementInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            LancementAsync(id, aid, input, db, users, user, null));
 
         g.MapPut("/dalles/{did:guid}/dessinateur", async (Guid id, Guid did, DessinateurInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
@@ -62,7 +68,8 @@ public static class EquipeEndpoints
     /// Affecte une personne à une fonction de l'équipe du projet. <paramref name="permises"/> limite les fonctions acceptées
     /// (les ingénieurs seulement depuis le dossier d'étude) ; null les accepte toutes.
     /// </summary>
-    internal static async Task<IResult> AffecterAsync(Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, string[]? permises)
+    internal static async Task<IResult> AffecterAsync(Guid id, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis,
+        ClaimsPrincipal user, string[]? permises)
     {
         if (Fonctions.Qualite(input.Fonction) is not { } qualite || (permises is not null && !permises.Contains(input.Fonction))) return Results.NotFound();
         if (!PeutFonction(user, input.Fonction)) return Results.Forbid();
@@ -82,18 +89,37 @@ public static class EquipeEndpoints
         db.Affectations.Add(new Affectation
         {
             ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow),
+            Lancement = input.Lancement ?? DateOnly.FromDateTime(DateTime.UtcNow),
         });
         await db.SaveChangesAsync();
+        // L'ingénieur du devis du projet est aussi celui de ses devis en brouillon (décidé le 2026-12-14).
+        if (input.Fonction == Fonctions.IngenieurDevis) await devis.AppliquerAsync(id, personne.Id, personne.Nom);
         return Results.Ok(await Equipe(id, db, users, user));
     }
 
     /// <summary>Retire une personne de l'équipe : l'affectation est close et reste dans l'historique.</summary>
-    internal static async Task<IResult> RetirerAsync(Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, string[]? permises)
+    internal static async Task<IResult> RetirerAsync(Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis,
+        ClaimsPrincipal user, string[]? permises)
     {
         var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
         if (a is null || (permises is not null && !permises.Contains(a.Fonction))) return Results.NotFound();
         if (!PeutFonction(user, a.Fonction)) return Results.Forbid();
         a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+        a.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        if (a.Fonction == Fonctions.IngenieurDevis) await devis.AppliquerAsync(id, null, null);
+        return Results.Ok(await Equipe(id, db, users, user));
+    }
+
+    /// <summary>Date de lancement d'une affectation de l'équipe, modifiable après l'affectation par qui peut affecter à cette fonction.</summary>
+    internal static async Task<IResult> LancementAsync(Guid id, Guid aid, LancementInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user, string[]? permises)
+    {
+        var projet = await db.Projets.AsNoTracking().DeLaSociete(user).FirstOrDefaultAsync(p => p.Id == id);
+        var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id);
+        if (projet is null || a is null || (permises is not null && !permises.Contains(a.Fonction))) return Results.NotFound();
+        if (!PeutFonction(user, a.Fonction)) return Results.Forbid();
+        if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+        a.Lancement = input.Date;
         a.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         return Results.Ok(await Equipe(id, db, users, user));
@@ -104,7 +130,7 @@ public static class EquipeEndpoints
         var rows = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == id).ToListAsync();
         object Liste(string fonction) => rows.Where(a => a.Fonction == fonction)
             .OrderBy(a => a.Fin != null).ThenByDescending(a => a.Debut).ThenByDescending(a => a.CreatedAt)
-            .Select(a => new { id = a.Id, userId = a.UserId, nom = a.UserNom, debut = a.Debut, fin = a.Fin });
+            .Select(a => new { id = a.Id, userId = a.UserId, nom = a.UserNom, debut = a.Debut, fin = a.Fin, lancement = a.Lancement });
         async Task<object> Candidats(string qualite) =>
             (await users.ParQualiteAsync(qualite)).Select(u => new { id = u.Id, nom = u.Nom });
         return new

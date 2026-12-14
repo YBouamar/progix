@@ -192,7 +192,7 @@ function Projets() {
                 )}
                 <span className={p.nbDalles > 0 ? "" : "flex-1"}>{p.dallesRealisees} sur {p.nbDalles} dalle{p.nbDalles > 1 ? "s" : ""} · {formatSurface(p.surface)}</span>
               </span>
-              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieur non assigné"].filter(Boolean).join(" · ")}</span>
+              <span className="mt-1 block text-[12px] text-secondaire">{[p.entite, p.typeLabel, p.ingenieurs || "Ingénieurs non assignés"].filter(Boolean).join(" · ")}</span>
             </Link>
             {suppression && !p.supprime && <span className="absolute right-2 top-2"><SupprimerProjet projet={p} direction={peutSupprimerEngage(user)} onSupprime={charger} /></span>}
           </li>
@@ -210,7 +210,7 @@ function Projets() {
               <th className="px-3 py-3 font-semibold">Créé le</th>
               <th className="px-3 py-3 font-semibold">Entité</th>
               <th className="px-3 py-3 font-semibold">Construction</th>
-              <th className="px-3 py-3 font-semibold">Ingénieur</th>
+              <th className="px-3 py-3 font-semibold">Ingénieurs</th>
               <th className="px-3 py-3 font-semibold">Statut</th>
               <th className="px-3 py-3 text-right font-semibold">Dalles</th>
               <th className="px-3 py-3 text-right font-semibold">Surface</th>

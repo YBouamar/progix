@@ -17,7 +17,8 @@ public static class EtudesEndpoints
 {
     public const int TaillePage = 20;
 
-    public record AffecterInput(Guid UserId);
+    /// <param name="Lancement">Date de lancement de l'étude (planification, décidée le 2026-12-14) ; aujourd'hui si elle n'est pas donnée.</param>
+    public record AffecterInput(Guid UserId, DateOnly? Lancement = null);
 
     private static bool Voit(ClaimsPrincipal u) => u.Peut(Droits.Etudes);
     private static bool Affecte(ClaimsPrincipal u) => u.Peut(Droits.EtudesAffectation);
@@ -123,10 +124,12 @@ public static class EtudesEndpoints
             if (!await db.Projets.AsNoTracking().DeLaSociete(user).AnyAsync(x => x.Id == projetId)) return Results.NotFound();
             return Results.Ok(await EquipeEndpoints.Equipe(projetId, db, users, user));
         });
-        g.MapPost("/projet/{projetId:guid}/equipe", (Guid projetId, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            EquipeEndpoints.AffecterAsync(projetId, input, db, users, user, Fonctions.Ingenieurs));
-        g.MapPost("/projet/{projetId:guid}/equipe/{aid:guid}/retirer", (Guid projetId, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            EquipeEndpoints.RetirerAsync(projetId, aid, db, users, user, Fonctions.Ingenieurs));
+        g.MapPost("/projet/{projetId:guid}/equipe", (Guid projetId, AffectationInput input, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis, ClaimsPrincipal user) =>
+            EquipeEndpoints.AffecterAsync(projetId, input, db, users, devis, user, Fonctions.Ingenieurs));
+        g.MapPost("/projet/{projetId:guid}/equipe/{aid:guid}/retirer", (Guid projetId, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, ISynchroIngenieurDevis devis, ClaimsPrincipal user) =>
+            EquipeEndpoints.RetirerAsync(projetId, aid, db, users, devis, user, Fonctions.Ingenieurs));
+        g.MapPut("/projet/{projetId:guid}/equipe/{aid:guid}/lancement", (Guid projetId, Guid aid, LancementInput input, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            EquipeEndpoints.LancementAsync(projetId, aid, input, db, users, user, Fonctions.Ingenieurs));
 
         // Étude d'une dalle, avec l'historique de ses affectations.
         g.MapGet("/{dalleId:guid}", async (Guid dalleId, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -146,9 +149,23 @@ public static class EtudesEndpoints
                 db.AffectationsEtude.Add(new AffectationEtude
                 {
                     DalleId = dalleId, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = DateOnly.FromDateTime(DateTime.UtcNow),
+                    Lancement = input.Lancement ?? DateOnly.FromDateTime(DateTime.UtcNow),
                 });
                 await db.SaveChangesAsync();
             }
+            return await DetailAsync(db, fichiers, dalleId, user);
+        });
+
+        // Date de lancement de l'étude pour un ingénieur affecté, modifiable après l'affectation (décidé le 2026-12-14).
+        g.MapPut("/{dalleId:guid}/ingenieurs/{userId:guid}/lancement", async (Guid dalleId, Guid userId, LancementInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        {
+            if (!Affecte(user)) return Results.Forbid();
+            var (dalle, refus) = await OuvrirAsync(db, dalleId);
+            if (dalle is null) return refus!;
+            var a = await db.AffectationsEtude.FirstOrDefaultAsync(x => x.DalleId == dalleId && x.UserId == userId && x.Fin == null);
+            if (a is null) return Results.NotFound();
+            a.Lancement = input.Date; a.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
             return await DetailAsync(db, fichiers, dalleId, user);
         });
 
@@ -215,7 +232,7 @@ public static class EtudesEndpoints
         return Results.Ok(new
         {
             etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), Affecte(user), roles),
-            historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar }),
+            historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar, lancement = a.Lancement }),
         });
     }
 
@@ -230,7 +247,7 @@ public static class EtudesEndpoints
             dalleId = d.Id, projetId = p.Id, projetCode = p.Code, projetLibelle = p.Libelle, ville = p.Ville, supprime = p.Supprime,
             reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), surface = d.Surface,
             etat, etatLabel = EtudeDalle.Labels[etat],
-            ingenieurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
+            ingenieurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut, lancement = a.Lancement }),
             ingenieurDevis = Role(Fonctions.IngenieurDevis), ingenieurExecution = Role(Fonctions.Ingenieur),
             pieces = pieces.Where(c => EtudeDalle.Pieces.Any(x => x.Code == c)),
             termineeLe = d.EtudeTermineeLe, termineePar = d.EtudeTermineePar,

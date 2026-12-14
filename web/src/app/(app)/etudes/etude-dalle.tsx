@@ -9,17 +9,19 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, type Charges } from "@/lib/charge";
+import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 
 export type Etude = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
   reference: string; niveauLabel: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
-  ingenieurs: { userId: string; nom: string; depuis: string }[];
+  /** `lancement` : date de lancement de l'étude (planification, décidée le 2026-12-14). */
+  ingenieurs: { userId: string; nom: string; depuis: string; lancement: string }[];
   /** Ingénieurs du projet dans ses deux rôles (décidé le 2026-12-14). */
   ingenieurDevis: string | null; ingenieurExecution: string | null;
   termineeLe: string | null; termineePar: string | null; peutTerminer: boolean; peutRouvrir: boolean; peutModifierIngenieurs: boolean; peutDeposer: boolean;
 };
 export type Personne = { id: string; nom: string };
-type Detail = { etude: Etude; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null }[] };
+type Detail = { etude: Etude; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null; lancement: string }[] };
 
 export const TON_ETUDE = { a_affecter: "orange", en_cours: "violet", terminee: "vert" } as const;
 
@@ -35,12 +37,13 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
+  const [lancement, setLancement] = useState(aujourdhui());
   const dalleId = e.dalleId;
 
-  async function agir(chemin: string, corps?: object) {
+  async function agir(chemin: string, corps?: object, method = "POST") {
     setEnvoi(true); setErreur("");
     try {
-      const d = await api<Detail>(`/etudes/${dalleId}/${chemin}`, { method: "POST", body: JSON.stringify(corps ?? {}) });
+      const d = await api<Detail>(`/etudes/${dalleId}/${chemin}`, { method, body: JSON.stringify(corps ?? {}) });
       setE(d.etude);
       if (historique) setHistorique(d.historique);
       onChange?.();
@@ -84,7 +87,9 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
             {e.ingenieurs.map((i) => (
               <li key={i.userId} className="flex items-center gap-1.5 rounded-full border border-bordure-forte bg-fond py-1 pl-3 pr-1.5 text-[13px] font-semibold">
                 {i.nom}
-                <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)}</span>
+                <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)} ·{" "}
+                  <Lancement date={i.lancement} modifiable={e.peutModifierIngenieurs} onEnregistrer={(date) => agir(`ingenieurs/${i.userId}/lancement`, { date }, "PUT")} />
+                </span>
                 {e.peutModifierIngenieurs ? (
                   <button type="button" disabled={envoi} aria-label={`Retirer ${i.nom} de l'étude`} title="Retirer de l'étude"
                     onClick={() => agir(`ingenieurs/${i.userId}/retirer`)}
@@ -95,9 +100,10 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
           </ul>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
+          {e.peutModifierIngenieurs && libres.length > 0 && <ChampLancement valeur={lancement} onChange={setLancement} />}
           {e.peutModifierIngenieurs && libres.length > 0 && (
             <Select className="h-9 w-full max-w-full text-[13px] sm:w-auto" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${e.reference}`}
-              onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value }); }}>
+              onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value, lancement }); }}>
               <option value="">Affecter un ingénieur</option>
               {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
             </Select>
@@ -113,7 +119,7 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
             <ul className="mt-2 divide-y divide-bordure text-[13px]">
               {historique.map((h, i) => (
                 <li key={i} className="py-1.5">
-                  <span className="font-semibold">{h.nom}</span>, affecté par {h.par} le {formatDate(h.debut)}
+                  <span className="font-semibold">{h.nom}</span>, affecté par {h.par} le {formatDate(h.debut)}, lancé le {formatDate(h.lancement)}
                   {h.fin && <span className="text-secondaire">, retiré par {h.retirePar} le {formatDate(h.fin)}</span>}
                 </li>
               ))}

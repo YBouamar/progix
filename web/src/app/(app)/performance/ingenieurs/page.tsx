@@ -1,20 +1,39 @@
 "use client";
 
+import { useState } from "react";
 import { formatNombre } from "@/lib/utils";
+import { Select } from "@/components/ui/input";
 import { BarresHorizontales, Colonnes, COULEUR_UNIQUE } from "@/components/graphes";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Carte, ChoixAnnee, entier, MOIS, MOIS_LONGS, parAn, parMois, sommeSurface, Tableau, usePerformance } from "../commun";
 
-/** Performance des ingénieurs : projets et surface suivis, par personne, par mois et par an. */
+/** Rôles d'ingénieur du projet (décidé le 2026-12-14) : la performance les compte ensemble ou séparément. */
+const ROLES = [
+  { code: "", label: "Les deux rôles" },
+  { code: "ingenieur_devis", label: "Ingénieur du devis" },
+  { code: "ingenieur", label: "Pré-exécution et exécution" },
+];
+
+/** Performance des ingénieurs : projets et surface suivis, par personne, par mois et par an, pour un rôle ou les deux. */
 export default function PerformanceIngenieurs() {
-  const { v, erreur, setAnnee } = usePerformance("ingenieurs");
+  const [role, setRole] = useState("");
+  const { v, erreur, setAnnee } = usePerformance("ingenieurs", role);
   if (erreur) return <p role="alert" className="text-rouge-texte">{erreur}</p>;
   if (!v || !v.ingenieurs) return <AttenteFiche />;
   const ans = parAn(v.ingenieursParAn ?? []);
 
   return (
     <div>
-      <ChoixAnnee v={v} onChange={setAnnee} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Select className="w-64" aria-label="Rôle de l'ingénieur" value={role} onChange={(e) => setRole(e.target.value)}>
+          {ROLES.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+        </Select>
+        <ChoixAnnee v={v} onChange={setAnnee} />
+      </div>
+      <p className="mt-2 text-[12px] text-secondaire">
+        {role ? `Projets où l'ingénieur tient le rôle « ${ROLES.find((r) => r.code === role)?.label.toLowerCase()} ».`
+          : "Projets où l'ingénieur tient l'un des deux rôles (devis, pré-exécution et exécution) : un projet tenu dans les deux rôles compte une fois."}
+      </p>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <Carte titre={`Surface suivie par ingénieur, ${v.annee}`} aide="Surface des dalles des projets suivis dans l'année ; le nombre de projets est dans l'infobulle.">
           <BarresHorizontales unite="Surface suivie" format={(n) => `${entier(n)} m²`} vide="Aucun ingénieur."

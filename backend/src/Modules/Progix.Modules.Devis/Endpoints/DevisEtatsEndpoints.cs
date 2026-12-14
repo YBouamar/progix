@@ -186,7 +186,7 @@ public static class DevisEtatsEndpoints
             }));
 
         // Duplication : copie d'un devis, quel que soit son état, en brouillon sous un nouveau numéro (variante du même projet).
-        g.MapPost("/dupliquer", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dupliquer", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, SynchroIngenieurDevis synchro, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
@@ -196,13 +196,15 @@ public static class DevisEtatsEndpoints
             if (projet.Supprime) return DevisEndpoints.Conflit("Un projet supprimé est en lecture seule.");
             if (projet.Dalles.Count == 0) return DevisEndpoints.Conflit("Le projet n'a plus de dalle : rien à chiffrer.");
 
+            // Ingénieur du devis du projet repris d'office (décidé le 2026-12-14), sinon celui du devis copié.
+            var (ingenieur, aReporter) = await synchro.PourNouveauAsync(d.ProjetId, d.IngenieurId is Guid ci ? new PersonneAffectee(ci, d.IngenieurNom ?? "") : null);
             await using var tx = await db.Database.BeginTransactionAsync();
             var jour = Aujourdhui;
             var prm = await db.ParametresAsync();
             var n = new DevisEntete
             {
                 Entite = d.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{d.Entite}:{jour.Year}"):00000}-{jour.Year}", Version = 1, ProjetId = d.ProjetId, DateDevis = jour,
-                DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom,
+                DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
                 RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RemiseType = d.RemiseType, RemiseValeur = d.RemiseValeur, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
                 PrixLibre = d.PrixLibre, Activite = d.Activite,
@@ -226,11 +228,13 @@ public static class DevisEtatsEndpoints
             db.Devis.Add(n);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            await synchro.ApresCreationAsync(n.ProjetId, ingenieur, aReporter);
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
 
         // Nouvelle version : copie en brouillon avec les dalles et surfaces à jour du projet ; l'ancienne version est remplacée.
-        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, SuiviAffairesDevis suivi, ClaimsPrincipal user) =>
+        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, SuiviAffairesDevis suivi,
+            SynchroIngenieurDevis synchro, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -243,10 +247,12 @@ public static class DevisEtatsEndpoints
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return DevisEndpoints.Conflit("Un projet supprimé est en lecture seule.");
 
+            // Ingénieur du devis du projet repris d'office (décidé le 2026-12-14), sinon celui de la version précédente.
+            var (ingenieur, aReporter) = await synchro.PourNouveauAsync(d.ProjetId, d.IngenieurId is Guid vi ? new PersonneAffectee(vi, d.IngenieurNom ?? "") : null);
             var n = new DevisEntete
             {
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
-                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RemiseType = d.RemiseType, RemiseValeur = d.RemiseValeur, RatioPassifSaisi = d.RatioPassifSaisi,
+                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RemiseType = d.RemiseType, RemiseValeur = d.RemiseValeur, RatioPassifSaisi = d.RatioPassifSaisi,
                 PrixLibre = d.PrixLibre, Activite = d.Activite,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
@@ -272,6 +278,7 @@ public static class DevisEtatsEndpoints
             await db.SaveChangesAsync();
             // L'ancienne version est remplacée par un brouillon : une affaire accrochée sur elle recule tant que la suivante n'est pas validée.
             await suivi.SignalerAsync(SuiviCommercialDevis.Evenement(d, EvenementsPiece.Remplace));
+            await synchro.ApresCreationAsync(n.ProjetId, ingenieur, aReporter);
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
     }

@@ -191,6 +191,19 @@ public sealed class BaseDeTest : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Raccourci de mise en place, hors API : exécute une requête sur la base de test, avec un identifiant en paramètre <c>@id</c>
+    /// (par exemple pour poser une date d'étape ou simuler une donnée d'avant une reprise).
+    /// </summary>
+    public async Task SqlAsync(string sql, Guid id)
+    {
+        await using var c = new NpgsqlConnection(Chaine(NomBase).ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private async Task ExecuterAsync(string sql)
     {
         await using var c = new NpgsqlConnection(Chaine("postgres").ConnectionString);

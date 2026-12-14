@@ -18,7 +18,8 @@ public static class ChantierEndpoints
 {
     public const int TaillePage = 20;
 
-    public record AffecterInput(Guid UserId);
+    /// <param name="Lancement">Date de lancement du chantier pour ce chef (planification, décidée le 2026-12-14) ; aujourd'hui si elle n'est pas donnée.</param>
+    public record AffecterInput(Guid UserId, DateOnly? Lancement = null);
 
     private static bool Voit(ClaimsPrincipal u) => u.Peut(Droits.Chantier);
     private static bool Responsable(ClaimsPrincipal u) => u.Peut(Droits.ChantierAffectation);
@@ -128,9 +129,24 @@ public static class ChantierEndpoints
                 db.Affectations.Add(new Affectation
                 {
                     ProjetId = projetId, Fonction = Fonctions.ChefChantier, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1)),
+                    Lancement = input.Lancement ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1)),
                 });
                 await db.SaveChangesAsync();
             }
+            return await ChefsAsync(db, projetId, user);
+        });
+
+        // Date de lancement d'un chef de chantier affecté, modifiable après l'affectation (décidé le 2026-12-14).
+        g.MapPut("/projets/{projetId:guid}/chefs/{userId:guid}/lancement", async (Guid projetId, Guid userId, LancementInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!Responsable(user)) return Results.Forbid();
+            var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projetId);
+            if (projet is null) return Results.NotFound();
+            if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+            var a = await db.Affectations.FirstOrDefaultAsync(x => x.ProjetId == projetId && x.Fonction == Fonctions.ChefChantier && x.UserId == userId && x.Fin == null);
+            if (a is null) return Results.NotFound();
+            a.Lancement = input.Date; a.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
             return await ChefsAsync(db, projetId, user);
         });
 
@@ -162,8 +178,8 @@ public static class ChantierEndpoints
         return Results.Ok(new
         {
             projetId, projetCode = projet.Code, projetLibelle = projet.Libelle,
-            chefs = toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
-            historique = toutes.Select(a => new { nom = a.UserNom, debut = a.Debut, fin = a.Fin }),
+            chefs = toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut, lancement = a.Lancement }),
+            historique = toutes.Select(a => new { nom = a.UserNom, debut = a.Debut, fin = a.Fin, lancement = a.Lancement }),
             peutAffecter = !projet.Supprime && Responsable(user),
         });
     }

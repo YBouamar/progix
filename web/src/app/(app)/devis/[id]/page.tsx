@@ -383,7 +383,9 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <Field label="Commercial du projet"><Input disabled value={d.commercial ?? "Aucun"} title="Le commercial se choisit sur la fiche du projet." /></Field>
           <Field label="Ingénieur du devis">
-            <Select disabled={lecture} value={f.ingenieurId} onChange={(e) => maj({ ingenieurId: e.target.value })}>
+            {/* Lié à l'ingénieur du devis du projet (décidé le 2026-12-14) : l'enregistrement du brouillon le règle aussi sur le projet. */}
+            <Select disabled={lecture} value={f.ingenieurId} onChange={(e) => maj({ ingenieurId: e.target.value })}
+              title="Ingénieur du devis du projet : le changer ici le change aussi dans l'équipe du projet et sur ses autres devis en brouillon.">
               <option value="">Non renseigné</option>
               {ingenieurs.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
               {d.ingenieurId && !ingenieurs.some((c) => c.id === d.ingenieurId) && <option value={d.ingenieurId}>{d.ingenieur} (inactif)</option>}

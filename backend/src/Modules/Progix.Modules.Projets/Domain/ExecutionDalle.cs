@@ -75,6 +75,11 @@ public class AffectationExecution : Entity
     public string UserNom { get; set; } = "";
     public string AffectePar { get; set; } = "";
     public DateOnly Debut { get; set; }
+    /// <summary>
+    /// Date de lancement du travail (planification, décidée le 2026-12-14) : saisie à l'affectation, aujourd'hui par défaut, modifiable ensuite.
+    /// Le délai moyen de la charge se compte d'elle à la remise. Les affectations d'avant cette date ont reçu leur date d'affectation.
+    /// </summary>
+    public DateOnly Lancement { get; set; }
     public DateOnly? Fin { get; set; }
     public string? RetirePar { get; set; }
 }

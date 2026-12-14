@@ -54,9 +54,11 @@ public static class ProjetsEndpoints
             var idsPage = rows.Select(r => r.Id).ToList();
             var dalles = await db.Dalles.Where(d => idsPage.Contains(d.ProjetId)).GroupBy(d => d.ProjetId)
                 .Select(x => new { x.Key, Nb = x.Count(), Surface = x.Sum(d => d.Surface), Faites = x.Count(d => d.EtapesFaites >= Etapes.Total) }).ToDictionaryAsync(x => x.Key);
+            // Colonne « Ingénieurs » (décidé le 2026-12-14) : ingénieur du devis et ingénieur de pré-exécution et d'exécution, distingués.
             var ings = (await db.Affectations.AsNoTracking()
-                    .Where(a => idsPage.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync())
-                .GroupBy(a => a.ProjetId).ToDictionary(x => x.Key, x => string.Join(", ", x.Select(a => a.UserNom)));
+                    .Where(a => idsPage.Contains(a.ProjetId) && Fonctions.Ingenieurs.Contains(a.Fonction) && a.Fin == null).ToListAsync())
+                .GroupBy(a => a.ProjetId).ToDictionary(x => x.Key, x => Fonctions.TexteIngenieurs(
+                    x.Where(a => a.Fonction == Fonctions.IngenieurDevis).Select(a => a.UserNom), x.Where(a => a.Fonction == Fonctions.Ingenieur).Select(a => a.UserNom)));
             var items = rows.Select(p => new ProjetListItem(p.Id, p.Code, p.Libelle, noms.GetValueOrDefault(p.ClientId, ""), p.Ville, p.DateCreation,
                 p.Entite, p.TypeConstruction, TypesConstruction.Libelle(p.TypeConstruction),
                 p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), p.Bloque, p.Supprime,

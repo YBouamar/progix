@@ -19,9 +19,10 @@ public static class PerformanceEndpoints
     {
         // Deux pages, deux modules d'habilitation : la performance des dessinateurs et celle des ingénieurs.
         app.MapGet("/api/statistiques/performance/dessinateurs", (int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            VueAsync(annee, dessinateurs: true, db, users, user)).WithTags("Statistiques").RequireAuthorization();
-        app.MapGet("/api/statistiques/performance/ingenieurs", (int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-            VueAsync(annee, dessinateurs: false, db, users, user)).WithTags("Statistiques").RequireAuthorization();
+            VueAsync(annee, dessinateurs: true, null, db, users, user)).WithTags("Statistiques").RequireAuthorization();
+        // Rôle (décidé le 2026-12-14) : « ingenieur_devis », « ingenieur » (pré-exécution et exécution), ou les deux sans paramètre.
+        app.MapGet("/api/statistiques/performance/ingenieurs", (int? annee, string? role, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+            VueAsync(annee, dessinateurs: false, role, db, users, user)).WithTags("Statistiques").RequireAuthorization();
 
         // Évaluation des dessinateurs : rendement par jour travaillé, score, rang et niveau (feuille « Évaluation » du classeur d'origine).
         app.MapGet("/api/statistiques/performance/dessinateurs/evaluation", async (int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -116,7 +117,10 @@ public static class PerformanceEndpoints
         };
     }
 
-    private static async Task<IResult> VueAsync(int? annee, bool dessinateurs, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
+    /// <summary>Rôles d'ingénieur retenus pour la performance : celui demandé, ou les deux (devis, pré-exécution et exécution).</summary>
+    internal static string[] RolesIngenieur(string? role) => Fonctions.Ingenieurs.Contains(role) ? [role!] : Fonctions.Ingenieurs;
+
+    private static async Task<IResult> VueAsync(int? annee, bool dessinateurs, string? role, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
     {
         {
             var voitIngenieurs = !dessinateurs && user.Peut(Droits.PerformanceIngenieurs);
@@ -158,8 +162,10 @@ public static class PerformanceEndpoints
 
             if (voitIngenieurs)
             {
-                // Un projet compte pour un ingénieur chaque mois où il y est affecté, ne serait-ce qu'un jour.
-                var aff = (await db.Affectations.AsNoTracking().Where(a => a.Fonction == Fonctions.Ingenieur).ToListAsync()).Where(a => vivants.Contains(a.ProjetId)).ToList();
+                // Un projet compte pour un ingénieur chaque mois où il y est affecté, ne serait-ce qu'un jour, dans le rôle choisi
+                // (ingénieur du devis, de pré-exécution et d'exécution, ou les deux : un projet tenu dans les deux rôles compte une fois).
+                var roles = RolesIngenieur(role);
+                var aff = (await db.Affectations.AsNoTracking().Where(a => roles.Contains(a.Fonction)).ToListAsync()).Where(a => vivants.Contains(a.ProjetId)).ToList();
                 if (aff.Count > 0) premiere = Math.Min(premiere, aff.Min(a => a.Debut.Year));
                 var noms = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).ToDictionary(u => u.Id, u => u.Nom);
                 foreach (var a in aff) noms.TryAdd(a.UserId, a.UserNom);
@@ -187,7 +193,7 @@ public static class PerformanceEndpoints
                 }).ToList();
             }
 
-            return Results.Ok(new { annee = an, annees = Enumerable.Range(premiere, jour.Year - premiere + 1).Reverse(), moisCourant = an == jour.Year ? jour.Month : (int?)null, dessinateurs = parDessinateur, ingenieurs = parIngenieur, dessinateursParAn, ingenieursParAn });
+            return Results.Ok(new { annee = an, role = dessinateurs ? null : Fonctions.Ingenieurs.Contains(role) ? role : null, annees = Enumerable.Range(premiere, jour.Year - premiere + 1).Reverse(), moisCourant = an == jour.Year ? jour.Month : (int?)null, dessinateurs = parDessinateur, ingenieurs = parIngenieur, dessinateursParAn, ingenieursParAn });
         }
     }
 }

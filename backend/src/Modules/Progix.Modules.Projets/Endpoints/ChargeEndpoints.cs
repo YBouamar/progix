@@ -66,13 +66,14 @@ public static class ChargeEndpoints
     internal static async Task<(List<C.Periode>, List<C.Livrable>)> DonneesAsync(string type, ProjetsDbContext db, IDevisLookup devis, ClaimsPrincipal user)
     {
         var projets = await db.Projets.AsNoTracking().DeLaSociete(user).Where(p => !p.Supprime).Select(p => new { p.Id, p.Activite }).ToListAsync();
+        var activiteDe = projets.ToDictionary(p => p.Id, p => p.Activite);
         var ids = projets.Select(p => p.Id).ToList();
         var postTension = projets.Where(p => p.Activite == Activites.PostTension).Select(p => p.Id).ToList();
 
         // Affectations par projet : les deux rôles d'ingénieur, les techniciens et les chefs de chantier.
         async Task<List<C.Periode>> ParProjet(string fonction) =>
             (await db.Affectations.AsNoTracking().Where(a => a.Fonction == fonction && ids.Contains(a.ProjetId)).ToListAsync())
-                .Select(a => new C.Periode(a.UserId, a.ProjetId, a.Debut, a.Fin)).ToList();
+                .Select(a => new C.Periode(a.UserId, a.ProjetId, a.Debut, a.Fin, a.Lancement)).ToList();
 
         switch (type)
         {
@@ -104,7 +105,7 @@ public static class ChargeEndpoints
                 var dalles = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => new { d.Id, d.EtudeTermineeLe }).ToListAsync();
                 var dalleIds = dalles.Select(d => d.Id).ToList();
                 var periodes = (await db.AffectationsEtude.AsNoTracking().Where(a => dalleIds.Contains(a.DalleId)).ToListAsync())
-                    .Select(a => new C.Periode(a.UserId, a.DalleId, a.Debut, a.Fin)).ToList();
+                    .Select(a => new C.Periode(a.UserId, a.DalleId, a.Debut, a.Fin, a.Lancement)).ToList();
                 var livrables = dalles.Select(d => new C.Livrable(d.Id, d.EtudeTermineeLe is { } t ? [Jour(t)] : [], d.EtudeTermineeLe is not null)).ToList();
                 return (periodes, livrables);
             }
@@ -112,20 +113,34 @@ public static class ChargeEndpoints
             {
                 var dalleIds = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => d.Id).ToListAsync();
                 var periodes = (await db.AffectationsExecution.AsNoTracking().Where(a => dalleIds.Contains(a.DalleId)).ToListAsync())
-                    .Select(a => new C.Periode(a.UserId, a.DalleId, a.Debut, a.Fin)).ToList();
+                    .Select(a => new C.Periode(a.UserId, a.DalleId, a.Debut, a.Fin, a.Lancement)).ToList();
                 var plans = await EtapesFaitesAsync(db, 1, dalleIds);
                 var livrables = dalleIds.Select(id => new C.Livrable(id, plans.TryGetValue(id, out var f) ? [Jour(f)] : [], plans.ContainsKey(id))).ToList();
                 return (periodes, livrables);
             }
             case C.ChefChantier:
             {
-                // Le chef de chantier est affecté au projet et suit toutes ses dalles ; remise : la dalle arrive à l'étape 11.
-                var periodes = (await ParProjet(Fonctions.ChefChantier)).Where(p => postTension.Contains(p.CibleId)).ToList();
+                // Décidé le 2026-12-14 : un projet compte pour un, toutes activités de réalisation. Le projet est remis à la dernière dalle
+                // arrivée à l'étape 11 (post-tension), ou quand toutes ses zones sont terminées (autre activité).
+                var periodes = await ParProjet(Fonctions.ChefChantier);
                 var projetIds = periodes.Select(p => p.CibleId).Distinct().ToList();
                 var dalles = await db.Dalles.AsNoTracking().Where(d => projetIds.Contains(d.ProjetId)).Select(d => new { d.Id, d.ProjetId }).ToListAsync();
                 var dalleIds = dalles.Select(d => d.Id).ToList();
                 var finales = await EtapesFaitesAsync(db, Etapes.Total, dalleIds);
-                var livrables = dalles.Select(d => new C.Livrable(d.ProjetId, finales.TryGetValue(d.Id, out var f) ? [Jour(f)] : [], finales.ContainsKey(d.Id))).ToList();
+                var activites = await db.Activites.AsNoTracking().Include(a => a.Etapes).ToDictionaryAsync(a => a.Code);
+                var faites = (await db.EtapesZone.AsNoTracking().Where(e => dalleIds.Contains(e.DalleId) && e.FaitLe != null).ToListAsync()).ToLookup(e => e.DalleId);
+                DateOnly? RemiseZone(Guid zoneId, string activite) => activites.TryGetValue(activite, out var a)
+                    ? C.RemiseZone(a.Etapes.Where(e => e.Actif).Select(e => e.Id).ToList(),
+                        faites[zoneId].GroupBy(e => e.EtapeActiviteId).ToDictionary(g => g.Key, g => g.Max(e => e.FaitLe!.Value)))
+                    : null;
+                var livrables = projetIds.Select(id =>
+                {
+                    var activite = activiteDe[id];
+                    var remises = dalles.Where(d => d.ProjetId == id)
+                        .Select(d => activite == Activites.PostTension ? finales.TryGetValue(d.Id, out var f) ? Jour(f) : (DateOnly?)null : RemiseZone(d.Id, activite)).ToList();
+                    var remise = C.RemiseProjet(remises);
+                    return new C.Livrable(id, remise is { } r ? [r] : [], remise is not null);
+                }).ToList();
                 return (periodes, livrables);
             }
             case C.Technicien:

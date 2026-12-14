@@ -2,7 +2,8 @@ namespace Progix.Modules.Projets.Domain;
 
 /// <summary>
 /// Charge des collaborateurs proposés à une affectation (décidé le 2026-12-14) : dossiers en cours et délai moyen de livraison.
-/// Le délai va de l'affectation à la remise, sur les remises des 6 derniers mois. « En cours » : affecté et pas encore remis.
+/// Le délai va de la date de lancement de l'affectation (planification) à la remise, sur les remises des 6 derniers mois.
+/// « En cours » : affecté et pas encore remis (un travail terminé mais pas encore remis reste en cours).
 /// Sans remise sur la période, pas de délai : l'écran affiche « pas assez d'historique ».
 /// </summary>
 public static class ChargeCollaborateurs
@@ -23,14 +24,17 @@ public static class ChargeCollaborateurs
         [Etude] = "étude de la dalle déclarée terminée",
         [Dessinateur] = "étape « Plans d'exécution » de la dalle validée",
         [Technicien] = "intervention terminée : toutes les étapes actives de la zone faites (projets de service)",
-        [ChefChantier] = "dalle arrivée à l'étape 11 (réception finale, projets de post-tension)",
+        [ChefChantier] = "projet remis : dernière dalle à l'étape 11 en post-tension, toutes les zones terminées pour une autre activité",
     };
 
     /// <summary>Période de remise retenue : 6 mois.</summary>
     public const int MoisHistorique = 6;
 
-    /// <summary>Affectation d'une personne à une cible (projet ou dalle selon le type), du début à la fin (null : toujours affectée).</summary>
-    public sealed record Periode(Guid UserId, Guid CibleId, DateOnly Debut, DateOnly? Fin);
+    /// <summary>
+    /// Affectation d'une personne à une cible (projet ou dalle selon le type), du début à la fin (null : toujours affectée).
+    /// <paramref name="Lancement"/> : date de lancement du travail, point de départ du délai (décidé le 2026-12-14).
+    /// </summary>
+    public sealed record Periode(Guid UserId, Guid CibleId, DateOnly Debut, DateOnly? Fin, DateOnly Lancement);
 
     /// <summary>
     /// Ce qui se remet : un projet ou une dalle, rattaché à la cible des affectations. <paramref name="Remises"/> : dates de remise connues ;
@@ -43,7 +47,7 @@ public static class ChargeCollaborateurs
     /// <summary>
     /// Calcule la charge de chaque candidat. Pour chaque affectation et chaque livrable de sa cible :
     /// la première remise comprise entre le début et la fin de l'affectation compte pour la personne si elle date de moins de 6 mois,
-    /// avec un délai en jours égal à la remise moins le début ; un livrable pas encore remis compte en cours si l'affectation est active.
+    /// avec un délai en jours égal à la remise moins la date de lancement ; un livrable pas encore remis compte en cours si l'affectation est active.
     /// </summary>
     public static IReadOnlyList<Charge> Calculer(IEnumerable<(Guid Id, string Nom)> candidats, IReadOnlyList<Periode> periodes,
         IReadOnlyList<Livrable> livrables, DateOnly aujourdhui)
@@ -59,7 +63,7 @@ public static class ChargeCollaborateurs
                 foreach (var l in parCible[p.CibleId])
                 {
                     var remise = l.Remises.Where(r => r >= p.Debut && (p.Fin is null || r <= p.Fin)).Order().Cast<DateOnly?>().FirstOrDefault();
-                    if (remise is { } r) { if (r >= depuis && r <= aujourdhui) delais.Add(r.DayNumber - p.Debut.DayNumber); }
+                    if (remise is { } r) { if (r >= depuis && r <= aujourdhui) delais.Add(r.DayNumber - p.Lancement.DayNumber); }
                     else if (p.Fin is null && !l.Livre) enCours++;
                 }
             return new Charge(c.Id, c.Nom, enCours, delais.Count, delais.Count == 0 ? null : Math.Round(delais.Average(), 1));
@@ -77,4 +81,11 @@ public static class ChargeCollaborateurs
     public static DateOnly? RemiseZone(IReadOnlyCollection<Guid> etapesActives, IReadOnlyDictionary<Guid, DateTime> faites) =>
         etapesActives.Count > 0 && etapesActives.All(faites.ContainsKey)
             ? DateOnly.FromDateTime(etapesActives.Max(e => faites[e])) : null;
+
+    /// <summary>
+    /// Remise d'un projet suivi par un chef de chantier (décidé le 2026-12-14) : la date de la dernière remise de ses dalles ou zones,
+    /// une fois toutes remises (dernière dalle à l'étape 11 en post-tension, toutes les zones terminées ailleurs) ; null sinon, ou sans dalle ni zone.
+    /// </summary>
+    public static DateOnly? RemiseProjet(IReadOnlyCollection<DateOnly?> remises) =>
+        remises.Count > 0 && remises.All(r => r is not null) ? remises.Max() : null;
 }

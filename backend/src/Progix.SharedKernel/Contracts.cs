@@ -357,6 +357,36 @@ public interface IProjetsStatut
     /// renvoie le motif de refus (projet supprimé, personne sans la qualité commercial) ou null.
     /// </summary>
     Task<string?> DefinirCommercialAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default) => Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Ingénieur du devis du projet (rôle « ingénieur du devis » de l'équipe, affectation active), ou null. Décidé le 2026-12-14 :
+    /// le projet est la source de vérité, un nouveau devis le reprend d'office.
+    /// </summary>
+    Task<PersonneAffectee?> IngenieurDevisAsync(Guid projetId, CancellationToken ct = default) => Task.FromResult<PersonneAffectee?>(null);
+
+    /// <summary>
+    /// Ingénieur choisi sur un devis (décidé le 2026-12-14) : il devient l'ingénieur du devis du projet, dont l'affectation précédente est close
+    /// (lancement : aujourd'hui) ; null retire l'ingénieur du devis du projet. Sans effet sur un projet supprimé ou déjà réglé ainsi.
+    /// </summary>
+    Task DefinirIngenieurDevisAsync(Guid projetId, Guid? userId, string? nom, CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// Reprise (décidée le 2026-12-14) : l'ingénieur choisi jusqu'ici sur un devis devient l'ingénieur du devis du projet, si le projet
+    /// n'a jamais eu d'ingénieur du devis (ni actif ni dans l'historique) : la reprise peut tourner à chaque démarrage.
+    /// </summary>
+    Task DefinirIngenieurDevisSiAbsentAsync(Guid projetId, Guid userId, string nom, DateOnly debut, CancellationToken ct = default) => Task.CompletedTask;
+}
+
+/// <summary>Personne affectée à un rôle.</summary>
+public record PersonneAffectee(Guid Id, string Nom);
+
+/// <summary>
+/// Ingénieur du devis du projet changé dans l'équipe (décidé le 2026-12-14) : le module Devis le reporte sur les devis en brouillon du projet.
+/// Un devis émis (envoyé, validé, expiré...) garde l'ingénieur qui l'a établi.
+/// </summary>
+public interface ISynchroIngenieurDevis
+{
+    Task AppliquerAsync(Guid projetId, Guid? userId, string? nom, CancellationToken ct = default);
 }
 
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>

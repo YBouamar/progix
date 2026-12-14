@@ -8,8 +8,10 @@ import { Select } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge, type Charges } from "@/lib/charge";
 import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
+import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 
-type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
+/** `lancement` : date de lancement du travail (planification, décidée le 2026-12-14), point de départ du délai moyen. */
+type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null; lancement: string };
 type Personne = { id: string; nom: string };
 type Equipe = {
   /** Deux rôles d'ingénieur (décidé le 2026-12-14) : le devis, puis la pré-exécution et l'exécution (`ingenieurs`, ancien ingénieur de réalisation). */
@@ -29,6 +31,8 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   const [erreur, setErreur] = useState("");
   const [info, setInfo] = useState("");
   const [nouvelle, setNouvelle] = useState<FonctionPersonnel | null>(null);
+  // Date de lancement proposée à l'affectation, par fonction : aujourd'hui par défaut.
+  const [lancements, setLancements] = useState<Record<string, string>>({});
   const { user } = useAuth();
   const base = ingenieursSeulement ? `/etudes/projet/${projetId}/equipe` : `/projets/${projetId}/equipe`;
   // Charge de chaque personne proposée (décidé le 2026-12-14), lue seulement quand on peut affecter.
@@ -41,10 +45,10 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
 
   useEffect(() => { api<Equipe>(base).then(setEquipe).catch(() => undefined); }, [base]);
 
-  async function agir(chemin: string, corps?: object) {
+  async function agir(chemin: string, corps?: object, method = "POST") {
     setErreur("");
     try {
-      setEquipe(await api<Equipe>(chemin, { method: "POST", body: JSON.stringify(corps ?? {}) }));
+      setEquipe(await api<Equipe>(chemin, { method, body: JSON.stringify(corps ?? {}) }));
       rechargerDevis(); rechargerExe(); rechargerChefs(); rechargerTech();
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Action impossible.");
@@ -53,7 +57,8 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
 
   if (!equipe) return null;
 
-  const Bloc = ({ titre, fonction, membres, candidats, droit, charges }: {
+  // Appelé comme une fonction (pas comme un composant) : la saisie de la date de lancement n'est pas remise à zéro à chaque rendu.
+  const bloc = ({ titre, fonction, membres, candidats, droit, charges }: {
     titre: string; fonction: string; membres: Membre[]; candidats: Personne[]; droit: boolean; charges: Charges | null;
   }) => {
     const actifs = new Set(membres.filter((m) => !m.fin).map((m) => m.userId));
@@ -73,6 +78,8 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
                 <div className={m.fin ? "text-secondaire" : "font-semibold"}>{m.nom}</div>
                 <div className="text-[12px] text-secondaire">
                   {m.fin ? `Du ${formatDate(m.debut)} au ${formatDate(m.fin)} · historique` : `Depuis le ${formatDate(m.debut)}`}
+                  {" · "}
+                  <Lancement date={m.lancement} modifiable={peut} onEnregistrer={(date) => agir(`${base}/${m.id}/lancement`, { date }, "PUT")} />
                 </div>
               </div>
               {peut && !m.fin && <Button variant="ghost" size="sm" onClick={() => agir(`${base}/${m.id}/retirer`)}>Retirer</Button>}
@@ -81,8 +88,9 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
         </ul>
         {peut && libres.length > 0 && (
           <>
-            <Select className="mt-3 h-9 w-full max-w-sm text-[13px]" value="" aria-label={`Affecter : ${titre}`}
-              onChange={(e) => e.target.value && agir(base, { fonction, userId: e.target.value })}>
+            <ChampLancement className="mt-3" valeur={lancements[fonction] ?? aujourdhui()} onChange={(v) => setLancements((l) => ({ ...l, [fonction]: v }))} />
+            <Select className="mt-2 h-9 w-full max-w-sm text-[13px]" value="" aria-label={`Affecter : ${titre}`}
+              onChange={(e) => e.target.value && agir(base, { fonction, userId: e.target.value, lancement: lancements[fonction] ?? aujourdhui() })}>
               <option value="">Affecter...</option>
               {libres.map((c) => <option key={c.id} value={c.id}>{libelleCharge(c.nom, charges?.get(c.id))}</option>)}
             </Select>
@@ -96,11 +104,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   const ingenieurs = (
     <>
       <div>
-        <Bloc titre="Ingénieur du devis" fonction="ingenieur_devis" membres={equipe.ingenieursDevis} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} charges={chargeDevis} />
-        <p className="mt-2 text-[12px] text-attenue">Affecté au devis du projet. Le même ingénieur peut aussi tenir la pré-exécution et l&apos;exécution.</p>
+        {bloc({ titre: "Ingénieur du devis", fonction: "ingenieur_devis", membres: equipe.ingenieursDevis, candidats: equipe.candidats.ingenieurs, droit: equipe.droits.ingenieurs, charges: chargeDevis })}
+        <p className="mt-2 text-[12px] text-attenue">Affecté au devis du projet, et repris sur ses devis : le choisir sur un devis en brouillon le change ici aussi. Le même ingénieur peut aussi tenir la pré-exécution et l&apos;exécution.</p>
       </div>
       <div>
-        <Bloc titre="Ingénieur de pré-exécution et d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} charges={chargeExe} />
+        {bloc({ titre: "Ingénieur de pré-exécution et d'exécution", fonction: "ingenieur", membres: equipe.ingenieurs, candidats: equipe.candidats.ingenieurs, droit: equipe.droits.ingenieurs, charges: chargeExe })}
         <p className="mt-2 text-[12px] text-attenue">Un seul ingénieur par rôle : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique.</p>
       </div>
     </>
@@ -140,11 +148,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
       }} />}
       <div className="grid gap-6 sm:grid-cols-2">
         {ingenieurs}
-        <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} charges={chargeChefs} />
+        {bloc({ titre: "Chefs de chantier", fonction: "chef_chantier", membres: equipe.chefsChantier, candidats: equipe.candidats.chefsChantier, droit: equipe.droits.chefsChantier, charges: chargeChefs })}
         {/* Services (lot 5) : ingénieurs et techniciens affectés réalisent les étapes ; plusieurs techniciens à la fois. */}
         {(prestation || equipe.techniciens.some((m) => !m.fin)) && (
           <div>
-            <Bloc titre="Techniciens" fonction="technicien" membres={equipe.techniciens} candidats={equipe.candidats.techniciens} droit={equipe.droits.ingenieurs} charges={chargeTech} />
+            {bloc({ titre: "Techniciens", fonction: "technicien", membres: equipe.techniciens, candidats: equipe.candidats.techniciens, droit: equipe.droits.ingenieurs, charges: chargeTech })}
             <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de pré-exécution et d&apos;exécution (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
           </div>
         )}

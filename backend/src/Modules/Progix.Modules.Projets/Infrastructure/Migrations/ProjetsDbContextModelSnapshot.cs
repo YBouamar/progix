@@ -119,6 +119,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateOnly>("Lancement")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
 
@@ -163,6 +166,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<DateOnly?>("Fin")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("Lancement")
                         .HasColumnType("date");
 
                     b.Property<string>("RetirePar")
@@ -210,6 +216,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<DateOnly?>("Fin")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("Lancement")
                         .HasColumnType("date");
 
                     b.Property<string>("RetirePar")

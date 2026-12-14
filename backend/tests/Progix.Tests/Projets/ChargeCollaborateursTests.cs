@@ -3,14 +3,14 @@ using C = Progix.Modules.Projets.Domain.ChargeCollaborateurs;
 
 namespace Progix.Tests.Projets;
 
-/// <summary>Charge des collaborateurs (décidé le 2026-12-14) : dossiers en cours et délai moyen de l'affectation à la remise, sur 6 mois.</summary>
+/// <summary>Charge des collaborateurs (décidé le 2026-12-14) : dossiers en cours et délai moyen du lancement à la remise, sur 6 mois.</summary>
 public class ChargeCollaborateursTests
 {
     private static readonly DateOnly Aujourdhui = new(2026, 12, 14);
     private static readonly Guid Amine = Guid.NewGuid(), Sara = Guid.NewGuid();
     private static readonly (Guid, string)[] Candidats = [(Amine, "Amine"), (Sara, "Sara")];
 
-    private static C.Periode P(Guid user, Guid cible, DateOnly debut, DateOnly? fin = null) => new(user, cible, debut, fin);
+    private static C.Periode P(Guid user, Guid cible, DateOnly debut, DateOnly? fin = null, DateOnly? lancement = null) => new(user, cible, debut, fin, lancement ?? debut);
     private static C.Livrable L(Guid cible, params DateOnly[] remises) => new(cible, remises, remises.Length > 0);
     private static C.Charge De(IReadOnlyList<C.Charge> r, Guid user) => r.Single(c => c.UserId == user);
 
@@ -81,14 +81,28 @@ public class ChargeCollaborateursTests
     }
 
     [Fact]
-    public void Un_projet_compte_chacune_de_ses_dalles()
+    public void Le_delai_part_de_la_date_de_lancement_et_non_de_l_affectation()
     {
-        // Chef de chantier affecté au projet : chaque dalle est un dossier, remis à l'étape 11.
-        var projet = Guid.NewGuid();
-        var r = C.Calculer(Candidats, [P(Amine, projet, new(2026, 9, 1))],
-            [L(projet, new DateOnly(2026, 11, 30)), L(projet), L(projet)], Aujourdhui);
+        // Décidé le 2026-12-14 : affecté le 1er novembre, lancé le 10, remis le 20 : 10 jours.
+        var dossier = Guid.NewGuid();
+        var r = C.Calculer(Candidats, [P(Amine, dossier, new(2026, 11, 1), lancement: new(2026, 11, 10))],
+            [L(dossier, new DateOnly(2026, 11, 20))], Aujourdhui);
+        Assert.Equal((1, 10.0), (De(r, Amine).Remises, De(r, Amine).DelaiMoyen!.Value));
+    }
+
+    [Fact]
+    public void Un_chantier_compte_pour_un_projet_remis_a_sa_derniere_dalle()
+    {
+        // Décidé le 2026-12-14 : le chef de chantier a un projet en cours tant qu'une dalle ou une zone n'est pas remise.
+        Assert.Null(C.RemiseProjet([new DateOnly(2026, 11, 30), null, null]));
+        Assert.Null(C.RemiseProjet([]));
+        Assert.Equal(new DateOnly(2026, 12, 2), C.RemiseProjet([new DateOnly(2026, 11, 30), new DateOnly(2026, 12, 2)]));
+
+        Guid enCours = Guid.NewGuid(), remis = Guid.NewGuid();
+        var r = C.Calculer(Candidats, [P(Amine, enCours, new(2026, 9, 1)), P(Amine, remis, new(2026, 9, 1), lancement: new(2026, 9, 10))],
+            [L(enCours), L(remis, new DateOnly(2026, 12, 9))], Aujourdhui);
         var a = De(r, Amine);
-        Assert.Equal((2, 1), (a.EnCours, a.Remises));
+        Assert.Equal((1, 1), (a.EnCours, a.Remises));
         Assert.Equal(90, a.DelaiMoyen);
     }
 

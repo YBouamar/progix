@@ -16,14 +16,19 @@ export const parAn = (l: ParAn[]) => [...l].sort((a, b) => a.annee - b.annee);
 export const parMois = (l: Ligne[]) => MOIS.map((_, i) => l.reduce((s, x) => s + x.mois[i], 0));
 
 /** Charge une des deux vues de performance pour l'année choisie. */
-export function usePerformance(vue: "dessinateurs" | "ingenieurs") {
+/** `role` (ingénieurs, décidé le 2026-12-14) : « ingenieur_devis », « ingenieur » (pré-exécution et exécution), ou "" pour les deux. */
+export function usePerformance(vue: "dessinateurs" | "ingenieurs", role = "") {
   const [annee, setAnnee] = useState<number | null>(null);
   const [v, setV] = useState<Vue | null>(null);
   const [erreur, setErreur] = useState("");
   useEffect(() => {
-    api<Vue>(`/statistiques/performance/${vue}${annee ? `?annee=${annee}` : ""}`).then(setV)
+    const params = new URLSearchParams();
+    if (annee) params.set("annee", String(annee));
+    if (role) params.set("role", role);
+    const qs = params.toString();
+    api<Vue>(`/statistiques/performance/${vue}${qs ? `?${qs}` : ""}`).then(setV)
       .catch((e) => setErreur(e instanceof ApiError && e.status === 403 ? e.message || "Votre fonction ne donne pas accès à ces statistiques." : "Chargement impossible."));
-  }, [vue, annee]);
+  }, [vue, annee, role]);
   return { v, erreur, setAnnee };
 }
 

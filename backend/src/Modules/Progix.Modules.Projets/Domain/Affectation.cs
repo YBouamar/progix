@@ -26,6 +26,18 @@ public static class Fonctions
         [Technicien] = "Technicien",
     };
 
+    /// <summary>
+    /// Ingénieurs du projet en une ligne, rôles distingués (décidé le 2026-12-14) : « Devis : X · Exécution : Y » ; un rôle sans ingénieur est omis,
+    /// texte vide sans aucun ingénieur.
+    /// </summary>
+    public static string TexteIngenieurs(IEnumerable<string> devis, IEnumerable<string> execution)
+    {
+        var parties = new List<string>();
+        if (string.Join(", ", devis) is { Length: > 0 } d) parties.Add($"Devis : {d}");
+        if (string.Join(", ", execution) is { Length: > 0 } e) parties.Add($"Exécution : {e}");
+        return string.Join(" · ", parties);
+    }
+
     /// <summary>Rôle d'ingénieur du projet (devis, ou pré-exécution et exécution).</summary>
     public static bool EstIngenieur(string fonction) => fonction is Ingenieur or IngenieurDevis;
 
@@ -48,6 +60,16 @@ public static class Fonctions
     public static IEnumerable<Affectation> AClore(IEnumerable<Affectation> actives, string fonction, Guid userId) =>
         UnSeulALaFois(fonction) ? actives.Where(a => a.Fonction == fonction && a.Fin == null && a.UserId != userId) : [];
 
+    /// <summary>
+    /// Ingénieur choisi sur un devis (décidé le 2026-12-14) : affectations « ingénieur du devis » à clore, et s'il faut en ouvrir une pour
+    /// <paramref name="userId"/>. Null retire l'ingénieur du devis ; la personne déjà en place garde son affectation.
+    /// </summary>
+    public static (IReadOnlyList<Affectation> AClore, bool Ajouter) ChoixIngenieurDevis(IEnumerable<Affectation> actives, Guid? userId)
+    {
+        var siennes = actives.Where(a => a.Fonction == IngenieurDevis && a.Fin == null).ToList();
+        return userId is not Guid id ? (siennes, false) : (siennes.Where(a => a.UserId != id).ToList(), siennes.All(a => a.UserId != id));
+    }
+
     /// <summary>Motif de refus d'une affectation, ou null : la personne tient déjà ce rôle sur le projet.</summary>
     public static string? RefusAffecter(IEnumerable<Affectation> actives, string fonction, Guid userId, string nom) =>
         actives.Any(a => a.Fonction == fonction && a.UserId == userId && a.Fin == null)
@@ -62,5 +84,10 @@ public class Affectation : Entity
     public Guid UserId { get; set; }
     public string UserNom { get; set; } = "";
     public DateOnly Debut { get; set; }
+    /// <summary>
+    /// Date de lancement du travail (planification, décidée le 2026-12-14) : saisie à l'affectation, aujourd'hui par défaut, modifiable ensuite.
+    /// Le délai moyen de la charge se compte d'elle à la remise. Les affectations d'avant cette date ont reçu leur date d'affectation.
+    /// </summary>
+    public DateOnly Lancement { get; set; }
     public DateOnly? Fin { get; set; }
 }

@@ -16,6 +16,7 @@ import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { useActualisation } from "@/lib/temps-reel";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
+import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
 type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
@@ -23,7 +24,7 @@ type Execution = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
   reference: string; niveauLabel: string; surface: number; etat: Etat; etatLabel: string;
   dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null; envoyeLe: string | null } | null;
-  dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string }[];
+  dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string; lancement: string }[];
   prevue: string | null; enRetard: boolean; fige: boolean; peutAffecter: boolean; peutOuvrir: boolean;
 };
 type Dossier = {
@@ -37,7 +38,7 @@ type Liste = {
   items: Execution[]; total: number; page: number; pageSize: number;
   compteurs: { etat: string; label: string; nb: number }[]; dessinateurs: Personne[]; peutAffecter: boolean;
 };
-type Detail = { execution: Execution; dossiers: Dossier[]; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null }[] };
+type Detail = { execution: Execution; dossiers: Dossier[]; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null; lancement: string }[] };
 type Ligne = {
   jour: string; dalleId: string; projetId: string; dossierId: string | null; reference: string; projet: string; ville: string | null;
   client: string | null; bct: string | null; bet: string | null; niveauLabel: string; surface: number;
@@ -370,6 +371,8 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
   const [commentaire, setCommentaire] = useState("");
   const [cloture, setCloture] = useState<Dossier | null>(null);
   const [arret, setArret] = useState<Dossier | null>(null);
+  // Date de lancement saisie à l'affectation (décidé le 2026-12-14), aujourd'hui par défaut.
+  const [lancement, setLancement] = useState(aujourdhui());
   const [motif, setMotif] = useState("");
 
   useEffect(() => {
@@ -427,7 +430,9 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
                 {e.dessinateurs.map((i) => (
                   <li key={i.userId} className="flex items-center gap-1.5 rounded-full border border-bordure-forte bg-fond py-1 pl-3 pr-1.5 text-[13px] font-semibold">
                     {i.nom}
-                    <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)}</span>
+                    <span className="font-normal text-secondaire">depuis le {formatDate(i.depuis)} ·{" "}
+                      <Lancement date={i.lancement} modifiable={e.peutAffecter} onEnregistrer={async (date) => { await agir(`${dalleId}/dessinateurs/${i.userId}/lancement`, { date }, "PUT"); }} />
+                    </span>
                     {e.peutAffecter ? (
                       <button type="button" disabled={envoi} aria-label={`Retirer ${i.nom} de la dalle`} title="Retirer de la dalle"
                         onClick={() => agir(`${dalleId}/dessinateurs/${i.userId}/retirer`)}
@@ -442,8 +447,9 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 {libres.length > 0 && (
                   <div className="w-full sm:w-auto">
+                    <ChampLancement className="mb-2" valeur={lancement} onChange={setLancement} />
                     <Select className="w-full max-w-full sm:w-auto" value="" disabled={envoi} aria-label="Affecter un dessinateur"
-                      onChange={(ev) => { if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value }); }}>
+                      onChange={(ev) => { if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value, lancement }); }}>
                       <option value="">Affecter un dessinateur</option>
                       {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
                     </Select>
@@ -516,7 +522,7 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
               <ul className="mt-2 divide-y divide-bordure text-[13px]">
                 {d.historique.map((h, i) => (
                   <li key={i} className="py-2">
-                    <span className="font-semibold">{h.nom}</span>, affecté par {h.par} le {formatDate(h.debut)}
+                    <span className="font-semibold">{h.nom}</span>, affecté par {h.par} le {formatDate(h.debut)}, lancé le {formatDate(h.lancement)}
                     {h.fin && <span className="text-secondaire">, retiré par {h.retirePar} le {formatDate(h.fin)}</span>}
                   </li>
                 ))}

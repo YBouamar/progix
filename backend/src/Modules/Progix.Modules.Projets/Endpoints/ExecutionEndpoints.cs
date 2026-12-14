@@ -17,7 +17,8 @@ public static class ExecutionEndpoints
 {
     public const int TaillePage = 20;
 
-    public record AffecterInput(Guid UserId);
+    /// <param name="Lancement">Date de lancement du dossier (planification, décidée le 2026-12-14) ; aujourd'hui si elle n'est pas donnée.</param>
+    public record AffecterInput(Guid UserId, DateOnly? Lancement = null);
     public record PrevueInput(DateOnly? Date);
     public record DossierInput(string? Commentaire);
     public record ArretInput(string? Motif);
@@ -176,10 +177,23 @@ public static class ExecutionEndpoints
             if (personne is null) return ProjetsEndpoints.Conflit("Cette personne n'est pas un dessinateur actif.");
             if (!await db.AffectationsExecution.AnyAsync(a => a.DalleId == dalleId && a.UserId == input.UserId && a.Fin == null))
             {
-                db.AffectationsExecution.Add(Nouvelle(dalleId, personne, user));
+                db.AffectationsExecution.Add(Nouvelle(dalleId, personne, user, input.Lancement));
                 await db.SaveChangesAsync();
                 await SynchroniserAsync(db, dalle);
             }
+            return await DetailAsync(db, fichiers, dalleId, user);
+        });
+
+        // Date de lancement d'un dessinateur affecté, modifiable après l'affectation (décidé le 2026-12-14).
+        g.MapPut("/{dalleId:guid}/dessinateurs/{userId:guid}/lancement", async (Guid dalleId, Guid userId, LancementInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        {
+            if (!Responsable(user)) return Results.Forbid();
+            var (dalle, refus) = await OuvrirAsync(db, dalleId);
+            if (dalle is null) return refus!;
+            var a = await db.AffectationsExecution.FirstOrDefaultAsync(x => x.DalleId == dalleId && x.UserId == userId && x.Fin == null);
+            if (a is null) return Results.NotFound();
+            a.Lancement = input.Date; a.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
             return await DetailAsync(db, fichiers, dalleId, user);
         });
 
@@ -292,9 +306,10 @@ public static class ExecutionEndpoints
         });
     }
 
-    private static AffectationExecution Nouvelle(Guid dalleId, UtilisateurFiche personne, ClaimsPrincipal user) => new()
+    private static AffectationExecution Nouvelle(Guid dalleId, UtilisateurFiche personne, ClaimsPrincipal user, DateOnly? lancement = null) => new()
     {
         DalleId = dalleId, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = Jour(DateTime.UtcNow),
+        Lancement = lancement ?? Jour(DateTime.UtcNow),
     };
 
     private static void Clore(AffectationExecution a, ClaimsPrincipal user)
@@ -417,7 +432,7 @@ public static class ExecutionEndpoints
         {
             execution = Vue(d, p, actives, versions, user.UserId(), responsable),
             dossiers,
-            historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar }),
+            historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar, lancement = a.Lancement }),
         });
     }
 
@@ -435,7 +450,7 @@ public static class ExecutionEndpoints
             etat, etatLabel = ExecutionDalle.Labels[etat],
             dossier = dernier is null ? null : new { id = dernier.Id, lettre = dernier.Lettre.ToString(), type, typeLabel = ExecutionDalle.Types[type], termineLe = dernier.TermineLe, envoyeLe = dernier.EnvoyeLe },
             dossiers = versions.Count,
-            dessinateurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
+            dessinateurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut, lancement = a.Lancement }),
             prevue = d.EtudePlanifiee,
             enRetard = dernier is null && d.EtudePlanifiee is { } prevue && prevue < Jour(DateTime.UtcNow),
             fige,

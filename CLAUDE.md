@@ -21,14 +21,14 @@ Lancer `/handoff` : réécrit PROGRESS.md, met à jour NEXT_STEPS.md et DECISION
 
 ## Stack réellement en place
 
-- **Backend** : ASP.NET Core 8 (C#, `net8.0`), monolithe modulaire. Hôte `backend/src/Progix.Api`, noyau `backend/src/Progix.SharedKernel`, modules `backend/src/Modules/Progix.Modules.*` (Identity, Partenaires, Projets, Devis, Fichiers, Facturation, Negoce).
+- **Backend** : ASP.NET Core 8 (C#, `net8.0`), monolithe modulaire. Hôte `backend/src/Progix.Api`, noyau `backend/src/Progix.SharedKernel`, modules `backend/src/Modules/Progix.Modules.*` (Identity, Partenaires, Projets, Devis, Fichiers, Facturation, Negoce, Commercial).
 - **Données** : PostgreSQL 16, EF Core 8 (Npgsql). Un DbContext et un schéma par module. Migrations appliquées au démarrage de l'API.
 - **Frontend** : Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, composants maison de style shadcn/ui (Radix, cva, `web/src/components/ui/`). PWA lecture seule hors ligne.
 - **Services** : Redis (enregistré, pas encore utilisé dans le code), MinIO (S3, bucket `progix`), Hangfire (purge des fichiers, envoi des courriels), Metabase (profil `analyse`, facultatif), MailKit (SMTP).
 - **Documents** : PDFsharp-MigraDoc (PDF), ClosedXML (Excel), QRCoder (QR de vérification).
 - **Auth** : ASP.NET Identity, JWT (12 h) dans un cookie HttpOnly, rôles et politiques dans `Progix.SharedKernel/Roles.cs`.
-- **Tests** : xUnit (`backend/tests/Progix.Tests`, règles de domaine sans base de données). Intégration continue : `.github/workflows/ci.yml` (build, tests, lint, build web).
-- **Absents pour l'instant** : application mobile React Native + Expo, tests frontend, tests d'intégration avec base.
+- **Tests** : xUnit unitaires (`backend/tests/Progix.Tests`, règles de domaine sans base de données) et d'intégration avec base (`backend/tests/Progix.IntegrationTests`, ignorés sans la variable `PROGIX_TEST_PG`). Intégration continue : `.github/workflows/ci.yml` (build, tests, lint, build web).
+- **Absents pour l'instant** : application mobile React Native + Expo, tests frontend.
 
 ## Commandes
 
@@ -65,6 +65,8 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 
 **Danger** : `docker compose down -v` efface la base et le stockage.
 
+Environnement de test (progixx) : relancer les données de démonstration par l'URL publique HTTPS (cookie Secure) ; déclencher une tâche Hangfire récurrente avec `scripts/declencher-tache` (voir DEPLOIEMENT.md).
+
 ## Conventions
 
 - **Module** = `Domain/`, `Application/` (si besoin), `Infrastructure/` (DbContext, migrations, numérotation, lookups), `Endpoints/`, plus une classe `XxxModule : IModule` enregistrée dans `Program.cs`.
@@ -77,7 +79,7 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 - **Numérotation** : toujours côté serveur, par compteur en base, par entité et par an. Jamais côté client.
 - **Documents émis** (facture, avoir, BL, contrat, courrier, reçu) : ne se modifient ni ne se suppriment ; ils s'annulent avec un motif tracé.
 - **Frontend** : écrans dans `web/src/app/(app)/`, un fichier par onglet dans `projets/[id]/`. Menus par rôle dans `web/src/lib/nav.ts`. Appels API via `web/src/lib/api.ts`. Formats français via `web/src/lib/utils.ts` (`formatDH`, `formatDate`, `lireNombre`, `filtrerDecimal`).
-- **Droits** : l'API contrôle les fonctionnalités (`Droits.*`, `user.Peut(...)`, middleware `UseControleDroits`), réglées par fonction dans « Fonctions et droits » ; `Roles.*` ne sert plus qu'aux fonctions d'origine. Un compte peut être limité à une société (claim `entite`) : utiliser `FiltreEntite`, `VoitEntite` et `RefusEntite` pour tout nouvel accès à une pièce.
+- **Droits** : l'API contrôle les fonctionnalités (`Droits.*`, `user.Peut(...)`, middleware `UseControleDroits`), réglées par fonction dans « Fonctions et droits » ; `Roles.*` ne sert plus qu'aux fonctions d'origine. Un compte peut être limité à une société (claim `entite`) : utiliser `FiltreEntite`, `VoitEntite` et `RefusEntite` pour tout nouvel accès à une pièce. Quand l'API décide seule de l'accès à un écran (fiche commerciale, réclamations), ajouter sa route à `ACCES_PAR_API` dans `web/src/lib/nav.ts` au lieu de la rattacher à une entrée de menu.
 - **Commentaires** : brefs, en français, expliquant la règle métier (style `/// <summary>` côté C#).
 
 ## Répartition des modèles (règle de Yassine, 2026-12-12, valable pour tout le projet)
@@ -85,6 +87,7 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 - Tâches simples (modification localisée, écran, documentation, vérification) : déléguer à un agent **Sonnet 5.5**, effort moyen.
 - Tâches plus compliquées (règle métier transversale, plusieurs modules, migration délicate) : **Opus 5.5**, effort moyen.
 - Besoin d'un avis (choix d'architecture, arbitrage risqué, revue critique) : demander à **Fable 5.2**, effort de moyen à extra selon la difficulté.
+- Nommage des agents (2026-12-13) : « Dev xxxx » (Sonnet 5.5), « Expert xxxx » (Opus 5.5), « CPT xxxx » (Fable 5.2, conseiller). L'Expert rédige le cahier de recette, le fait valider par le CPT, le fait jouer par des Dev et se charge du déploiement sur le test.
 
 ## Règles strictes
 

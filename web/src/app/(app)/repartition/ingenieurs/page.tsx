@@ -76,7 +76,7 @@ export default function RepartitionIngenieurs() {
                     className={cn("rounded-lg border border-bordure bg-white p-3", modifiable && "cursor-grab active:cursor-grabbing")}>
                     <div className="flex items-start justify-between gap-2">
                       <Link href={`/projets/${p.id}`} className="font-display text-[13px] font-bold text-marine hover:underline">{p.code}</Link>
-                      <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
+                      <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
                     </div>
                     <div className="mt-1 text-[13px] font-semibold">{p.libelle}</div>
                     <div className="mt-0.5 text-[12px] text-secondaire">{p.dalles} dalle(s) · {p.realisees} réalisée(s){p.bloque ? " · projet bloqué" : ""}</div>

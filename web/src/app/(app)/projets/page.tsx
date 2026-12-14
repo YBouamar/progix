@@ -178,7 +178,7 @@ function Projets() {
               <span className="mb-1.5 block"><BadgeActivite code={p.activite} activites={activites} /></span>
               <span className="flex items-center gap-2 pr-8">
                 <span className={cn("flex-1 font-display text-[13px] font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</span>
-                <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
+                <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
                 {p.bloque && <Badge ton="rouge">Bloqué</Badge>}
               </span>
               <span className="mt-0.5 block font-semibold">{p.libelle}</span>
@@ -233,7 +233,7 @@ function Projets() {
                 <td className="px-3 py-3 text-secondaire">{p.typeLabel}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-secondaire">{p.ingenieurs || "Non assigné"}</td>
                 <td className="whitespace-nowrap px-3 py-3">
-                  <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
+                  <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
                   {p.bloque && <Badge ton="rouge" className="ml-1.5">Bloqué</Badge>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-right font-display">

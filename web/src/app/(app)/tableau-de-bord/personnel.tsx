@@ -61,7 +61,7 @@ function MesProjets({ v, client }: { v: Vue; client?: boolean }) {
                 <td className="whitespace-nowrap px-5 py-2.5"><Link href={liens.projet(p)} className="font-display font-bold text-marine hover:underline">{p.code}</Link></td>
                 <td className="px-5 py-2.5 font-semibold">{p.libelle}</td>
                 {client && <td className="px-5 py-2.5 text-secondaire">{p.client}</td>}
-                <td className="px-5 py-2.5"><Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>{p.bloque && <Badge ton="rouge" className="ml-1.5">Bloqué</Badge>}</td>
+                <td className="px-5 py-2.5"><Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>{p.bloque && <Badge ton="rouge" className="ml-1.5">Bloqué</Badge>}</td>
                 <td className="px-5 py-2.5">
                   <div className="flex items-center gap-3">
                     <span className="h-2 w-32 overflow-hidden rounded-full bg-fond"><span className="block h-full rounded-full bg-vert-texte" style={{ width: `${p.dalles ? p.realisees / p.dalles * 100 : 0}%` }} /></span>

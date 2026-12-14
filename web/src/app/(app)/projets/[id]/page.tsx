@@ -170,7 +170,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
-              <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
+              <Badge plein ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
               <Badge>{p.entite} · {p.entiteLabel}</Badge>
               <BadgeActivite code={p.activite} activites={activites} />
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}

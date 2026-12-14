@@ -8,11 +8,20 @@ const TONS = {
   violet: "bg-violet-fond text-violet-texte",
 } as const;
 
-export function Badge({ ton = "neutre", className, children }: {
-  ton?: keyof typeof TONS; className?: string; children: React.ReactNode;
+/** Variante pleine (statut d'un projet) : fond foncé, texte blanc, contraste d'au moins 4,5:1. Les fonds reprennent les couleurs de texte des tons clairs. */
+const PLEINS = {
+  neutre: "bg-neutre-texte text-white",
+  orange: "bg-orange-texte text-white",
+  vert: "bg-vert-texte text-white",
+  rouge: "bg-rouge-texte text-white",
+  violet: "bg-violet-texte text-white",
+} as const;
+
+export function Badge({ ton = "neutre", plein = false, className, children }: {
+  ton?: keyof typeof TONS; plein?: boolean; className?: string; children: React.ReactNode;
 }) {
   return (
-    <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold", TONS[ton], className)}>
+    <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold", (plein ? PLEINS : TONS)[ton], className)}>
       {children}
     </span>
   );

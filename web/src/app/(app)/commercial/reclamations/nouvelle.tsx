@@ -126,7 +126,7 @@ export function NouvelleReclamation({ ouvert, onFermer, onCree }: { ouvert: bool
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 text-[15px] font-bold">1. Identification</legend>
             <Field label="Client" required error={erreurs.ficheId} className="sm:col-span-2">
-              <PartenaireCombo clients autoFocus id={f.partenaireId} texte={f.client} invalid={!!erreurs.ficheId} placeholder="Rechercher un client"
+              <PartenaireCombo url="/commercial/reclamations/clients" autoFocus id={f.partenaireId} texte={f.client} invalid={!!erreurs.ficheId} placeholder="Rechercher un client"
                 onChange={(id, texte) => setF((p) => ({ ...p, partenaireId: id, client: texte, affaireId: "" }))} />
             </Field>
             {affaires && affaires.length > 0 && (

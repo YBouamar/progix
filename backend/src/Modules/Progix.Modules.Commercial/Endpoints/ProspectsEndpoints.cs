@@ -103,7 +103,7 @@ public static class ProspectsEndpoints
             });
         }).Exige(Droits.ComProspects);
 
-        g.MapPost("/", async (SaisieFiche s, CommercialDbContext db, IPartenairesEcriture ecriture, IUtilisateursLookup utilisateurs, ClaimsPrincipal user) =>
+        g.MapPost("/", async (SaisieFiche s, CommercialDbContext db, Perimetre perimetre, IPartenairesEcriture ecriture, IUtilisateursLookup utilisateurs, ClaimsPrincipal user) =>
         {
             var erreurs = await ValiderAsync(db, s with { Source = s.Source ?? "terrain" });
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
@@ -119,7 +119,9 @@ public static class ProspectsEndpoints
                 {
                     message = $"{(existante.Statut == StatutsTiers.Client ? "Un client" : "Un prospect")} nommé « {existante.RaisonSociale} » existe déjà"
                         + (suivi.Count > 0 ? $", suivi par {string.Join(", ", suivi.Distinct())}" : "") + ". Ouvrez sa fiche plutôt que d'en créer une nouvelle.",
-                    fiche = new { id = existante.Id, raisonSociale = existante.RaisonSociale, statut = existante.Statut },
+                    // accessible : l'écran ne propose « Ouvrir la fiche » qu'à qui la voit (sinon le lien mènerait à une page introuvable).
+                    fiche = new { id = existante.Id, raisonSociale = existante.RaisonSociale, statut = existante.Statut,
+                        accessible = await perimetre.Fiches(user).AnyAsync(f => f.Id == existante.Id) },
                 });
             }
 

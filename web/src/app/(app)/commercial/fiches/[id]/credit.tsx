@@ -130,7 +130,11 @@ export function Credit({ ficheId, recharger }: { ficheId: string; recharger: () 
                   </span>
                 </div>
                 {s.conditions.compteOuvertLe ? (
-                  <p className="mt-2 text-[13px]"><Badge ton="vert">Compte ouvert le {formatDate(s.conditions.compteOuvertLe)}</Badge></p>
+                  <>
+                    <p className="mt-2 text-[13px]"><Badge ton="vert">Compte ouvert le {formatDate(s.conditions.compteOuvertLe)}</Badge></p>
+                    {/* Les trois intervenants (noms et dates) restent visibles une fois le compte ouvert. */}
+                    {o && o.etape !== "refusee" && <EtapesOuverture o={o} />}
+                  </>
                 ) : o ? (
                   <>
                     <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
@@ -287,7 +291,7 @@ function DemandePlafondModal({ ficheId, entite, garanties, onFermer, apres }: { 
       <div className="grid gap-4 sm:grid-cols-2">
         {erreur && <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-2.5 text-[13px] text-rouge-texte sm:col-span-2">{erreur}</div>}
         <Field label="Montant demandé (DH)" required error={erreurs.montantDemande}>
-          <Input inputMode="decimal" value={s.montant} onChange={(e) => setS({ ...s, montant: filtrerDecimal(e.target.value) })} />
+          <Input inputMode="decimal" value={s.montant} onChange={(e) => setS({ ...s, montant: filtrerDecimal(e.target.value, true) })} />
         </Field>
         <Field label="Modalité" error={erreurs.modaliteDemandee}>
           <Input value={s.modalite} maxLength={200} placeholder="60 jours fin de mois..." onChange={(e) => setS({ ...s, modalite: e.target.value })} />
@@ -426,7 +430,7 @@ export function DecisionPlafond({ demandeId, montant, modalite, contexte, onFerm
           </Select>
         </Field>
         {accord && <>
-          <Field label="Montant accordé (DH)" required><Input inputMode="decimal" value={accorde} onChange={(e) => setAccorde(filtrerDecimal(e.target.value))} /></Field>
+          <Field label="Montant accordé (DH)" required><Input inputMode="decimal" value={accorde} onChange={(e) => setAccorde(filtrerDecimal(e.target.value, true))} /></Field>
           <Field label="Modalité"><Input value={modaliteAccordee} maxLength={200} onChange={(e) => setModaliteAccordee(e.target.value)} /></Field>
         </>}
         <div className="sm:col-span-2"><Zone label={accord ? "Conditions" : "Motif"} valeur={conditions} onChange={setConditions} max={1000} /></div>

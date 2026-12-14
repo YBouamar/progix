@@ -16,7 +16,7 @@ import { type DoublonsPartenaires, MOTIFS_DOUBLON, type OptionsProspect, type Pa
 /** Réponse 409 d'une création ou d'un rattachement : fiche existante, ou partenaires proches (ICE, CIN, nom : bloquant ; téléphone : à confirmer). */
 export type Conflit = {
   message: string; confirmable: boolean;
-  fiche: { id: string; raisonSociale: string; statut: string } | null;
+  fiche: { id: string; raisonSociale: string; statut: string; accessible?: boolean } | null;
   partenaires: DoublonsPartenaires | null;
 };
 
@@ -52,11 +52,13 @@ export function PanneauDoublons({ conflit, envoi, texteConfirmer, onConfirmer, o
   return (
     <div role="alert" className="rounded-lg border border-orange-texte/40 bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
       <p className="font-semibold">{conflit.message}</p>
-      {conflit.fiche && (
+      {conflit.fiche && (conflit.fiche.accessible === false ? (
+        <p className="mt-2">Cette fiche n&apos;est pas dans votre portefeuille : demandez au commercial qui la suit, ou à la direction commerciale, de vous l&apos;affecter.</p>
+      ) : (
         <p className="mt-2">
           <Link href={`/commercial/fiches/${conflit.fiche.id}`} className="font-semibold underline">Ouvrir la fiche « {conflit.fiche.raisonSociale} »</Link>
         </p>
-      )}
+      ))}
       {tous.length > 0 && (
         <ul className="mt-2 flex flex-col gap-2">
           {tous.map((p) => (

@@ -116,7 +116,7 @@ export default function ReclamationsPage() {
         </div>
         <div className="relative ml-auto w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-attenue" aria-hidden />
-          <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Numéro, client ou projet" aria-label="Rechercher une réclamation" className="pl-9" />
+          <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Numéro, client, projet ou description" aria-label="Rechercher une réclamation" className="pl-9" />
         </div>
       </div>
 

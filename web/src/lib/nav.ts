@@ -158,8 +158,15 @@ export function menuPour(u: Droits): NavItem[] {
   return Object.keys(ITEMS).filter((i) => visible(u, i)).map((i) => ITEMS[i]);
 }
 
+/**
+ * Pages dont l'accès est jugé par l'API, sans garde d'écran : la fiche commerciale (droit sur les fiches ou les prospects, pas la synthèse) et
+ * les réclamations, que le responsable désigné ouvre sans droit commercial (D17) ; l'écran affiche le refus ou l'absence renvoyés par l'API.
+ */
+const ACCES_PAR_API = [/^\/commercial\/fiches\/[^/]+$/, /^\/commercial\/reclamations(\/(?!nouvelle$)[^/]+)?$/];
+
 /** Accès de la personne à la page ouverte : son module, son niveau, et si ce module connaît l'écriture. */
 export function accesPage(u: Droits, pathname: string): { module: string; label: string; niveau: number; consultation: boolean } | null {
+  if (ACCES_PAR_API.some((r) => r.test(pathname))) return null;
   const item = itemPour(pathname);
   const code = item && item.href !== "/" ? MODULES[item.id] : undefined;
   if (!item || !code) return null;

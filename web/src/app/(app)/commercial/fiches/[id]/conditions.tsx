@@ -139,7 +139,7 @@ function EditionConditions({ vue, referentiels, entite, onFermer, agir, envoi }:
           </Select>
         </Field>
         <Field label="Assurance crédit (DH)">
-          <Input inputMode="decimal" value={s.assurance} disabled={!direction} onChange={(e) => setS({ ...s, assurance: filtrerDecimal(e.target.value) })} />
+          <Input inputMode="decimal" value={s.assurance} disabled={!direction} onChange={(e) => setS({ ...s, assurance: filtrerDecimal(e.target.value, true) })} />
         </Field>
         {!direction && <p className="self-end text-[12px] text-attenue">La région et l&apos;assurance crédit se règlent par la direction commerciale.</p>}
       </form>

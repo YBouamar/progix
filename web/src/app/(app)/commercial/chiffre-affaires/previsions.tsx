@@ -74,7 +74,7 @@ export function Previsions({ p }: { p: Periode }) {
                       {lecture ? <span className="font-display">{r.decades[d - 1] === null ? "" : formatNombre(r.decades[d - 1]!)}</span> : (
                         <Input inputMode="decimal" aria-label={`${r.nom}, ${DECADES[d - 1]}`} className="ml-auto h-9 w-36 text-right" placeholder="0"
                           disabled={!r.actif && r.decades[d - 1] === null} value={saisie[`${r.id}|${d}`] ?? ""}
-                          onChange={(e) => setSaisie((s) => ({ ...s, [`${r.id}|${d}`]: filtrerDecimal(e.target.value) }))} />
+                          onChange={(e) => setSaisie((s) => ({ ...s, [`${r.id}|${d}`]: filtrerDecimal(e.target.value, true) }))} />
                       )}
                     </td>
                   ))}

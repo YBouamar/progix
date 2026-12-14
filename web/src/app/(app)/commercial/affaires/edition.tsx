@@ -263,10 +263,10 @@ export function EditionAffaire({ detail, options, referentiels, onFermer, onEnre
             <Field label="Ville" error={erreurs.ville}><Input value={f.ville} maxLength={100} onChange={(e) => maj("ville", e.target.value)} /></Field>
             <Field label="Adresse du projet" error={erreurs.adresse}><Input value={f.adresse} maxLength={300} onChange={(e) => maj("adresse", e.target.value)} /></Field>
             <Field label="Surface (m²)" error={erreurs.surface}>
-              <Input inputMode="decimal" value={f.surface} onChange={(e) => maj("surface", filtrerDecimal(e.target.value))} />
+              <Input inputMode="decimal" value={f.surface} onChange={(e) => maj("surface", filtrerDecimal(e.target.value, true))} />
             </Field>
             <Field label="CA estimé HT (DH)" error={erreurs.caEstime}>
-              <Input inputMode="decimal" value={f.caEstime} onChange={(e) => maj("caEstime", filtrerDecimal(e.target.value))} />
+              <Input inputMode="decimal" value={f.caEstime} onChange={(e) => maj("caEstime", filtrerDecimal(e.target.value, true))} />
             </Field>
             <Field label="Date de l'appel d'offres" error={erreurs.dateAppelOffre}>
               <Input type="date" value={f.dateAppelOffre} onChange={(e) => maj("dateAppelOffre", e.target.value)} />

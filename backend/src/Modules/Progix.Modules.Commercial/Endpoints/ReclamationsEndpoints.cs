@@ -43,7 +43,9 @@ public static class ReclamationsEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var t = q.Trim().ToLower();
-                requete = requete.Where(x => x.r.Numero.ToLower().Contains(t) || x.client.ToLower().Contains(t) || (x.r.Projet != null && x.r.Projet.ToLower().Contains(t)));
+                // Recherche : numéro, client, projet et description de la réclamation.
+                requete = requete.Where(x => x.r.Numero.ToLower().Contains(t) || x.client.ToLower().Contains(t) || (x.r.Projet != null && x.r.Projet.ToLower().Contains(t))
+                    || x.r.Description.ToLower().Contains(t));
             }
             var lignes = await requete.OrderBy(x => x.r.Echeance).ThenByDescending(x => x.r.DateReception).Take(300).ToListAsync();
 
@@ -117,6 +119,28 @@ public static class ReclamationsEndpoints
                 },
                 chronologie,
             });
+        });
+
+        // Clients proposés à la saisie, limités à ce que la personne peut viser : un technico-commercial, les clients de son portefeuille
+        // (société imposée respectée) ; les autres, les clients de PROGIX (cessions exclues). Aucune coordonnée.
+        g.MapGet("/clients", async (string? q, int? pageSize, CommercialDbContext db, Perimetre perimetre, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
+        {
+            if (!user.Peut(Droits.ComReclamations, Droits.Modification)) return RefusEntite.Refuser("Vous ne pouvez pas enregistrer une réclamation.");
+            var taille = Math.Clamp(pageSize ?? 8, 1, 50);
+            var texte = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+            if (!Perimetre.LimiteAuPortefeuille(user))
+            {
+                var page = await partenaires.ClientsAsync(texte, 1, taille);
+                return Results.Ok(new { total = page.Total, items = page.Items.Select(c => new { id = c.Id, nom = c.Nom, typeLabel = LibellesTypesPartenaire.Libelle(c.Type) ?? c.Type }) });
+            }
+            var moi = user.UserId();
+            var imposee = user.EntiteImposee();
+            var portefeuille = db.Conditions.Where(c => c.CommercialId == moi && (imposee == null || c.Entite == imposee)).Select(c => c.FicheId);
+            var requete = db.Fiches.AsNoTracking().Where(f => portefeuille.Contains(f.Id) && f.Statut == StatutsTiers.Client && f.PartenaireId != null);
+            if (texte is not null) requete = requete.Where(f => EF.Functions.ILike(f.RaisonSociale, $"%{texte}%"));
+            var total = await requete.CountAsync();
+            var items = await requete.OrderBy(f => f.RaisonSociale).Take(taille).Select(f => new { id = f.PartenaireId!.Value, nom = f.RaisonSociale, typeLabel = "Client" }).ToListAsync();
+            return Results.Ok(new { total, items });
         });
 
         g.MapPost("/", async (CreerInput input, CommercialDbContext db, Perimetre perimetre, Fiches fiches, NumerotationCommercial numerotation, ServiceAvis avis,

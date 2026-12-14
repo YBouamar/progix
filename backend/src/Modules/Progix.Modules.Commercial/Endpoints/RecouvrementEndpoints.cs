@@ -55,7 +55,8 @@ public static class RecouvrementEndpoints
             var limite = Perimetre.LimiteAuPortefeuille(user);
             var moi = user.UserId();
             var aujourdhui = Aujourdhui;
-            var photo = situation is { } d && d != aujourdhui;
+            // Une date demandée lit sa photo ; la date du jour aussi dès que la photo du jour existe (sinon la balance vivante).
+            var photo = situation is { } d && (d != aujourdhui || await s.Db.PhotosBalance.AnyAsync(p => p.DateSituation == d));
 
             // Lignes : (partenaire, société, solde, recouvré 7 j, effets reçus 7 j, impayés, titulaire à retenir pour le filtre).
             List<(Guid Partenaire, string Entite, SoldeBalance Solde, decimal? Recouvre, decimal? Effets, int Impayes, Guid? Commercial)> lignes;

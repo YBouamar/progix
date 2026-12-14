@@ -82,7 +82,8 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0.005em; }
  * les autres s'affichent « intitulé de la colonne : valeur » (intitulés posés par EtiquettesTableaux).
  */
 @media (max-width: 767px) {
-  table.tableau-cartes, table.tableau-cartes > tbody, table.tableau-cartes > tfoot { display: block; width: 100%; }
+  /* La largeur minimale du tableau (classe min-w-[…] pour l'ordinateur) ne s'applique pas aux cartes : sinon les valeurs sortent de l'écran. */
+  table.tableau-cartes, table.tableau-cartes > tbody, table.tableau-cartes > tfoot { display: block; width: 100%; min-width: 0 !important; }
   table.tableau-cartes > thead { display: none; }
   table.tableau-cartes > tbody > tr, table.tableau-cartes > tfoot > tr { display: block; padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--color-bordure); }
   table.tableau-cartes > tbody > tr:last-child { border-bottom: 0; }

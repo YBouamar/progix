@@ -55,7 +55,8 @@ export function dansIntervalle(iso: string | null | undefined, du: string, au: s
 }
 
 /** Filtre une saisie pour ne garder que des chiffres et un seul séparateur décimal (virgule ou point).
- * Avec `negatif`, un signe moins en tête reste permis (écart d'inventaire). À utiliser dans un onChange,
+ * Avec `negatif`, un signe moins en tête reste permis (écart d'inventaire ; montants commerciaux, où l'API refuse le négatif avec un message
+ * plutôt que de voir le signe disparaître en silence). À utiliser dans un onChange,
  * pour empêcher la saisie de texte dans un champ numérique plutôt que de la corriger après coup. */
 export function filtrerDecimal(valeur: string, negatif = false) {
   let v = valeur.replace(negatif ? /[^0-9,.-]/g : /[^0-9,.]/g, "");

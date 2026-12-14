@@ -13,10 +13,11 @@ type Option = { id: string; nom: string; typeLabel: string };
  * choisissent un client existant sans avoir le droit « Clients et partenaires ».
  * Avec `commercial`, la recherche passe par /commercial/partenaires (lecture seule, tous types, sans coordonnées) : le rattachement d'une
  * fiche commerciale à un partenaire, sans le droit « Clients et partenaires ».
+ * Avec `url`, la recherche passe par ce point d'accès (même réponse paginée), par exemple les clients proposés à une réclamation.
  */
-export function PartenaireCombo({ id, texte, onChange, libre, invalid, placeholder, disabled, type, autoFocus, clients, commercial }: {
+export function PartenaireCombo({ id, texte, onChange, libre, invalid, placeholder, disabled, type, autoFocus, clients, commercial, url }: {
   id: string | null; texte: string; onChange: (id: string | null, texte: string) => void;
-  libre?: boolean; invalid?: boolean; placeholder?: string; disabled?: boolean; type?: string; autoFocus?: boolean; clients?: boolean; commercial?: boolean;
+  libre?: boolean; invalid?: boolean; placeholder?: string; disabled?: boolean; type?: string; autoFocus?: boolean; clients?: boolean; commercial?: boolean; url?: string;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [options, setOptions] = useState<Option[]>([]);
@@ -28,10 +29,10 @@ export function PartenaireCombo({ id, texte, onChange, libre, invalid, placehold
       const p = new URLSearchParams({ pageSize: "8" });
       if (type) p.set("type", type);
       if (texte.trim() && !id) p.set("q", texte.trim());
-      api<Paged<Option>>(`${commercial ? "/commercial/partenaires" : clients ? "/clients/recherche" : "/partenaires"}?${p}`).then((r) => setOptions(r.items)).catch(() => setOptions([]));
+      api<Paged<Option>>(`${url ?? (commercial ? "/commercial/partenaires" : clients ? "/clients/recherche" : "/partenaires")}?${p}`).then((r) => setOptions(r.items)).catch(() => setOptions([]));
     }, 200);
     return () => clearTimeout(t);
-  }, [texte, ouvert, id, type, clients, commercial]);
+  }, [texte, ouvert, id, type, clients, commercial, url]);
 
   useEffect(() => {
     const clic = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false); };

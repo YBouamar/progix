@@ -98,7 +98,7 @@ export function Grille({ vue, onEnregistre }: { vue: VueCarnet; onEnregistre: ()
                       {l.peutModifier ? (
                         <Input inputMode="decimal" aria-label={`${l.client} : livraison prévue ${MOIS_COURTS[vue.mois[i].mois - 1]} ${vue.mois[i].annee}`} placeholder="0"
                           className="ml-auto h-9 w-28 text-right" value={saisie[cle(l.affaireId, i)] ?? ""}
-                          onChange={(e) => setSaisie((s) => ({ ...s, [cle(l.affaireId, i)]: filtrerDecimal(e.target.value) }))} />
+                          onChange={(e) => setSaisie((s) => ({ ...s, [cle(l.affaireId, i)]: filtrerDecimal(e.target.value, true) }))} />
                       ) : <span className="font-display">{m > 0 ? formatNombre(m) : ""}</span>}
                     </td>
                   ))}

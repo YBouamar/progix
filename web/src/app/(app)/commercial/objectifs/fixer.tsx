@@ -67,7 +67,7 @@ export function FixerObjectifs({ annee, entiteInitiale, limiteA, onClose, onEnre
           {vue.commerciaux.map((c) => (
             <Field key={c.commercialId} label={`${c.nom} (DH HT)`}>
               <Input inputMode="decimal" value={montants[c.commercialId] ?? ""} placeholder="0"
-                onChange={(e) => setMontants((m) => ({ ...m, [c.commercialId]: filtrerDecimal(e.target.value) }))} />
+                onChange={(e) => setMontants((m) => ({ ...m, [c.commercialId]: filtrerDecimal(e.target.value, true) }))} />
             </Field>
           ))}
         </div>

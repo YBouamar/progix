@@ -31,7 +31,7 @@ function TablePieces({ affaireId, pieces }: { affaireId: string; pieces: PieceLu
           <tr className="border-b border-bordure text-left text-[12px] uppercase tracking-wide text-attenue">
             <th className="py-2 pr-3 font-semibold">Pièce</th><th className="py-2 pr-3 font-semibold">État</th>
             <th className="py-2 pr-3 text-right font-semibold">HT</th><th className="py-2 pr-3 text-right font-semibold">TTC</th>
-            <th className="py-2 pr-3 font-semibold">Envoyé ou signé</th><th className="py-2 pr-3 font-semibold">Validé</th><th className="py-2 font-semibold">Devis signé</th>
+            <th className="py-2 pr-3 font-semibold">Envoyé ou signé</th><th className="py-2 pr-3 font-semibold">Validé</th><th className="whitespace-nowrap py-2 font-semibold">Devis signé</th>
           </tr>
         </thead>
         <tbody>
@@ -47,7 +47,7 @@ function TablePieces({ affaireId, pieces }: { affaireId: string; pieces: PieceLu
               <td className="whitespace-nowrap py-2 pr-3 text-right font-display">{formatDH(p.montantTTC)}</td>
               <td className="py-2 pr-3 text-secondaire">{formatDate(p.envoyeLe) || "-"}</td>
               <td className="py-2 pr-3 text-secondaire">{formatDate(p.valideLe) || "-"}</td>
-              <td className="py-2">
+              <td className="whitespace-nowrap py-2">
                 {p.devisSigne ? (
                   <a href={`/api/commercial/affaires/${affaireId}/pieces/${p.id}/pdf`} target="_blank" rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 font-semibold text-marine hover:underline">
@@ -324,7 +324,7 @@ export function LivraisonsPrevues({ vue, recharger }: { vue: DetailAffaire; rech
               <label key={k} className="block">
                 <span className="mb-1 block text-[12px] font-semibold capitalize text-secondaire">{MOIS[m.mois - 1]} {m.annee}</span>
                 {modifiable
-                  ? <Input inputMode="decimal" value={saisie[k] ?? ""} placeholder="0" onChange={(e) => setSaisie((s) => ({ ...s, [k]: filtrerDecimal(e.target.value) }))} />
+                  ? <Input inputMode="decimal" value={saisie[k] ?? ""} placeholder="0" onChange={(e) => setSaisie((s) => ({ ...s, [k]: filtrerDecimal(e.target.value, true) }))} />
                   : <span className="font-display text-sm font-semibold">{formatDH(lireNombre(saisie[k] ?? ""))}</span>}
               </label>
             );

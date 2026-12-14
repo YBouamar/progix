@@ -426,6 +426,7 @@ Spécification et découpage : `docs/PROPOSITION_COMMERCIAL.md`. Décisions D1 �
 **Réclamations** [lot 8]
 
 - Saisie par le secrétariat, les technico-commerciaux, le manager et le directeur commercial (Qualité et logistique consultent). Numéro `RCL-00001-2026` par société et par an (`REC` est pris par les reçus).
+- [décidé 2026-12-14, provisoire] Nature « Autre » (produit ou service) acceptée sans précision pour l'instant ; seul le type de traitement « Autre » exige une précision. Point à reprendre.
 - [décidé D17] Service choisi dans une liste réglable, chacun rattaché à des fonctions ; le responsable désigné en fait partie et traite sans autre droit.
 - [décidé D11] Échéance = enregistrement plus le délai (24 h, 48 h, plus de 48 h = 5 jours, réglables), recalculée au renvoi en traitement et à la réaffectation. Escalade par tâche de fond (toutes les 15 minutes) au directeur commercial et au responsable, une fois par échéance.
 - Le client est une fiche cliente (prospect refusé) ; un responsable limité à l'autre société est refusé ; société de la réclamation : celle de l'affaire ou du projet liés, sinon choisie, sinon celle du compte ; une réclamation clôturée est figée (pièces comprises).

@@ -1,97 +1,110 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-12, branche `refonte-interface` (dernier commit `110ce50`, tout commité et poussé). Environnement de test installé sur https://progixx.bacybrains.com le même jour.
+**Dernière mise à jour** : 2026-12-14, branche `refonte-interface` (dernier commit poussé `167db42`, plus la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
 
-Remplace les versions antérieures de ce fichier (dernière : 2026-11-24). Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
+Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
 
-## Base de référence (vérifiée le 2026-12-12)
+## Base de référence (vérifiée le 2026-12-14)
 
-- Backend : `dotnet test backend/Progix.sln` : **647 réussis, 0 échec**.
-- Web : `tsc`, `npm run lint` et `npm run build` propres.
-- Scénarios réels joués sur l'API locale ; captures d'écran des tableaux de bord filtrés et de la liste des devis.
-- Modules backend : Identity, Partenaires, Projets, Devis, Fichiers, Facturation et **Négoce** (réintégré le 2026-12-12).
-- Tests d'intégration avec base, tests frontend, application mobile : absents.
+- Backend : `dotnet test backend/Progix.sln` : **876 tests unitaires et 113 tests d'intégration réussis, 0 échec**, build sans avertissement (après le commit `f285a0c`).
+- Web : `tsc`, `npm run lint` et `npm run build` propres (après `f285a0c`).
+- Modules backend : Identity, Partenaires, Projets, Devis, Fichiers, Facturation, Négoce et **Commercial** (nouveau, schéma `commercial`, 24 tables).
+- Deux recettes complètes jouées sur l'environnement de test par des agents, avec captures d'écran :
+  - recette globale du 2026-12-13 (`docs/recette/RECETTE_GLOBALE_2026-12-13.md` et `.xlsx`, 140 cas), anomalies corrigées par le commit `3e8eaf4` ;
+  - recette du module commercial du 2026-12-14 (`docs/recette/RECETTE_COMMERCIAL_2026-12-14.md` et `.xlsx`, 128 cas) : 113 OK avant correction, **124 OK après correction**, 3 KO dus au cahier, 1 bloqué.
+- Tests frontend et application mobile : absents.
 
-## Déploiement (constaté le 2026-12-12)
+## Déploiement (constaté le 2026-12-14)
 
-- **Production** (`progix.bacybrains.com`, `/opt/apps/progix`) : toujours au commit `4a459d0` (2026-12-09, branche `main`). Elle n'a pas encore reçu la refonte : toutes les migrations listées dans NEXT_STEPS (étape 1) restent à appliquer.
-- **Environnement de test** (`progixx.bacybrains.com`) : installé le 2026-12-12 sur le même VPS, pile Docker séparée (projet « progix-test », `/opt/apps/progix-test`, branche `refonte-interface`, `docker-compose.test.yml`, secrets dans `.env.test` non suivi). Web sur le réseau `progix_default` (alias `progix-test-web`), bloc `progixx.bacybrains.com` ajouté au Caddy de la production. Sauvegarde de la base de production faite avant l'installation (`/opt/apps/progix/backups/`). Détails et commandes : DEPLOIEMENT.md.
-- Données de démonstration chargées sur le test : 30 comptes, 20 fonctions, 16 projets sur les 7 activités, négoce, production, services avec un bon d'intervention, pré-exécution, régions, compte `admin.becomar` limité à BECOMAR. Mot de passe des comptes : `ADMIN_PASSWORD` de `.env.test`.
-- Aucun SMTP configuré, ni en production ni en test : aucun courriel ne part.
-- **Accès temporaire à retirer** : la clé SSH « claude-progix-test », ajoutée dans `/root/.ssh/authorized_keys` du serveur pour l'installation, est à supprimer dès qu'elle ne sert plus.
+- **Production** (`progix.bacybrains.com`, `/opt/apps/progix`) : non touchée pendant la session, toujours au commit `4a459d0` (2026-12-09, branche `main`). Elle n'a reçu ni la refonte ni le module Commercial.
+- **Environnement de test** (`progixx.bacybrains.com`, `/opt/apps/progix-test`, projet Docker « progix-test ») : au commit `f285a0c`. La correction de la colonne « Devis signé » n'y est pas encore.
+  - Migrations du module Commercial appliquées (`20261213202630_Commercial`, `20261213220315_NomsValidateursEtDoublonProspect`), plus `20261213205355_RetourImpayeVente` (Négoce).
+  - Données de démonstration commerciales chargées : 32 prospects, 23 affaires, réclamations, ouvertures de compte, objectifs, CA historique. S'y ajoutent les données « RECETTE A » à « RECETTE R » créées par la recette.
+  - Sauvegardes prises dans `/opt/apps/progix-test/` : `sauvegarde-avant-commercial-20261214-0024.dump` et `sauvegarde-avant-recette-20261214-0129.dump`.
+  - Script de relance des données commerciales : `/opt/apps/progix-test/.demo-commercial.sh`, non suivi.
+  - Première photo de la balance âgée prise le 2026-12-13 avec l'outil `scripts/declencher-tache` (méthode dans DEPLOIEMENT.md).
+- Le script de démonstration passe par l'URL publique HTTPS (`API_URL: ${PUBLIC_URL}`), sinon le cookie Secure n'est pas renvoyé. `DEMO_PSQL` est facultatif.
+- Aucun SMTP configuré, ni en production ni en test.
+- **Accès temporaire à retirer** : la clé SSH « claude-progix-test » de `/root/.ssh/authorized_keys` a encore servi pendant cette session ; à supprimer dès qu'elle ne sert plus.
 
 ## Terminé
 
-### Session du 2026-12-12 (commitée et poussée)
+### Session du 2026-12-13 au 2026-12-14 (commitée et poussée)
 
-| Lot | Contenu |
+| Sujet | Contenu |
 |---|---|
-| Lot 4 BECOMAR, étapes 3 à 5 (dalles alvéolées, plancher réticulé, charpente béton) | Devis à prix au m² libre par zone. Fabrication des zones par les lots de production conformes (quantité prévue par zone, essai refusé sur un lot rattaché). Livraison : sortie du stock BBR, cession automatique au prix de vente BBR si le projet est APT. Pose par le chef de chantier (il ne voit que ses zones), procès-verbal de fin de pose, contrat et facture. |
-| Lot 5 services (renforcement, réparation, inspection), étapes 1 à 3 | Activités de service, fonction Technicien, équipe du projet, partenaires sous-traitants BBR et Aquila, date prévue par zone, page Interventions. Devis par unité (m², forfait, ml, u, h). Remise finale au m², en pourcentage ou en montant. Bon d'intervention BI numéroté par entité et par an, sans stock, facturable. |
-| Transversal | Compte limité à une société (Paramétrage > Utilisateurs). Filtres société et activité sur l'accueil, le tableau de la direction, les statistiques des paiements, les listes des projets et des devis. |
-| Contrôle de société durci | Pièce ou fichier de l'autre société ouvert par identifiant : 404. Création ou action sur l'autre société : 403 au message unique (helper `RefusEntite`). Production visible à qui a le droit de production ; synthèse client complète ; fichiers qui suivent la société de leur rattachement. |
-| Règle de travail | Répartition des modèles inscrite dans CLAUDE.md (Sonnet 5.5 simple, Opus 5.5 compliqué, Fable 5.2 pour un avis). |
+| Recette globale du 2026-12-13 | Cahier de 140 cas joué par six agents, rapport global en md, en xlsx et en tableau partagé. Corrections du commit `3e8eaf4` :<br>- AN-01 : listes et filtres limités à la société du compte ;<br>- AN-02 : `GET /api/clients/recherche` ;<br>- AN-07 : messages de refus partout (`UseRefusAvecMessage`) ;<br>- montants au format français (`FormatFr.cs`) ;<br>- page Interventions : filtres période, technicien et projet, droit `interventions` (version 8 du catalogue), accès du responsable des chantiers ;<br>- reprise du stock refusée à un compte limité. |
+| Module Commercial (fusion d'Accroch') | Redéveloppement complet dans `Progix.Modules.Commercial` et `web/src/app/(app)/commercial/**` :<br>- prospects, doublons et import du salon ;<br>- fiches et portefeuille ;<br>- affaires (AFF-NNNNN-AAAA) aux statuts automatiques ;<br>- ouvertures de compte, plafonds et validations ;<br>- réclamations (RCL-NNNNN-AAAA) avec délais, escalade et services ;<br>- objectifs et CA commercial HT ;<br>- carnet, balance âgée avec photo hebdomadaire, impayés et recouvrement ;<br>- synthèse commerciale, rapport hebdomadaire et paramètres. |
+| Liens avec PROGIX | Contrats du SharedKernel : `IChiffreAffairesClients`, `ICreancesClients`, `ICarnetProjets`, `ICarnetVentes`, `IPiecesAffaire`, `ISuiviAffaires`, `IPartenairesEcriture`, etc. Commandes, factures, paiements, retours impayés et cessions (exclues) lus depuis les modules existants. |
+| Fonctions et comptes | Fonctions technico-commercial (remplace agent commercial), directeur commercial, manager commercial, comptabilité client et secrétariat commercial. Version 9 du catalogue, droits `com_*`. Comptes de test dans le README. |
+| Cahier de recette commercial | `docs/recette/CAHIER_RECETTE_COMMERCIAL.md`, 128 cas, validé par le CPT. |
+| Recette commerciale du 2026-12-14 | Six parties jouées. Dix corrections dans le commit `f285a0c` :<br>- droits d'écran alignés sur l'API pour les fiches et les réclamations (`ACCES_PAR_API` dans `nav.ts`) ;<br>- `GET /api/commercial/reclamations/clients` ;<br>- tableaux en cartes lisibles sur téléphone ;<br>- photo de balance demandée par date ;<br>- intervenants de l'ouverture de compte toujours affichés ;<br>- montant négatif signalé ;<br>- fiche inaccessible signalée ;<br>- recherche des réclamations dans la description.<br>Contre-recette à l'écran : 11 KO levés. |
+| Exploitation | Outil `scripts/declencher-tache` pour lancer une tâche Hangfire récurrente sur le test (`5d74c23`). |
+
+### Session du 2026-12-12 (commitée)
+
+Lots 4 et 5 BECOMAR (projets hors post-tension, services, bon d'intervention), compte limité à une société, filtres société et activité, contrôle de société durci, répartition des modèles dans CLAUDE.md.
 
 ### Du 2026-12-09 au 2026-12-12 (commité)
 
-| Lot | Contenu |
-|---|---|
-| Adaptation au téléphone (12-09) | Lots 1 à 4 : navigation en bas, Chantier, suivi, fiches de tension et d'injection, toutes les listes en cartes ; polices IBM Plex gardées dans le dépôt. |
-| Refonte de l'interface (12-11) | Lots A, B, C : navigation à deux niveaux, fiche projet en sections, pages de travail en colonnes ou liste, module Pré-exécution (import ADAPT PTTotal et RebarTotal). |
-| Fonctions dynamiques (12-11 et 12-12) | Étapes 1 à 4 : droits par fonctionnalité contrôlés par l'API et l'écran, écran « Fonctions et droits ». Plus aucun code de rôle lu par les écrans. |
-| Lot 1 BECOMAR (12-12) | Négoce réintégré, stock par entité, prix de vente par entité. |
-| Tendons dans le stock (12-12) | Étapes 1 à 3 : articles de post-tension au catalogue, la logistique consomme le stock unique, reprise de l'ancien stock avec coût unitaire obligatoire. |
-| Lot 2 BECOMAR (12-12) | Fiches « société du groupe », bon de livraison et facture de cession de BECOMAR à AFRICA PT. |
-| Lot 3 BECOMAR (12-12) | Production de l'usine (déclarations, lots, taux de rebut) et essais du laboratoire. |
+Adaptation au téléphone, refonte de l'interface (navigation, fiche projet en sections, pré-exécution), fonctions dynamiques, lots 1 à 3 BECOMAR (négoce, stock par entité, cession, production, laboratoire), tendons dans le stock unique.
 
-### Du 2026-11-22 au 2026-12-03 (commité)
+### Avant le 2026-12-09
 
-- 11-22 : plusieurs commandes usine par dalle, import des plans de câblage DXF, forfait fixe par type de construction, variantes et relecture des devis, suivi de contrat, tableau de bord élargi, menu en accordéon.
-- 11-24 à 11-30 : corrections de recette (ancrages à 1 par tendon, dalle retirée d'un devis non validé), bornes de la fiche de tension 0,95 à 1,10 Ao, suppression de projet par un ingénieur, dalle à zéro, ratio passif par dalle, dossiers du devis (offre et phase devis).
-- 12-01 à 12-03 : entité et extraction de dalles, étage commun, ajout rapide de personnes, plans DXF en courbes, fiche 360° du client, chèques retournés impayés, accessoires hors catalogue, actualisation automatique des écrans (SSE), régions de chantier et chef de région.
-
-### Avant le 2026-11-22
-
-Voir `git log` et BUSINESS_RULES.md : six modules d'origine, devis en trois étapes, étude, exécution, chantier, évaluation des dessinateurs, notifications, habilitations, paiements par dalle, imports ADAPT et Excel.
+Voir `git log` et BUSINESS_RULES.md.
 
 ## En cours / à reprendre
 
-- Aucun chantier de code ouvert : la session du 2026-12-12 est entièrement commitée.
-- À essayer par le métier (jamais essayé hors données de démonstration) : lots 1 à 5 BECOMAR, fonctions dynamiques, refonte de l'interface, adaptation au téléphone, reprise du stock de la logistique, cession entre sociétés, bon d'intervention.
-- Reprise du stock : à essayer d'abord sur une copie de la base avant tout envoi au chantier en production.
+- **Colonne « Devis signé »** (anomalie AN-08 de la recette commerciale) : elle sort du cadre à 1 400 px dans la liste des affaires.
+  - Correction en cours par un agent (`web/src/app/(app)/commercial/affaires/[id]/page.tsx` modifié, non commité au moment du handoff).
+  - Ensuite : build et lint, commit, redéploiement sur progixx, vérification à 1 400 px.
+- **Docs non commités** au moment du handoff : `docs/DECISIONS.md` (décision E18) et `docs/recette/RECETTE_COMMERCIAL_2026-12-14.md` (E18 accepté en l'état). À commiter avec la correction ci-dessus.
+- **Cahier de recette commercial à revoir** (`docs/recette/CAHIER_RECETTE_COMMERCIAL.md`) pour les attendus contredits par une application conforme :
+  - C09 : enchaînement avec C03, la règle ne fait jamais reculer d'office ;
+  - C18 : le projet de démonstration est déjà lié ;
+  - D18 : ordre de « Tout marquer comme lu » ;
+  - E15 ;
+  - E18 : précision de « Autre » facultative ;
+  - B17 : message attendu.
+- **A16** (régions : réordonner, supprimer une région utilisée de démonstration) : deux étapes non jouées. Elles modifient des données de démonstration partagées. À jouer à la main sur le test, puis à rétablir.
+- **F19** : vérifier à l'écran la photo du jour après la photo automatique du lundi 5 h UTC.
+- **Règles du module Commercial marquées « [à confirmer] »** dans BUSINESS_RULES.md §15 (interprétations faites au codage, une dizaine de lignes) : à faire confirmer par Yassine.
+- À essayer par le métier, sur données réelles : tout le module Commercial, ainsi que les lots BECOMAR, les fonctions dynamiques, la refonte et le téléphone.
 
 ## Pas commencé
 
-- Lot 3 version 2 : ordres de fabrication planifiés, nomenclatures et consommation des matières, coût de revient calculé.
-- Fond de plan : voiles en U ou en traits séparés, réservations dessinées avec les traits des poutres, correction d'un élément à l'unité ; génération du plan de principe ; tracé des câbles.
-- Tests d'intégration avec base, tests frontend.
-- Application mobile React Native + Expo (périmètre à définir).
-- Usage de Redis (enregistré, jamais utilisé : l'utiliser ou le retirer).
-- Accroch' devient le module Commercial de PROGIX (décidé le 2026-12-13, remplace « Accroch' ne lit pas PROGIX ») : spécification `docs/PROPOSITION_COMMERCIAL.md`, lot 0 en cours.
+- **Lot 19 du module Commercial** : arrêt d'Accroch' (D19 : arrêt à la mise en service, lecture seule un mois, puis retrait). Seulement sur demande explicite.
+- **Import réel du CA historique** par client (D9), une fois le fichier fourni par le métier.
+- Lot 3 version 2 (ordres de fabrication, nomenclatures, coût de revient).
+- Fond de plan : voiles, réservations, plan de principe, tracé des câbles.
+- Tests frontend ; application mobile React Native + Expo (périmètre à définir).
+- Usage de Redis (enregistré, jamais utilisé).
 
 ## Bloquants
 
-- Aucun bloquant technique. Sur ce poste : pas de SDK .NET 8 ni de Python, build et tests backend par Docker (voir CLAUDE.md).
-- Listes du métier : les listes de départ des étapes des activités (dalles alvéolées, plancher réticulé, charpente, services) et des types d'essais du laboratoire sont confirmées par Yassine (2026-12-13) et restent réglables (« Activités et étapes », laboratoire).
-
-## Hypothèses codées
-
-Toutes les hypothèses codées ont été confirmées par Yassine le 2026-12-13 (voir BUSINESS_RULES).
+- Aucun bloquant technique.
+- Mise en production de la refonte et du module Commercial : décision de Yassine attendue sur la méthode (checkout de la branche ou fusion dans `main`), puis essai par le métier.
 
 ## Écarts entre règles décidées et code
 
-- CLAUDE.md : cite six modules (le Négoce est le septième), des contrôles par `Roles.*` et politiques (l'API passe par les fonctionnalités depuis le 2026-12-11) et « Redis non utilisé ». Fichier non modifié par le handoff : à proposer.
-- Rien d'autre de connu : le code suit les règles décidées. Aucun écart tranché seul pendant cette session.
+- CLAUDE.md est en retard sur le code, et le handoff ne l'a pas modifié (proposition faite). Il cite :
+  - six ou sept modules : Négoce et Commercial manquent dans la liste ;
+  - un contrôle par `Roles.*` : l'API passe par les fonctionnalités ;
+  - « tests d'intégration avec base absents » : il y en a 113.
+- Réclamations : la nature « Autre » est acceptée sans précision. C'est conforme à la décision du 2026-12-14 (point à reprendre), mais le cahier de recette disait l'inverse.
+- Aucun autre écart connu entre BUSINESS_RULES et le code.
 
 ## Bugs connus et incohérences mineures
 
-- En local, tous les fichiers répondent 500 après un redémarrage : le S3 local (moto) garde les fichiers en mémoire et les perd. Sur une base neuve, les 159 fichiers de démonstration répondent 200. Ce n'est pas un bug de l'application.
-- Créer une nouvelle version d'un devis validé le passe à « Remplacé » : le projet n'a plus de devis validé (facturation refusée, commandé à 0) jusqu'à la validation de la nouvelle. Comportement existant, décision demandée.
+- Colonne « Devis signé » hors cadre à 1 400 px (correction en cours, voir plus haut).
+- Refus d'un plafond de crédit sans motif demandé (remarque de recette D13, pas de règle écrite).
+- En local, les fichiers répondent 500 après redémarrage du S3 local (moto) : ce n'est pas un bug de l'application.
+- Nouvelle version d'un devis validé : le projet n'a plus de devis validé jusqu'à la validation de la nouvelle (décision demandée).
 - Le rappel de paiement avant injection reste calculé sur les factures émises.
-- `deploiement/env.production.exemple` annonce un mot de passe avec symbole, mais Identity a `RequireNonAlphanumeric = false` (fichier de production, à corriger sur demande).
-- La reprise des parts de facture relit toutes les factures à chaque démarrage tant qu'une facture d'acompte n'a pas retrouvé son devis validé : à alléger si le volume grandit.
-- Neuf tendons voisins ont une longueur inversée côté DXF (association étiquette et câble ambiguë entre câbles parallèles proches) : le PTTotal fait foi.
-- En développement, le service worker peut servir d'anciens fichiers JavaScript (Ctrl+Maj+R).
-- Avis npm restant : PostCSS 8.4.31 embarqué par Next.js 15 (correction en Next 16).
-- `appsettings.json` : `AllowedHosts: "*"` et secrets de développement ; sauvegardes gardées sur le serveur ; Metabase en `latest` ; clés DataProtection non persistées hors du conteneur.
-- Bus d'événements des écrans en mémoire : une seule instance de l'API possible.
+- `deploiement/env.production.exemple` annonce un mot de passe avec symbole alors qu'Identity ne l'exige pas (fichier de production, sur demande).
+- Reprise des parts de facture relue à chaque démarrage tant qu'un acompte n'a pas retrouvé son devis.
+- Neuf tendons voisins à longueur inversée côté DXF (le PTTotal fait foi).
+- Service worker en développement : Ctrl+Maj+R.
+- Sous Playwright, sur la machine de travail des agents, les pages `(app)/.../[id]` donnent une ChunkLoadError : le proxy réencode les parenthèses. Ce n'est pas un bug de l'application ; le contournement est décrit dans le brief des testeurs.
+- PostCSS 8.4.31 embarqué par Next.js 15.
+- `appsettings.json` : `AllowedHosts: "*"` et secrets de développement ; Metabase en `latest` ; clés DataProtection non persistées ; bus d'événements en mémoire (une seule instance de l'API).

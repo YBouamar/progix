@@ -9,7 +9,7 @@ Par ordre de priorité. Chaque étape doit pouvoir démarrer une session. Retire
 Contexte : le module Commercial (fusion d'Accroch') est codé, déployé sur https://progixx.bacybrains.com (commit `f285a0c`), recetté et contre-recetté (124 OK sur 128, `docs/recette/RECETTE_COMMERCIAL_2026-12-14.md`).
 
 Reste à faire :
-- **Colonne « Devis signé »** de la liste des affaires (AN-08) : finir la correction, `npm run build` et `npm run lint`, commit, redéploiement sur progixx (procédure DEPLOIEMENT.md, section « Environnement de test », sans relancer le script de démonstration), vérification à 1 400 px et 1 280 px. Commiter en même temps `docs/DECISIONS.md` et `docs/recette/RECETTE_COMMERCIAL_2026-12-14.md` (décision E18).
+- **Colonne « Devis signé »** de la liste des affaires (AN-08) : finir la correction, `npm run build` et `npm run lint`, commit, redéploiement sur progixx (procédure DEPLOIEMENT.md, section « Environnement de test », sans relancer le script de démonstration), vérification à 1 400 px et 1 280 px.
 - **Cahier de recette commercial** (`docs/recette/CAHIER_RECETTE_COMMERCIAL.md`) : corriger les attendus C09, C18, D18, E15, E18, B17 selon la section « Attendus du cahier à revoir » du rapport du 2026-12-14.
 - **A16** : jouer à la main sur le test les deux étapes non jouées (réordonner les régions, tenter de supprimer une région utilisée), puis rétablir l'ordre d'origine.
 - **F19** : après la photo automatique du lundi 5 h UTC, vérifier à l'écran que la photo du jour s'affiche figée.

@@ -1,6 +1,6 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-14, branche `refonte-interface` (dernier commit poussé `167db42`, plus la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
+**Dernière mise à jour** : 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
 
 Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
 
@@ -58,7 +58,6 @@ Voir `git log` et BUSINESS_RULES.md.
 - **Colonne « Devis signé »** (anomalie AN-08 de la recette commerciale) : elle sort du cadre à 1 400 px dans la liste des affaires.
   - Correction en cours par un agent (`web/src/app/(app)/commercial/affaires/[id]/page.tsx` modifié, non commité au moment du handoff).
   - Ensuite : build et lint, commit, redéploiement sur progixx, vérification à 1 400 px.
-- **Docs non commités** au moment du handoff : `docs/DECISIONS.md` (décision E18) et `docs/recette/RECETTE_COMMERCIAL_2026-12-14.md` (E18 accepté en l'état). À commiter avec la correction ci-dessus.
 - **Cahier de recette commercial à revoir** (`docs/recette/CAHIER_RECETTE_COMMERCIAL.md`) pour les attendus contredits par une application conforme :
   - C09 : enchaînement avec C03, la règle ne fait jamais reculer d'office ;
   - C18 : le projet de démonstration est déjà lié ;

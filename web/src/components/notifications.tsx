@@ -96,14 +96,14 @@ export function Notifications({ userId }: { userId: string }) {
     <Dialog.Root onOpenChange={(o) => { if (!o) marquerVus(); }}>
       <Dialog.Trigger asChild>
         <button type="button" aria-label={nonLus > 0 ? `Notifications : ${nonLus} nouvelle${nonLus > 1 ? "s" : ""}` : "Notifications"} title="Notifications"
-          className="relative cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond hover:text-texte">
-          <Icone size={20} aria-hidden />
+          className="relative cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond hover:text-texte md:p-[9px] md:text-white md:hover:bg-white/10 md:hover:text-white">
+          <Icone size={20} aria-hidden className="md:h-[18px] md:w-[18px]" />
           {nonLus > 0 && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-gaine px-1.5 py-0.5 font-display text-[11px] font-bold leading-none text-marine">{nonLus > 9 ? "9+" : nonLus}</span>}
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40" />
-        <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
+        <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none md:right-6 md:top-[56px]">
           <div className="border-b border-bordure px-4 py-3">
             <div className="flex items-center justify-between gap-3">
               <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>

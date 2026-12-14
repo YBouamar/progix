@@ -52,7 +52,7 @@ export function useSectionOuverte(sections: SectionProjet[]): [string, (code: st
   return [courante, ouvrir];
 }
 
-/** Projet ouvert, partagé entre la fiche et le sommaire du panneau de navigation. */
+/** Projet ouvert, partagé entre la fiche et le sommaire de la barre de navigation. */
 export type ProjetCourant = { id: string; code: string; libelle: string; alertes: Record<string, string>; compteurs: Record<string, string>; masquees?: string[] };
 
 /** Sections sans objet pour une activité hors post-tension : la pré-exécution chiffre les données ADAPT de la post-tension. */

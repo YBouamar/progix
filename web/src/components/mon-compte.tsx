@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useDeroulant } from "@/lib/deroulant";
 import { cn, initiales } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 
-/** Bloc utilisateur de la barre latérale : ouvre la fenêtre de changement de mot de passe. */
+/** Bloc utilisateur du menu du téléphone : ouvre la fenêtre de changement de mot de passe. */
 export function MonCompte({ clair }: { clair?: boolean }) {
   const { user } = useAuth();
   const [ouvert, setOuvert] = useState(false);
@@ -29,6 +30,41 @@ export function MonCompte({ clair }: { clair?: boolean }) {
       </button>
       {ouvert && <ChangerMotDePasse onClose={() => setOuvert(false)} />}
     </>
+  );
+}
+
+/** Compte dans la barre du haut (ordinateur) : initiales, puis un sous-menu avec le nom, la fonction, le mot de passe et la déconnexion. */
+export function MenuCompte() {
+  const { user, logout } = useAuth();
+  const [motDePasse, setMotDePasse] = useState(false);
+  const d = useDeroulant();
+  if (!user) return null;
+
+  return (
+    <div ref={d.ref} className="relative" onKeyDown={d.clavier}>
+      <button type="button" onClick={d.basculer} aria-expanded={d.ouvert} aria-haspopup="true" aria-label={`Mon compte : ${user.fullName}`} title={user.fullName}
+        className="ml-1 flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-white font-display text-[12px] font-bold text-marine hover:ring-2 hover:ring-white/40">
+        {initiales(user.fullName)}
+      </button>
+      {d.ouvert && (
+        <div data-sous-menu className="absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-[10px] border border-bordure bg-white p-1.5 text-texte shadow-[0_12px_28px_rgba(20,32,90,.16)]">
+          <div className="px-2.5 py-2">
+            <div className="truncate text-[14px] font-semibold">{user.fullName}</div>
+            <div className="truncate text-[12px] text-secondaire">{user.roleLabel}</div>
+          </div>
+          <div className="my-1 border-t border-bordure" />
+          <button type="button" onClick={() => { d.fermer(); setMotDePasse(true); }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[14px] hover:bg-neutre-fond focus-visible:bg-neutre-fond">
+            <KeyRound size={15} aria-hidden className="text-secondaire" />Changer mon mot de passe
+          </button>
+          <button type="button" onClick={() => logout()}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[14px] hover:bg-neutre-fond focus-visible:bg-neutre-fond">
+            <LogOut size={15} aria-hidden className="text-secondaire" />Se déconnecter
+          </button>
+        </div>
+      )}
+      {motDePasse && <ChangerMotDePasse onClose={() => setMotDePasse(false)} />}
+    </div>
   );
 }
 

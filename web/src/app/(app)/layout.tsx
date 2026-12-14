@@ -5,22 +5,27 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronLeft, LogOut, Menu as IconeMenu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, LogOut, Menu as IconeMenu, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth, type User } from "@/lib/auth";
-import { accesPage, espaceCourant, espacesPour, pagesEspace, raccourcisPour, REGLAGES, titrePour, type Espace } from "@/lib/nav";
+import { accesPage, espaceCourant, espacesPour, itemPour, pagesEspace, raccourcisPour, REGLAGES, titrePour, type Espace, type NavItem } from "@/lib/nav";
+import { useDeroulant } from "@/lib/deroulant";
 import { ProjetCourantProvider, sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
 import { cn } from "@/lib/utils";
-import { MonCompte } from "@/components/mon-compte";
+import { MenuCompte, MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
 import { TempsReel, useActualisation } from "@/lib/temps-reel";
 import { EtiquettesTableaux } from "@/lib/tableaux-cartes";
 
-const CLE_MENU = "progix-menu-replie";
-
-/** Une fiche de projet : son sommaire remplace les pages de l'espace dans le panneau. */
+/** Une fiche de projet : son sommaire remplace les pages de l'espace dans la barre blanche. */
 const estFicheProjet = (pathname: string) => /^\/projets\/[^/]+$/.test(pathname) && pathname !== "/projets/nouveau";
+
+/** Bouton d'espace de la barre marine, et bouton de réglages : l'espace courant sur fond clair. */
+const CLASSE_ESPACE = "relative flex h-[38px] items-center gap-1.5 rounded-lg px-3 text-[14px] text-white transition-colors";
+/** Lien ou groupe de la barre blanche : la page courante et son groupe sur fond gris, texte marine, soulignés de marine. */
+const classeEntree = (courant: boolean) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[14px] transition-colors",
+  courant ? "bg-neutre-fond font-semibold text-marine shadow-[inset_0_-2px_0_var(--color-marine)]" : "font-medium text-neutre-texte hover:bg-neutre-fond hover:text-texte");
 
 function Icone({ d, taille = 20, epais = 1.8 }: { d: string; taille?: number; epais?: number }) {
   return (
@@ -47,14 +52,11 @@ function Cadre({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const [replie, setReplie] = useState(false);
   const [tiroir, setTiroir] = useState(false);
   const [recherche, setRecherche] = useState(false);
 
   useEffect(() => { if (!loading && !user) router.replace("/login"); }, [loading, user, router]);
-  // Le choix du panneau replié est gardé sur l'appareil.
-  useEffect(() => { try { setReplie(localStorage.getItem(CLE_MENU) === "1"); } catch { /* stockage indisponible */ } }, []);
-  // Le menu mobile se referme à chaque changement de page.
+  // Le menu du téléphone se referme à chaque changement de page.
   useEffect(() => { setTiroir(false); }, [pathname]);
   // Chiffres du menu : ce qui reste à traiter, au nom de la personne ou au total selon sa fonction. Relus à chaque changement de page.
   const [aTraiter, setATraiter] = useState<Record<string, number>>({});
@@ -88,68 +90,86 @@ function Cadre({ children }: { children: React.ReactNode }) {
   const espace = espaceCourant(espaces, pathname);
   const acces = accesPage(user, pathname);
   const actif = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  // Page courante du menu : celle dont l'adresse est la plus longue à précéder l'adresse ouverte (« Synthèse commerciale » ne couvre pas les autres pages commerciales).
+  const courante = itemPour(pathname)?.id;
+  const estCourante = (m: NavItem) => m.id === courante;
   const reglages = (user.droits?.parametrage ?? 0) >= 1;
   const nbEspace = (e: Espace) => pagesEspace(e).reduce((t, m) => t + (aTraiter[m.id] || 0), 0);
-  const basculer = () => setReplie((r) => { try { localStorage.setItem(CLE_MENU, r ? "0" : "1"); } catch { /* idem */ } return !r; });
+  const espaceAffiche = fiche ? espaces.find((e) => e.id === "projets") : espace;
+  // Fil d'Ariane au-dessus du titre (ordinateur) : l'espace, puis le groupe de la page.
+  const groupeCourant = espace?.groupes.find((g) => g.items.some(estCourante))?.titre;
+  const fil = [espaceAffiche?.label, fiche ? "" : groupeCourant].filter(Boolean).join("  ›  ");
 
   return (
-    <div className="flex min-h-screen">
+    <div className="min-h-screen">
       <TempsReel />
       <EtiquettesTableaux />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-marine">
         Aller au contenu
       </a>
 
-      {/* Écrans larges : la barre des espaces, puis le panneau des pages de l'espace ou le sommaire du projet ouvert. */}
-      <aside className="sticky top-0 hidden h-screen shrink-0 lg:flex">
-        <nav aria-label="Espaces" className="flex w-[72px] flex-col items-center gap-1 overflow-y-auto bg-marine py-4 text-white">
-          <Link href="/" aria-label="PROGIX, tableau de bord" className="mb-3">
-            <Image src="/marque/icone.png" alt="" width={36} height={36} priority className="h-9 w-9" />
+      {/*
+        Téléphone : une barre blanche (logo, titre, notifications, recherche) ; le menu complet s'ouvre par « Plus » dans la barre du bas.
+        À partir de 768 px : deux barres. La marine choisit l'espace et porte la recherche, les notifications, les réglages et le compte ;
+        la blanche montre les pages de l'espace (pages seules en lien direct, groupes titrés en sous-menu) ou le sommaire du projet ouvert.
+        Elles passent à la ligne entre 768 et 1280 px, et ne restent collées en haut qu'au-delà, où elles tiennent sur une ligne chacune.
+      */}
+      <header className="sticky top-0 z-20 md:static xl:sticky">
+        <div className="flex h-14 items-center gap-2 border-b border-bordure bg-white px-3 sm:gap-3 md:h-auto md:min-h-[52px] md:flex-wrap md:gap-x-1 md:gap-y-0 md:border-0 md:bg-marine md:px-6 md:py-[7px] md:text-white">
+          <Link href="/" aria-label="PROGIX, tableau de bord" className="flex shrink-0 items-center gap-2.5 md:mr-4">
+            <Image src="/marque/icone.png" alt="" width={32} height={32} className="h-8 w-8 md:h-7 md:w-7" />
+            <span className="font-display text-[16px] font-bold tracking-wide max-md:hidden">PROGIX</span>
           </Link>
-          {espaces.map((e) => {
-            const courant = !fiche ? espace?.id === e.id : e.id === "projets";
-            return (
-              <Link key={e.id} href={pagesEspace(e)[0].href} aria-current={courant ? "page" : undefined}
-                className={cn("relative flex min-h-[54px] w-[62px] flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] leading-tight transition-colors",
-                  courant ? "bg-white font-semibold text-marine" : "text-[#c9d0ea] hover:bg-white/10 hover:text-white")}>
-                <Icone d={e.icon} />
-                <span>{e.label}</span>
-                <Pastille nb={nbEspace(e)} className="absolute right-1 top-1 px-1" />
+          <h1 className="min-w-0 truncate text-lg font-bold md:hidden">{titrePour(pathname)}</h1>
+          <nav aria-label="Espaces" className="flex-1 flex-wrap gap-0.5 max-md:hidden md:flex">
+            {espaces.map((e) => {
+              const courant = espaceAffiche?.id === e.id;
+              return (
+                <Link key={e.id} href={pagesEspace(e)[0].href} aria-current={courant ? "page" : undefined}
+                  className={cn(CLASSE_ESPACE, courant ? "bg-white/[.18] font-semibold" : "font-medium hover:bg-white/10")}>
+                  {e.label}
+                  <Pastille nb={nbEspace(e)} className="px-1" />
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:gap-1.5">
+            <Notifications userId={user.id} />
+            <button type="button" onClick={() => setRecherche(true)} aria-label="Rechercher" title="Rechercher (Ctrl K)"
+              className="flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-bordure-forte bg-fond px-3 text-[13px] text-secondaire hover:border-marine hover:text-texte sm:h-10 sm:w-60 sm:justify-start md:-order-1 md:h-[38px] md:w-[38px] md:min-w-0 md:justify-center md:border-0 md:bg-transparent md:p-0 md:text-white md:hover:bg-white/10 md:hover:text-white">
+              <Search size={16} aria-hidden className="md:h-[18px] md:w-[18px]" />
+              <span className="flex-1 truncate text-left max-sm:hidden md:hidden">Rechercher</span>
+              <kbd className="rounded border border-bordure-forte bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold max-sm:hidden md:hidden">Ctrl K</kbd>
+            </button>
+            {reglages && (
+              <Link href={REGLAGES.href} aria-label="Paramétrage" title="Paramétrage" aria-current={actif(REGLAGES.href) ? "page" : undefined}
+                className={cn("h-[38px] w-[38px] items-center justify-center rounded-lg text-white max-md:hidden md:flex", actif(REGLAGES.href) ? "bg-white/[.18]" : "hover:bg-white/10")}>
+                <Icone d={REGLAGES.icon} taille={18} epais={2} />
               </Link>
-            );
-          })}
-          <span className="flex-1" />
-          {reglages && (
-            <Link href={REGLAGES.href} aria-current={actif(REGLAGES.href) ? "page" : undefined}
-              className={cn("flex min-h-[52px] w-[62px] flex-col items-center justify-center gap-1 rounded-[10px] text-[11px]",
-                actif(REGLAGES.href) ? "bg-white font-semibold text-marine" : "text-[#c9d0ea] hover:bg-white/10 hover:text-white")}>
-              <Icone d={REGLAGES.icon} />Réglages
-            </Link>
-          )}
-          <button type="button" onClick={basculer} aria-label={replie ? "Afficher le panneau" : "Masquer le panneau"} title={replie ? "Afficher le panneau" : "Masquer le panneau"}
-            className="cursor-pointer rounded-lg p-2.5 text-[#c9d0ea] hover:bg-white/10 hover:text-white">
-            {replie ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          </button>
-          <button type="button" onClick={() => logout()} title="Se déconnecter" aria-label="Se déconnecter"
-            className="cursor-pointer rounded-lg p-2.5 text-[#c9d0ea] hover:bg-white/10 hover:text-white">
-            <LogOut size={18} />
-          </button>
-        </nav>
-        {!replie && (
-          <div className="flex w-[232px] flex-col border-r border-bordure bg-white">
-            <div className="flex-1 overflow-y-auto px-3 py-4">
-              {fiche ? <SommaireProjet user={user} /> : espace ? <PagesEspace espace={espace} actif={actif} aTraiter={aTraiter} /> : null}
-            </div>
-            <div className="border-t border-bordure px-2 py-2"><MonCompte clair /></div>
+            )}
+            <div className="max-md:hidden"><MenuCompte /></div>
           </div>
-        )}
-      </aside>
+        </div>
+        <div className="border-b border-bordure bg-white max-md:hidden">
+          {fiche ? <SommaireProjet user={user} /> : espace ? (
+            <nav aria-label={`Pages : ${espace.label}`} className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
+              {espace.groupes.map((g, i) => g.titre
+                ? <GroupeDeroulant key={g.titre} titre={g.titre} items={g.items} estCourante={estCourante} aTraiter={aTraiter} />
+                : g.items.map((m) => <LienPage key={`${i}-${m.id}`} item={m} courant={estCourante(m)} nb={aTraiter[m.id] || 0} />))}
+            </nav>
+          ) : actif(REGLAGES.href) ? (
+            <nav aria-label="Réglages" className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
+              <LienPage item={REGLAGES} courant nb={0} />
+            </nav>
+          ) : null}
+        </div>
+      </header>
 
-      {/* Tiroir : tablettes et téléphones. Tous les espaces et leurs pages. */}
+      {/* Menu complet du téléphone, ouvert par « Plus » : tous les espaces et leurs pages. */}
       <Dialog.Root open={tiroir} onOpenChange={setTiroir}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-texte/40 lg:hidden" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[88vw] flex-col bg-white shadow-2xl focus:outline-none lg:hidden">
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-texte/40 md:hidden" />
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[88vw] flex-col bg-white shadow-2xl focus:outline-none md:hidden">
             <Dialog.Title className="sr-only">Menu</Dialog.Title>
             <Dialog.Description className="sr-only">Navigation de l&apos;application</Dialog.Description>
             <div className="flex items-center justify-between bg-marine px-4 py-3 text-white">
@@ -163,7 +183,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
               {espaces.map((e) => (
                 <div key={e.id}>
                   <div className="flex items-center gap-2 px-2 pb-1 text-[12px] font-bold text-marine"><Icone d={e.icon} taille={16} />{e.label}</div>
-                  <PagesEspace espace={e} actif={actif} aTraiter={aTraiter} sansTitre />
+                  <PagesEspace espace={e} estCourante={estCourante} aTraiter={aTraiter} />
                 </div>
               ))}
               {reglages && (
@@ -183,24 +203,13 @@ function Cadre({ children }: { children: React.ReactNode }) {
       </Dialog.Root>
 
       {/* Rien ne doit élargir la page au-delà de l'écran du téléphone (le suivi passerait alors en petite fenêtre). */}
-      <div className="min-w-0 flex-1 overflow-x-clip">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-bordure bg-white px-3 sm:gap-3 md:h-16 md:px-4 lg:px-8">
-          {/* Téléphone : le menu complet s'ouvre par « Plus » dans la barre du bas. */}
-          <Link href="/" aria-label="PROGIX, tableau de bord" className="shrink-0 md:hidden">
-            <Image src="/marque/icone.png" alt="" width={32} height={32} className="h-8 w-8" />
-          </Link>
-          <button type="button" onClick={() => setTiroir(true)} aria-label="Ouvrir le menu"
-            className="hidden cursor-pointer rounded-lg p-2 text-secondaire hover:bg-neutre-fond md:block lg:hidden"><IconeMenu size={20} /></button>
-          <h1 className="min-w-0 truncate text-lg font-bold md:text-xl">{titrePour(pathname)}</h1>
-          <span className="ml-auto"><Notifications userId={user.id} /></span>
-          <button type="button" onClick={() => setRecherche(true)} aria-label="Rechercher"
-            className="flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-bordure-forte bg-fond px-3 text-[13px] text-secondaire hover:border-marine hover:text-texte sm:h-10 sm:w-60 sm:justify-start">
-            <Search size={16} aria-hidden />
-            <span className="flex-1 truncate text-left max-sm:hidden">Rechercher</span>
-            <kbd className="rounded border border-bordure-forte bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold max-sm:hidden">Ctrl K</kbd>
-          </button>
-        </header>
-        <main id="contenu" className="p-4 pb-28 md:pb-4 lg:p-8">
+      <div className="min-w-0 overflow-x-clip">
+        <main id="contenu" className="p-4 pb-28 md:px-6 md:pb-6 md:pt-5 lg:px-8">
+          {/* Ordinateur : le fil d'Ariane ; le titre reste pour les lecteurs d'écran, chaque page affichant déjà le sien. */}
+          <div className="mb-3 max-md:hidden">
+            {fil && <div className="text-[13px] text-secondaire">{fil}</div>}
+            <h1 className="sr-only">{titrePour(pathname)}</h1>
+          </div>
           {acces && acces.niveau === 0 ? (
             <div role="alert" className="rounded-xl border border-bordure bg-white px-6 py-14 text-center">
               <div className="font-display font-bold">Votre fonction n&apos;a pas accès au module « {acces.label} »</div>
@@ -242,18 +251,57 @@ function Cadre({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Pages d'un espace, rangées par groupe, avec le nombre de ce qui attend. */
-function PagesEspace({ espace, actif, aTraiter, sansTitre }: { espace: Espace; actif: (href: string) => boolean; aTraiter: Record<string, number>; sansTitre?: boolean }) {
+/** Page seule de la barre blanche : lien direct. */
+function LienPage({ item, courant, nb }: { item: NavItem; courant: boolean; nb: number }) {
+  return (
+    <Link href={item.href} aria-current={courant ? "page" : undefined} className={classeEntree(courant)}>
+      {item.label}<Pastille nb={nb} />
+    </Link>
+  );
+}
+
+/** Groupe titré de la barre blanche : bouton à chevron qui déroule ses pages ; marqué quand il contient la page ouverte. */
+function GroupeDeroulant({ titre, items, estCourante, aTraiter }: { titre: string; items: NavItem[]; estCourante: (m: NavItem) => boolean; aTraiter: Record<string, number> }) {
+  const d = useDeroulant();
+  const pathname = usePathname();
+  const { fermer } = d;
+  useEffect(() => { fermer(); }, [pathname, fermer]);
+  const courant = items.some(estCourante);
+  const nb = items.reduce((t, m) => t + (aTraiter[m.id] || 0), 0);
+  return (
+    <div ref={d.ref} className="relative" onKeyDown={d.clavier}>
+      <button type="button" onClick={d.basculer} aria-expanded={d.ouvert} className={cn(classeEntree(courant), "cursor-pointer")}>
+        {titre}<Pastille nb={nb} />
+        <ChevronDown size={14} strokeWidth={2.5} aria-hidden className={cn("transition-transform", d.ouvert && "rotate-180")} />
+      </button>
+      {d.ouvert && (
+        <div data-sous-menu className={cn("absolute top-[calc(100%+4px)] z-30 min-w-[240px] rounded-[10px] border border-bordure bg-white p-1.5 shadow-[0_12px_28px_rgba(20,32,90,.16)]",
+          d.aDroite ? "right-0" : "left-0")}>
+          {items.map((m) => (
+            <Link key={m.id} href={m.href} onClick={fermer} aria-current={estCourante(m) ? "page" : undefined}
+              className={cn("flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-2 text-[14px] hover:bg-neutre-fond focus-visible:bg-neutre-fond",
+                estCourante(m) ? "bg-neutre-fond font-semibold text-marine" : "text-texte")}>
+              <span className="flex-1">{m.label}</span>
+              <Pastille nb={aTraiter[m.id] || 0} />
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Pages d'un espace dans le menu du téléphone, rangées par groupe, avec le nombre de ce qui attend. */
+function PagesEspace({ espace, estCourante, aTraiter }: { espace: Espace; estCourante: (m: NavItem) => boolean; aTraiter: Record<string, number> }) {
   return (
     <div className="space-y-3">
-      {!sansTitre && <div className="px-2 font-display text-[18px] font-bold">{espace.label}</div>}
       {espace.groupes.map((g, i) => (
         <div key={i} className="space-y-px">
           {g.titre && <div className="px-2.5 pb-1 text-[11px] font-semibold text-attenue">{g.titre}</div>}
           {g.items.map((m) => (
-            <Link key={m.id} href={m.href} aria-current={actif(m.href) ? "page" : undefined}
+            <Link key={m.id} href={m.href} aria-current={estCourante(m) ? "page" : undefined}
               className={cn("flex min-h-[38px] items-center gap-2 rounded-lg px-2.5 text-[14px] transition-colors",
-                actif(m.href) ? "bg-[#eef0f8] font-semibold text-marine shadow-[inset_3px_0_0_var(--color-marine)]" : "text-texte hover:bg-neutre-fond")}>
+                estCourante(m) ? "bg-[#eef0f8] font-semibold text-marine shadow-[inset_3px_0_0_var(--color-marine)]" : "text-texte hover:bg-neutre-fond")}>
               <span className="flex-1">{m.label}</span>
               <Pastille nb={aTraiter[m.id] || 0} />
             </Link>
@@ -264,39 +312,24 @@ function PagesEspace({ espace, actif, aTraiter, sansTitre }: { espace: Espace; a
   );
 }
 
-/** Sommaire de la fiche projet : ses sections en colonne, à la place des onglets. */
+/** Sommaire de la fiche projet dans la barre blanche (ordinateur) : retour aux projets, puis ses sections en liens directs (code et libellé sont en tête de la fiche). */
 function SommaireProjet({ user }: { user: User }) {
   const { projet } = useProjetCourant();
   const sections = sectionsProjet(user, projet?.masquees);
   const [courante] = useSectionOuverte(sections);
-  const groupes = [...new Set(sections.map((s) => s.groupe))];
   return (
-    <div className="space-y-4">
-      <div className="space-y-1 px-1.5">
-        <Link href="/projets" className="inline-flex items-center gap-1 text-[13px] font-semibold text-marine hover:underline"><ChevronLeft size={15} aria-hidden />Projets</Link>
-        {projet ? (
-          <>
-            <div className="pt-1 font-display text-[13px] font-semibold text-attenue">{projet.code}</div>
-            <div className="font-display text-[17px] font-bold leading-snug break-words">{projet.libelle}</div>
-          </>
-        ) : <div className="attente mt-2 h-10" />}
-      </div>
-      <nav aria-label="Sections du projet" className="space-y-3">
-        {groupes.map((g) => (
-          <div key={g} className="space-y-px">
-            <div className="px-2.5 pb-1 text-[11px] font-semibold text-attenue">{g}</div>
-            {sections.filter((s) => s.groupe === g).map((s) => (
-              <a key={s.code} href={`#${s.code}`} aria-current={courante === s.code ? "location" : undefined}
-                className={cn("flex min-h-[38px] items-center gap-2 rounded-lg px-2.5 text-[14px] transition-colors",
-                  courante === s.code ? "bg-[#eef0f8] font-semibold text-marine shadow-[inset_3px_0_0_var(--color-marine)]" : "text-texte hover:bg-neutre-fond")}>
-                <span className="flex-1">{s.label}</span>
-                {projet?.alertes[s.code] && <span role="img" aria-label={projet.alertes[s.code]} title={projet.alertes[s.code]} className="h-2 w-2 rounded-full bg-orange-texte" />}
-                {projet?.compteurs[s.code] && <span className="font-display text-[12px] font-semibold text-attenue">{projet.compteurs[s.code]}</span>}
-              </a>
-            ))}
-          </div>
-        ))}
-      </nav>
-    </div>
+    <nav aria-label="Sections du projet" className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
+      <Link href="/projets" className="flex h-9 items-center gap-1 rounded-lg pr-2 text-[14px] font-semibold text-marine hover:underline">
+        <ChevronLeft size={15} aria-hidden />Projets
+      </Link>
+      <span aria-hidden className="mx-1 h-5 border-l border-bordure" />
+      {sections.map((s) => (
+        <a key={s.code} href={`#${s.code}`} aria-current={courante === s.code ? "location" : undefined} className={cn(classeEntree(courante === s.code), "px-2.5")}>
+          {s.label}
+          {projet?.alertes[s.code] && <span role="img" aria-label={projet.alertes[s.code]} title={projet.alertes[s.code]} className="h-2 w-2 rounded-full bg-orange-texte" />}
+          {projet?.compteurs[s.code] && <span className="font-display text-[12px] font-semibold text-attenue">{projet.compteurs[s.code]}</span>}
+        </a>
+      ))}
+    </nav>
   );
 }

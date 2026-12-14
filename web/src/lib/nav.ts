@@ -80,7 +80,7 @@ type Droits = { droits?: Record<string, number> };
 export type Espace = { id: string; label: string; icon: string; groupes: { titre: string; items: NavItem[] }[] };
 
 /**
- * Espaces de travail : la barre de gauche n'affiche qu'eux, le panneau voisin affiche les pages de l'espace ouvert.
+ * Espaces de travail : la barre marine n'affiche qu'eux, la barre blanche affiche les pages de l'espace ouvert (un groupe titré y devient un sous-menu).
  * Un nouveau module se range dans un espace existant, la barre ne s'allonge pas.
  */
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
@@ -106,7 +106,7 @@ const ESPACES: { id: string; label: string; icon: string; groupes: { titre: stri
   { id: "pilotage", label: "Pilotage", icon: ITEMS.perfDes.icon, groupes: [{ titre: "", ids: ["perfDes", "perfIng", "repIng"] }] },
 ];
 
-/** Les réglages ne sont pas un espace de la barre : ils s'ouvrent par le bouton du bas. */
+/** Les réglages ne sont pas un espace de la barre : ils s'ouvrent par leur bouton, à droite de la barre marine. */
 export const REGLAGES = ITEMS.param;
 
 /** Une entrée apparaît dès que la fonction de la personne a au moins la lecture sur son module. */

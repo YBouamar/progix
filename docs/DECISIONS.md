@@ -4,6 +4,7 @@ Format : date / décision / raison. Les dates sont celles où la décision devie
 
 | Date | Décision | Raison |
 |---|---|---|
+| 2026-12-14 | Menu horizontal à deux barres (proposition C) sur ordinateur, téléphone inchangé | Yassine, 2026-12-14 |
 | 2026-12-14 | Réclamations : la nature « Autre » (produit ou service) reste acceptée sans précision pour l'instant ; seule la précision du type de traitement « Autre » est obligatoire. Point à reprendre plus tard (cas COM-E18 de la recette commerciale). | Yassine, 2026-12-14. |
 | 2026-12-14 | Corrections de la recette commerciale : un écran ne garde plus seul l'accès quand l'API décide (`ACCES_PAR_API` dans `web/src/lib/nav.ts`, fiches commerciales et réclamations) ; un technico-commercial cherche les clients d'une réclamation par `GET /api/commercial/reclamations/clients`, limité à son portefeuille et à sa société ; une photo de balance demandée par date s'affiche même si c'est la date du jour. | Recette du module commercial du 2026-12-14, corrections demandées par Yassine. |
 | 2026-12-13 | Nommage des agents délégués : « Dev xxxx » (Sonnet 5.5, effort moyen, tâches simples), « Expert xxxx » (Opus 5.5, effort moyen, tâches compliquées), « CPT xxxx » (Fable 5.2, conseiller). Un Expert rédige le cahier de recette, le fait valider par le CPT, le fait jouer par des Dev, et se charge du déploiement sur le test. | Yassine, 2026-12-13. |

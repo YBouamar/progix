@@ -49,7 +49,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const ecriture = peut(user, "equipe_projet", 2);
   const direction = peutSupprimerEngage(user);
   // Sections de la fiche : seules celles que la fonction peut consulter. La section ouverte est gardée dans l'ancre de l'adresse ;
-  // le sommaire du panneau de navigation (écrans larges) ou le sélecteur (téléphone) la change.
+  // le sommaire de la barre blanche (ordinateur) ou le sélecteur (téléphone) la change.
   const [masquees, setMasquees] = useState<string[]>([]);
   const sections = sectionsProjet(user, masquees);
   const [onglet, ouvrir] = useSectionOuverte(sections);
@@ -84,7 +84,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   // Dalles du projet : leurs modifications (suivi, études, plans, commande...) concernent aussi cette fiche.
   const [dallesIds, setDallesIds] = useState<string[]>([]);
 
-  // Le sommaire du panneau affiche le code et le libellé du projet, et les repères de ses sections.
+  // Le sommaire de la barre blanche affiche le code du projet (libellé en infobulle), et les repères de ses sections.
   useEffect(() => {
     if (!p) return;
     definir({
@@ -239,11 +239,11 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         )}
       </div>
 
-      {/* Titre de la section ouverte ; sous les écrans larges, il ouvre la liste des sections (le sommaire du panneau n'y est pas). */}
+      {/* Titre de la section ouverte ; sur téléphone, il ouvre la liste des sections (le sommaire de la barre du haut n'y est pas). */}
       <div className="mt-6 flex items-center gap-3">
-        <h2 className="text-lg font-bold max-lg:hidden">{sections.find((s) => s.code === onglet)?.label}</h2>
+        <h2 className="text-lg font-bold max-md:hidden">{sections.find((s) => s.code === onglet)?.label}</h2>
         <button type="button" onClick={() => setChoixSection(true)} aria-haspopup="dialog"
-          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-bordure-forte bg-white px-4 text-left font-display text-[16px] font-bold lg:hidden">
+          className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-bordure-forte bg-white px-4 text-left font-display text-[16px] font-bold md:hidden">
           <span className="flex items-center gap-2">
             {sections.find((s) => s.code === onglet)?.label}
             {onglet === "execution" && avancement && avancement.nb > 0 && <span className="font-display text-[13px] text-attenue">{avancement.realisees}/{avancement.nb}</span>}
@@ -369,7 +369,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
 
 function Retour() {
   return (
-    <Link href="/projets" className="mb-4 inline-flex items-center gap-1.5 lg:hidden text-[13px] font-semibold text-secondaire hover:text-marine">
+    <Link href="/projets" className="mb-4 inline-flex items-center gap-1.5 md:hidden text-[13px] font-semibold text-secondaire hover:text-marine">
       <ArrowLeft size={15} />Tous les projets
     </Link>
   );

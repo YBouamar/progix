@@ -33,6 +33,20 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
         return valides.GroupBy(d => d.ProjetId).ToDictionary(g => g.Key, g => SuiviCommercialDevis.Commande(g.Key, g));
     }
 
+    /// <summary>Remises des projets (charge des ingénieurs) : envoi de chaque devis, ou sa validation sans envoi ; validation de la pré-exécution.</summary>
+    public async Task<IReadOnlyDictionary<Guid, RemisesProjet>> RemisesAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default)
+    {
+        var ids = projetIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<Guid, RemisesProjet>();
+        var devis = await db.Devis.AsNoTracking().Where(d => ids.Contains(d.ProjetId) && (d.EnvoyeLe != null || d.ValideLe != null))
+            .Select(d => new { d.ProjetId, Le = d.EnvoyeLe ?? d.ValideLe }).ToListAsync(ct);
+        var pre = await db.PreExecutions.AsNoTracking().Where(p => ids.Contains(p.ProjetId) && p.ValideeLe != null)
+            .Select(p => new { p.ProjetId, p.ValideeLe }).ToListAsync(ct);
+        return devis.Select(d => d.ProjetId).Concat(pre.Select(p => p.ProjetId)).Distinct().ToDictionary(id => id, id => new RemisesProjet(id,
+            devis.Where(d => d.ProjetId == id).Select(d => d.Le!.Value).Order().ToList(),
+            pre.Where(p => p.ProjetId == id).Select(p => p.ValideeLe).Max()));
+    }
+
     public async Task<string?> DevisSurAutreSurfaceAsync(Guid dalleId, decimal surface, CancellationToken ct = default)
     {
         // Un brouillon reprend la surface à jour ; un devis remplacé ou annulé ne compte plus.

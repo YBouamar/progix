@@ -151,7 +151,17 @@ public interface IDevisLookup
     /// Une modification de surface impose alors une nouvelle version du devis.
     /// </summary>
     Task<string?> DevisSurAutreSurfaceAsync(Guid dalleId, decimal surface, CancellationToken ct = default);
+
+    /// <summary>
+    /// Dates de remise des projets, pour la charge des ingénieurs (décidé le 2026-12-14) : remise de chaque devis au client
+    /// (envoi, ou validation pour un devis validé sans envoi) et validation de la pré-exécution. Un projet sans devis remis ni pré-exécution est absent.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, RemisesProjet>> RemisesAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, RemisesProjet>>(new Dictionary<Guid, RemisesProjet>());
 }
+
+/// <summary>Remises d'un projet : dates de remise de ses devis au client, et date de validation de sa pré-exécution (null si elle n'est pas validée).</summary>
+public record RemisesProjet(Guid ProjetId, IReadOnlyList<DateTime> DevisRemis, DateTime? PreExecutionValidee);
 
 /// <summary>
 /// Usage d'une dalle dans un module (devis, facturation...) : sert à refuser la suppression d'une dalle déjà engagée.

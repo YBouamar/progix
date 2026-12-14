@@ -11,6 +11,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
+import { libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { GererNiveaux, BoutonGerer } from "../gestion-listes";
 import { SuiviDalle } from "./suivi";
 import { type Adapt, AdaptDalle } from "./adapt";
@@ -81,10 +82,19 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
       .then((r) => { setDessinateurs(r.candidats.dessinateurs); setPeutDessin(r.droits.dessinateurs && !lectureSeule); }).catch(() => undefined);
   }, [base, projetId, lectureSeule]);
 
+  // Charge des dessinateurs proposés (décidé le 2026-12-14) : du moins chargé au plus chargé, la charge à côté du nom.
+  // Le dessinateur déjà choisi garde son seul nom, pour rester lisible dans le sélecteur fermé.
+  const [charges, rechargerCharges] = useCharge(peutDessin ? "dessinateur" : null);
+  const dessinateursTries = trierParCharge(dessinateurs, charges);
+  const optionDessinateur = (u: Personne, choisi: string | null) => (
+    <option key={u.id} value={u.id}>{u.id === choisi ? u.nom : libelleCharge(u.nom, charges?.get(u.id))}</option>
+  );
+
   async function affecter(d: Dalle, userId: string) {
     try {
       const n = await api<Dalle>(`${base}/${d.id}/dessinateur`, { method: "PUT", body: JSON.stringify({ userId: userId || null }) });
       setDalles((l) => l.map((x) => (x.id === n.id ? n : x)));
+      rechargerCharges();
     } catch { /* la liste garde l'ancienne valeur */ }
   }
 
@@ -250,7 +260,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                       <Select className="mt-2 h-11 w-full text-[16px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
                         value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                         <option value="">Dessinateur : non assigné</option>
-                        {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
+                        {dessinateursTries.map((u) => optionDessinateur(u, d.dessinateurId ?? null))}
                         {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                       </Select>
                     ) : <div className="mt-1 text-[13px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</div>}
@@ -319,7 +329,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                             <Select className="h-8 w-44 text-[13px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
                               value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                               <option value="">Non assigné</option>
-                              {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
+                              {dessinateursTries.map((u) => optionDessinateur(u, d.dessinateurId ?? null))}
                               {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                             </Select>
                           ) : <span className={d.dessinateur ? "" : "text-secondaire"}>{d.dessinateur ?? "Non assigné"}</span>}

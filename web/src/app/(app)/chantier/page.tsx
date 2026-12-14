@@ -16,6 +16,7 @@ import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { DepensesProjet } from "../projets/[id]/depenses";
 import { useActualisation } from "@/lib/temps-reel";
+import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { ChoixVue, useVue } from "@/components/colonnes";
 import { ParChantier } from "./par-chantier";
 import { TitreActivite } from "@/components/badge-activite";
@@ -279,14 +280,17 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
     api<Chefs>(`/chantier/projets/${projetId}/chefs`).then(setD).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [projetId]);
 
+  // Charge des chefs de chantier proposés (décidé le 2026-12-14), lue quand on peut affecter.
+  const [charges, rechargerCharges] = useCharge(d?.peutAffecter ? "chef_chantier" : null);
+
   async function agir(chemin: string, corps?: object) {
     setEnvoi(true); setErreur("");
-    try { setD(await api<Chefs>(`/chantier/projets/${projetId}/${chemin}`, { method: "POST", body: JSON.stringify(corps ?? {}) })); }
+    try { setD(await api<Chefs>(`/chantier/projets/${projetId}/${chemin}`, { method: "POST", body: JSON.stringify(corps ?? {}) })); rechargerCharges(); }
     catch (e) { setErreur(e instanceof ApiError ? e.message : "Action impossible."); }
     finally { setEnvoi(false); }
   }
 
-  const libres = d ? personnes.filter((i) => !d.chefs.some((x) => x.userId === i.id)) : [];
+  const libres = d ? trierParCharge(personnes.filter((i) => !d.chefs.some((x) => x.userId === i.id)), charges) : [];
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={d ? `Chefs de chantier du projet ${d.projetCode}` : "Chefs de chantier du projet"}
@@ -315,11 +319,14 @@ function ChefsDuProjet({ projetId, personnes, onClose }: { projetId: string; per
             </ul>
           )}
           {d.peutAffecter && libres.length > 0 && (
-            <Select className="w-auto" value="" disabled={envoi} aria-label="Affecter un chef de chantier"
-              onChange={(ev) => { if (ev.target.value) agir("chefs", { userId: ev.target.value }); }}>
-              <option value="">Affecter un chef de chantier</option>
-              {libres.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
-            </Select>
+            <div>
+              <Select className="w-full max-w-full sm:w-auto" value="" disabled={envoi} aria-label="Affecter un chef de chantier"
+                onChange={(ev) => { if (ev.target.value) agir("chefs", { userId: ev.target.value }); }}>
+                <option value="">Affecter un chef de chantier</option>
+                {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
+              </Select>
+              {charges && <p className="mt-1 text-[12px] text-attenue">{AIDE_CHARGE}</p>}
+            </div>
           )}
           {d.historique.some((h) => h.fin) && (
             <div>

@@ -15,6 +15,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { useActualisation } from "@/lib/temps-reel";
+import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
 type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
@@ -379,11 +380,15 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
     if (personnes.length === 0) api<Liste>("/execution?page=1").then((l) => setPersonnes(l.dessinateurs)).catch(() => {});
   }, [personnes.length]);
 
+  // Charge des dessinateurs proposés (décidé le 2026-12-14), lue quand on peut affecter.
+  const [charges, rechargerCharges] = useCharge(d?.execution.peutAffecter ? "dessinateur" : null);
+
   async function agir(chemin: string, corps?: object, methode = "POST") {
     setEnvoi(true); setErreur("");
     try {
       setD(await api<Detail>(`/execution/${chemin}`, { method: methode, body: JSON.stringify(corps ?? {}) }));
       setVersion((v) => v + 1);
+      rechargerCharges();
       return true;
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Action impossible.");
@@ -394,7 +399,7 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
   }
 
   const e = d?.execution;
-  const libres = e ? personnes.filter((i) => !e.dessinateurs.some((x) => x.userId === i.id)) : [];
+  const libres = e ? trierParCharge(personnes.filter((i) => !e.dessinateurs.some((x) => x.userId === i.id)), charges) : [];
   const prochain = e && e.dossiers > 0 ? "une modification" : "le dossier EXE";
 
   return (
@@ -436,11 +441,14 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
             {e.peutAffecter && (
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 {libres.length > 0 && (
-                  <Select className="w-auto" value="" disabled={envoi} aria-label="Affecter un dessinateur"
-                    onChange={(ev) => { if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value }); }}>
-                    <option value="">Affecter un dessinateur</option>
-                    {libres.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
-                  </Select>
+                  <div className="w-full sm:w-auto">
+                    <Select className="w-full max-w-full sm:w-auto" value="" disabled={envoi} aria-label="Affecter un dessinateur"
+                      onChange={(ev) => { if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value }); }}>
+                      <option value="">Affecter un dessinateur</option>
+                      {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
+                    </Select>
+                    {charges && <p className="mt-1 text-[12px] text-attenue">{AIDE_CHARGE}</p>}
+                  </div>
                 )}
                 <Field label="Jour prévu" className="w-auto">
                   <Input type="date" className="w-auto" disabled={envoi} value={e.prevue ?? ""}

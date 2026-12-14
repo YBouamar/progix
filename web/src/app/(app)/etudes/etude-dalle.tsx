@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Documents } from "@/components/documents";
+import { AIDE_CHARGE, libelleCharge, trierParCharge, type Charges } from "@/lib/charge";
 import { GenerationFondPlan } from "./fond-plan";
 
 export type Etude = {
@@ -42,7 +43,10 @@ export function Pieces({ pieces, deposees }: { pieces: Piece[]; deposees: string
  * Étude d'une dalle dans le dossier d'étude du projet : ingénieurs de l'étude, les quatre pièces dans l'ordre du travail
  * (plan de coffrage, fond de plan avec sa génération, sortie ADAPT, plan de principe), clôture et réouverture.
  */
-export function EtudeDalleBloc({ initiale, pieces, ingenieurs, onChange }: { initiale: Etude; pieces: Piece[]; ingenieurs: Personne[]; onChange?: () => void }) {
+/** `charges` : charge des ingénieurs proposés (en cours, délai moyen), lue une fois par la page pour toutes les dalles (décidé le 2026-12-14). */
+export function EtudeDalleBloc({ initiale, pieces, ingenieurs, onChange, charges = null }: {
+  initiale: Etude; pieces: Piece[]; ingenieurs: Personne[]; onChange?: () => void; charges?: Charges | null;
+}) {
   const [e, setE] = useState(initiale);
   const [historique, setHistorique] = useState<Detail["historique"] | null>(null);
   const [erreur, setErreur] = useState("");
@@ -74,7 +78,7 @@ export function EtudeDalleBloc({ initiale, pieces, ingenieurs, onChange }: { ini
     catch (err) { setErreur(err instanceof ApiError ? err.message : "Chargement impossible."); }
   }
 
-  const libres = ingenieurs.filter((i) => !e.ingenieurs.some((x) => x.userId === i.id));
+  const libres = trierParCharge(ingenieurs.filter((i) => !e.ingenieurs.some((x) => x.userId === i.id)), charges);
 
   return (
     <section id={`dalle-${dalleId}`} className="scroll-mt-24 rounded-xl border border-bordure bg-white p-4 md:p-6">
@@ -113,12 +117,13 @@ export function EtudeDalleBloc({ initiale, pieces, ingenieurs, onChange }: { ini
         )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {e.peutModifierIngenieurs && libres.length > 0 && (
-            <Select className="h-9 w-auto text-[13px]" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${e.reference}`}
+            <Select className="h-9 w-full max-w-full text-[13px] sm:w-auto" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${e.reference}`}
               onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value }); }}>
               <option value="">Affecter un ingénieur</option>
-              {libres.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
+              {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}
             </Select>
           )}
+          {e.peutModifierIngenieurs && libres.length > 0 && charges && <span className="text-[12px] text-attenue">{AIDE_CHARGE}</span>}
           <button type="button" onClick={basculerHistorique} aria-expanded={!!historique}
             className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-marine hover:underline">
             <History size={14} />{historique ? "Masquer l'historique" : "Historique des affectations"}

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
-import { peut, useAuth } from "@/lib/auth";
+import { limiteeAffectations, peut, useAuth } from "@/lib/auth";
+import { libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { cn, formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
@@ -38,6 +39,8 @@ export function ListeInterventions({ activite }: { activite?: string }) {
   const [technicienId, setTechnicienId] = useState("");
   const [projetId, setProjetId] = useState("");
   const [filtres, setFiltres] = useState<Filtres | null>(null);
+  // Charge des techniciens (décidé le 2026-12-14) : à côté de chaque nom du filtre, du moins chargé au plus chargé.
+  const [charges] = useCharge(peut(user, "etudes_affectation") || ((peut(user, "interventions") || peut(user, "projets")) && !limiteeAffectations(user)) ? "technicien" : null);
   const [erreur, setErreur] = useState("");
   useEffect(() => {
     api<Filtres>(`/interventions/filtres${activite ? `?activite=${encodeURIComponent(activite)}` : ""}`).then(setFiltres).catch(() => setFiltres(null));
@@ -73,7 +76,7 @@ export function ListeInterventions({ activite }: { activite?: string }) {
         <label className="flex flex-col gap-1 text-secondaire">Technicien
           <Select className="w-auto" value={technicienId} onChange={(e) => setTechnicienId(e.target.value)}>
             <option value="">Tous</option>
-            {filtres?.techniciens.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
+            {trierParCharge(filtres?.techniciens ?? [], charges).map((t) => <option key={t.id} value={t.id}>{t.id === technicienId ? t.nom : libelleCharge(t.nom, charges?.get(t.id))}</option>)}
           </Select>
         </label>
         <label className="flex flex-col gap-1 text-secondaire">Projet

@@ -6,6 +6,7 @@ import { formatDate, initiales } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
+import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge, type Charges } from "@/lib/charge";
 import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
 
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
@@ -30,6 +31,13 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   const [nouvelle, setNouvelle] = useState<FonctionPersonnel | null>(null);
   const { user } = useAuth();
   const base = ingenieursSeulement ? `/etudes/projet/${projetId}/equipe` : `/projets/${projetId}/equipe`;
+  // Charge de chaque personne proposée (décidé le 2026-12-14), lue seulement quand on peut affecter.
+  const ing = !!equipe?.droits.ingenieurs && !lectureSeule;
+  const chefs = !!equipe?.droits.chefsChantier && !lectureSeule && !ingenieursSeulement;
+  const [chargeDevis, rechargerDevis] = useCharge(ing ? "ingenieur_devis" : null);
+  const [chargeExe, rechargerExe] = useCharge(ing ? "ingenieur" : null);
+  const [chargeChefs, rechargerChefs] = useCharge(chefs ? "chef_chantier" : null);
+  const [chargeTech, rechargerTech] = useCharge(ing && !ingenieursSeulement ? "technicien" : null);
 
   useEffect(() => { api<Equipe>(base).then(setEquipe).catch(() => undefined); }, [base]);
 
@@ -37,6 +45,7 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
     setErreur("");
     try {
       setEquipe(await api<Equipe>(chemin, { method: "POST", body: JSON.stringify(corps ?? {}) }));
+      rechargerDevis(); rechargerExe(); rechargerChefs(); rechargerTech();
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Action impossible.");
     }
@@ -44,11 +53,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
 
   if (!equipe) return null;
 
-  const Bloc = ({ titre, fonction, membres, candidats, droit }: {
-    titre: string; fonction: string; membres: Membre[]; candidats: Personne[]; droit: boolean;
+  const Bloc = ({ titre, fonction, membres, candidats, droit, charges }: {
+    titre: string; fonction: string; membres: Membre[]; candidats: Personne[]; droit: boolean; charges: Charges | null;
   }) => {
     const actifs = new Set(membres.filter((m) => !m.fin).map((m) => m.userId));
-    const libres = candidats.filter((c) => !actifs.has(c.id));
+    const libres = trierParCharge(candidats.filter((c) => !actifs.has(c.id)), charges);
     const peut = droit && !lectureSeule;
     return (
       <div>
@@ -71,11 +80,14 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
           ))}
         </ul>
         {peut && libres.length > 0 && (
-          <Select className="mt-3 h-9 w-56 text-[13px]" value="" aria-label={`Affecter : ${titre}`}
-            onChange={(e) => e.target.value && agir(base, { fonction, userId: e.target.value })}>
-            <option value="">Affecter...</option>
-            {libres.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
-          </Select>
+          <>
+            <Select className="mt-3 h-9 w-full max-w-sm text-[13px]" value="" aria-label={`Affecter : ${titre}`}
+              onChange={(e) => e.target.value && agir(base, { fonction, userId: e.target.value })}>
+              <option value="">Affecter...</option>
+              {libres.map((c) => <option key={c.id} value={c.id}>{libelleCharge(c.nom, charges?.get(c.id))}</option>)}
+            </Select>
+            {charges && <p className="mt-1 text-[12px] text-attenue">{AIDE_CHARGE}</p>}
+          </>
         )}
       </div>
     );
@@ -84,11 +96,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   const ingenieurs = (
     <>
       <div>
-        <Bloc titre="Ingénieur du devis" fonction="ingenieur_devis" membres={equipe.ingenieursDevis} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
+        <Bloc titre="Ingénieur du devis" fonction="ingenieur_devis" membres={equipe.ingenieursDevis} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} charges={chargeDevis} />
         <p className="mt-2 text-[12px] text-attenue">Affecté au devis du projet. Le même ingénieur peut aussi tenir la pré-exécution et l&apos;exécution.</p>
       </div>
       <div>
-        <Bloc titre="Ingénieur de pré-exécution et d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
+        <Bloc titre="Ingénieur de pré-exécution et d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} charges={chargeExe} />
         <p className="mt-2 text-[12px] text-attenue">Un seul ingénieur par rôle : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique.</p>
       </div>
     </>
@@ -128,11 +140,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
       }} />}
       <div className="grid gap-6 sm:grid-cols-2">
         {ingenieurs}
-        <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} />
+        <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} charges={chargeChefs} />
         {/* Services (lot 5) : ingénieurs et techniciens affectés réalisent les étapes ; plusieurs techniciens à la fois. */}
         {(prestation || equipe.techniciens.some((m) => !m.fin)) && (
           <div>
-            <Bloc titre="Techniciens" fonction="technicien" membres={equipe.techniciens} candidats={equipe.candidats.techniciens} droit={equipe.droits.ingenieurs} />
+            <Bloc titre="Techniciens" fonction="technicien" membres={equipe.techniciens} candidats={equipe.candidats.techniciens} droit={equipe.droits.ingenieurs} charges={chargeTech} />
             <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de pré-exécution et d&apos;exécution (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
           </div>
         )}

@@ -14,6 +14,7 @@ import { TON_STATUT } from "../../projets/types";
 import { EquipeProjet } from "../../projets/[id]/equipe";
 import { DevisProjet } from "../../projets/[id]/devis";
 import { PreExecutionProjet } from "../../projets/[id]/pre-execution";
+import { useCharge } from "@/lib/charge";
 import { EtudeDalleBloc, Pieces, type Etude, type Personne, type Piece } from "../etude-dalle";
 
 type Dossier = {
@@ -41,6 +42,8 @@ export default function DossierEtude({ params }: { params: Promise<{ projetId: s
       .catch((e) => setErreur(e instanceof ApiError ? (e.status === 404 ? "Projet introuvable." : e.message) : "Chargement impossible."));
   }, [projetId]);
   useEffect(() => { charger(); }, [charger]);
+  // Charge des ingénieurs proposés aux études (décidé le 2026-12-14), lue une fois pour toutes les dalles quand on peut affecter.
+  const [charges, rechargerCharges] = useCharge(d?.etudes.some((e) => e.peutModifierIngenieurs) ? "etude" : null);
 
   // Arrivée depuis la liste sur une dalle précise (#dalle-...) : la page défile jusqu'à elle une fois chargée.
   const charge = !!d;
@@ -121,7 +124,7 @@ export default function DossierEtude({ params }: { params: Promise<{ projetId: s
               ))}
             </ul>
             <div className="space-y-4">
-              {d.etudes.map((e) => <EtudeDalleBloc key={e.dalleId} initiale={e} pieces={d.pieces} ingenieurs={d.ingenieurs} />)}
+              {d.etudes.map((e) => <EtudeDalleBloc key={e.dalleId} initiale={e} pieces={d.pieces} ingenieurs={d.ingenieurs} charges={charges} onChange={rechargerCharges} />)}
             </div>
           </>
         )}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { cn, initiales } from "@/lib/utils";
+import { libelleCharge, texteCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { Badge } from "@/components/ui/badge";
 import { TON_STATUT } from "../../projets/types";
 
@@ -16,7 +17,7 @@ type Projet = {
   ingenieurs: Aff[]; ingenieursDevis: Aff[];
 };
 type Role = "devis" | "execution";
-const ROLES: { code: Role; label: string; fonction: string; cle: "ingenieursDevis" | "ingenieurs" }[] = [
+const ROLES: { code: Role; label: string; fonction: "ingenieur_devis" | "ingenieur"; cle: "ingenieursDevis" | "ingenieurs" }[] = [
   { code: "devis", label: "Devis", fonction: "ingenieur_devis", cle: "ingenieursDevis" },
   { code: "execution", label: "Pré-exécution et exécution", fonction: "ingenieur", cle: "ingenieurs" },
 ];
@@ -35,6 +36,8 @@ export default function RepartitionIngenieurs() {
   const autre = ROLES.find((r) => r.code !== roleCode)!;
   const affs = (p: Projet) => p[role.cle] ?? [];
   const glisse = useRef<{ projetId: string; depuis: string } | null>(null);
+  // Charge de chaque ingénieur pour le rôle choisi (décidé le 2026-12-14) : colonnes du moins chargé au plus chargé.
+  const [charges, rechargerCharges] = useCharge(role.fonction);
 
   const charger = useCallback(() => api<Vue>("/repartition/ingenieurs").then(setV).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible.")), []);
   useEffect(() => { charger(); }, [charger]);
@@ -43,6 +46,7 @@ export default function RepartitionIngenieurs() {
     setErreur("");
     try { await f(); } catch (e) { setErreur(e instanceof ApiError ? e.message : "Modification impossible."); }
     await charger();
+    rechargerCharges();
   };
   const ajouter = (p: Projet, userId: string) => api(`/projets/${p.id}/equipe`, { method: "POST", body: JSON.stringify({ fonction: role.fonction, userId }) });
   const retirer = (p: Projet, userId: string) => {
@@ -64,7 +68,8 @@ export default function RepartitionIngenieurs() {
   };
 
   if (!v) return erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div> : null;
-  const colonnes = [{ id: "aucun", nom: "Non assignés" }, ...v.personnes];
+  const personnes = trierParCharge(v.personnes, charges);
+  const colonnes = [{ id: "aucun", nom: "Non assignés" }, ...personnes];
 
   return (
     <div>
@@ -79,7 +84,7 @@ export default function RepartitionIngenieurs() {
         ))}
       </div>
       <p className="mb-4 max-w-4xl text-[13px] text-secondaire">
-        Une carte par projet en cours, rangée sous son ingénieur pour le rôle choisi ({role.label.toLowerCase()}). Chaque rôle a un ingénieur à la fois ; le même ingénieur peut tenir les deux. 
+        Une carte par projet en cours, rangée sous son ingénieur pour le rôle choisi ({role.label.toLowerCase()}). Chaque rôle a un ingénieur à la fois ; le même ingénieur peut tenir les deux. Sous chaque nom : dossiers en cours et délai moyen de remise sur 6 mois ; les colonnes vont du moins chargé au plus chargé. 
         {modifiable
           ? "Glissez une carte vers une colonne, ou utilisez les initiales sur la carte pour ajouter et retirer. Chaque changement est enregistré dans l'historique de l'équipe du projet."
           : "Consultation seule : votre fonction n'a pas l'écriture sur ce module, la répartition se règle dans les habilitations."}
@@ -95,6 +100,7 @@ export default function RepartitionIngenieurs() {
                 <span className={cn("font-display font-bold", c.id === "aucun" && "text-orange-texte")}>{c.nom}</span>
                 <span className="rounded-full bg-white px-2 py-0.5 font-display text-[12px] font-bold">{cartes.length}</span>
               </div>
+              {c.id !== "aucun" && charges?.get(c.id) && <div className="-mt-2 mb-3 px-1 text-[12px] text-secondaire">{texteCharge(charges.get(c.id)!)}</div>}
               <div className="space-y-2.5">
                 {cartes.map((p) => (
                   <div key={p.id} draggable={modifiable} onDragStart={(e) => { glisse.current = { projetId: p.id, depuis: c.id }; e.dataTransfer.setData("text/plain", p.code); }}
@@ -107,10 +113,10 @@ export default function RepartitionIngenieurs() {
                     <div className="mt-0.5 text-[12px] text-secondaire">{p.dalles} dalle(s) · {p.realisees} réalisée(s){p.bloque ? " · projet bloqué" : ""}</div>
                     <div className="bande mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="text-[12px] text-attenue">{role.label}</span>
-                      {v.personnes.map((i) => {
+                      {personnes.map((i) => {
                         const on = affs(p).some((x) => x.userId === i.id);
                         return (
-                          <button key={i.id} title={i.nom} aria-pressed={on} disabled={!modifiable} aria-label={`${on ? "Retirer" : "Ajouter"} ${i.nom} du projet ${p.code}`} onClick={() => basculer(p, i.id)}
+                          <button key={i.id} title={libelleCharge(i.nom, charges?.get(i.id))} aria-pressed={on} disabled={!modifiable} aria-label={`${on ? "Retirer" : "Ajouter"} ${i.nom} du projet ${p.code}`} onClick={() => basculer(p, i.id)}
                             className={cn("h-7 min-w-7 rounded-full border px-1.5 font-display text-[11px] font-bold", modifiable ? "cursor-pointer" : "cursor-default", on ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white text-secondaire hover:bg-fond")}>{initiales(i.nom)}</button>
                         );
                       })}

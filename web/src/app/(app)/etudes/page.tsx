@@ -10,17 +10,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
-import { Pieces, TON_ETUDE as TON, type Etude, type Personne, type Piece } from "./etude-dalle";
+import { TON_ETUDE as TON, type Etude, type Personne } from "./etude-dalle";
 import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 
 type Liste = {
   items: Etude[]; total: number; page: number; pageSize: number;
-  compteurs: { etat: string; label: string; nb: number }[]; pieces: Piece[]; ingenieurs: Personne[]; peutAffecter: boolean;
+  compteurs: { etat: string; label: string; nb: number }[]; ingenieurs: Personne[]; peutAffecter: boolean;
 };
 
-/** Dossier d'étude du projet, ouvert sur la dalle choisie (décidé le 2026-12-14 : il remplace le panneau latéral). */
-const dossier = (e: Etude) => `/etudes/${e.projetId}#dalle-${e.dalleId}`;
+/** Fiche du projet ouverte sur sa section Devis, où se règlent les études de ses dalles (décidé le 2026-12-14). */
+const dossier = (e: Etude) => `/projets/${e.projetId}#devis`;
 
 /** Ingénieurs du projet dans ses deux rôles, sous le libellé du projet. */
 function RolesProjet({ e }: { e: Etude }) {
@@ -120,10 +120,7 @@ export default function EtudesPage() {
                 <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
                 <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
                 <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null, e.ville].filter(Boolean).join(" · ")}</span>
-                <span className="mt-1 flex items-center justify-between gap-2">
-                  <Pieces pieces={data.pieces} deposees={e.pieces} />
-                  <span className="truncate text-[12px] text-secondaire">{e.ingenieurs.length ? e.ingenieurs.map((i) => i.nom).join(", ") : "Aucun ingénieur"}</span>
-                </span>
+                <span className="mt-1 truncate text-[12px] text-secondaire">Étude : {e.ingenieurs.length ? e.ingenieurs.map((i) => i.nom).join(", ") : "aucun ingénieur"}</span>
                 <RolesProjet e={e} />
               </Carte>
             )} />
@@ -140,9 +137,8 @@ export default function EtudesPage() {
               <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th>
               <th className="px-4 py-3 font-semibold">Ingénieurs de l&apos;étude</th>
-              <th className="px-4 py-3 font-semibold">Pièces</th>
               <th className="px-4 py-3 font-semibold">État</th>
-              <th className="px-4 py-3"><span className="sr-only">Dossier d&apos;étude</span></th>
+              <th className="px-4 py-3"><span className="sr-only">Fiche du projet</span></th>
             </tr>
           </thead>
           <tbody>
@@ -161,12 +157,9 @@ export default function EtudesPage() {
                 <td className="px-4 py-3">
                   {e.ingenieurs.length === 0 ? <span className="text-secondaire">Aucun</span> : e.ingenieurs.map((i) => i.nom).join(", ")}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <Pieces pieces={data.pieces} deposees={e.pieces} />
-                </td>
                 <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <span className="text-[13px] font-semibold text-marine">Dossier d&apos;étude</span>
+                  <span className="text-[13px] font-semibold text-marine">Fiche du projet</span>
                 </td>
               </tr>
             ))}

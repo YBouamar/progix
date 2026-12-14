@@ -19,6 +19,7 @@ import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
 import { DevisProjet } from "./devis";
+import { EtudesProjet } from "./etudes";
 import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
@@ -293,7 +294,13 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
         </>
       )}
-      {onglet === "devis" && <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
+      {onglet === "devis" && (
+        <>
+          <DevisProjet key={`devis-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+          {/* Études des dalles (affectation, clôture), avec les droits de la page Études (décidé le 2026-12-14). */}
+          {peut(user, "etudes") && p.activite === POST_TENSION && <EtudesProjet key={`etudes-${version}`} projetId={p.id} />}
+        </>
+      )}
       {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime} onChange={chargerDevisSansPdf} />}
       {onglet === "execution" && p.activite !== POST_TENSION && <ZonesActivite key={`zones-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} />}
       {onglet === "execution" && p.activite === POST_TENSION && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}

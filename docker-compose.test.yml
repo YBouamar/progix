@@ -72,7 +72,10 @@ services:
       minio:
         condition: service_started
 
-  web:
+  # Service nommé web-test et non web : sur le réseau de la production, Docker donne au conteneur
+  # le nom du service comme alias. Un alias « web » ferait répartir le Caddy de la production
+  # entre son propre web et celui-ci (incident du 2026-12-16 : pages et fichiers JavaScript mélangés).
+  web-test:
     build:
       context: ./web
       args:

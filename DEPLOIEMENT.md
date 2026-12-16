@@ -133,7 +133,7 @@ rsync -az root@ADRESSE_IP:/root/sauvegardes-progix/ ~/sauvegardes-progix/
 ```
 cd /opt/progix
 C="docker compose -f docker-compose.prod.yml --env-file .env"
-$C stop api web
+$C stop api web-test
 $C exec -T postgres pg_restore -U progix -d progix --clean --if-exists < /root/sauvegardes-progix/progix-base-DATE.dump
 docker run --rm -v progix_miniodata:/data -v /root/sauvegardes-progix:/sauvegarde alpine \
   sh -c "rm -rf /data/* && tar xzf /sauvegarde/progix-fichiers-DATE.tar.gz -C /data"
@@ -153,7 +153,7 @@ Les évolutions de la base s'appliquent toutes seules au démarrage.
 Installé le 2026-12-12 sur le même VPS que la production : https://progixx.bacybrains.com. Il fait essayer la branche `refonte-interface` par le métier sans toucher à la production (toujours au commit `4a459d0`, branche `main`).
 
 - Pile Docker séparée, projet « progix-test », dans `/opt/apps/progix-test` : clone git de la branche `refonte-interface`, fichier `docker-compose.test.yml`, secrets dans `.env.test` (non suivi, généré sur le serveur).
-- Le web rejoint le réseau Docker de la production (`progix_default`, alias `progix-test-web`). Le Caddy de la production a un bloc `progixx.bacybrains.com` (Caddyfile du serveur modifié sur place ; copie de l'ancien sous `deploiement/Caddyfile.avant-progixx.*`).
+- Le web rejoint le réseau Docker de la production (`progix_default`, alias `progix-test-web`). Le service s'appelle `web-test` et ne doit jamais s'appeler `web` : Docker ajoute le nom du service comme alias sur chaque réseau, et un alias `web` sur `progix_default` fait répartir le Caddy de la production entre les deux sites (incident du 2026-12-16). Pour reconstruire le web de test : `up -d --build --no-deps web-test`. Le Caddy de la production a un bloc `progixx.bacybrains.com` (Caddyfile du serveur modifié sur place ; copie de l'ancien sous `deploiement/Caddyfile.avant-progixx.*`).
 - Une sauvegarde de la base de production a été faite avant l'installation, dans `/opt/apps/progix/backups/`.
 - Aucun SMTP n'est configuré (test comme production) : aucun courriel ne part.
 

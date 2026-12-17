@@ -12,6 +12,15 @@ public class AppUser : IdentityUser<Guid>
     /// <summary>Dates d'arrivée et de départ dans l'entreprise : elles donnent les mois travaillés de l'évaluation des dessinateurs.</summary>
     public DateOnly? DateArrivee { get; set; }
     public DateOnly? DateDepart { get; set; }
+
+    /// <summary>
+    /// Suppression logique (commercial supprimé depuis le Paramétrage) : date et auteur sont tracés, le compte est désactivé, rien n'est effacé.
+    /// Un compte supprimé ne se réactive pas par « Remettre » : il faut le restaurer explicitement.
+    /// </summary>
+    public DateTime? SupprimeLe { get; set; }
+    public Guid? SupprimePar { get; set; }
+
+    public bool EstSupprime => SupprimeLe is not null;
 }
 
 public class AppRole : IdentityRole<Guid>

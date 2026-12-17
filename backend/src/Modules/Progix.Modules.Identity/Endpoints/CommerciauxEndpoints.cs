@@ -17,8 +17,8 @@ public record CommercialMajInput(string? Nom, bool Actif);
 /// <summary>
 /// Commerciaux proposés sur la fiche d'un projet : les utilisateurs de fonction « agent commercial ».
 /// Écrire (créer, renommer, désactiver, supprimer) demande le niveau « écriture » du module Commerciaux (contrôlé pour toute la route par les habilitations),
-/// sans ouvrir la gestion complète des utilisateurs. Un commercial qui porte des projets ou des devis ne se supprime pas :
-/// il se désactive, et ces pièces gardent son nom.
+/// sans ouvrir la gestion complète des utilisateurs. La suppression est logique : le compte est marqué supprimé (date et auteur),
+/// désactivé et retiré des listes et des choix ; les projets et devis qui le portent gardent son nom et leur lien.
 /// </summary>
 public static class CommerciauxEndpoints
 {
@@ -53,7 +53,7 @@ public static class CommerciauxEndpoints
         g.MapPut("/{id:guid}", async (Guid id, CommercialMajInput input, UserManager<AppUser> users, IEnumerable<IUsagesCommercial> usages) =>
         {
             var u = await users.FindByIdAsync(id.ToString());
-            if (u is null || !await users.IsInRoleAsync(u, Roles.AgentCommercial)) return Results.NotFound();
+            if (u is null || u.EstSupprime || !await users.IsInRoleAsync(u, Roles.AgentCommercial)) return Results.NotFound();
             var nom = input.Nom?.Trim() ?? "";
             if (nom.Length < 2 || nom.Length > 100) return Conflit("Le nom compte entre 2 et 100 caractères.");
             u.FullName = nom;
@@ -62,23 +62,29 @@ public static class CommerciauxEndpoints
             return Results.Ok(await Liste(users, usages, true));
         });
 
-        // Suppression : refusée tant que le commercial porte des projets ou des devis (on le désactive alors).
+        // Suppression logique : le compte est marqué supprimé (date et auteur), désactivé et retiré des listes. Possible même s'il porte des projets
+        // ou des devis : ces pièces gardent son nom et leur lien.
         g.MapDelete("/{id:guid}", async (Guid id, UserManager<AppUser> users, IEnumerable<IUsagesCommercial> usages, ClaimsPrincipal user) =>
         {
             var u = await users.FindByIdAsync(id.ToString());
-            if (u is null || !await users.IsInRoleAsync(u, Roles.AgentCommercial)) return Results.NotFound();
+            if (u is null || u.EstSupprime || !await users.IsInRoleAsync(u, Roles.AgentCommercial)) return Results.NotFound();
             if (u.Id == user.UserId()) return Conflit("Vous ne pouvez pas supprimer votre propre compte.");
-            var utilises = await UsagesAsync(id, usages);
-            if (utilises.Count > 0) return Conflit(MessageRefus(u.FullName, utilises));
-            var supprime = await users.DeleteAsync(u);
-            if (!supprime.Succeeded) return Conflit("Suppression impossible : " + string.Join(" ", supprime.Errors.Select(x => x.Description)));
+            Supprimer(u, user.UserId());
+            var maj = await users.UpdateAsync(u);
+            if (!maj.Succeeded) return Conflit("Suppression impossible : " + string.Join(" ", maj.Errors.Select(x => x.Description)));
+            // Ses sessions en cours tombent aussitôt (le jeton est revérifié à chaque requête).
+            await users.UpdateSecurityStampAsync(u);
             return Results.Ok(await Liste(users, usages, true));
         });
     }
 
-    /// <summary>Message de refus : ce qui retient le commercial, et la solution (le désactiver).</summary>
-    internal static string MessageRefus(string nom, IReadOnlyList<UsageReferentiel> usages) =>
-        $"{nom} est utilisé par {string.Join(", ", usages.Select(u => $"{u.Nombre} {u.Libelle}"))} : il ne peut pas être supprimé. Désactivez-le (« Retirer ») : il ne sera plus proposé dans les listes et ces pièces gardent son nom.";
+    /// <summary>Marque le compte supprimé : date et auteur tracés, compte désactivé. Rien n'est effacé.</summary>
+    internal static void Supprimer(AppUser u, Guid auteur)
+    {
+        u.SupprimeLe = DateTime.UtcNow;
+        u.SupprimePar = auteur;
+        u.IsActive = false;
+    }
 
     internal static async Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid id, IEnumerable<IUsagesCommercial> usages)
     {
@@ -89,7 +95,7 @@ public static class CommerciauxEndpoints
 
     private static async Task<object> Liste(UserManager<AppUser> users, IEnumerable<IUsagesCommercial> usages, bool modifiable)
     {
-        var agents = (await users.GetUsersInRoleAsync(Roles.AgentCommercial)).OrderByDescending(u => u.IsActive).ThenBy(u => u.FullName).ToList();
+        var agents = (await users.GetUsersInRoleAsync(Roles.AgentCommercial)).Where(u => !u.EstSupprime).OrderByDescending(u => u.IsActive).ThenBy(u => u.FullName).ToList();
         var lignes = new List<object>();
         foreach (var u in agents)
         {

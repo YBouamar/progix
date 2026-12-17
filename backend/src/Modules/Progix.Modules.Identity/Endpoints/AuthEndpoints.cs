@@ -136,6 +136,8 @@ public static class AuthEndpoints
         {
             var user = await users.FindByIdAsync(id.ToString());
             if (user is null) return Results.NotFound();
+            // Un compte supprimé (suppression logique) reste désactivé : on ne le réactive qu'en le restaurant.
+            if (user.EstSupprime && request.IsActive) return Results.Problem("Ce compte a été supprimé : restaurez-le d'abord.", statusCode: StatusCodes.Status409Conflict, title: "compte_supprime");
             if (await ReferenceAsync(roles, request.Role) is null)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["role"] = ["Fonction inconnue."] });
             var self = users.GetUserId(principal) == user.Id.ToString();
@@ -165,6 +167,18 @@ public static class AuthEndpoints
             return Results.Ok(await ToDtoAsync(user, request.Role, roles));
         });
 
+        // Restauration d'un compte supprimé logiquement : la suppression est levée, le compte reste désactivé (« Remettre » le réactive ensuite).
+        admin.MapPost("/{id:guid}/restaurer", async (Guid id, UserManager<AppUser> users, RoleManager<AppRole> roles) =>
+        {
+            var user = await users.FindByIdAsync(id.ToString());
+            if (user is null) return Results.NotFound();
+            if (!user.EstSupprime) return Results.Problem("Ce compte n'est pas supprimé.", statusCode: StatusCodes.Status409Conflict, title: "action_interdite");
+            user.SupprimeLe = null; user.SupprimePar = null;
+            await users.UpdateAsync(user);
+            var roleCode = (await users.GetRolesAsync(user)).FirstOrDefault() ?? string.Empty;
+            return Results.Ok(await ToDtoAsync(user, roleCode, roles));
+        });
+
         // Le directeur redonne un mot de passe à un compte : l'ancien n'est pas demandé.
         admin.MapPost("/{id:guid}/reset-password", async (Guid id, ResetPasswordRequest request, UserManager<AppUser> users, ClaimsPrincipal principal) =>
         {
@@ -190,7 +204,7 @@ public static class AuthEndpoints
         var role = string.IsNullOrEmpty(roleCode) ? null : await roles.FindByNameAsync(roleCode);
         var droits = habilitations is not null && (await habilitations.FonctionsAsync()).TryGetValue(roleCode, out var f) ? f.Droits() : null;
         return new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, role?.Base ?? roleCode, role?.Label ?? roleCode, role?.VoitMontants ?? false, user.IsActive, user.PhoneNumber, user.LastLoginAt, user.UserName ?? "",
-            roleCode, droits, user.DateArrivee, user.DateDepart);
+            roleCode, droits, user.DateArrivee, user.DateDepart, user.SupprimeLe);
     }
 
     /// <summary>Fonction de référence d'un code de fonction : le directeur ne se crée et ne se modifie que par un directeur.</summary>

@@ -19,6 +19,7 @@ public sealed class Session(HttpClient client, string login)
 
     public Task<HttpResponseMessage> GetAsync(string chemin) => Client.GetAsync(chemin);
     public Task<HttpResponseMessage> PostAsync(string chemin, object? corps = null) => Client.PostAsJsonAsync(chemin, corps ?? new { });
+    public Task<HttpResponseMessage> DeleteAsync(string chemin) => Client.DeleteAsync(chemin);
     public Task<HttpResponseMessage> PutAsync(string chemin, object corps) => Client.PutAsJsonAsync(chemin, corps);
 
     /// <summary>Requête qui doit réussir (2xx) ; renvoie le corps JSON.</summary>

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 
-type Utilisateur = { id: string; fullName: string; email: string; login: string; role: string; roleLabel: string; fonction: string; isActive: boolean; lastLoginAt: string | null; dateArrivee?: string | null; dateDepart?: string | null };
+type Utilisateur = { id: string; fullName: string; email: string; login: string; role: string; roleLabel: string; fonction: string; isActive: boolean; lastLoginAt: string | null; dateArrivee?: string | null; dateDepart?: string | null; supprimeLe?: string | null };
 type Role = { code: string; label: string; voitMontants: boolean; origine: boolean };
 
 const message = (e: unknown, defaut: string) => {
@@ -38,7 +38,7 @@ export function UtilisateursParam() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-bold">Utilisateurs</h2>
-          <p className="mt-1 text-[13px] text-secondaire">{liste.filter((u) => u.isActive).length} compte(s) actif(s) sur {liste.length}. Un compte ne se supprime pas : il se désactive, et son historique reste.</p>
+          <p className="mt-1 text-[13px] text-secondaire">{liste.filter((u) => u.isActive).length} compte(s) actif(s) sur {liste.length}. Un compte ne se supprime pas : il se désactive, et son historique reste. Un commercial supprimé reste listé « Supprimé » parmi les comptes désactivés.</p>
         </div>
         <Button variant="outline" onClick={() => setFiche("nouveau")}><Plus size={15} />Nouvel utilisateur</Button>
       </div>
@@ -58,7 +58,7 @@ export function UtilisateursParam() {
                 <td className="py-2.5 pr-4">{u.email}</td>
                 <td className="py-2.5 pr-4">{u.roleLabel}</td>
                 <td className="whitespace-nowrap py-2.5 pr-4 font-display">{u.lastLoginAt ? formatDateHeure(u.lastLoginAt) : "Jamais"}</td>
-                <td className="py-2.5"><Badge ton={u.isActive ? "vert" : "neutre"}>{u.isActive ? "Actif" : "Désactivé"}</Badge></td>
+                <td className="py-2.5"><Badge ton={u.isActive ? "vert" : "neutre"}>{u.supprimeLe ? "Supprimé" : u.isActive ? "Actif" : "Désactivé"}</Badge></td>
               </tr>
             ))}
           </tbody>
@@ -93,6 +93,7 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
   const [info, setInfo] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const soi = u?.id === moi;
+  const supprime = !!u?.supprimeLe;
 
   const enregistrer = async () => {
     setEnvoi(true); setErreur(""); setInfo("");
@@ -101,6 +102,13 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
       else await api("/users", { method: "POST", body: JSON.stringify({ prenom, nom: famille, email, role, password: motDePasse }) });
       onFait();
     } catch (e) { setErreur(message(e, "Enregistrement impossible.")); setEnvoi(false); }
+  };
+  // Restaurer lève la suppression ; le compte reste désactivé, on le réactive ensuite par « Compte actif ».
+  const restaurer = async () => {
+    if (!window.confirm(`Restaurer le compte de ${u!.fullName} ? Il restera désactivé : cochez ensuite « Compte actif » pour qu'il puisse se connecter.`)) return;
+    setEnvoi(true); setErreur(""); setInfo("");
+    try { await api(`/users/${u!.id}/restaurer`, { method: "POST" }); onFait(); }
+    catch (e) { setErreur(message(e, "Restauration impossible.")); setEnvoi(false); }
   };
   const reinitialiser = async () => {
     setEnvoi(true); setErreur(""); setInfo("");
@@ -138,9 +146,15 @@ function Fiche({ u, roles, moi, onClose, onFait }: { u: Utilisateur | null; role
           </div>
         )}
         {!u && <Field label="Mot de passe initial : 8 caractères au moins, avec une minuscule et un chiffre" required><Input type="text" autoComplete="off" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} /></Field>}
+        {supprime && (
+          <div className="rounded-lg bg-fond px-4 py-3 text-[13px]">
+            <span className="font-semibold">Compte supprimé</span> le {formatDateHeure(u!.supprimeLe!)} : il est désactivé et n&apos;apparaît plus dans les listes de choix, son historique reste.
+            <div className="mt-2"><Button size="sm" variant="outline" disabled={envoi} onClick={restaurer}>Restaurer</Button></div>
+          </div>
+        )}
         {u && (
-          <label className={cn("flex items-start gap-3 rounded-lg border border-bordure p-3", soi ? "opacity-60" : "cursor-pointer")}>
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={soi} checked={actif} onChange={(e) => setActif(e.target.checked)} />
+          <label className={cn("flex items-start gap-3 rounded-lg border border-bordure p-3", soi || supprime ? "opacity-60" : "cursor-pointer")}>
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={soi || supprime} checked={actif} onChange={(e) => setActif(e.target.checked)} />
             <span><span className="block font-semibold">Compte actif</span><span className="block text-[13px] text-secondaire">Un compte désactivé ne peut plus se connecter et sa session en cours s&apos;arrête.</span></span>
           </label>
         )}

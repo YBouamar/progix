@@ -231,6 +231,12 @@ namespace Progix.Modules.Identity.Infrastructure.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("SupprimeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SupprimePar")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
 

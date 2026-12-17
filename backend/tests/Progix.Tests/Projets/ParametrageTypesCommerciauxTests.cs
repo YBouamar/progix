@@ -9,7 +9,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Tests.Projets;
 
-/// <summary>Retours de l'équipe (2026-12-17) : supprimer un type de construction ou un commercial, refusé s'il est utilisé, avec l'invitation à le désactiver.</summary>
+/// <summary>Retours de l'équipe (2026-12-17) : supprimer un type de construction (refusé s'il est utilisé) ; supprimer un commercial (suppression logique, jamais refusée).</summary>
 public class ParametrageTypesCommerciauxTests
 {
     [Fact]
@@ -22,12 +22,18 @@ public class ParametrageTypesCommerciauxTests
     }
 
     [Fact]
-    public void Refus_commercial_detaille_chaque_usage_et_propose_de_le_retirer()
+    public void Suppression_logique_commercial_trace_date_et_auteur_et_desactive_le_compte()
     {
-        var m = CommerciauxEndpoints.MessageRefus("Amine Alaoui", [new UsageReferentiel("projet(s)", 2), new UsageReferentiel("devis", 5)]);
-        Assert.Contains("Amine Alaoui", m);
-        Assert.Contains("2 projet(s), 5 devis", m);
-        Assert.Contains("« Retirer »", m);
+        var auteur = Guid.NewGuid();
+        var u = new Progix.Modules.Identity.Domain.AppUser { FullName = "Amine Alaoui" };
+        Assert.True(u.IsActive);
+        Assert.False(u.EstSupprime);
+        CommerciauxEndpoints.Supprimer(u, auteur);
+        Assert.True(u.EstSupprime);
+        Assert.False(u.IsActive);
+        Assert.Equal(auteur, u.SupprimePar);
+        Assert.InRange(u.SupprimeLe!.Value, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal("Amine Alaoui", u.FullName);
     }
 
     [Fact]

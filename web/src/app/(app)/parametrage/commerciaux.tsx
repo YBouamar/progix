@@ -12,7 +12,7 @@ type Vue = { modifiable: boolean; commerciaux: Commercial[] };
 
 /**
  * Commerciaux proposés sur la fiche du projet : les utilisateurs de fonction « agent commercial ».
- * Créer, renommer, retirer (désactiver) ou supprimer. Un commercial qui porte des projets ou des devis ne se supprime pas : on le retire de la liste, ces pièces gardent son nom.
+ * Créer, renommer, retirer (désactiver) ou supprimer. La suppression est logique : le compte est désactivé et sort des listes, les projets et devis gardent son nom.
  */
 export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onChange?: () => void } = {}) {
   const [vue, setVue] = useState<Vue | null>(null);
@@ -37,9 +37,9 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
   const maj = (c: Commercial, corps: { nom: string; actif: boolean }, texte: string) =>
     agir(() => api<Vue>(`/commerciaux/${c.id}`, { method: "PUT", body: JSON.stringify(corps) }), texte);
   const supprimer = (c: Commercial) => {
-    if (c.usages > 0) { setMessage({ ok: false, texte: `${c.nom} est utilisé par ${c.detail} : il ne peut pas être supprimé. Désactivez-le (« Retirer ») : il ne sera plus proposé dans les listes et ces pièces gardent son nom.` }); return; }
-    if (!window.confirm(`Supprimer définitivement ${c.nom} ?`)) return;
-    agir(() => api<Vue>(`/commerciaux/${c.id}`, { method: "DELETE" }), "Commercial supprimé.");
+    const pieces = c.usages > 0 ? ` Les pièces qui le portent (${c.detail}) gardent son nom et leur lien.` : "";
+    if (!window.confirm(`Supprimer ${c.nom} ?\n\nSon compte sera désactivé : il ne pourra plus se connecter et ne sera plus proposé dans les listes.${pieces} L'historique est conservé.`)) return;
+    agir(() => api<Vue>(`/commerciaux/${c.id}`, { method: "DELETE" }), "Commercial supprimé : compte désactivé, historique conservé.");
   };
 
   return (
@@ -47,7 +47,7 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
       {!integre && <h2 className="text-[15px] font-bold">Projets : équipe commerciale</h2>}
       {!integre && (
         <p className="mt-1 text-[13px] text-secondaire">
-          Les agents commerciaux proposés sur la fiche du projet. Un commercial qui porte des projets ou des devis ne se supprime pas : retirez-le de la liste, ces pièces gardent son nom.
+          Les agents commerciaux proposés sur la fiche du projet. « Retirer » le masque des listes en gardant le compte actif ; « Supprimer » désactive son compte et garde l&apos;historique : les projets et devis gardent son nom.
         </p>
       )}
       <ul className={cn("divide-y divide-bordure rounded-lg border border-bordure", !integre && "mt-4")}>
@@ -58,7 +58,7 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
             <span className={cn("text-[12px] font-semibold", c.actif ? "text-vert-texte" : "text-attenue")}>{c.actif ? "Proposé" : "Retiré"}</span>
             <Button size="sm" variant="outline" disabled={envoi || (noms[c.id] ?? "").trim() === c.nom} onClick={() => maj(c, { nom: noms[c.id], actif: c.actif }, "Nom enregistré.")}>Renommer</Button>
             <Button size="sm" variant="outline" disabled={envoi} onClick={() => maj(c, { nom: c.nom, actif: !c.actif }, c.actif ? "Commercial retiré de la liste." : "Commercial de nouveau proposé.")}>{c.actif ? "Retirer" : "Remettre"}</Button>
-            <Button size="icon" variant="ghost" disabled={envoi} aria-label={`Supprimer ${c.nom}`} title={c.usages > 0 ? "Utilisé : retirez-le de la liste au lieu de le supprimer" : undefined} onClick={() => supprimer(c)}><Trash2 size={15} /></Button>
+            <Button size="icon" variant="ghost" disabled={envoi} aria-label={`Supprimer ${c.nom}`} title="Supprimer : compte désactivé, historique conservé" onClick={() => supprimer(c)}><Trash2 size={15} /></Button>
           </li>
         ))}
         {vue.commerciaux.length === 0 && <li className="px-3 py-4 text-center text-[13px] text-attenue">Aucun commercial pour l&apos;instant.</li>}

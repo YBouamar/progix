@@ -26,6 +26,13 @@ public class ParametresEntite : Entity
     public byte[]? Logo { get; set; }
     public string? LogoType { get; set; }
 
+    /// <summary>
+    /// « Factures émises sans numéro, numéro saisi ensuite » (2026-12-17, cochée pour BECOMAR) : factures et avoirs sortent sans numéro, avec une
+    /// référence interne, et s'impriment sans information juridique ; leur numéro définitif est ensuite SAISI à la main (« Saisir le numéro »).
+    /// PROGIX ne tire pas ces numéros de son compteur : la société tient aussi une activité hors PROGIX dont il ne voit pas la suite des numéros.
+    /// </summary>
+    public bool FacturesSansNumero { get; set; }
+
     public string? ModifiePar { get; set; }
 
     /// <summary>Valeurs de test, à remplacer dans le paramétrage.</summary>
@@ -42,6 +49,7 @@ public class ParametresEntite : Entity
             Code = Entites.Bbr, RaisonSociale = "BECOMAR", FormeJuridique = "SARL", Capital = 500_000m, Siege = "45, zone industrielle de test", Ville = "Casablanca",
             Telephone = "05 22 00 00 02", Email = "contact@becomar.test", Ice = "000000000000002", IdentifiantFiscal = "10000002", Rc = "100002", TribunalRc = "Casablanca",
             Patente = "30000002", Cnss = "1000002", Banque = "Banque de test", Rib = "000000000000000000000002",
+            FacturesSansNumero = true,
         },
     ];
 }

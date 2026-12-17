@@ -18,15 +18,15 @@ public class VerificationFacturation(FacturationDbContext db) : IVerificationDoc
         async Task<string> Entite(string code) => (await db.Entites.AsNoTracking().FirstOrDefaultAsync(e => e.Code == code, ct))?.RaisonSociale ?? code;
 
         if (await db.Factures.AsNoTracking().Include(f => f.Avoirs).FirstOrDefaultAsync(f => f.Jeton == jeton, ct) is { } f)
-            return new DocumentVerifie(f.Type == TypesFacture.Acompte ? "Facture d'acompte" : "Facture", f.Numero, await Entite(f.Entite),
+            return new DocumentVerifie(f.Type == TypesFacture.Acompte ? "Facture d'acompte" : "Facture", f.SansNumero ? $"Sans numéro · {f.Numero}" : f.Numero, await Entite(f.Entite),
                 [L("Client", f.ClientNom), L("Date d'émission", Date(f.DateFacture)), L("Projet", f.ProjetCode), L("Total hors taxes", DH(f.NetHT)), L("Total TTC", DH(f.TotalTTC))],
                 f.SignePar ?? "", f.SigneLe, f.Annulee ? "Cette facture a été annulée par un avoir total : elle n'a plus de valeur." : null);
 
         if (await db.Avoirs.AsNoTracking().FirstOrDefaultAsync(a => a.Jeton == jeton, ct) is { } a)
         {
             var fa = await db.Factures.AsNoTracking().FirstAsync(x => x.Id == a.FactureId, ct);
-            return new DocumentVerifie("Avoir", a.Numero, await Entite(a.Entite),
-                [L("Client", fa.ClientNom), L("Sur la facture", fa.Numero), L("Date d'émission", Date(a.DateAvoir)), L("Total TTC de l'avoir", DH(a.TotalTTC))],
+            return new DocumentVerifie("Avoir", a.SansNumero ? $"Sans numéro · {a.Numero}" : a.Numero, await Entite(a.Entite),
+                [L("Client", fa.ClientNom), L("Sur la facture", fa.SansNumero ? $"Sans numéro · {fa.Numero}" : fa.Numero), L("Date d'émission", Date(a.DateAvoir)), L("Total TTC de l'avoir", DH(a.TotalTTC))],
                 a.SignePar ?? "", a.SigneLe, a.Annule ? "Cet avoir a été annulé après son émission : il n'a plus de valeur." : null);
         }
 

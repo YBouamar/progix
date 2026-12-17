@@ -24,11 +24,20 @@ public partial class NumerotationLivraisons(FacturationDbContext db) : IReaffect
         }
         // Les factures du projet passent elles aussi dans la numérotation de la nouvelle entité.
         var factures = await db.Factures.Where(f => f.ProjetId == projet.Id).OrderBy(f => f.DateFacture).ThenBy(f => f.Numero).ToListAsync(ct);
+        // Société d'arrivée à numérotation manuelle (BECOMAR, 2026-12-17) : PROGIX ne tire pas ses numéros, les pièces y arrivent sans numéro.
+        var manuelle = Domain.NumerotationManuelle.Applicable(await db.Entites.AsNoTracking().FirstOrDefaultAsync(e => e.Code == projet.Entite, ct));
         foreach (var f in factures)
         {
             var annee = f.DateFacture.Year;
             f.AncienNumero = $"{f.Numero} ({ancienneEntite})";
-            f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{projet.Entite}:{annee}", ct):00000}-{annee}";
+            // Facture encore sans numéro, ou arrivée dans une société à numérotation manuelle : sans numéro, avec une référence interne de la société d'arrivée.
+            if (f.SansNumero || manuelle)
+            {
+                f.SansNumero = true; f.NumeroteLe = null; f.NumerotePar = null;
+                f.ReferenceInterne = f.Numero = Domain.NumerotationManuelle.ReferenceFacture(annee,
+                    await db.NumeroSuivantAsync(Domain.NumerotationManuelle.CleFacture(projet.Entite, annee), ct));
+            }
+            else f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{projet.Entite}:{annee}", ct):00000}-{annee}";
             f.Entite = projet.Entite;
             f.ProjetCode = projet.Code;
         }
@@ -79,7 +88,14 @@ public partial class NumerotationLivraisons(FacturationDbContext db) : IReaffect
         {
             var annee = a.DateAvoir.Year;
             a.AncienNumero = $"{a.Numero} ({ancienneEntite})";
-            a.Numero = $"AV-{await db.NumeroSuivantAsync($"avoir:{projet.Entite}:{annee}", ct):00000}-{annee}";
+            // Même règle que les factures : un avoir sans numéro, ou arrivé dans une société à numérotation manuelle, reçoit une référence interne.
+            if (a.SansNumero || manuelle)
+            {
+                a.SansNumero = true; a.NumeroteLe = null; a.NumerotePar = null;
+                a.ReferenceInterne = a.Numero = Domain.NumerotationManuelle.ReferenceAvoir(annee,
+                    await db.NumeroSuivantAsync(Domain.NumerotationManuelle.CleAvoir(projet.Entite, annee), ct));
+            }
+            else a.Numero = $"AV-{await db.NumeroSuivantAsync($"avoir:{projet.Entite}:{annee}", ct):00000}-{annee}";
             a.Entite = projet.Entite;
         }
         await db.SaveChangesAsync(ct);

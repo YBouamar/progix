@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/input";
 type Entite = {
   code: string; raisonSociale: string; formeJuridique: string | null; capital: number | null; siege: string | null; ville: string | null; telephone: string | null; email: string | null;
   ice: string | null; identifiantFiscal: string | null; rc: string | null; tribunalRc: string | null; patente: string | null; cnss: string | null; banque: string | null; rib: string | null;
-  logo: boolean; modifiePar: string | null; modifieLe: string | null;
+  logo: boolean; facturesSansNumero: boolean; modifiePar: string | null; modifieLe: string | null;
 };
 type Vue = { modifiable: boolean; entites: Entite[] };
 
@@ -42,6 +42,8 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
     telephone: e.telephone ?? "", email: e.email ?? "", ice: e.ice ?? "", identifiantFiscal: e.identifiantFiscal ?? "", rc: e.rc ?? "", tribunalRc: e.tribunalRc ?? "",
     patente: e.patente ?? "", cnss: e.cnss ?? "", banque: e.banque ?? "", rib: e.rib ?? "",
   });
+  // « Factures émises sans numéro, numéro saisi ensuite » (2026-12-17) : réglage de la société, cochée pour BECOMAR.
+  const [sansNumero, setSansNumero] = useState(e.facturesSansNumero);
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [version, setVersion] = useState(0);
   const fichier = useRef<HTMLInputElement>(null);
@@ -49,7 +51,7 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
 
   const enregistrer = async () => {
     try {
-      onChange(await api<Entite>(`/parametres/entites/${e.code}`, { method: "PUT", body: JSON.stringify({ ...f, capital: f.capital.trim() ? lireNombre(f.capital) : null }) }));
+      onChange(await api<Entite>(`/parametres/entites/${e.code}`, { method: "PUT", body: JSON.stringify({ ...f, capital: f.capital.trim() ? lireNombre(f.capital) : null, facturesSansNumero: sansNumero }) }));
       setMessage({ ok: true, texte: "Entité enregistrée." });
     } catch (x) { echec(x, "Enregistrement impossible."); }
   };
@@ -107,6 +109,16 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
         {champ("banque", "Banque")}
         {champ("rib", "RIB, 24 chiffres")}
       </div>
+      <label className={cn("mt-4 flex items-start gap-3 rounded-lg border border-bordure p-4", modifiable && "cursor-pointer")}>
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marine" disabled={!modifiable} checked={sansNumero} onChange={(ev) => { setSansNumero(ev.target.checked); setMessage(null); }} />
+        <span className="text-[13px]">
+          <span className="font-semibold">Factures émises sans numéro, numéro saisi ensuite</span>
+          <span className="block text-secondaire">
+            Les factures et avoirs de cette société sortent sans numéro, avec une référence interne (SN-…), et s&apos;impriment sans information juridique (nom de la société seulement).
+            Leur numéro définitif se saisit ensuite à la main (« Saisir le numéro ») : PROGIX ne le tire pas de son compteur. Les pièces déjà émises ne changent pas.
+          </span>
+        </span>
+      </label>
       {e.modifiePar && <p className="mt-3 text-[12px] text-attenue">Modifié par {e.modifiePar} le {formatDateHeure(e.modifieLe)}.</p>}
       {modifiable ? (
         <div className="mt-4 flex items-center gap-3">

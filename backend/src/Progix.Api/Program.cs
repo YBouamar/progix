@@ -85,3 +85,6 @@ if (app.Environment.IsDevelopment())
     app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] });
 
 app.Run();
+
+// Point d'entrée exposé aux tests d'intégration (WebApplicationFactory).
+public partial class Program;

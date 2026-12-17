@@ -15,7 +15,8 @@ type Bon = {
   id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
   surface: number; emisPar: string; emisLe: string; signePar: string | null; signeLe: string | null; facture: string | null; dalles: { reference: string; emplacement: string; surface: number }[];
 };
-type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; livrable: boolean; etat: string };
+/** « surfaceExecution » : surface des commandes usine non annulées (celle de la dalle à défaut), portée par le bon (2026-12-17). */
+type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; surfaceExecution: number; livrable: boolean; etat: string };
 type Preparation = { projetId: string; code: string; libelle: string; entite: string; client: string; refus: string | null; dalles: DalleLivrable[] };
 type ProjetOption = { id: string; code: string; libelle: string; client: string };
 
@@ -185,7 +186,8 @@ function Creation({ onClose, onEmis }: { onClose: () => void; onEmis: (b: Bon) =
     }
   }
 
-  const selection = prep?.dalles.filter((d) => choix.includes(d.id)) ?? [];
+  // Le bon porte la surface d'exécution de chaque dalle.
+  const selection = prep?.dalles.filter((d) => choix.includes(d.id)).map((d) => ({ ...d, surface: d.surfaceExecution })) ?? [];
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} title="Nouveau bon de livraison" description="1. Projet · 2. Dalles · 3. Aperçu avant émission"
@@ -231,7 +233,10 @@ function Creation({ onClose, onEmis }: { onClose: () => void; onEmis: (b: Bon) =
                         onChange={(e) => setChoix(e.target.checked ? [...choix, d.id] : choix.filter((x) => x !== d.id))} />
                       <span className="font-display font-bold">{d.reference}</span>
                       <span className="flex-1 truncate text-[13px]">{d.emplacement}</span>
-                      <span className="font-display text-[13px]">{formatSurface(d.surface)}</span>
+                      <span className="text-right font-display text-[13px]">
+                        {formatSurface(d.surfaceExecution)}
+                        {d.surfaceExecution !== d.surface && <span className="block text-[11px] font-normal text-orange-texte">dalle {formatSurface(d.surface)}</span>}
+                      </span>
                       <span className={cn("w-44 text-right text-[12px]", d.livrable ? "font-semibold text-vert-texte" : "text-secondaire")}>{d.etat}</span>
                     </label>
                   </li>
@@ -241,6 +246,7 @@ function Creation({ onClose, onEmis }: { onClose: () => void; onEmis: (b: Bon) =
             </ul>
             <p className="mt-1.5 text-[12px] text-attenue">
               Une dalle devient livrable dès que sa commande usine est préparée (étape 4). Une dalle déjà livrée ne peut pas figurer sur un second bon de livraison.
+              Le bon porte la surface d&apos;exécution (commandes usine non annulées, celle de la dalle à défaut) ; elle est facturée par défaut.
             </p>
           </div>
           <div>

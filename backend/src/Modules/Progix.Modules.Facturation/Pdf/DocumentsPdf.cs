@@ -29,13 +29,15 @@ public static class DocumentsPdf
     public static byte[] Facture(Facture f, ParametresEntite e, IReadOnlyList<DateOnly> livraisons, string lienVerification)
     {
         var acompte = f.Type == TypesFacture.Acompte;
-        var (doc, s) = Cadre(e, f.Numero);
+        // Facture sans numéro (société réglée ainsi, BECOMAR, 2026-12-17) : ni numéro ni information juridique, seulement le nom de la société.
+        var sobre = f.SansNumero;
+        var (doc, s) = Cadre(e, sobre ? "Facture sans numéro" : f.Numero, sobre);
 
-        var refs = new List<(string, string)> { ("Numéro", f.Numero), ("Date d'émission", Date(f.DateFacture)) };
+        var refs = new List<(string, string)> { ("Numéro", sobre ? "Sans numéro" : f.Numero), ("Date d'émission", Date(f.DateFacture)) };
         if (livraisons.Count > 0 && livraisons.Any(d => d != f.DateFacture)) refs.Add(("Date de livraison", string.Join(", ", livraisons.Distinct().OrderBy(d => d).Select(Date))));
         refs.Add(("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}"));
         if (!acompte) refs.Add(("Bon(s) de livraison", f.Origine));
-        if (f.AncienNumero is not null) refs.Add(("Ancien numéro", f.AncienNumero));
+        if (f.AncienNumero is not null && !sobre) refs.Add(("Ancien numéro", f.AncienNumero));
         Entete(s, f.ClientNom, f.ClientAdresse, f.ClientIdentifiants, acompte ? "FACTURE D'ACOMPTE" : "FACTURE", refs);
 
         var t = Tableau(s, [(3.6, "Réf.", false), (6.0, "Désignation", false), (1.9, "Qté (m²)", true), (1.9, "P.U. HT", true), (2.6, "Total HT", true), (1.4, "TVA", true)]);
@@ -48,6 +50,14 @@ public static class DocumentsPdf
                 i > 0 ? l.Libelle[..i] : (++n).ToString("000"),
                 i > 0 ? $"Dalle en béton précontraint par post-tension, {l.Libelle[(i + 3)..]}" : l.Libelle,
                 l.Surface is null ? "1" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
+        }
+        // Réajustements de surface (2026-12-17) : rappelés sous le tableau, surface du bon, surface facturée et type ; le motif n'est pas imprimé.
+        if (f.Reajustements.Count > 0)
+        {
+            var p = s.AddParagraph(); p.Format.Font.Size = 7.5; p.Format.Font.Color = Gris; p.Format.SpaceBefore = "0.15cm"; p.Format.SpaceAfter = "0.2cm";
+            p.AddFormattedText("Surface réajustée : ", TextFormat.Bold);
+            p.AddText(string.Join(" ; ", f.Reajustements.OrderBy(r => r.Reference).Select(r =>
+                $"{r.Reference}, {Nb(r.SurfaceOrigine)} m² au bon, {Nb(r.SurfaceReajustee)} m² facturés ({TypesReajustement.Libelles.GetValueOrDefault(r.Type, r.Type).ToLowerInvariant()})")) + ".");
         }
 
         var totaux = new List<(string, string)>();
@@ -62,28 +72,36 @@ public static class DocumentsPdf
             ("Date limite de paiement", Date(f.Echeance)),
             ("Mode de règlement", f.ModeReglement switch { ModesPaiement.Cheque => "Chèque", ModesPaiement.Effet => "Effet", ModesPaiement.Especes => "Espèces", _ => "Virement bancaire" }),
         };
-        if (e.Rib is not null) conditions.Add(("Coordonnées bancaires (RIB)", $"{Rib(e.Rib)}{(e.Banque is null ? "" : $" · {e.Banque}")}"));
+        if (e.Rib is not null && !sobre) conditions.Add(("Coordonnées bancaires (RIB)", $"{Rib(e.Rib)}{(e.Banque is null ? "" : $" · {e.Banque}")}"));
         var bloc = Bloc(s.AddTable(), Largeur, "CONDITIONS ET MODALITÉS DE PAIEMENT");
         foreach (var (label, valeur) in conditions) Mention(bloc.AddParagraph(), label, valeur);
 
-        var m = s.AddParagraph(f.TauxTva == 0 ? $"{MentionExoneration} {MentionRetard}" : MentionRetard);
-        m.Format.SpaceBefore = "0.4cm"; m.Format.Font.Size = 7.5; m.Format.Font.Italic = true; m.Format.Font.Color = Gris;
+        if (!sobre)
+        {
+            var m = s.AddParagraph(f.TauxTva == 0 ? $"{MentionExoneration} {MentionRetard}" : MentionRetard);
+            m.Format.SpaceBefore = "0.4cm"; m.Format.Font.Size = 7.5; m.Format.Font.Italic = true; m.Format.Font.Color = Gris;
+        }
         Signature(s, f.SignePar ?? "", f.SigneLe ?? f.CreatedAt, lienVerification, "cette facture");
         return Rendu(doc);
     }
 
     public static byte[] Avoir(Avoir a, Facture f, ParametresEntite e, string lienVerification)
     {
-        var (doc, s) = Cadre(e, a.Numero);
+        // Avoir sans numéro (société à numérotation manuelle, 2026-12-17), ou avoir d'une facture encore sans numéro : imprimé sans information
+        // juridique, comme la facture sans numéro. Une fois l'avoir et sa facture numérotés, l'impression est complète.
+        var sobre = a.SansNumero || f.SansNumero;
+        var facture = f.SansNumero ? "sans numéro" : f.Numero;
+        var (doc, s) = Cadre(e, a.SansNumero ? "Avoir sans numéro" : a.Numero, sobre);
         var refs = new List<(string, string)>
         {
-            ("Numéro", a.Numero), ("Date d'émission", Date(a.DateAvoir)), ("Sur la facture", $"{f.Numero} du {Date(f.DateFacture)}"), ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}"),
+            ("Numéro", a.SansNumero ? "Sans numéro" : a.Numero), ("Date d'émission", Date(a.DateAvoir)), ("Sur la facture", $"{(f.SansNumero ? "Sans numéro" : f.Numero)} du {Date(f.DateFacture)}"),
+            ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}"),
         };
-        if (a.AncienNumero is not null) refs.Add(("Ancien numéro", a.AncienNumero));
+        if (a.AncienNumero is not null && !a.SansNumero) refs.Add(("Ancien numéro", a.AncienNumero));
         Entete(s, f.ClientNom, f.ClientAdresse, f.ClientIdentifiants, a.Annule ? "AVOIR (ANNULÉ)" : "AVOIR", refs);
 
         var t = Tableau(s, [(13.4, "Désignation", false), (2.6, "Total HT", true), (1.4, "TVA", true)]);
-        LigneTableau(t, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {f.Numero}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");
+        LigneTableau(t, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {facture}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");
         Totaux(s, [("Total hors taxes (HT)", DH(a.MontantHT)), ($"Montant de la TVA ({a.TauxTva:0.##} %)", DH(a.Tva))], "Total de l'avoir (TTC)", DH(a.TotalTTC));
         EnToutesLettres(s, "Arrêté le présent avoir à la somme de : ", a.TotalTTC);
         if (a.Annule)
@@ -210,8 +228,9 @@ public static class DocumentsPdf
 
         var t = Tableau(s, [(4.2, "Réf.", false), (10.4, "Dalle livrée", false), (2.8, "Surface (m²)", true)]);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
-            LigneTableau(t, l.Reference, $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
-        Totaux(s, [("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.Surface) + " m²");
+            LigneTableau(t, l.Reference, $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.SurfaceAffichee));
+        // Surface d'exécution (commandes usine) depuis le 2026-12-17 ; un bon plus ancien garde la surface imprimée à son émission.
+        Totaux(s, [("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.SurfaceAffichee) + " m²");
 
         Signature(s, b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, "ce bon de livraison", "Reçu par le client : nom, date, cachet et signature");
         return Rendu(doc);
@@ -290,7 +309,11 @@ public static class DocumentsPdf
     private static DateTime Maroc(DateTime utc) => utc.AddHours(1);
 
     /// <summary>Page A4, en-tête (identité de l'entité, logo s'il est paramétré) et pied de page (identifiants légaux).</summary>
-    internal static (Document, Section) Cadre(ParametresEntite e, string titre)
+    /// <param name="sobre">
+    /// Facture ou avoir émis sans numéro (2026-12-17) : aucune information juridique, ni logo, ni coordonnées, ni identifiants en en-tête,
+    /// ni mentions en pied de page ; seul le nom de la société reste. La pagination demeure.
+    /// </param>
+    internal static (Document, Section) Cadre(ParametresEntite e, string titre, bool sobre = false)
     {
         Polices.Installer();
         var doc = new Document { Info = { Title = titre, Author = e.RaisonSociale } };
@@ -306,29 +329,31 @@ public static class DocumentsPdf
 
         var h = s.Headers.Primary.AddTable();
         h.Borders.Visible = false;
-        h.AddColumn("3.8cm"); h.AddColumn($"{Largeur - 3.8}cm");
+        // Document sobre : pas de place pour le logo, le nom de la société occupe toute la largeur.
+        if (!sobre) h.AddColumn("3.8cm");
+        h.AddColumn($"{(sobre ? Largeur : Largeur - 3.8).ToString(CultureInfo.InvariantCulture)}cm");
         var r = h.AddRow(); r.Height = "2.1cm"; r.VerticalAlignment = VerticalAlignment.Center;
         // La place du logo reste réservée ; il ne s'affiche qu'une fois déposé dans le paramétrage.
-        if (e.Logo is not null)
+        if (e.Logo is not null && !sobre)
         {
             var img = r.Cells[0].AddImage("base64:" + Convert.ToBase64String(e.Logo));
             img.LockAspectRatio = true; img.Height = "1.9cm";
         }
-        var c = r.Cells[1];
+        var c = r.Cells[sobre ? 0 : 1];
         var nom = c.AddParagraph(e.RaisonSociale); nom.Format.Font.Size = 16; nom.Format.Font.Bold = true; nom.Format.Font.Color = Marine;
         foreach (var ligne in new[]
         {
             string.Join(" · ", new[] { e.FormeJuridique, e.Capital is null ? null : $"Capital social : {DH(e.Capital.Value)}" }.Where(x => x is not null)),
             string.Join(", ", new[] { e.Siege, e.Ville }.Where(x => x is not null)) is { Length: > 0 } siege ? $"Siège social : {siege}" : "",
             string.Join(" · ", new[] { e.Telephone is null ? null : $"Tél. {e.Telephone}", e.Email }.Where(x => x is not null)),
-        }.Where(x => x.Length > 0))
+        }.Where(x => x.Length > 0 && !sobre))
         {
             var p = c.AddParagraph(ligne); p.Format.Font.Color = Gris;
         }
         var ids = s.Headers.Primary.AddParagraph();
         ids.Format.SpaceBefore = "0.25cm"; ids.Format.Borders.Top.Width = 1.2; ids.Format.Borders.Top.Color = Marine; ids.Format.Borders.DistanceFromTop = "0.15cm"; ids.Format.Font.Size = 7.5;
         var premier = true;
-        foreach (var (label, valeur) in new[] { ("ICE", e.Ice), ("I.F.", e.IdentifiantFiscal), ("R.C.", e.Rc is null ? null : $"{e.Rc}{(e.TribunalRc is null ? "" : $" - Tribunal de {e.TribunalRc}")}"), ("T.P.", e.Patente), ("C.N.S.S.", e.Cnss) })
+        foreach (var (label, valeur) in sobre ? [] : new[] { ("ICE", e.Ice), ("I.F.", e.IdentifiantFiscal), ("R.C.", e.Rc is null ? null : $"{e.Rc}{(e.TribunalRc is null ? "" : $" - Tribunal de {e.TribunalRc}")}"), ("T.P.", e.Patente), ("C.N.S.S.", e.Cnss) })
         {
             if (valeur is null) continue;
             if (!premier) ids.AddText("    ·    ");
@@ -339,7 +364,7 @@ public static class DocumentsPdf
         var pied = s.Footers.Primary.AddParagraph();
         pied.Format.Font.Size = 7; pied.Format.Font.Color = Gris; pied.Format.Borders.Top.Width = 0.5; pied.Format.Borders.Top.Color = Trait; pied.Format.Borders.DistanceFromTop = "0.15cm";
         pied.Format.TabStops.AddTabStop($"{Largeur}cm", TabAlignment.Right);
-        pied.AddText($"{e.RaisonSociale}{(e.FormeJuridique is null ? "" : $" {e.FormeJuridique}")}{(e.Ice is null ? "" : $" · ICE {e.Ice}")}{(e.Rc is null ? "" : $" · RC {e.Rc}")}{(e.IdentifiantFiscal is null ? "" : $" · IF {e.IdentifiantFiscal}")}");
+        if (!sobre) pied.AddText($"{e.RaisonSociale}{(e.FormeJuridique is null ? "" : $" {e.FormeJuridique}")}{(e.Ice is null ? "" : $" · ICE {e.Ice}")}{(e.Rc is null ? "" : $" · RC {e.Rc}")}{(e.IdentifiantFiscal is null ? "" : $" · IF {e.IdentifiantFiscal}")}");
         pied.AddTab(); pied.AddText("Page "); pied.AddPageField(); pied.AddText(" sur "); pied.AddNumPagesField();
         return (doc, s);
     }

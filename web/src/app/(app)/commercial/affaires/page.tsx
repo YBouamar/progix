@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
@@ -16,10 +17,15 @@ import { SOCIETES, STATUTS_AFFAIRE } from "../commun/libelles";
 import { texteErreur } from "../parametres/utilitaires";
 import { ColonnesAffaires, suivi } from "./colonnes";
 import { EditionAffaire } from "./edition";
-import { libelleListe, type ListeAffaires, type OptionsAffaires, type ReferentielsAffaires } from "./types";
+import { libelleListe, type LigneAffaire, type ListeAffaires, type OptionsAffaires, type ReferentielsAffaires } from "./types";
 
 /** Affaires : pipeline en colonnes ou en liste, filtres (recherche, commercial, source, statut, société), création. */
+
 export default function AffairesPage() {
+  return <Suspense fallback={null}><Affaires /></Suspense>;
+}
+
+function Affaires() {
   const router = useRouter();
   const { user } = useAuth();
   const [vue, setVue] = useVue("commercial-affaires");
@@ -34,6 +40,21 @@ export default function AffairesPage() {
   const [referentiels, setReferentiels] = useState<ReferentielsAffaires | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée (1000 affaires au plus), en plus des filtres envoyés à l'API.
+  const colonnes = useMemo<ColonneFiltre<LigneAffaire>[]>(() => [
+    { cle: "numero", libelle: "Numéro", type: "texte", valeur: (a) => a.code },
+    { cle: "client", libelle: "Client", type: "texte", valeur: (a) => a.client },
+    { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (a) => a.projet },
+    { cle: "ville", libelle: "Ville", type: "texte", valeur: (a) => a.ville },
+    { cle: "technicien", libelle: "Technicien", type: "choix", options: optionsDepuis(donnees?.items, (a) => a.technicienId, (a) => a.technicienNom), valeur: (a) => a.technicienId },
+    { cle: "caEstime", libelle: "CA estimé HT", type: "nombre", valeur: (a) => a.caEstime },
+    { cle: "dateOffre", libelle: "Date de l'offre", type: "date", valeur: (a) => a.dateOffre },
+    { cle: "prochaineAction", libelle: "Prochaine action le", type: "date", valeur: (a) => a.prochaineActionDate },
+    { cle: "retard", libelle: "Action en retard", type: "booleen", valeur: (a) => a.actionEnRetard },
+    { cle: "modifieLe", libelle: "Modifiée le", type: "date", valeur: (a) => a.modifieLe },
+  ], [donnees]);
+  const barre = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(donnees?.items, barre), [donnees, barre]);
 
   useEffect(() => { const t = setTimeout(() => setQ(recherche.trim()), 300); return () => clearTimeout(t); }, [recherche]);
   useEffect(() => {
@@ -57,7 +78,7 @@ export default function AffairesPage() {
 
   const sources = referentiels?.listes.source;
   const deuxSocietes = !user?.entite;
-  const filtres = !!(q || commercial || source || statut || entite);
+  const filtres = !!(q || commercial || source || statut || entite) || barre.nbActifs > 0;
   const peutCreer = peut(user, "com_affaires", 2);
 
   return (
@@ -75,7 +96,7 @@ export default function AffairesPage() {
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={barre} className="mt-5 mb-0">
         <div className="relative w-full sm:w-80">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-attenue" aria-hidden />
           <Input type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Client, projet, ville, numéro, BET, architecte"
@@ -105,19 +126,19 @@ export default function AffairesPage() {
         )}
         {filtres && (
           <Button variant="ghost" size="sm" onClick={() => { setRecherche(""); setQ(""); setCommercial(""); setSource(""); setStatut(""); setEntite(""); }}>
-            Effacer les filtres
+            Effacer la recherche et les choix
           </Button>
         )}
-      </div>
+      </BarreFiltres>
 
       <div className="mt-4">
         {erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>
           : !donnees ? <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>
-          : donnees.items.length === 0 ? (
+          : lignes.length === 0 ? (
             <p className="rounded-xl border border-bordure bg-white px-5 py-10 text-center text-[13px] text-secondaire">
               {filtres ? "Aucune affaire ne correspond à ces filtres." : "Aucune affaire pour le moment."}
             </p>
-          ) : vue === "colonnes" ? <ColonnesAffaires items={donnees.items} sources={sources} deuxSocietes={deuxSocietes} /> : (
+          ) : vue === "colonnes" ? <ColonnesAffaires items={lignes} sources={sources} deuxSocietes={deuxSocietes} /> : (
             <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
               <table className="tableau-cartes w-full min-w-[980px] border-collapse text-sm">
                 <thead>
@@ -129,7 +150,7 @@ export default function AffairesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {donnees.items.map((a) => {
+                  {lignes.map((a) => {
                     const s = STATUTS_AFFAIRE[a.statut] ?? { label: a.statut, ton: "neutre" as const };
                     const info = suivi(a, sources);
                     return (

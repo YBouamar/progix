@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
@@ -19,7 +20,23 @@ type Fournisseur = { id: string; nom: string; actif: boolean };
 
 const ETATS: Record<string, string> = { en_attente: "En attente", partielle: "Partiellement reçue", recue: "Reçue", annulee: "Annulée" };
 
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche, de l'état et du fournisseur. */
+const COLONNES: ColonneFiltre<Ligne>[] = [
+  { cle: "numero", libelle: "Commande", type: "texte", valeur: (l) => l.numero },
+  { cle: "date", libelle: "Date", type: "date", valeur: (l) => l.date },
+  { cle: "societe", libelle: "Société", type: "choix", options: OPTIONS_SOCIETES, valeur: (l) => l.entite },
+  { cle: "fournisseurNom", libelle: "Fournisseur", type: "texte", valeur: (l) => l.fournisseur },
+  { cle: "cession", libelle: "Cession du groupe", type: "booleen", valeur: (l) => !!l.cessionCommandeNumero },
+  { cle: "totalTtc", libelle: "Total TTC", type: "nombre", valeur: (l) => l.totalTtc },
+  { cle: "reste", libelle: "Reste à payer", type: "nombre", valeur: (l) => l.reste },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function CommandesAchatPage() {
+  return <Suspense fallback={null}><CommandesAchat /></Suspense>;
+}
+
+function CommandesAchat() {
   const { user } = useAuth();
   const ecrit = peutEcrire(user, "negoce_achats");
   const [liste, setListe] = useState<Ligne[] | null>(null);
@@ -30,6 +47,8 @@ export default function CommandesAchatPage() {
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const barre = useFiltres(COLONNES);
+  const lignes = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   const charger = useCallback(() => {
     const p = new URLSearchParams();
@@ -46,10 +65,10 @@ export default function CommandesAchatPage() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Numéro, fournisseur" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <Input className="pl-9" placeholder="Numéro, fournisseur" aria-label="Recherche par numéro ou fournisseur" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         <Select className="w-auto" aria-label="État" value={etat} onChange={(e) => setEtat(e.target.value)}>
           <option value="">Tous les états</option>{Object.entries(ETATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -58,14 +77,14 @@ export default function CommandesAchatPage() {
           <option value="">Tous les fournisseurs</option>{fournisseurs.map((f) => <option key={f.id} value={f.id}>{f.nom}</option>)}
         </Select>
         {ecrit && <Button className="ml-auto" onClick={() => setCreation(true)}><Plus size={16} />Nouvelle commande d&apos;achat</Button>}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
-      {liste && liste.length === 0 ? <Vide texte="Aucune commande d'achat." /> : (
+      {liste && lignes.length === 0 ? <Vide texte={liste.length > 0 ? "Aucune commande ne correspond aux filtres." : "Aucune commande d'achat."} /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
             <thead className={THEAD}><tr><th className={TH}>Commande</th><th className={TH}>Fournisseur</th><th className={TH}>État</th>{voitMontants && <th className={`${TH} text-right`}>Total TTC</th>}{voitReste && <th className={`${TH} text-right`}>Reste à payer</th>}</tr></thead>
             <tbody>
-              {liste?.map((l) => (
+              {lignes.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(l.id)}>
                   <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} <BadgeEntite entite={l.entite} className="ml-1 align-middle" /></div></td>
                   <td className={TD}>{l.fournisseur}{l.cessionCommandeNumero && <div className="text-[12px] text-attenue">Cession, commande {l.cessionCommandeNumero}</div>}</td>

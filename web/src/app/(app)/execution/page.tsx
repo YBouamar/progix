@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { BarreFiltres, COLONNES_DALLES, useFiltres } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
@@ -52,7 +53,12 @@ const TON = { a_affecter: "orange", a_lancer: "neutre", en_cours: "violet", term
 const PIECES: [string, string][] = [["plan", "Plan d'exécution"], ["modele", "Modèle de calcul"], ["cablage_x", "Plan de câblage X (DXF)"], ["cablage_y", "Plan de câblage Y (DXF)"], ["autre", "Autres fichiers"]];
 
 /** Menu Exécution : les dalles à traiter par les dessinateurs, leurs dossiers EXE et MODIF, et le suivi par jour. */
+
 export default function ExecutionPage() {
+  return <Suspense fallback={null}><Execution /></Suspense>;
+}
+
+function Execution() {
   const [vue, setVue] = useState<"dalles" | "jours">("dalles");
   const [ouverte, setOuverte] = useState<string | null>(null);
   // Incrémenté à la fermeture d'une fiche : les deux vues se rechargent.
@@ -95,7 +101,10 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
   const [vue, setVue] = useVue("execution");
   const [rev, setRev] = useState(0);
   const enColonnes = vue === "colonnes" && !etat;
-  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(dessinateur ? { dessinateur } : {}) };
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const barre = useFiltres(COLONNES_DALLES, allerPremierePage);
+  const { versApi } = barre;
+  const filtres: Record<string, string> = { ...Object.fromEntries(versApi(new URLSearchParams())), ...(q ? { q } : {}), ...(dessinateur ? { dessinateur } : {}) };
   const tableau = useColonnesApi<Execution>("/execution", ["a_affecter", "a_lancer", "en_cours", "attente_bct", "valide_bct"], filtres, `${rev}-${maj}`, enColonnes);
 
   useEffect(() => {
@@ -105,7 +114,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page) });
+      const p = versApi(new URLSearchParams({ page: String(page) }));
       if (etat) p.set("etat", etat);
       if (q) p.set("q", q);
       if (dessinateur) p.set("dessinateur", dessinateur);
@@ -115,7 +124,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, etat, q, dessinateur, onDessinateurs]);
+  }, [page, etat, q, dessinateur, onDessinateurs, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
@@ -140,10 +149,10 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
         ))}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+          <Input className="pl-9" placeholder="Code, libellé ou ville du projet" aria-label="Recherche par code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         <Select className="w-auto" value={dessinateur} onChange={(e) => filtre(e.target.value, setDessinateur)} aria-label="Dessinateur">
           <option value="">Dessinateur : tous</option>
@@ -151,7 +160,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
           {data?.dessinateurs.filter((i) => i.id !== user?.id).map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
         </Select>
         <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
-      </div>
+      </BarreFiltres>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 

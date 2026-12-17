@@ -35,13 +35,13 @@ public static class ExecutionEndpoints
         var g = app.MapGroup("/api/execution").WithTags("Exécution").RequireAuthorization();
 
         // Liste : toutes les dalles des projets non supprimés, filtrées par état, texte ou dessinateur.
-        g.MapGet("/", async (string? etat, string? q, Guid? dessinateur, int? page, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? dessinateur, int? page, [AsParameters] FiltresDalles filtres, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null);
             var derniers = db.VersionsPlans.AsNoTracking().Where(v => !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre > v.Lettre));
-            var query = from d in db.Dalles.AsNoTracking()
-                        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
+            var query = from d in filtres.Dalles(db.Dalles.AsNoTracking())
+                        join p in filtres.Projets(db.Projets.AsNoTracking().DeLaSociete(user)) on d.ProjetId equals p.Id
                         where !p.Supprime
                         select new
                         {

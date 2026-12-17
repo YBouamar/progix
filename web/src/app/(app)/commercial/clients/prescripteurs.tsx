@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { AttenteLignes } from "@/components/ui/attente";
@@ -22,6 +23,16 @@ const TYPES: Record<string, string> = { maitre_ouvrage: "Maître d'ouvrage", arc
 const libelleType = (t: string) => TYPES[t] ?? t.replace(/_/g, " ");
 
 /** Prescripteurs : maîtres d'ouvrage, architectes, bureaux d'études et de contrôle, avec leur contact et le nombre d'affaires où ils sont cités. */
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche et du type. */
+const COLONNES: ColonneFiltre<Ligne>[] = [
+  { cle: "prescNom", libelle: "Prescripteur", type: "texte", valeur: (p) => p.nom },
+  { cle: "prescVille", libelle: "Ville", type: "texte", valeur: (p) => p.ville },
+  { cle: "prescContact", libelle: "Contact", type: "texte", valeur: (p) => [p.contact?.nom, p.contact?.fonction] },
+  { cle: "prescTelephone", libelle: "Téléphone", type: "texte", valeur: (p) => [p.telephone.valeur, p.contact?.telephone.valeur] },
+  { cle: "prescCourriel", libelle: "Courriel", type: "texte", valeur: (p) => [p.email.valeur, p.contact?.email.valeur] },
+  { cle: "prescAffaires", libelle: "Affaires", type: "nombre", valeur: (p) => p.affaires },
+];
+
 export function Prescripteurs() {
   const [recherche, setRecherche] = useState("");
   const [q, setQ] = useState("");
@@ -29,6 +40,8 @@ export function Prescripteurs() {
   const [vue, setVue] = useState<Liste | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
+  const barre = useFiltres(COLONNES);
+  const lignes = useMemo(() => filtrerLignes(vue?.items, barre), [vue, barre]);
 
   useEffect(() => { const t = setTimeout(() => setQ(recherche.trim()), 300); return () => clearTimeout(t); }, [recherche]);
   const charger = useCallback(async () => {
@@ -42,7 +55,7 @@ export function Prescripteurs() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={barre} className="mb-0">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-attenue" aria-hidden />
           <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Nom (tout partenaire)" aria-label="Rechercher un prescripteur" className="pl-9" />
@@ -52,12 +65,12 @@ export function Prescripteurs() {
           {Object.entries(TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </Select>
         {vue?.peutCreer && <Button className="ml-auto" onClick={() => setCreation(true)}><Plus className="h-4 w-4" aria-hidden />Nouveau prescripteur</Button>}
-      </div>
+      </BarreFiltres>
 
       <div className="mt-4">
         {erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>
           : !vue ? <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>
-          : vue.items.length === 0 ? <p className="rounded-xl border border-bordure bg-white px-5 py-10 text-center text-[13px] text-secondaire">Aucun prescripteur dans cette vue.</p>
+          : lignes.length === 0 ? <p className="rounded-xl border border-bordure bg-white px-5 py-10 text-center text-[13px] text-secondaire">Aucun prescripteur dans cette vue.</p>
           : (
             <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
               <table className="tableau-cartes w-full min-w-[820px] border-collapse text-sm">
@@ -69,7 +82,7 @@ export function Prescripteurs() {
                   </tr>
                 </thead>
                 <tbody>
-                  {vue.items.map((p) => {
+                  {lignes.map((p) => {
                     const tel = p.contact && (p.contact.telephone.valeur || p.contact.telephone.masquee) ? p.contact.telephone : p.telephone;
                     const mail = p.contact && (p.contact.email.valeur || p.contact.email.masquee) ? p.contact.email : p.email;
                     return (

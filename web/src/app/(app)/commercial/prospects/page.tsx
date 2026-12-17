@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileDown, Plus, Search, Upload } from "lucide-react";
@@ -36,7 +37,12 @@ const Puce = ({ actif, onClick, children }: { actif: boolean; onClick: () => voi
 );
 
 /** Prospects : compteurs, filtres (source, statut, commercial, archives), liste, création, import et export Excel. */
+/** L'adresse porte les filtres par colonne. */
 export default function ProspectsPage() {
+  return <Suspense fallback={null}><Prospects /></Suspense>;
+}
+
+function Prospects() {
   const router = useRouter();
   const [recherche, setRecherche] = useState("");
   const [q, setQ] = useState("");
@@ -50,19 +56,30 @@ export default function ProspectsPage() {
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
   const [import_, setImport] = useState(false);
+  // Filtres par colonne (décidé le 2026-12-17), appliqués par l'API.
+  const colonnes = useMemo<ColonneFiltre[]>(() => [
+    { cle: "raisonSociale", libelle: "Prospect", type: "texte" },
+    { cle: "ville", libelle: "Ville", type: "texte" },
+    { cle: "contact", libelle: "Contact", type: "texte" },
+    { cle: "produit", libelle: "Produits", type: "choix", options: (options?.produits ?? []).map((p) => ({ valeur: p.code, libelle: p.libelle })) },
+    { cle: "creeLe", libelle: "Créé le", type: "date" },
+  ], [options]);
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const barre = useFiltres(colonnes, allerPremierePage);
+  const { versApi } = barre;
 
   // Recherche différée : un appel par pause de frappe.
   useEffect(() => { const t = setTimeout(() => { setQ(recherche.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [recherche]);
 
   const parametres = useCallback(() => {
-    const p = new URLSearchParams();
+    const p = versApi(new URLSearchParams());
     if (q) p.set("q", q);
     if (source) p.set("source", source);
     if (statut) p.set("statut", statut);
     if (commercial === "aucun") p.set("nonAffectes", "true"); else if (commercial) p.set("commercialId", commercial);
     if (archives) p.set("archives", "true");
     return p;
-  }, [q, source, statut, commercial, archives]);
+  }, [q, source, statut, commercial, archives, versApi]);
 
   const charger = useCallback(async () => {
     const p = parametres();
@@ -119,7 +136,7 @@ export default function ProspectsPage() {
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={barre} className="mt-4 mb-0">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-attenue" aria-hidden />
           <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Société, ville ou contact" aria-label="Rechercher un prospect" className="pl-9" />
@@ -142,7 +159,7 @@ export default function ProspectsPage() {
             Archivés
           </label>
         )}
-      </div>
+      </BarreFiltres>
 
       <div className="mt-4">
         {erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>

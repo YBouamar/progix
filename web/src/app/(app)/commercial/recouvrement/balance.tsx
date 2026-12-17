@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/input";
@@ -8,7 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import { cn, formatDate, formatDH, formatNombre } from "@/lib/utils";
 import { SOCIETES } from "../commun/libelles";
 import { Erreur, Indicateur, sansZero, TH, THEAD, type OuvrirRelance } from "./commun";
-import type { Solde, VueBalance } from "./types";
+import type { LigneBalance, Solde, VueBalance } from "./types";
 
 const nb = (n: number) => formatNombre(n);
 
@@ -26,6 +27,22 @@ export function Balance({ entite, ouvrir }: { entite: string; ouvrir: OuvrirRela
   const [commercial, setCommercial] = useState("");
   const [groupe, setGroupe] = useState<"client" | "commercial">("client");
   const [liste, setListe] = useState<{ id: string; nom: string }[]>([]);
+  // Filtres par colonne de la balance par client (décidé le 2026-12-17), sur les lignes chargées ; la ligne Total reste celle de toute la balance.
+  const colonnesFiltre = useMemo<ColonneFiltre<LigneBalance>[]>(() => [
+    { cle: "balClient", libelle: "Client", type: "texte", valeur: (l) => [l.client, l.codeClient] },
+    { cle: "balSociete", libelle: "Société", type: "choix", options: OPTIONS_SOCIETES, valeur: (l) => l.entite },
+    { cle: "balBons", libelle: "Bons non facturés", type: "nombre", valeur: (l) => l.solde.blNonFactures },
+    { cle: "balTotal", libelle: "Total", type: "nombre", valeur: (l) => l.solde.total },
+    { cle: "balEchu", libelle: "Échu", type: "nombre", valeur: (l) => l.solde.echu },
+    { cle: "balPlus60", libelle: "À plus de 60 jours", type: "nombre", valeur: (l) => l.solde.plus60 },
+    { cle: "balImpayes", libelle: "dont impayés", type: "nombre", valeur: (l) => l.solde.dontImpayes },
+    { cle: "balEffets", libelle: "dont effets", type: "nombre", valeur: (l) => l.solde.dontEffets },
+    { cle: "balPlafond", libelle: "Plafond", type: "nombre", valeur: (l) => l.plafond },
+    { cle: "balDepasse", libelle: "Plafond dépassé", type: "booleen", valeur: (l) => l.depassePlafond },
+    { cle: "balRecouvre", libelle: "Recouvré 7 j", type: "nombre", valeur: (l) => l.recouvre7j },
+  ], []);
+  const barre = useFiltres(colonnesFiltre);
+  const lignesVues = useMemo(() => filtrerLignes(vue?.lignes, barre), [vue, barre]);
 
   useEffect(() => { api<{ dates: string[] }>("/commercial/recouvrement/photos").then((r) => setDates(r.dates)).catch(() => setDates([])); }, []);
   useEffect(() => {
@@ -119,8 +136,9 @@ export function Balance({ entite, ouvrir }: { entite: string; ouvrir: OuvrirRela
         </p>
       )}
 
-      {vue.lignes.length === 0 ? (
-        <p className="rounded-xl border border-bordure bg-white px-4 py-8 text-center text-[13px] text-secondaire">Aucun encours client.</p>
+      {groupe === "client" && vue.lignes.length > 0 && <BarreFiltres filtres={barre} className="mb-0" />}
+      {vue.lignes.length === 0 || (groupe === "client" && lignesVues.length === 0) ? (
+        <p className="rounded-xl border border-bordure bg-white px-4 py-8 text-center text-[13px] text-secondaire">{vue.lignes.length > 0 ? "Aucun client ne correspond aux filtres." : "Aucun encours client."}</p>
       ) : groupe === "commercial" ? (
         <div className="overflow-auto rounded-xl border border-bordure bg-white">
           <table className="tableau-cartes w-full min-w-[1000px] text-left text-[13px]">
@@ -150,7 +168,7 @@ export function Balance({ entite, ouvrir }: { entite: string; ouvrir: OuvrirRela
               </tr>
             </thead>
             <tbody>
-              {vue.lignes.map((l) => (
+              {lignesVues.map((l) => (
                 <tr key={`${l.partenaireId}|${l.entite}`} className={cn("border-b border-bordure last:border-0", l.depassePlafond && "bg-rouge-fond/40")}>
                   <td className="px-3 py-2">
                     <button type="button" onClick={() => ouvrir(l.partenaireId, l.entite)} className="cursor-pointer text-left font-semibold text-marine hover:underline">{l.client || "Client"}</button>

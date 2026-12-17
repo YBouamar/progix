@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -10,6 +10,7 @@ import { cn, formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { BarreFiltres, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { AttenteLignes } from "@/components/ui/attente";
 import { ProjetSheet, type PreremplissageAffaire } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
@@ -50,8 +51,6 @@ function Projets() {
   const suppression = peutSupprimerProjet(user);
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
-  const [entite, setEntite] = useState("");
-  const [activite, setActivite] = useState("");
   const activites = useActivites();
   const { lisere } = useThemesEntite();
   const [annee, setAnnee] = useState(String(ANNEE));
@@ -62,6 +61,24 @@ function Projets() {
   const [data, setData] = useState<ProjetListe | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
+  // Filtres par colonne (décidé le 2026-12-17), gardés dans l'adresse et appliqués par l'API.
+  const colonnes = useMemo<ColonneFiltre[]>(() => [
+    { cle: "activite", libelle: "Type", type: "choix", options: activites.map((a) => ({ valeur: a.code, libelle: a.libelle })) },
+    { cle: "code", libelle: "Code", type: "texte" },
+    { cle: "libelle", libelle: "Libellé", type: "texte" },
+    { cle: "client", libelle: "Client", type: "texte" },
+    { cle: "ville", libelle: "Ville", type: "texte" },
+    { cle: "dateCreation", libelle: "Créé le", type: "date" },
+    { cle: "entite", libelle: "Entité", type: "choix", options: (ref?.entites ?? []).map((e) => ({ valeur: e.code, libelle: e.label })) },
+    { cle: "type", libelle: "Construction", type: "choix", options: (ref?.types ?? []).map((t) => ({ valeur: t.code, libelle: t.label })) },
+    { cle: "ingenieur", libelle: "Ingénieur", type: "texte" },
+    { cle: "bloque", libelle: "Bloqué", type: "booleen" },
+    { cle: "dalles", libelle: "Nombre de dalles", type: "nombre" },
+    { cle: "surface", libelle: "Surface (m²)", type: "nombre" },
+  ], [activites, ref]);
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const filtres = useFiltres(colonnes, allerPremierePage);
+  const { versApi } = filtres;
 
   useEffect(() => { api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, []);
 
@@ -107,10 +124,8 @@ function Projets() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE), supprimes: String(supprimes) });
+      const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE), supprimes: String(supprimes) }));
       if (statut) p.set("statut", statut);
-      if (entite) p.set("entite", entite);
-      if (activite) p.set("activite", activite);
       if (annee) p.set("annee", annee);
       if (q) p.set("q", q);
       setData(await api<ProjetListe>(`/projets?${p}`));
@@ -118,7 +133,7 @@ function Projets() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, statut, entite, activite, annee, q, supprimes]);
+  }, [page, statut, versApi, annee, q, supprimes]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle"), () => { charger(); }, { forcer: true });
 
@@ -146,32 +161,22 @@ function Projets() {
         {ecriture && <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" onClick={() => setCreation(true)}><Plus size={16} />Nouveau projet</Button>}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={filtres} className="mb-5">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
           <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé, client ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
-        {activites.length > 1 && (
-          <Select className="w-auto max-md:flex-1" value={activite} onChange={(e) => filtre(e.target.value, setActivite)} aria-label="Type">
-            <option value="">Type : tous</option>
-            {activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}
-          </Select>
-        )}
         <Select className="w-auto max-md:flex-1" value={annee} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
           <option value={ANNEE}>Période : {ANNEE}</option>
           <option value={ANNEE - 1}>{ANNEE - 1}</option>
           <option value="">Toutes</option>
-        </Select>
-        <Select className="w-auto max-md:flex-1" value={entite} onChange={(e) => filtre(e.target.value, setEntite)} aria-label="Entité">
-          <option value="">Entité : toutes</option>
-          {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
             onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />
           Projets supprimés
         </label>
-      </div>
+      </BarreFiltres>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {erreurAffaire && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreurAffaire}</div>}

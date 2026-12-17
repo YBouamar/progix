@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { peut, peutEcrire, useAuth } from "@/lib/auth";
@@ -51,7 +52,12 @@ function bornes(min: number | null, max: number | null, unite: string | null) {
 }
 
 /** Production de l'usine BECOMAR : déclarations par jour, ligne et article, taux de rebut, lignes de production. */
+
 export default function ProductionPage() {
+  return <Suspense fallback={null}><Production /></Suspense>;
+}
+
+function Production() {
   const { user } = useAuth();
   const lignesEcrit = peutEcrire(user, "production_lignes");
   const typesEcrit = peutEcrire(user, "production_types_essais");
@@ -83,6 +89,22 @@ function Declarations() {
   const [nouvelle, setNouvelle] = useState(false);
   const [annulation, setAnnulation] = useState<Declaration | null>(null);
   const [lot, setLot] = useState<string | null>(null);
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche.
+  const colonnes = useMemo<ColonneFiltre<Declaration>[]>(() => [
+    { cle: "declDate", libelle: "Date", type: "date", valeur: (d) => d.date },
+    { cle: "declNumero", libelle: "Déclaration", type: "texte", valeur: (d) => d.numero },
+    { cle: "declArticle", libelle: "Article", type: "texte", valeur: (d) => `${d.designation} ${d.code}` },
+    { cle: "declLot", libelle: "Lot", type: "texte", valeur: (d) => d.numeroLot },
+    { cle: "declLigne", libelle: "Ligne", type: "choix", options: optionsDepuis(liste, (d) => d.ligne), valeur: (d) => d.ligne },
+    { cle: "declBonne", libelle: "Quantité bonne", type: "nombre", valeur: (d) => d.quantiteBonne },
+    { cle: "declRebut", libelle: "Rebut", type: "nombre", valeur: (d) => d.quantiteRebut },
+    { cle: "declTaux", libelle: "Taux de rebut (%)", type: "nombre", valeur: (d) => d.taux },
+    { cle: "declEssais", libelle: "Essais", type: "choix", options: optionsDepuis(liste, (d) => d.statutLot, (d) => d.statutLotLabel), valeur: (d) => d.statutLot },
+    { cle: "declPar", libelle: "Déclarée par", type: "texte", valeur: (d) => d.par },
+    { cle: "declAnnulee", libelle: "Annulée", type: "booleen", valeur: (d) => d.annule },
+  ], [liste]);
+  const barre = useFiltres(colonnes);
+  const lignesVues = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   const charger = useCallback(() => {
     const p = new URLSearchParams();
@@ -93,20 +115,21 @@ function Declarations() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Numéro, lot ou article" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <Input className="pl-9" placeholder="Numéro, lot ou article" aria-label="Recherche par numéro, lot ou article" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         {ecrit && <Button className="ml-auto" onClick={() => setNouvelle(true)}><Plus size={16} />Déclarer une production</Button>}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
+      {liste && liste.length > 0 && lignesVues.length === 0 && <Vide texte="Aucune déclaration ne correspond aux filtres." />}
       {liste && liste.length === 0 ? <Vide texte="Aucune production déclarée. Chaque déclaration fait entrer la quantité bonne dans le stock de BECOMAR." /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
             <thead className={THEAD}><tr><th className={TH}>Déclaration</th><th className={TH}>Article et lot</th><th className={TH}>Ligne</th><th className={`${TH} text-right`}>Bonne</th><th className={`${TH} text-right`}>Rebut</th><th className={TH}>Essais</th><th className={TH}></th></tr></thead>
             <tbody>
-              {(liste ?? []).map((d) => (
+              {lignesVues.map((d) => (
                 <tr key={d.id} onClick={() => setLot(d.id)} className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", d.annule && "opacity-60")}>
                   <td className={TD}><div className="font-display font-bold text-marine">{d.numero}</div><div className="text-[12px] text-attenue">{formatDate(d.date)} · {d.par}</div></td>
                   <td className={TD}><div className="font-semibold">{d.designation}</div><div className="font-display text-[12px] text-secondaire">Lot {d.numeroLot}</div></td>
@@ -472,6 +495,17 @@ function ZonesAFabriquer() {
   const [zones, setZones] = useState<ZoneAFabriquer[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [ouverte, setOuverte] = useState<ZoneAFabriquer | null>(null);
+  const colonnes = useMemo<ColonneFiltre<ZoneAFabriquer>[]>(() => [
+    { cle: "fabZone", libelle: "Zone", type: "texte", valeur: (z) => `${z.reference} ${z.emplacement ?? ""}` },
+    { cle: "fabSurface", libelle: "Surface (m²)", type: "nombre", valeur: (z) => z.surface },
+    { cle: "fabProjet", libelle: "Projet", type: "texte", valeur: (z) => z.projet },
+    { cle: "fabActivite", libelle: "Activité", type: "choix", options: optionsDepuis(zones, (z) => z.activite), valeur: (z) => z.activite },
+    { cle: "fabArticle", libelle: "Article prévu", type: "texte", valeur: (z) => z.besoins.map((b) => b.designation) },
+    { cle: "fabEtat", libelle: "État", type: "choix", options: Object.entries(ETAT_ZONE).map(([valeur, [libelle]]) => ({ valeur, libelle })), valeur: (z) => z.etat },
+    { cle: "fabBloque", libelle: "Projet bloqué", type: "booleen", valeur: (z) => z.bloque },
+  ], [zones]);
+  const barre = useFiltres(colonnes);
+  const zonesVues = useMemo(() => filtrerLignes(zones, barre), [zones, barre]);
   const charger = useCallback(() => {
     api<ZoneAFabriquer[]>("/fabrication/zones").then((r) => { setZones(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
   }, []);
@@ -480,12 +514,14 @@ function ZonesAFabriquer() {
   return (
     <div>
       <Alerte message={erreur} />
+      {zones.length > 0 && <BarreFiltres filtres={barre} />}
+      {zones.length > 0 && zonesVues.length === 0 && <Vide texte="Aucune zone ne correspond aux filtres." />}
       {zones.length === 0 ? <Vide texte="Aucune zone à fabriquer : une zone apparaît ici quand ses étapes précédentes (étude, plans) sont faites." /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left text-[13px]">
             <thead className={THEAD}><tr><th className={TH}>Zone</th><th className={TH}>Projet</th><th className={TH}>Quantités</th><th className={TH}>État</th></tr></thead>
             <tbody>
-              {zones.map((z) => (
+              {zonesVues.map((z) => (
                 <tr key={z.dalleId} className="cursor-pointer border-t border-bordure hover:bg-fond" onClick={() => setOuverte(z)}>
                   <td className={TD}><div className="font-display font-bold text-marine">{z.reference}</div><div className="text-[12px] text-secondaire">{[z.emplacement, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}</div></td>
                   <td className={TD}><div>{z.projet}</div><div className="text-[12px] text-secondaire">{z.activite}{z.bloque ? " · projet bloqué" : ""}</div></td>

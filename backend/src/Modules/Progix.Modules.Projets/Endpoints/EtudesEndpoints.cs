@@ -28,14 +28,14 @@ public static class EtudesEndpoints
         var g = app.MapGroup("/api/etudes").WithTags("Étude").RequireAuthorization();
 
         // Liste des études : toutes les dalles des projets non supprimés, filtrées par état, texte ou ingénieur.
-        g.MapGet("/", async (string? etat, string? q, Guid? ingenieur, string? role, int? page, ProjetsDbContext db, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? ingenieur, string? role, int? page, [AsParameters] FiltresDalles filtres, ProjetsDbContext db, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
             // Ingénieurs du projet (devis, pré-exécution et exécution), affectés au niveau du projet (décidé le 2026-12-14).
             var duProjet = db.Affectations.AsNoTracking().Where(a => a.Fin == null && Fonctions.Ingenieurs.Contains(a.Fonction));
-            var query = from d in db.Dalles.AsNoTracking()
-                        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
+            var query = from d in filtres.Dalles(db.Dalles.AsNoTracking())
+                        join p in filtres.Projets(db.Projets.AsNoTracking().DeLaSociete(user)) on d.ProjetId equals p.Id
                         where !p.Supprime
                         select new { d, p };
             if (!string.IsNullOrWhiteSpace(q))

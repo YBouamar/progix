@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
@@ -25,7 +26,24 @@ const VIDE: Form = {
 };
 const texte = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche, de la catégorie, de l'origine et du seuil. */
+const COLONNES: ColonneFiltre<Article>[] = [
+  { cle: "code", libelle: "Code", type: "texte", valeur: (a) => a.code },
+  { cle: "designation", libelle: "Désignation", type: "texte", valeur: (a) => a.designation },
+  { cle: "unite", libelle: "Unité", type: "texte", valeur: (a) => a.unite },
+  { cle: "prixApt", libelle: "Prix de vente HT AFRICA PT", type: "nombre", valeur: (a) => a.entites.find((e) => e.entite === "APT")?.prixVente },
+  { cle: "prixBbr", libelle: "Prix de vente HT BECOMAR", type: "nombre", valeur: (a) => a.entites.find((e) => e.entite === "BBR")?.prixVente },
+  { cle: "valeurStock", libelle: "Valeur du stock", type: "nombre", valeur: (a) => a.valeurStock },
+  { cle: "stock", libelle: "Stock total", type: "nombre", valeur: (a) => a.stock },
+  { cle: "actif", libelle: "Actif", type: "booleen", valeur: (a) => a.actif },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function ArticlesPage() {
+  return <Suspense fallback={null}><Articles /></Suspense>;
+}
+
+function Articles() {
   const { user } = useAuth();
   const ecrit = peutEcrire(user, "negoce_articles");
   const fixePrixVente = peutEcrire(user, "negoce_groupes");
@@ -40,6 +58,7 @@ export default function ArticlesPage() {
   const [erreur, setErreur] = useState("");
   const [ouvert, setOuvert] = useState<Detail | "nouveau" | null>(null);
   const [reglages, setReglages] = useState(false);
+  const barre = useFiltres(COLONNES);
 
   const charger = useCallback(() => {
     api<Article[]>("/negoce/articles").then((r) => { setArticles(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
@@ -49,18 +68,18 @@ export default function ArticlesPage() {
   useEffect(() => { charger(); }, [charger]);
 
   const voitCouts = articles?.some((a) => a.valeurStock !== null) ?? false;
-  const liste = useMemo(() => (articles ?? []).filter((a) =>
+  const liste = useMemo(() => filtrerLignes(articles, barre).filter((a) =>
     (!categorie || a.categorieId === categorie) && (!origine || a.origine === origine) && (!sousSeuil || a.sousSeuil)
-    && (!recherche.trim() || `${a.code} ${a.designation}`.toLowerCase().includes(recherche.trim().toLowerCase()))), [articles, categorie, origine, sousSeuil, recherche]);
+    && (!recherche.trim() || `${a.code} ${a.designation}`.toLowerCase().includes(recherche.trim().toLowerCase()))), [articles, categorie, origine, sousSeuil, recherche, barre]);
 
   const ouvrir = (a: Article) => api<Detail>(`/negoce/articles/${a.id}`).then(setOuvert).catch((e) => setErreur(messageErreur(e)));
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Code ou désignation" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <Input className="pl-9" placeholder="Code ou désignation" aria-label="Recherche par code ou désignation" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         <Select className="w-auto" aria-label="Catégorie" value={categorie} onChange={(e) => setCategorie(e.target.value)}>
           <option value="">Toutes les catégories</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.libelle}</option>)}
@@ -75,7 +94,7 @@ export default function ArticlesPage() {
             <Button onClick={() => setOuvert("nouveau")}><Plus size={16} />Nouvel article</Button>
           </div>
         )}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
       {articles && liste.length === 0 ? <Vide texte="Aucun article ne correspond." /> : (
         <div className={TABLE_BOITE}>

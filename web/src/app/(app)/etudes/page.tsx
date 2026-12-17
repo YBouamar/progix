@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { BarreFiltres, COLONNES_DALLES, useFiltres } from "@/components/barre-filtres";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -33,7 +34,12 @@ function RolesProjet({ e }: { e: Etude }) {
 }
 
 /** Menu Étude : une étude par dalle de projet, ses ingénieurs, ses pièces et son état. */
+
 export default function EtudesPage() {
+  return <Suspense fallback={null}><Etudes /></Suspense>;
+}
+
+function Etudes() {
   const { lisere } = useThemesEntite();
   const router = useRouter();
   const { user } = useAuth();
@@ -50,7 +56,10 @@ export default function EtudesPage() {
   const [vue, setVue] = useVue("etudes");
   const [rev, setRev] = useState(0);
   const enColonnes = vue === "colonnes" && !etat;
-  const filtres: Record<string, string> = { ...(q ? { q } : {}), ...(ingenieur ? { ingenieur } : {}), ...(ingenieur && role ? { role } : {}) };
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const barre = useFiltres(COLONNES_DALLES, allerPremierePage);
+  const { versApi } = barre;
+  const filtres: Record<string, string> = { ...Object.fromEntries(versApi(new URLSearchParams())), ...(q ? { q } : {}), ...(ingenieur ? { ingenieur } : {}), ...(ingenieur && role ? { role } : {}) };
   const tableau = useColonnesApi<Etude>("/etudes", ["a_affecter", "en_cours", "terminee"], filtres, rev, enColonnes);
 
   useEffect(() => {
@@ -60,7 +69,7 @@ export default function EtudesPage() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page) });
+      const p = versApi(new URLSearchParams({ page: String(page) }));
       if (etat) p.set("etat", etat);
       if (q) p.set("q", q);
       if (ingenieur) p.set("ingenieur", ingenieur);
@@ -70,7 +79,7 @@ export default function EtudesPage() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, etat, q, ingenieur, role]);
+  }, [page, etat, q, ingenieur, role, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation(["type:AffectationEtude", "type:Affectation", "type:EtapeDalle", "type:Dalle", "type:VersionPlan", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
@@ -95,7 +104,7 @@ export default function EtudesPage() {
         ))}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
@@ -114,7 +123,7 @@ export default function EtudesPage() {
           </Select>
         )}
         <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
-      </div>
+      </BarreFiltres>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 

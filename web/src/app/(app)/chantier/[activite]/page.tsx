@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useParams } from "next/navigation";
 import { TitreActivite } from "@/components/badge-activite";
 import { ZonesAPoser } from "../zones-a-poser";
@@ -9,6 +10,10 @@ import { ZonesAPoser } from "../zones-a-poser";
  * leur avancement et la pose. Le chef de chantier n'y voit que les projets dont il suit le chantier.
  */
 export default function ChantierActivitePage() {
+  return <Suspense fallback={null}><ChantierActivite /></Suspense>;
+}
+
+function ChantierActivite() {
   const { activite } = useParams<{ activite: string }>();
   const code = decodeURIComponent(activite);
   return (

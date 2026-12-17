@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDateHeure, lireNombre } from "@/lib/utils";
 import { AttenteFiche } from "@/components/ui/attente";
@@ -100,7 +100,12 @@ const ONGLETS = [
 ] as const;
 type Onglet = (typeof ONGLETS)[number]["code"];
 
+/** L'adresse porte les filtres de la liste des utilisateurs. */
 export default function ParametragePage() {
+  return <Suspense fallback={null}><Parametrage /></Suspense>;
+}
+
+function Parametrage() {
   const [actif, setActif] = useState<Onglet | null>(null);
   const [ouverts, setOuverts] = useState<Onglet[]>([]);
   const [charge, setCharge] = useState(false);

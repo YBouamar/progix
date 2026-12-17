@@ -26,15 +26,17 @@ public static class ProjetsEndpoints
         }));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user,
-            string? statut, string? entite, int? annee, string? q, bool? supprimes, string? activite, int page = 1, int pageSize = 20) =>
+            string? statut, string? entite, int? annee, string? q, bool? supprimes, string? activite, [AsParameters] FiltresProjets f, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
             // Société du compte, et pour un commercial limité, seulement les projets qui le concernent (décidé le 2026-12-14).
             var query = await PerimetreCommercial.FiltrerAsync(db.Projets.AsNoTracking().DeLaSociete(user).Where(p => p.Supprime == del), user, db, devis, portefeuille);
-            if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(p => p.Entite == entite);
-            if (!string.IsNullOrWhiteSpace(activite)) query = query.Where(p => p.Activite == activite);
+            // Société et activité : choix multiples (« APT,BBR »), une seule valeur reste acceptée.
+            if (FiltresListe.Valeurs(entite) is { Length: > 0 } ents) query = query.Where(p => ents.Contains(p.Entite));
+            if (FiltresListe.Valeurs(activite) is { Length: > 0 } acts) query = query.Where(p => acts.Contains(p.Activite));
+            query = await f.AppliquerAsync(query, db, partenaires);
             if (annee is int a)
                 query = query.Where(p => p.DateCreation >= new DateOnly(a, 1, 1) && p.DateCreation <= new DateOnly(a, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))

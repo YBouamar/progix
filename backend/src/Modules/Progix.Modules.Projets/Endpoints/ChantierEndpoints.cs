@@ -29,15 +29,15 @@ public static class ChantierEndpoints
         var g = app.MapGroup("/api/chantier").WithTags("Chantier").RequireAuthorization();
 
         // Liste des dalles : toutes pour les responsables, celles de ses chantiers pour un chef de chantier.
-        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, int? taille, ProjetsDbContext db, IUtilisateursLookup users, IDevisLookup devis,
+        g.MapGet("/", async (string? etat, string? q, Guid? chef, int? page, int? taille, [AsParameters] FiltresDalles filtres, ProjetsDbContext db, IUtilisateursLookup users, IDevisLookup devis,
             IPortefeuilleCommercial portefeuille, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var responsable = Responsable(user);
             var moi = user.UserId();
             var chefs = db.Affectations.AsNoTracking().Where(a => a.Fonction == Fonctions.ChefChantier && a.Fin == null);
-            var query = from d in db.Dalles.AsNoTracking()
-                        join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
+            var query = from d in filtres.Dalles(db.Dalles.AsNoTracking())
+                        join p in filtres.Projets(db.Projets.AsNoTracking().DeLaSociete(user)) on d.ProjetId equals p.Id
                         where !p.Supprime && p.Activite == Domain.Activites.PostTension
                         select new { d, p, Chefs = chefs.Count(a => a.ProjetId == p.Id) };
             // Un commercial limité ne voit que les chantiers des projets qui le concernent (décidé le 2026-12-14).

@@ -45,7 +45,7 @@ public static class ProspectsEndpoints
             });
         }).Exige(Droits.ComProspects);
 
-        g.MapGet("/", async (string? q, string? source, string? statut, Guid? commercialId, bool? nonAffectes, bool? archives, int? page, int? taille,
+        g.MapGet("/", async (string? q, string? source, string? statut, Guid? commercialId, bool? nonAffectes, bool? archives, int? page, int? taille, [AsParameters] FiltresProspects filtres,
             CommercialDbContext db, Perimetre perimetre, IPartenairesEcriture ecriture, IPartenairesLookup partenaires, IEnumerable<IChiffreAffairesClients> chiffres,
             ClaimsPrincipal user) =>
         {
@@ -60,7 +60,7 @@ public static class ProspectsEndpoints
             var prospects = visibles.Where(f => f.Statut == StatutsTiers.Prospect && f.Archive == (archives == true));
             var actifs = prospects.Where(f => f.StatutProspect != StatutsProspect.Abandonne);
 
-            var requete = Filtrer(db, user, prospects, q, source, statut, commercialId, nonAffectes);
+            var requete = filtres.Appliquer(Filtrer(db, user, prospects, q, source, statut, commercialId, nonAffectes));
             var total = await requete.CountAsync();
             var p = Math.Max(1, page ?? 1);
             var t = Math.Clamp(taille ?? 100, 1, 300);

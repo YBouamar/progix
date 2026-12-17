@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BarreFiltres, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { AttenteLignes } from "@/components/ui/attente";
 import { PartenaireSheet } from "./partenaire-sheet";
 import { ImportPartenaires } from "./import";
@@ -20,6 +21,16 @@ const PAGE = 20;
 
 /** Types de partenaire qui peuvent être clients d'un projet : eux seuls ont une fiche 360° (situation financière). */
 const TYPES_CLIENT = ["client_final", "entreprise_construction"];
+
+/** Filtres par colonne (décidé le 2026-12-17), appliqués par l'API ; le type reste filtré par les onglets. */
+const COLONNES: ColonneFiltre[] = [
+  { cle: "nom", libelle: "Nom ou raison sociale", type: "texte" },
+  { cle: "identifiant", libelle: "ICE ou CIN", type: "texte" },
+  { cle: "nature", libelle: "Catégorie", type: "choix", options: [{ valeur: "morale", libelle: "Personne morale" }, { valeur: "physique", libelle: "Personne physique" }, { valeur: "autre", libelle: "Autre" }] },
+  { cle: "ville", libelle: "Ville", type: "texte" },
+  { cle: "telephone", libelle: "Téléphone", type: "texte" },
+  { cle: "contacts", libelle: "Contacts", type: "nombre" },
+];
 
 /** L'adresse peut porter la fiche à ouvrir (recherche globale). */
 export default function ClientsPage() {
@@ -40,6 +51,9 @@ function Clients() {
   const [erreur, setErreur] = useState("");
   const [fiche, setFiche] = useState<{ id: string | null } | null>(null);
   const [importOuvert, setImport] = useState(false);
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const filtres = useFiltres(COLONNES, allerPremierePage);
+  const { versApi } = filtres;
 
   // Fiche ouverte depuis la recherche globale, puis adresse nettoyée.
   useEffect(() => {
@@ -55,7 +69,7 @@ function Clients() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE) });
+      const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE) }));
       if (type) p.set("type", type);
       if (q) p.set("q", q);
       const [liste, c] = await Promise.all([
@@ -68,7 +82,7 @@ function Clients() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, type, q]);
+  }, [page, type, q, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("client:") || x === "type:Contact"), () => { charger(); }, { forcer: true });
 
@@ -80,7 +94,7 @@ function Clients() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={filtres} className="mb-5">
         <div className="flex flex-wrap gap-1 rounded-xl border border-bordure bg-white p-1 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&>*]:shrink-0">
           {onglets.map((o) => (
             <button key={o.type} onClick={() => { setType(o.type); setPage(1); }}
@@ -93,7 +107,7 @@ function Clients() {
         </div>
         <div className="relative ml-auto w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Nom, ICE, CIN, ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+          <Input className="pl-9" placeholder="Nom, ICE, CIN, ville" aria-label="Recherche par nom, ICE, CIN ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         {ecriture && (
           <>
@@ -101,7 +115,7 @@ function Clients() {
             <Button onClick={() => setFiche({ id: null })}><Plus size={16} />Nouveau</Button>
           </>
         )}
-      </div>
+      </BarreFiltres>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 

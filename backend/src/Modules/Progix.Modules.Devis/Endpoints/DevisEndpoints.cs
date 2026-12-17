@@ -146,15 +146,23 @@ public static class DevisEndpoints
         // Liste filtrée par état, texte, projet, commercial, date du devis et ingénieur ; « sansIngenieur » ajoute à l'ingénieur choisi
         // les devis qui n'en ont pas (vue d'un ingénieur : les siens et ceux à prendre), ou les montre seuls.
         g.MapGet("/", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user,
-            string? etat, Guid? projetId, string? q, Guid? ingenieur, bool? sansIngenieur, Guid? commercial, DateOnly? du, DateOnly? au, string? entite, string? activite, int page = 1, int pageSize = 20) =>
+            string? etat, Guid? projetId, string? q, Guid? ingenieur, bool? sansIngenieur, Guid? commercial, DateOnly? du, DateOnly? au, string? entite, string? activite,
+            [AsParameters] FiltresDevis f, int page = 1, int pageSize = 20) =>
         {
             await db.ExpirerAsync();
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var query = db.Devis.AsNoTracking();
             // Société : imposée par le contrôle des droits pour une personne d'une seule société.
-            if (!string.IsNullOrEmpty(entite)) query = query.Where(d => d.Entite == entite);
-            if (!string.IsNullOrEmpty(activite)) { var ids = (await projets.ProjetsDeActiviteAsync(activite)).ToList(); query = query.Where(d => ids.Contains(d.ProjetId)); }
+            // Société et activité : choix multiples (« a,b »), une seule valeur reste acceptée.
+            if (FiltresListe.Valeurs(entite) is { Length: > 0 } ents) query = query.Where(d => ents.Contains(d.Entite));
+            if (FiltresListe.Valeurs(activite) is { Length: > 0 } acts)
+            {
+                var ids = new List<Guid>();
+                foreach (var act in acts) ids.AddRange(await projets.ProjetsDeActiviteAsync(act));
+                query = query.Where(d => ids.Contains(d.ProjetId));
+            }
+            query = await f.AppliquerAsync(query, projets, partenaires);
             if (projetId is Guid pid) query = query.Where(d => d.ProjetId == pid);
             if (ingenieur is Guid ing) query = sansIngenieur == true ? query.Where(d => d.IngenieurId == ing || d.IngenieurId == null) : query.Where(d => d.IngenieurId == ing);
             else if (sansIngenieur == true) query = query.Where(d => d.IngenieurId == null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -23,7 +23,12 @@ const TAILLE = 50;
  * Portefeuille clients : la direction voit tous les clients de PROGIX (la fiche se crée à l'ouverture si elle n'existe pas encore),
  * le technico-commercial ceux dont il est titulaire. Les prescripteurs (maîtres d'ouvrage, architectes, bureaux d'études) ont leur onglet.
  */
+/** L'adresse porte les filtres par colonne des prescripteurs. */
 export default function ClientsPage() {
+  return <Suspense fallback={null}><ClientsCommerciaux /></Suspense>;
+}
+
+function ClientsCommerciaux() {
   const { user } = useAuth();
   const portefeuille = peut(user, "com_tiers");
   const prescripteurs = peut(user, "com_tiers") || peut(user, "com_affaires") || peut(user, "com_prospects");

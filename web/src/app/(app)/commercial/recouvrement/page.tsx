@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Select } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -22,7 +22,12 @@ type Onglet = (typeof ONGLETS)[number]["code"];
  * Recouvrement : balance âgée par tranche (échu, impayés et effets en « dont »), retours impayés avec commentaire de suivi, règlements d'une période,
  * et fiche de relance d'un client (ouverte depuis la balance). Un technico-commercial ne voit que ses clients ; un compte limité, sa société.
  */
+
 export default function RecouvrementPage() {
+  return <Suspense fallback={null}><Recouvrement /></Suspense>;
+}
+
+function Recouvrement() {
   const { user } = useAuth();
   const [actif, setActif] = useState<Onglet>("balance");
   const [entite, setEntite] = useState("");

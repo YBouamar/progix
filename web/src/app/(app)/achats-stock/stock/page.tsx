@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
@@ -22,7 +23,28 @@ type LigneStock = {
 type Resume = { articles: LigneStock[]; sousSeuil: number; valeurTotale: number | null };
 type Mouvement = { id: string; entite: string; code: string; designation: string; type: string; quantite: number; coutUnitaire: number | null; date: string; motif: string | null; piece: string | null; par: string };
 
+/** L'adresse porte les filtres par colonne. */
 export default function StockPage() {
+  return <Suspense fallback={null}><Stock /></Suspense>;
+}
+
+/** Filtres par colonne (décidé le 2026-12-17), sur les listes chargées, en plus de l'entité, de la recherche et du seuil. */
+const COLONNES_STOCK: ColonneFiltre<LigneStock>[] = [
+  { cle: "article", libelle: "Article", type: "texte", valeur: (a) => `${a.designation} ${a.code}` },
+  { cle: "stockQte", libelle: "Stock", type: "nombre", valeur: (a) => a.stock },
+  { cle: "seuil", libelle: "Seuil", type: "nombre", valeur: (a) => a.seuilAlerte },
+  { cle: "coutMoyen", libelle: "Coût moyen", type: "nombre", valeur: (a) => a.coutMoyen },
+  { cle: "valeur", libelle: "Valeur", type: "nombre", valeur: (a) => a.valeur },
+];
+const COLONNES_MOUVEMENTS: ColonneFiltre<Mouvement>[] = [
+  { cle: "mvtDate", libelle: "Date", type: "date", valeur: (m) => m.date },
+  { cle: "article", libelle: "Article", type: "texte", valeur: (m) => `${m.designation} ${m.code}` },
+  { cle: "mvtType", libelle: "Type", type: "choix", options: Object.entries(TYPES_MOUVEMENT).map(([valeur, libelle]) => ({ valeur, libelle })), valeur: (m) => m.type },
+  { cle: "mvtQuantite", libelle: "Quantité", type: "nombre", valeur: (m) => m.quantite },
+  { cle: "mvtOrigine", libelle: "Origine", type: "texte", valeur: (m) => [m.piece, m.motif, m.par] },
+];
+
+function Stock() {
   const { user } = useAuth();
   const ecrit = peutEcrire(user, "negoce_stock");
   const [vue, setVue] = useState<"stock" | "mouvements">("stock");
@@ -35,6 +57,10 @@ export default function StockPage() {
   const [entite, setEntite] = useState("");
   const [erreur, setErreur] = useState("");
   const [saisie, setSaisie] = useState<LigneStock | "nouveau" | null>(null);
+  const filtresStock = useFiltres(COLONNES_STOCK);
+  const filtresMouvements = useFiltres(COLONNES_MOUVEMENTS);
+  const articles = useMemo(() => filtrerLignes(r?.articles, filtresStock), [r, filtresStock]);
+  const mouvementsVus = useMemo(() => filtrerLignes(mouvements, filtresMouvements), [mouvements, filtresMouvements]);
 
   const charger = useCallback(() => {
     const p = new URLSearchParams();
@@ -53,7 +79,7 @@ export default function StockPage() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={vue === "stock" ? filtresStock : filtresMouvements} className="mb-5">
         <div className="flex gap-1.5" role="group" aria-label="Vue">
           {(["stock", "mouvements"] as const).map((v) => (
             <Button key={v} size="sm" variant={vue === v ? "default" : "outline"} onClick={() => setVue(v)}>{v === "stock" ? "État du stock" : "Mouvements"}</Button>
@@ -67,25 +93,25 @@ export default function StockPage() {
           <>
             <div className="relative w-full max-w-xs">
               <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-              <Input className="pl-9" placeholder="Code ou désignation" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+              <Input className="pl-9" placeholder="Code ou désignation" aria-label="Recherche par code ou désignation" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
             </div>
             <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={sousSeuil} onChange={(e) => setSousSeuil(e.target.checked)} />Sous le seuil d&apos;alerte{r && r.sousSeuil > 0 ? ` (${r.sousSeuil})` : ""}</label>
           </>
         )}
         {vue === "mouvements" && articleFiltre && <Button size="sm" variant="ghost" onClick={() => setArticleFiltre("")}>Tous les articles</Button>}
         {ecrit && <Button className="ml-auto" onClick={() => setSaisie("nouveau")}><Plus size={16} />Nouveau mouvement</Button>}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
 
       {vue === "stock" && (
         <>
           {voitValeur && <p className="mb-3 text-[14px] text-secondaire">Valeur du stock{entite ? ` ${ENTITES[entite]}` : " des deux entités"} au coût moyen pondéré : <span className="font-display font-bold text-marine">{formatDH(r!.valeurTotale!)}</span></p>}
-          {r && r.articles.length === 0 ? <Vide texte="Aucun article en stock." /> : (
+          {r && articles.length === 0 ? <Vide texte={r.articles.length > 0 ? "Aucun article ne correspond aux filtres." : "Aucun article en stock."} /> : (
             <div className={TABLE_BOITE}>
               <table className="w-full text-left">
                 <thead className={THEAD}><tr><th className={TH}>Article</th><th className={`${TH} text-right`}>Stock</th>{entite && <th className={`${TH} text-right`}>Seuil</th>}{voitValeur && <>{entite && <th className={`${TH} text-right`}>Coût moyen</th>}<th className={`${TH} text-right`}>Valeur</th></>}<th className={TH}></th></tr></thead>
                 <tbody>
-                  {r?.articles.map((a) => (
+                  {articles.map((a) => (
                     <tr key={a.id} className="border-b border-bordure last:border-0">
                       <td className={TD}><div className="font-semibold">{a.designation}</div><div className="font-display text-[12px] text-attenue">{a.code}{a.categorie ? ` · ${a.categorie}` : ""}</div></td>
                       <td className={`${TD} text-right`}>
@@ -113,12 +139,12 @@ export default function StockPage() {
       )}
 
       {vue === "mouvements" && (
-        mouvements && mouvements.length === 0 ? <Vide texte="Aucun mouvement de stock." /> : (
+        mouvements && mouvementsVus.length === 0 ? <Vide texte={mouvements.length > 0 ? "Aucun mouvement ne correspond aux filtres." : "Aucun mouvement de stock."} /> : (
           <div className={TABLE_BOITE}>
             <table className="w-full text-left">
               <thead className={THEAD}><tr><th className={TH}>Date</th><th className={TH}>Article</th>{!entite && <th className={TH}>Entité</th>}<th className={TH}>Type</th><th className={`${TH} text-right`}>Quantité</th><th className={TH}>Origine</th></tr></thead>
               <tbody>
-                {mouvements?.map((m) => (
+                {mouvementsVus.map((m) => (
                   <tr key={m.id} className="border-b border-bordure last:border-0">
                     <td className={TD}>{formatDate(m.date)}</td>
                     <td className={TD}><div className="font-semibold">{m.designation}</div><div className="font-display text-[12px] text-attenue">{m.code}</div></td>

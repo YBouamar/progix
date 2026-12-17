@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
@@ -25,12 +26,27 @@ const TYPES: Record<string, string> = { pourcent: "Remise en %", montant: "Remis
 let compteur = 0;
 const cle = () => `r${++compteur}`;
 
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée. */
+const COLONNES: ColonneFiltre<Ligne>[] = [
+  { cle: "nom", libelle: "Groupe", type: "texte", valeur: (g) => `${g.nom} ${g.description ?? ""}` },
+  { cle: "clients", libelle: "Clients", type: "nombre", valeur: (g) => g.membres },
+  { cle: "regles", libelle: "Règles", type: "nombre", valeur: (g) => g.regles },
+  { cle: "actif", libelle: "Actif", type: "booleen", valeur: (g) => g.actif },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function GroupesPage() {
+  return <Suspense fallback={null}><Groupes /></Suspense>;
+}
+
+function Groupes() {
   const { user } = useAuth();
   const ecrit = peutEcrire(user, "negoce_groupes");
   const [liste, setListe] = useState<Ligne[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [ouvert, setOuvert] = useState<string | "nouveau" | null>(null);
+  const barre = useFiltres(COLONNES);
+  const lignes = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   const charger = useCallback(() => {
     api<Ligne[]>("/negoce/groupes").then((r) => { setListe(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
@@ -43,13 +59,14 @@ export default function GroupesPage() {
         <p className="max-w-2xl text-[14px] text-secondaire">Un groupe de clients regroupe des tarifs spéciaux : remise en pourcentage, remise en dirhams par unité ou prix fixé par article. Un client appartient à un seul groupe ; un prix fixé l&apos;emporte sur une remise.</p>
         {ecrit && <Button className="ml-auto shrink-0" onClick={() => setOuvert("nouveau")}><Plus size={16} />Nouveau groupe</Button>}
       </div>
+      <BarreFiltres filtres={barre} />
       <Alerte message={erreur} />
-      {liste && liste.length === 0 ? <Vide texte="Aucun groupe de clients." /> : (
+      {liste && lignes.length === 0 ? <Vide texte={liste.length > 0 ? "Aucun groupe ne correspond aux filtres." : "Aucun groupe de clients."} /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
             <thead className={THEAD}><tr><th className={TH}>Groupe</th><th className={`${TH} text-right`}>Clients</th><th className={`${TH} text-right`}>Règles</th><th className={TH}></th></tr></thead>
             <tbody>
-              {liste?.map((g) => (
+              {lignes.map((g) => (
                 <tr key={g.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(g.id)}>
                   <td className={TD}><div className="font-semibold">{g.nom}</div>{g.description && <div className="text-[12px] text-attenue">{g.description}</div>}</td>
                   <td className={`${TD} text-right font-display`}>{g.membres}</td>

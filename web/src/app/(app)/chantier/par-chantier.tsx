@@ -23,17 +23,18 @@ type Chantier = { projetId: string; code: string; libelle: string; ville: string
  * Mes chantiers : les dalles qui attendent quelqu'un en tête, puis un bloc par projet en cours,
  * avec une barre par dalle et les prochaines étapes. Une dalle s'ouvre sur son suivi.
  */
-export function ParChantier({ q, chef, rev, onSuivi }: { q: string; chef: string; rev: number; onSuivi: (s: { projetId: string; dalleId: string }) => void }) {
+export function ParChantier({ q, chef, rev, onSuivi, filtres = "" }: { q: string; chef: string; rev: number; filtres?: string; onSuivi: (s: { projetId: string; dalleId: string }) => void }) {
   const { lisere } = useThemesEntite();
   const [dalles, setDalles] = useState<Dalle[] | null>(null);
   const [erreur, setErreur] = useState("");
 
   useEffect(() => {
-    const p = new URLSearchParams({ etat: "actifs", taille: "400" });
+    const p = new URLSearchParams(filtres);
+    p.set("etat", "actifs"); p.set("taille", "400");
     if (q) p.set("q", q);
     if (chef) p.set("chef", chef);
     api<{ items: Dalle[] }>(`/chantier?${p}`).then((r) => { setDalles(r.items); setErreur(""); }).catch(() => setErreur("Chargement impossible."));
-  }, [q, chef, rev]);
+  }, [q, chef, rev, filtres]);
 
   if (erreur) return <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>;
   if (!dalles) return <div className="attente h-64" />;

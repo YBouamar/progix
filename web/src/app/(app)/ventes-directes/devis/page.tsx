@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
@@ -21,6 +22,18 @@ export type Resume = { id: string; numero: string; entite: string; client: strin
 const ETATS_DEVIS: Record<string, string> = { ouvert: "Ouvert", accepte: "Accepté", refuse: "Refusé", annule: "Annulé" };
 const ETATS_COMMANDE: Record<string, string> = { ouvert: "En cours", annule: "Annulée" };
 
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche et de l'état. */
+const COLONNES: ColonneFiltre<Resume>[] = [
+  { cle: "numero", libelle: "Numéro", type: "texte", valeur: (l) => l.numero },
+  { cle: "date", libelle: "Date", type: "date", valeur: (l) => l.date },
+  { cle: "societe", libelle: "Société", type: "choix", options: OPTIONS_SOCIETES, valeur: (l) => l.entite },
+  { cle: "client", libelle: "Client", type: "texte", valeur: (l) => l.client },
+  { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (l) => l.projetCode },
+  { cle: "origine", libelle: "Depuis", type: "texte", valeur: (l) => l.parentNumero },
+  { cle: "totalHt", libelle: "Total HT", type: "nombre", valeur: (l) => l.totalHt },
+  { cle: "totalTtc", libelle: "Total TTC", type: "nombre", valeur: (l) => l.totalTtc },
+];
+
 /** L'adresse peut demander une création depuis une affaire commerciale : « ?nouveau=devis&affaire=... » ou « ?nouveau=commandes&affaire=... ». */
 export default function DevisPage() {
   return <Suspense fallback={null}><Devis /></Suspense>;
@@ -40,6 +53,8 @@ function Devis() {
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [affaire, setAffaire] = useState<DepuisAffaire | null>(null);
   const [lienEchoue, setLienEchoue] = useState<{ affaireId: string; code: string; message: string } | null>(null);
+  const barre = useFiltres(COLONNES);
+  const lignes = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   // Création depuis une affaire : client et entité repris d'elle ; la pièce se lie à l'affaire à l'enregistrement.
   const nouveau = adresse.get("nouveau");
@@ -79,7 +94,7 @@ function Devis() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="flex gap-1.5" role="tablist" aria-label="Documents">
           {(["devis", "commandes"] as const).map((o) => (
             <Button key={o} role="tab" aria-selected={onglet === o} size="sm" variant={onglet === o ? "default" : "outline"} onClick={() => changerOnglet(o)}>{o === "devis" ? "Devis" : "Commandes"}</Button>
@@ -87,13 +102,13 @@ function Devis() {
         </div>
         <div className="relative w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Numéro ou client" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <Input className="pl-9" placeholder="Numéro ou client" aria-label="Recherche par numéro ou client" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         <Select className="w-auto" aria-label="État" value={etat} onChange={(e) => setEtat(e.target.value)}>
           <option value="">Tous les états</option>{Object.entries(etats).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
         {ecrit && <Button className="ml-auto" onClick={() => setCreation(true)}><Plus size={16} />{onglet === "devis" ? "Nouveau devis" : "Nouvelle commande"}</Button>}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
       {lienEchoue && (
         <div role="alert" className="mb-4 rounded-lg border border-orange-texte/40 bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
@@ -104,12 +119,12 @@ function Devis() {
           </p>
         </div>
       )}
-      {liste && liste.length === 0 ? <Vide texte={onglet === "devis" ? "Aucun devis." : "Aucune commande de vente."} /> : (
+      {liste && lignes.length === 0 ? <Vide texte={liste.length > 0 ? "Aucune pièce ne correspond aux filtres." : onglet === "devis" ? "Aucun devis." : "Aucune commande de vente."} /> : (
         <div className={TABLE_BOITE}>
           <table className="w-full text-left">
             <thead className={THEAD}><tr><th className={TH}>Numéro</th><th className={TH}>Client</th><th className={TH}>État</th><th className={`${TH} text-right`}>Total HT</th><th className={`${TH} text-right`}>Total TTC</th></tr></thead>
             <tbody>
-              {liste?.map((l) => (
+              {lignes.map((l) => (
                 <tr key={l.id} className={LIGNE_CLIQUABLE} onClick={() => setOuvert(l.id)}>
                   <td className={TD}><div className="font-display font-bold text-marine">{l.numero}</div><div className="text-[12px] text-attenue">{formatDate(l.date)} <BadgeEntite entite={l.entite} className="ml-1 align-middle" />{l.parentNumero ? ` · depuis ${l.parentNumero}` : ""}</div></td>
                   <td className={TD}>{l.client}{l.projetCode && <div className="text-[12px] text-attenue">Projet {l.projetCode}</div>}</td>

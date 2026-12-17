@@ -36,13 +36,13 @@ public static class FacturesEndpoints
     {
         var g = app.MapGroup("/api/factures").WithTags("Facturation").RequireAuthorization().Exige(Droits.Factures);
 
-        g.MapGet("/", async (FacturationDbContext db, string? statut, Guid? projetId, int? annee, string? q, string? entite, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (FacturationDbContext db, string? statut, Guid? projetId, int? annee, string? q, string? entite, [AsParameters] FiltresFactures filtres, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var query = db.Factures.AsNoTracking().Include(f => f.Avoirs).AsQueryable();
-            // Société : imposée par le contrôle des droits pour une personne d'une seule société.
-            if (!string.IsNullOrEmpty(entite)) query = query.Where(f => f.Entite == entite);
+            var query = filtres.Appliquer(db.Factures.AsNoTracking().Include(f => f.Avoirs).AsQueryable());
+            // Société : imposée par le contrôle des droits pour une personne d'une seule société ; choix multiple sinon.
+            if (FiltresListe.Valeurs(entite) is { Length: > 0 } ents) query = query.Where(f => ents.Contains(f.Entite));
             if (projetId is Guid pid) query = query.Where(f => f.ProjetId == pid);
             if (annee is int a) query = query.Where(f => f.DateFacture >= new DateOnly(a, 1, 1) && f.DateFacture <= new DateOnly(a, 12, 31));
             if (!string.IsNullOrWhiteSpace(q))
@@ -53,6 +53,7 @@ public static class FacturesEndpoints
             }
             var toutes = await query.OrderByDescending(f => f.DateFacture).ThenByDescending(f => f.Numero).ToListAsync();
             await db.ImputerAsync(toutes);
+            toutes = toutes.Where(filtres.Garde).ToList();
             var filtrees = string.IsNullOrEmpty(statut) ? toutes : toutes.Where(f => Statut(f) == statut).ToList();
             return Results.Ok(new
             {

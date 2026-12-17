@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -33,7 +34,23 @@ const SUIVANT: Record<string, [string, string]> = { a_preparer: ["preparee", "Ma
 const n0 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2 }).replace(/[  ]/g, " ");
 const signe = (n: number) => `${n > 0 ? "+ " : n < 0 ? "− " : ""}${n0(Math.abs(n))}`;
 
+/** L'adresse porte les filtres par colonne des commandes. */
 export default function LogistiquePage() {
+  return <Suspense fallback={null}><Logistique /></Suspense>;
+}
+
+/** Filtres par colonne des commandes usine (décidé le 2026-12-17), sur la liste chargée, en plus de la période de demande. */
+const COLONNES_COMMANDES: ColonneFiltre<Commande>[] = [
+  { cle: "dalle", libelle: "Dalle", type: "texte", valeur: (c) => c.reference },
+  { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (c) => c.projet },
+  { cle: "societe", libelle: "Entité", type: "choix", options: OPTIONS_SOCIETES, valeur: (c) => c.entite },
+  { cle: "numero", libelle: "Numéro de commande", type: "nombre", valeur: (c) => (c.etat === "a_commander" ? null : c.numero) },
+  { cle: "contenu", libelle: "Contenu", type: "texte", valeur: (c) => c.contenu },
+  { cle: "validations", libelle: "Validations", type: "texte", valeur: (c) => c.validations },
+  { cle: "modifiee", libelle: "Modifiée", type: "booleen", valeur: (c) => c.modifiee },
+];
+
+function Logistique() {
   const [onglet, setOnglet] = useState<"commandes" | "stock" | "synthese">("commandes");
   return (
     <div>
@@ -69,12 +86,13 @@ function CommandesUsine() {
   useActualisation(["type:CommandeUsine", "type:ArticleStock", "type:MouvementStock", "type:EtapeDalle", "type:Accessoire"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
 
+  const barre = useFiltres(COLONNES_COMMANDES);
   const commandesFiltrees = useMemo(
     // Une commande à créer n'a pas encore de date de demande : le filtre par date ne la masque pas.
-    () => (data?.commandes ?? []).filter((c) => c.etat === "a_commander" || dansIntervalle(c.demandee, filtreDate.du, filtreDate.au)),
-    [data, filtreDate],
+    () => filtrerLignes(data?.commandes, barre).filter((c) => c.etat === "a_commander" || dansIntervalle(c.demandee, filtreDate.du, filtreDate.au)),
+    [data, filtreDate, barre],
   );
-  const dateFiltreActif = !!(filtreDate.du || filtreDate.au);
+  const dateFiltreActif = !!(filtreDate.du || filtreDate.au) || barre.nbActifs > 0;
 
   async function changer(c: Commande, etat: string) {
     try {
@@ -110,12 +128,14 @@ function CommandesUsine() {
           </button>
         ))}
       </div>
-      <div className="mb-4 flex flex-wrap items-end gap-2">
+      <BarreFiltres filtres={barre}>
+      <div className="flex flex-wrap items-end gap-2 max-md:w-full">
         <Field label="Demandée du"><Input type="date" className="h-9 w-40" value={filtreDate.du} onChange={(e) => setFiltreDate({ ...filtreDate, du: e.target.value })} /></Field>
         <Field label="au"><Input type="date" className="h-9 w-40" value={filtreDate.au} onChange={(e) => setFiltreDate({ ...filtreDate, au: e.target.value })} /></Field>
-        {dateFiltreActif && <Button size="sm" variant="ghost" onClick={() => setFiltreDate({ du: "", au: "" })}>Réinitialiser</Button>}
-        <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
+        {(filtreDate.du || filtreDate.au) && <Button size="sm" variant="ghost" onClick={() => setFiltreDate({ du: "", au: "" })}>Réinitialiser</Button>}
       </div>
+        <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>
+      </BarreFiltres>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {enColonnes && (
         <Colonnes<Commande>

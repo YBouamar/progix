@@ -15,12 +15,12 @@ public static class PartenairesEndpoints
     {
         var g = app.MapGroup("/api/partenaires").WithTags("Clients et partenaires").RequireAuthorization();
 
-        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, [AsParameters] FiltresPartenaires filtres, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var query = db.Partenaires.AsNoTracking().Where(p => p.Archive == (archives ?? false));
-            if (!string.IsNullOrWhiteSpace(type)) query = query.Where(p => p.Type == type);
+            var query = filtres.Appliquer(db.Partenaires.AsNoTracking().Where(p => p.Archive == (archives ?? false)));
+            if (FiltresListe.Valeurs(type) is { Length: > 0 } types) query = query.Where(p => types.Contains(p.Type));
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";

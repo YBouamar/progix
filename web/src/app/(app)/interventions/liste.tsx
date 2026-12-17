@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { limiteeAffectations, peut, useAuth } from "@/lib/auth";
@@ -44,6 +45,21 @@ export function ListeInterventions({ activite }: { activite?: string }) {
   // Charge des techniciens (décidé le 2026-12-14) : à côté de chaque nom du filtre, du moins chargé au plus chargé.
   const [charges] = useCharge(peut(user, "etudes_affectation") || ((peut(user, "interventions") || peut(user, "projets")) && !limiteeAffectations(user)) ? "technicien" : null);
   const [erreur, setErreur] = useState("");
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la période, du technicien et du projet.
+  const colonnes = useMemo<ColonneFiltre<Intervention>[]>(() => [
+    { cle: "zone", libelle: "Zone", type: "texte", valeur: (z) => z.reference },
+    ...(activite ? [] : [{ cle: "activite", libelle: "Activité", type: "choix" as const, options: optionsDepuis(liste, (z) => z.activiteCode, (z) => z.activite), valeur: (z: Intervention) => z.activiteCode }]),
+    { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (z) => z.projet },
+    { cle: "ville", libelle: "Ville", type: "texte", valeur: (z) => z.ville },
+    { cle: "emplacement", libelle: "Emplacement", type: "texte", valeur: (z) => z.emplacement },
+    { cle: "equipe", libelle: "Équipe", type: "texte", valeur: (z) => z.equipe },
+    { cle: "etape", libelle: "Étape en cours", type: "choix", options: optionsDepuis(liste, (z) => z.courante), valeur: (z) => z.courante },
+    { cle: "avancement", libelle: "Étapes faites", type: "nombre", valeur: (z) => z.faites },
+    { cle: "retard", libelle: "En retard", type: "booleen", valeur: (z) => !!z.datePrevue && z.datePrevue < aujourdhui() && !!z.courante },
+    { cle: "bloque", libelle: "Projet bloqué", type: "booleen", valeur: (z) => z.bloque },
+  ], [liste, activite]);
+  const barre = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
   useEffect(() => {
     api<Filtres>(`/interventions/filtres${activite ? `?activite=${encodeURIComponent(activite)}` : ""}`).then(setFiltres).catch(() => setFiltres(null));
   }, [activite]);
@@ -59,7 +75,7 @@ export function ListeInterventions({ activite }: { activite?: string }) {
       .catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [terminees, du, au, technicienId, projetId, activite]);
   const jour = aujourdhui();
-  const filtre = !!(du || au || technicienId || projetId);
+  const filtre = !!(du || au || technicienId || projetId) || barre.nbActifs > 0;
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -68,7 +84,8 @@ export function ListeInterventions({ activite }: { activite?: string }) {
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={terminees} onChange={(e) => setTerminees(e.target.checked)} />Montrer les zones terminées
         </label>
       </div>
-      <div className="mb-4 flex flex-wrap items-end gap-3 text-[13px]">
+      <BarreFiltres filtres={barre}>
+      <div className="flex flex-wrap items-end gap-3 text-[13px]">
         <label className="flex flex-col gap-1 text-secondaire">Prévue du
           <Input type="date" className="w-auto" value={du} max={au || undefined} onChange={(e) => setDu(e.target.value)} />
         </label>
@@ -89,14 +106,15 @@ export function ListeInterventions({ activite }: { activite?: string }) {
         </label>
         {filtre && (
           <button type="button" className="cursor-pointer pb-2 font-semibold text-marine hover:underline"
-            onClick={() => { setDu(""); setAu(""); setTechnicienId(""); setProjetId(""); }}>Effacer les filtres</button>
+            onClick={() => { setDu(""); setAu(""); setTechnicienId(""); setProjetId(""); }}>Effacer la période, le technicien et le projet</button>
         )}
       </div>
+      </BarreFiltres>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
-      {liste && liste.length === 0 && <p className="rounded-xl border border-bordure bg-white p-10 text-center text-secondaire">{filtre ? "Aucune intervention pour ces filtres." : "Aucune intervention à venir."}</p>}
-      {liste && liste.length > 0 && (
+      {liste && lignes.length === 0 && <p className="rounded-xl border border-bordure bg-white p-10 text-center text-secondaire">{filtre ? "Aucune intervention pour ces filtres." : "Aucune intervention à venir."}</p>}
+      {liste && lignes.length > 0 && (
         <ul className="divide-y divide-bordure rounded-xl border border-bordure bg-white">
-          {liste.map((z) => {
+          {lignes.map((z) => {
             const retard = !!z.datePrevue && z.datePrevue < jour && !!z.courante;
             const contenu = (
               <>

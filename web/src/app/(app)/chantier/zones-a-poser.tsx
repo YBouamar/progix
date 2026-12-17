@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,18 @@ export function ZonesAPoser({ activite, vide }: { activite: string; vide?: strin
   const { lisere } = useThemesEntite();
   const [zones, setZones] = useState<ZonePose[] | null>(null);
   const [ouverte, setOuverte] = useState<string | null>(null);
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée ; clés « pose... » pour ne pas croiser ceux des interventions de la même page.
+  const colonnes = useMemo<ColonneFiltre<ZonePose>[]>(() => [
+    { cle: "poseZone", libelle: "Zone", type: "texte", valeur: (z) => z.reference },
+    { cle: "poseProjet", libelle: "Projet", type: "texte", valeur: (z) => z.projet },
+    { cle: "poseEmplacement", libelle: "Emplacement", type: "texte", valeur: (z) => z.emplacement },
+    { cle: "poseSurface", libelle: "Surface (m²)", type: "nombre", valeur: (z) => z.surface },
+    { cle: "poseEtat", libelle: "État", type: "choix", options: Object.entries(ETAT).map(([valeur, [libelle]]) => ({ valeur, libelle })), valeur: (z) => z.etat },
+    { cle: "poseChef", libelle: "Chef de chantier", type: "texte", valeur: (z) => z.chefs },
+    { cle: "posePoseeLe", libelle: "Posée le", type: "date", valeur: (z) => z.pose.faitLe },
+  ], []);
+  const barre = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(zones, barre), [zones, barre]);
   const charger = useCallback(() => {
     api<ZonePose[]>(`/chantier/zones?activite=${encodeURIComponent(activite)}`).then(setZones).catch(() => setZones([]));
   }, [activite]);
@@ -43,8 +56,10 @@ export function ZonesAPoser({ activite, vide }: { activite: string; vide?: strin
         <h2 className="font-display text-[16px] font-bold">Zones à poser</h2>
         <p className="text-[13px] text-secondaire">{aPoser} zone{aPoser > 1 ? "s" : ""} à poser. La pose se clôt par le procès-verbal de fin de pose.</p>
       </div>
+      <BarreFiltres filtres={barre} className="mb-0 border-b border-bordure px-4 py-3 md:px-5" />
+      {lignes.length === 0 && <p className="px-5 py-8 text-center text-[13px] text-secondaire">Aucune zone ne correspond aux filtres.</p>}
       <ul className="divide-y divide-bordure">
-        {zones.map((z) => (
+        {lignes.map((z) => (
           <li key={z.dalleId}>
             <button type="button" onClick={() => setOuverte(z.dalleId)} style={lisere(z.reference)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
               <span className="min-w-0 flex-1">

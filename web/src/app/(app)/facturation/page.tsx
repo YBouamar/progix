@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { FileDown, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peut, useAuth } from "@/lib/auth";
@@ -53,7 +54,38 @@ const ENTITES: Record<string, string> = { APT: "Africa PT / MK4", BBR: "BECOMAR"
 const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 const plus = (date: string, jours: number) => { const d = new Date(date); d.setDate(d.getDate() + jours); return iso(d); };
 
+const OPTIONS_ENTITES = Object.entries(ENTITES).map(([valeur, libelle]) => ({ valeur, libelle }));
+/** Filtres par colonne (décidé le 2026-12-17) : les factures sont filtrées par l'API, les avoirs (chargés en entier) sur l'écran. */
+const COLONNES_FACTURES: ColonneFiltre[] = [
+  { cle: "entite", libelle: "Société", type: "choix", options: OPTIONS_ENTITES },
+  { cle: "numero", libelle: "Numéro", type: "texte" },
+  { cle: "dateFacture", libelle: "Émise le", type: "date" },
+  { cle: "echeance", libelle: "Échéance", type: "date" },
+  { cle: "projet", libelle: "Projet", type: "texte" },
+  { cle: "client", libelle: "Client", type: "texte" },
+  { cle: "origine", libelle: "Origine", type: "texte" },
+  { cle: "montant", libelle: "Montant TTC", type: "nombre" },
+  { cle: "regle", libelle: "Réglé", type: "nombre" },
+  { cle: "reste", libelle: "Reste", type: "nombre" },
+];
+const COLONNES_AVOIRS: ColonneFiltre<AvoirListe>[] = [
+  { cle: "entite", libelle: "Société", type: "choix", options: OPTIONS_ENTITES, valeur: (a) => a.entite },
+  { cle: "numero", libelle: "Numéro", type: "texte", valeur: (a) => a.numero },
+  { cle: "dateAvoir", libelle: "Date", type: "date", valeur: (a) => a.dateAvoir },
+  { cle: "facture", libelle: "Facture", type: "texte", valeur: (a) => a.factureNumero },
+  { cle: "projet", libelle: "Projet", type: "texte", valeur: (a) => a.projet },
+  { cle: "client", libelle: "Client", type: "texte", valeur: (a) => a.client },
+  { cle: "motif", libelle: "Motif", type: "texte", valeur: (a) => a.motif },
+  { cle: "montant", libelle: "Montant TTC", type: "nombre", valeur: (a) => a.totalTTC },
+  { cle: "annule", libelle: "Annulé", type: "booleen", valeur: (a) => a.annule },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function FacturationPage() {
+  return <Suspense fallback={null}><Facturation /></Suspense>;
+}
+
+function Facturation() {
   const [statut, setStatut] = useState("");
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
@@ -65,11 +97,16 @@ export default function FacturationPage() {
   const [ouverte, setOuverte] = useState<Facture | null>(null);
   const [avoirs, setAvoirs] = useState<AvoirListe[] | null>(null);
   const vueAvoirs = statut === "avoirs";
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const filtresFactures = useFiltres(COLONNES_FACTURES, allerPremierePage);
+  const filtresAvoirs = useFiltres(COLONNES_AVOIRS);
+  const { versApi } = filtresFactures;
+  const avoirsVus = useMemo(() => filtrerLignes(avoirs, filtresAvoirs), [avoirs, filtresAvoirs]);
 
   useEffect(() => { const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [saisie]);
 
   const charger = useCallback(() => {
-    const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE) });
+    const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE) }));
     if (statut && statut !== "avoirs") p.set("statut", statut);
     if (statut === "avoirs") {
       const pa = new URLSearchParams(); if (q) pa.set("q", q); if (annee) pa.set("annee", annee);
@@ -78,7 +115,7 @@ export default function FacturationPage() {
     if (q) p.set("q", q);
     if (annee) p.set("annee", annee);
     api<Liste>(`/factures?${p}`).then((r) => { setData(r); setErreur(""); }).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible."));
-  }, [page, statut, q, annee]);
+  }, [page, statut, q, annee, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation(["type:Facture", "type:LigneFacture", "type:Avoir", "type:Encaissement", "type:Contrat", "type:Courrier", "type:BonLivraison"], () => { charger(); }, { forcer: true });
   useEffect(() => { charger(); }, [charger]);
@@ -110,15 +147,15 @@ export default function FacturationPage() {
           className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-semibold", vueAvoirs ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>Avoirs</button>
         <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" onClick={() => setCreation(true)}><Plus size={16} />Nouvelle facture</Button>
       </div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={vueAvoirs ? filtresAvoirs : filtresFactures} className="mb-5">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Numéro, projet ou client" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+          <Input className="pl-9" placeholder="Numéro, projet ou client" aria-label="Recherche par numéro, projet ou client" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         <Select className="w-auto" aria-label="Période" value={annee} onChange={(e) => { setAnnee(e.target.value); setPage(1); }}>
           <option value={ANNEE}>Période : {ANNEE}</option><option value={ANNEE - 1}>{ANNEE - 1}</option><option value="">Toutes</option>
         </Select>
-      </div>
+      </BarreFiltres>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       {vueAvoirs && (
@@ -129,7 +166,7 @@ export default function FacturationPage() {
                 <th className="px-5 py-3 font-semibold">Projet et client</th><th className="px-5 py-3 font-semibold">Motif</th><th className="px-5 py-3 text-right font-semibold">Montant TTC</th></tr>
             </thead>
             <tbody>
-              {avoirs?.map((a) => (
+              {avoirsVus.map((a) => (
                 <tr key={a.id} onClick={() => ouvrir(a.factureId)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                   <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{a.numero}</div><div className="mt-0.5"><BadgeEntite entite={a.entite} className="" /></div></td>
                   <td className="whitespace-nowrap px-5 py-3 font-display">{formatDate(a.dateAvoir)}</td>
@@ -141,7 +178,7 @@ export default function FacturationPage() {
               ))}
             </tbody>
           </table>
-          {avoirs && avoirs.length === 0 && <div className="px-6 py-14 text-center"><div className="font-display font-bold">Aucun avoir</div></div>}
+          {avoirs && avoirsVus.length === 0 && <div className="px-6 py-14 text-center"><div className="font-display font-bold">Aucun avoir</div></div>}
         </div>
       )}
       <div className={cn("overflow-x-auto rounded-xl border border-bordure bg-white", vueAvoirs && "hidden")}>

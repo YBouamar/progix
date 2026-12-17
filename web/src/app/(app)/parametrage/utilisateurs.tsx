@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peut, useAuth } from "@/lib/auth";
@@ -20,6 +21,17 @@ const message = (e: unknown, defaut: string) => {
   return details.length > 0 ? details.join(" ") : e.message;
 };
 
+/** Filtres par colonne des comptes (décidé le 2026-12-17), sur la liste chargée ; clés « util... » propres à cette section du Paramétrage. */
+const COLONNES: ColonneFiltre<Utilisateur>[] = [
+  { cle: "utilNom", libelle: "Nom", type: "texte", valeur: (u) => u.fullName },
+  { cle: "utilIdentifiant", libelle: "Identifiant", type: "texte", valeur: (u) => u.login },
+  { cle: "utilEmail", libelle: "Email", type: "texte", valeur: (u) => u.email },
+  { cle: "utilFonction", libelle: "Fonction", type: "texte", valeur: (u) => u.roleLabel },
+  { cle: "utilSociete", libelle: "Société", type: "choix", options: [...Object.entries(SOCIETES).map(([valeur, libelle]) => ({ valeur, libelle })), { valeur: "deux", libelle: "Les deux" }], valeur: (u) => u.entite ?? "deux" },
+  { cle: "utilConnexion", libelle: "Dernière connexion", type: "date", valeur: (u) => u.lastLoginAt },
+  { cle: "utilActif", libelle: "Actif", type: "booleen", valeur: (u) => u.isActive },
+];
+
 /** Comptes des utilisateurs : réservé au directeur. */
 export function UtilisateursParam() {
   const { user } = useAuth();
@@ -27,12 +39,14 @@ export function UtilisateursParam() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [fiche, setFiche] = useState<Utilisateur | "nouveau" | null>(null);
   const [inactifs, setInactifs] = useState(false);
+  const barre = useFiltres(COLONNES);
+  const filtres = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   const charger = () => api<Utilisateur[]>("/users").then(setListe).catch(() => setListe(null));
   const gestion = peut(user, "utilisateurs");
   useEffect(() => { if (gestion) { charger(); api<Role[]>("/roles").then(setRoles).catch(() => undefined); } }, [gestion]);
   if (!gestion || !liste) return null;
-  const visibles = liste.filter((u) => inactifs || u.isActive);
+  const visibles = filtres.filter((u) => inactifs || u.isActive || barre.lire("utilActif") === "non");
 
   return (
     <div className="rounded-xl border border-bordure bg-white p-6">
@@ -46,6 +60,7 @@ export function UtilisateursParam() {
       <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-secondaire">
         <input type="checkbox" className="h-4 w-4 accent-marine" checked={inactifs} onChange={(e) => setInactifs(e.target.checked)} />Afficher les comptes désactivés
       </label>
+      <BarreFiltres filtres={barre} className="mt-3 mb-0" />
       <div className="mt-3 overflow-x-auto">
         <table className="tableau-cartes w-full text-left text-[13px]">
           <thead className="border-b border-bordure text-[12px] text-secondaire">

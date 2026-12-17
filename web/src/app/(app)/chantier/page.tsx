@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { BarreFiltres, COLONNES_DALLES, useFiltres } from "@/components/barre-filtres";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { aQualite, useAuth } from "@/lib/auth";
@@ -71,6 +72,9 @@ function Chantier() {
   const [vue, setVue] = useVue("chantier");
   const [rev, setRev] = useState(0);
   const parChantier = vue === "colonnes" && !etat;
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const barre = useFiltres(COLONNES_DALLES, allerPremierePage);
+  const { versApi } = barre;
 
   useEffect(() => {
     const t = setTimeout(() => { setQ((ancien) => { if (ancien !== saisie.trim()) setPage(1); return saisie.trim(); }); }, 300);
@@ -79,7 +83,7 @@ function Chantier() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page) });
+      const p = versApi(new URLSearchParams({ page: String(page) }));
       if (etat) p.set("etat", etat);
       if (q) p.set("q", q);
       if (chef) p.set("chef", chef);
@@ -88,7 +92,7 @@ function Chantier() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, etat, q, chef]);
+  }, [page, etat, q, chef, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation(["type:EtapeDalle", "type:Affectation", "type:Dalle", "type:FicheTension", "type:FicheInjection", "type:FicheAutoControle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
@@ -113,10 +117,10 @@ function Chantier() {
         ))}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
-          <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+          <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé ou ville du projet" aria-label="Recherche par code, libellé ou ville du projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         {data?.chefs && (
           <Select className="w-full md:w-auto" value={chef} onChange={(e) => filtre(e.target.value, setChef)} aria-label="Chef de chantier">
@@ -133,11 +137,11 @@ function Chantier() {
           </Link>
         )}
         <span className={cn(!data?.peutAffecter && "md:ml-auto")}><ChoixVue vue={vue} onChange={setVue} libelles={["Par chantier", "Par dalle"]} /></span>
-      </div>
+      </BarreFiltres>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
-      {parChantier && <ParChantier q={q} chef={chef} rev={rev} onSuivi={setSuivi} />}
+      {parChantier && <ParChantier q={q} chef={chef} rev={rev} filtres={versApi(new URLSearchParams()).toString()} onSuivi={setSuivi} />}
 
       {!parChantier && (<>
       {/* Téléphone : une carte par dalle ; le tableau reste pour les écrans larges. */}

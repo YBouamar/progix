@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlarmClock, Plus, Search } from "lucide-react";
@@ -56,7 +57,12 @@ function Delai({ d }: { d: Demande }) {
  * Demandes de devis : le commercial les crée et suit les siennes ; le chef de projet les valide ou les annule.
  * Indicateurs : durée moyenne de réponse sur 6 mois, demandes en attente et en retard (seuil réglé par le chef de projet).
  */
+
 export default function DemandesDevisPage() {
+  return <Suspense fallback={null}><DemandesDevis /></Suspense>;
+}
+
+function DemandesDevis() {
   const router = useRouter();
   const { user } = useAuth();
   const activites = useActivites();
@@ -67,6 +73,23 @@ export default function DemandesDevisPage() {
   const [q, setQ] = useState("");
   const [vue, setVue] = useState<Liste | null>(null);
   const [erreur, setErreur] = useState("");
+  // Filtres par colonne (décidé le 2026-12-17) : la liste arrive en entier, elle se filtre sur l'écran.
+  const colonnes = useMemo<ColonneFiltre<Demande>[]>(() => [
+    { cle: "code", libelle: "Demande", type: "texte", valeur: (d) => d.code },
+    { cle: "creeLe", libelle: "Créée le", type: "date", valeur: (d) => d.creeLe },
+    { cle: "client", libelle: "Client", type: "texte", valeur: (d) => d.client },
+    { cle: "libelle", libelle: "Projet", type: "texte", valeur: (d) => d.libelle },
+    { cle: "ville", libelle: "Ville", type: "texte", valeur: (d) => d.ville },
+    { cle: "type", libelle: "Type de construction", type: "choix", options: optionsDepuis(vue?.items, (d) => d.typeConstruction, (d) => d.typeLibelle), valeur: (d) => d.typeConstruction },
+    { cle: "prestation", libelle: "Prestations", type: "choix", options: activites.map((a) => ({ valeur: a.code, libelle: a.libelle })), valeur: (d) => d.activites.map((a) => a.code) },
+    { cle: "surface", libelle: "Surface (m²)", type: "nombre", valeur: (d) => d.surface },
+    { cle: "estimation", libelle: "Estimation HT", type: "nombre", valeur: (d) => d.estimationHT },
+    { cle: "commercial", libelle: "Commercial", type: "choix", options: optionsDepuis(vue?.items, (d) => d.commercialId, (d) => d.commercialNom), valeur: (d) => d.commercialId },
+    { cle: "attente", libelle: "Jours d'attente", type: "nombre", valeur: (d) => d.joursAttente },
+    { cle: "retard", libelle: "En retard", type: "booleen", valeur: (d) => d.enRetard },
+  ], [vue, activites]);
+  const filtres = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(vue?.items, filtres), [vue, filtres]);
 
   useEffect(() => { const t = setTimeout(() => setQ(recherche.trim()), 300); return () => clearTimeout(t); }, [recherche]);
 
@@ -106,7 +129,7 @@ export default function DemandesDevisPage() {
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={filtres} className="mt-5 mb-0">
         <div role="group" aria-label="Filtrer par statut" className="flex flex-wrap gap-2">
           {FILTRES.map((f) => (
             <button key={f.code} type="button" aria-pressed={filtre === f.code} onClick={() => setFiltre(f.code)}
@@ -127,12 +150,12 @@ export default function DemandesDevisPage() {
             <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Numéro, client, projet ou commercial" aria-label="Rechercher une demande" className="pl-9" />
           </div>
         </div>
-      </div>
+      </BarreFiltres>
 
       <div className="mt-4">
         {erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>
           : !vue ? <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>
-          : vue.items.length === 0 ? (
+          : lignes.length === 0 ? (
             <div className="rounded-xl border border-bordure bg-white px-5 py-12 text-center">
               <div className="font-display font-bold">Aucune demande dans cette vue</div>
               <p className="mt-1 text-[13px] text-secondaire">{vue.droits.creer ? "Créez une demande depuis le bouton ci-dessus ou depuis une affaire." : "Les demandes des commerciaux apparaissent ici dès leur envoi."}</p>
@@ -153,7 +176,7 @@ export default function DemandesDevisPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {vue.items.map((d) => (
+                  {lignes.map((d) => (
                     <tr key={d.id} tabIndex={0} style={lisere(d.entite)} onClick={() => ouvrir(d)} onKeyDown={(e) => { if (e.key === "Enter") ouvrir(d); }}
                       className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", d.enRetard && "bg-rouge-fond/40")}>
                       <td className="whitespace-nowrap px-4 py-3">

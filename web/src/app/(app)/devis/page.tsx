@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { BarreFiltres, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { FiltresSocieteActivite } from "@/components/filtres-societe";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -30,7 +31,21 @@ type Choix = { commerciaux: { id: string; nom: string }[]; projets: { id: string
 /** États mis en avant en grandes cases : les étapes du travail sur un devis. */
 const PRINCIPAUX = [A_CREER, "brouillon", "envoye", "valide"];
 
+/** Colonnes filtrables en plus des filtres d'origine (décidé le 2026-12-17), appliquées par l'API. */
+const COLONNES: ColonneFiltre[] = [
+  { cle: "numero", libelle: "Numéro", type: "texte" },
+  { cle: "projet", libelle: "Projet", type: "texte" },
+  { cle: "client", libelle: "Client", type: "texte" },
+  { cle: "echeance", libelle: "Échéance", type: "date" },
+  { cle: "montant", libelle: "Montant TTC", type: "nombre" },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function DevisPage() {
+  return <Suspense fallback={null}><ListeDevis /></Suspense>;
+}
+
+function ListeDevis() {
   const { lisere } = useThemesEntite();
   const router = useRouter();
   const [etat, setEtat] = useState("");
@@ -51,6 +66,9 @@ export default function DevisPage() {
   const [creation, setCreation] = useState("");
   const filtrer = (patch: Partial<Filtres>) => { setF((x) => ({ ...x, ...patch })); setPage(1); };
   const filtresActifs = JSON.stringify(f) !== JSON.stringify(VIDE);
+  const allerPremierePage = useCallback(() => setPage(1), []);
+  const filtres = useFiltres(COLONNES, allerPremierePage);
+  const { versApi } = filtres;
 
   useEffect(() => {
     api<{ id: string; nom: string }[]>("/devis/ingenieurs").then(setIngenieurs).catch(() => undefined);
@@ -81,7 +99,7 @@ export default function DevisPage() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE) });
+      const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE) }));
       if (etat && etat !== A_CREER) p.set("etat", etat);
       if (q) p.set("q", q);
       if (f.ingenieur === SANS) p.set("sansIngenieur", "true");
@@ -97,7 +115,7 @@ export default function DevisPage() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, etat, q, f]);
+  }, [page, etat, q, f, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("devis:")), () => { charger(); }, { forcer: true });
 
@@ -134,13 +152,13 @@ export default function DevisPage() {
           </button>
         ))}
       </div>
-      <div className="mb-3 flex items-center gap-3">
+      <BarreFiltres filtres={filtres} className="mb-3">
         <div className="relative w-full md:max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Numéro, projet" aria-label="Recherche par numéro ou projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         <span className="ml-auto text-[13px] text-secondaire max-md:hidden">Un devis se crée depuis la fiche du projet.</span>
-      </div>
+      </BarreFiltres>
       <div className="mb-5 flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2 max-md:[&_select]:w-full max-md:[&_input]:w-full">
         <Field label="Ingénieur">
           <Select className="h-9 w-52" value={f.ingenieur} onChange={(e) => filtrer({ ingenieur: e.target.value, avecSans: e.target.value === user?.id && sesDevis })}>

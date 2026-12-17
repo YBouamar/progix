@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +22,21 @@ export function Impayes({ entite }: { entite: string }) {
   const [erreur, setErreur] = useState("");
   const [regularises, setRegularises] = useState(false);
   const [suivi, setSuivi] = useState<Impaye | null>(null);
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée ; clés « imp... » propres à cet onglet.
+  const colonnes = useMemo<ColonneFiltre<Impaye>[]>(() => [
+    { cle: "impClient", libelle: "Client", type: "texte", valeur: (r) => r.client },
+    { cle: "impSociete", libelle: "Société", type: "choix", options: OPTIONS_SOCIETES, valeur: (r) => r.entite },
+    { cle: "impMode", libelle: "Mode de règlement", type: "choix", options: optionsDepuis(vue?.items, (r) => r.mode, (r) => libelleMode(r.mode)), valeur: (r) => r.mode },
+    { cle: "impReference", libelle: "Référence", type: "texte", valeur: (r) => r.reference },
+    { cle: "impDateReglement", libelle: "Règlement du", type: "date", valeur: (r) => r.dateReglement },
+    { cle: "impRetourneLe", libelle: "Retourné le", type: "date", valeur: (r) => r.retourneLe },
+    { cle: "impMotif", libelle: "Motif", type: "texte", valeur: (r) => r.motif },
+    { cle: "impMontant", libelle: "Montant", type: "nombre", valeur: (r) => r.montant },
+    { cle: "impRegularise", libelle: "Régularisé", type: "booleen", valeur: (r) => r.regularise },
+    { cle: "impSuivi", libelle: "Dernier suivi", type: "texte", valeur: (r) => r.dernierSuivi ? [r.dernierSuivi.commentaire, r.dernierSuivi.par] : null },
+  ], [vue]);
+  const barre = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(vue?.items, barre), [vue, barre]);
 
   const charger = useCallback(async () => {
     const q = new URLSearchParams();
@@ -45,9 +61,10 @@ export function Impayes({ entite }: { entite: string }) {
         <input type="checkbox" checked={regularises} onChange={(e) => setRegularises(e.target.checked)} />
         Afficher aussi les retours régularisés
       </label>
+      <BarreFiltres filtres={barre} className="mb-0" />
 
-      {vue.items.length === 0 ? (
-        <p className="rounded-xl border border-bordure bg-white px-4 py-8 text-center text-[13px] text-secondaire">Aucun impayé.</p>
+      {lignes.length === 0 ? (
+        <p className="rounded-xl border border-bordure bg-white px-4 py-8 text-center text-[13px] text-secondaire">{vue.items.length > 0 ? "Aucun impayé ne correspond aux filtres." : "Aucun impayé."}</p>
       ) : (
         <div className="overflow-auto rounded-xl border border-bordure bg-white">
           <table className="tableau-cartes w-full min-w-[980px] text-left text-[13px]">
@@ -58,7 +75,7 @@ export function Impayes({ entite }: { entite: string }) {
               </tr>
             </thead>
             <tbody>
-              {vue.items.map((r) => (
+              {lignes.map((r) => (
                 <tr key={`${r.source}|${r.id}`} className="border-b border-bordure align-top last:border-0">
                   <td className="px-3 py-2">
                     {r.ficheId ? <Link href={`/commercial/fiches/${r.ficheId}`} className="font-semibold text-marine hover:underline">{r.client}</Link> : <span className="font-semibold">{r.client}</span>}

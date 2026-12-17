@@ -95,6 +95,12 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
             .Select(p => new { p, Dalles = db.Dalles.Count(d => d.ProjetId == p.Id), Surface = db.Dalles.Where(d => d.ProjetId == p.Id).Sum(d => (decimal?)d.Surface) ?? 0 }).ToListAsync(ct))
         .Select(x => new ProjetSansDevis(x.p.Id, x.p.Code, x.p.Libelle, x.p.Entite, x.p.ClientId, x.p.CommercialId, x.p.CommercialNom, x.Dalles, x.Surface, x.p.CreatedAt)).ToList();
 
+    public async Task<IReadOnlyCollection<Guid>> DesClientsAsync(IReadOnlyCollection<Guid> clientIds, CancellationToken ct = default)
+    {
+        var ids = clientIds.ToList();
+        return ids.Count == 0 ? [] : await db.Projets.AsNoTracking().Where(p => ids.Contains(p.ClientId)).Select(p => p.Id).ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default)
     {
         var like = $"%{texte.Trim()}%";

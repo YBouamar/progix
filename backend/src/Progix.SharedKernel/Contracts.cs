@@ -288,6 +288,8 @@ public interface IProjetsLookup
     /// <summary>Projets non supprimés d'un client, avec leurs dalles (fiche 360° du client).</summary>
     Task<IReadOnlyList<ProjetResume>> ParClientAsync(Guid clientId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProjetResume>>([]);
     Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default);
+    /// <summary>Projets (supprimés compris) des clients donnés, pour filtrer une liste par le nom du client (filtres des listes, 2026-12-17).</summary>
+    Task<IReadOnlyCollection<Guid>> DesClientsAsync(IReadOnlyCollection<Guid> clientIds, CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
     /// <summary>Projets non supprimés absents de la liste donnée (ceux qui ont déjà un devis), les plus récents d'abord : les devis à créer.</summary>
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
     /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>

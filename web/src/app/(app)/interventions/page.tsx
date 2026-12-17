@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { ListeInterventions } from "./liste";
 
 /**
@@ -7,5 +8,9 @@ import { ListeInterventions } from "./liste";
  * (décidé le 2026-12-14) : l'inspection sous Technique, le renforcement et la réparation sous Chantier.
  */
 export default function InterventionsPage() {
+  return <Suspense fallback={null}><Interventions /></Suspense>;
+}
+
+function Interventions() {
   return <ListeInterventions />;
 }

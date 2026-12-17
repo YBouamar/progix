@@ -1,7 +1,8 @@
 "use client";
 
 import { EtatPaiementsAnnee } from "@/components/etat-paiements";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { FileDown, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -25,7 +26,22 @@ const MOIS = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setD
 const TYPES: Record<string, [string, "vert" | "orange" | "neutre"]> = { enc: ["Encaissement", "vert"], remb: ["Remboursement", "orange"], dep: ["Dépense de dalle", "orange"], gen: ["Dépense générale", "neutre"] };
 const signe = (v: number) => `${v > 0 ? "+ " : v < 0 ? "- " : ""}${formatDH(Math.abs(v))}`;
 
+/** Filtres par colonne du journal (décidé le 2026-12-17), sur le mois chargé, en plus du type, de l'entité et du mode. */
+const COLONNES: ColonneFiltre<Mouvement>[] = [
+  { cle: "date", libelle: "Date", type: "date", valeur: (m) => m.date },
+  { cle: "libelle", libelle: "Libellé", type: "texte", valeur: (m) => m.libelle },
+  { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (m) => m.objet },
+  { cle: "saisiPar", libelle: "Saisi ou signé par", type: "texte", valeur: (m) => m.saisiPar },
+  { cle: "montant", libelle: "Montant", type: "nombre", valeur: (m) => m.montant },
+  { cle: "recu", libelle: "Avec reçu", type: "booleen", valeur: (m) => !!m.recu },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function TresoreriePage() {
+  return <Suspense fallback={null}><Tresorerie /></Suspense>;
+}
+
+function Tresorerie() {
   const { user } = useAuth();
   const [mois, setMois] = useState(MOIS[0].v);
   const [entite, setEntite] = useState("");
@@ -39,6 +55,8 @@ export default function TresoreriePage() {
   const [encaisser, setEncaisser] = useState(false);
   const [aAnnuler, setAAnnuler] = useState<Mouvement | null>(null);
   const [motif, setMotif] = useState("");
+  const barre = useFiltres(COLONNES);
+  const mouvements = useMemo(() => filtrerLignes(data?.mouvements, barre), [data, barre]);
 
   useEffect(() => { const t = setTimeout(() => setQ(saisie.trim()), 300); return () => clearTimeout(t); }, [saisie]);
   const charger = useCallback(() => {
@@ -113,7 +131,8 @@ export default function TresoreriePage() {
         </div>
       )}
 
-      <div className="bande mb-4 flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={barre}>
+      <div className="bande flex flex-wrap items-center gap-2">
         {onglets.map((o) => (
           <button key={o.type} aria-pressed={type === o.type} onClick={() => setType(o.type)}
             className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold", type === o.type ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
@@ -122,12 +141,13 @@ export default function TresoreriePage() {
         ))}
         <div className="relative ml-auto w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Client, facture, libellé ou projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+          <Input className="pl-9" placeholder="Client, facture, libellé ou projet" aria-label="Recherche par client, facture, libellé ou projet" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         <Select className="w-auto" aria-label="Mode" value={mode} onChange={(e) => setMode(e.target.value)}>
           <option value="">Mode : tous</option><option value="virement">Virement</option><option value="cheque">Chèque</option><option value="especes">Espèces</option><option value="effet">Effet</option>
         </Select>
       </div>
+      </BarreFiltres>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
       <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
@@ -139,7 +159,7 @@ export default function TresoreriePage() {
             </tr>
           </thead>
           <tbody>
-            {data?.mouvements.map((m) => (
+            {mouvements.map((m) => (
               <tr key={m.id} className="border-b border-bordure last:border-0">
                 <td className="whitespace-nowrap px-5 py-3 font-display">{formatDate(m.date)}</td>
                 <td className="px-5 py-3"><Badge ton={TYPES[m.type]?.[1] ?? "neutre"}>{TYPES[m.type]?.[0] ?? m.type}</Badge></td>
@@ -155,11 +175,11 @@ export default function TresoreriePage() {
             ))}
           </tbody>
         </table>
-        {data && data.mouvements.length === 0 && (
+        {data && mouvements.length === 0 && (
           <div className="px-6 py-14 text-center"><div className="font-display font-bold">Aucun mouvement</div><div className="text-secondaire">Changez de mois ou de filtre.</div></div>
         )}
       </div>
-      {data && <div className="mt-3 text-[13px] text-secondaire">{data.mouvements.length} mouvement(s) en {libelleMois} · un encaissement s&apos;annule depuis sa facture, dans <Link href="/facturation" className="font-semibold text-marine hover:underline">Facturation</Link></div>}
+      {data && <div className="mt-3 text-[13px] text-secondaire">{mouvements.length} mouvement(s) en {libelleMois} · un encaissement s&apos;annule depuis sa facture, dans <Link href="/facturation" className="font-semibold text-marine hover:underline">Facturation</Link></div>}
 
       {encaisser && <Encaisser onClose={() => setEncaisser(false)} onFait={() => { setEncaisser(false); charger(); }} />}
       {depense && <NouvelleDepense entite={entite} onClose={() => setDepense(false)} onFaite={() => { setDepense(false); charger(); }} />}

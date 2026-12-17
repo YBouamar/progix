@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, optionsDepuis, OPTIONS_SOCIETES, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
@@ -49,7 +50,12 @@ function Indicateur({ label, valeur, detail, alerte }: { label: string; valeur: 
 }
 
 /** Réclamations : indicateurs, filtres par étape ou retard, recherche, et saisie d'une nouvelle réclamation. */
+
 export default function ReclamationsPage() {
+  return <Suspense fallback={null}><Reclamations /></Suspense>;
+}
+
+function Reclamations() {
   const router = useRouter();
   const [filtre, setFiltre] = useState<string>("");
   const [recherche, setRecherche] = useState("");
@@ -58,6 +64,20 @@ export default function ReclamationsPage() {
   const [ref, setRef] = useState<Referentiels | null>(null);
   const [erreur, setErreur] = useState("");
   const [nouvelle, setNouvelle] = useState(false);
+  // Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de l'étape et de la recherche.
+  const colonnes = useMemo<ColonneFiltre<Ligne>[]>(() => [
+    { cle: "numero", libelle: "Numéro", type: "texte", valeur: (r) => r.numero },
+    { cle: "societe", libelle: "Société", type: "choix", options: OPTIONS_SOCIETES, valeur: (r) => r.entite },
+    { cle: "recueLe", libelle: "Reçue le", type: "date", valeur: (r) => r.dateReception },
+    { cle: "client", libelle: "Client", type: "texte", valeur: (r) => r.client },
+    { cle: "nomProjet", libelle: "Projet", type: "texte", valeur: (r) => r.projet },
+    { cle: "service", libelle: "Service", type: "choix", options: (ref?.services ?? []).map((s) => ({ valeur: s.code, libelle: s.libelle })), valeur: (r) => r.serviceCode },
+    { cle: "responsable", libelle: "Responsable", type: "choix", options: optionsDepuis(vue?.items, (r) => r.responsableNom), valeur: (r) => r.responsableNom },
+    { cle: "relances", libelle: "Relances", type: "nombre", valeur: (r) => r.nombreRelances },
+    { cle: "clotureeLe", libelle: "Clôturée le", type: "date", valeur: (r) => r.clotureeLe },
+  ], [vue, ref]);
+  const barre = useFiltres(colonnes);
+  const lignes = useMemo(() => filtrerLignes(vue?.items, barre), [vue, barre]);
 
   // Recherche différée : un appel par pause de frappe.
   useEffect(() => { const t = setTimeout(() => setQ(recherche.trim()), 300); return () => clearTimeout(t); }, [recherche]);
@@ -104,7 +124,7 @@ export default function ReclamationsPage() {
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <BarreFiltres filtres={barre} className="mt-5 mb-0">
         <div role="group" aria-label="Filtrer par étape" className="flex flex-wrap gap-2">
           {FILTRES.map((f) => (
             <button key={f.code} type="button" aria-pressed={filtre === f.code} onClick={() => setFiltre(f.code)}
@@ -118,12 +138,12 @@ export default function ReclamationsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-attenue" aria-hidden />
           <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Numéro, client, projet ou description" aria-label="Rechercher une réclamation" className="pl-9" />
         </div>
-      </div>
+      </BarreFiltres>
 
       <div className="mt-4">
         {erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>
           : !vue ? <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>
-          : vue.items.length === 0 ? <p className="rounded-xl border border-bordure bg-white px-5 py-10 text-center text-[13px] text-secondaire">Aucune réclamation dans cette vue.</p>
+          : lignes.length === 0 ? <p className="rounded-xl border border-bordure bg-white px-5 py-10 text-center text-[13px] text-secondaire">Aucune réclamation dans cette vue.</p>
           : (
             <div className="overflow-x-auto rounded-xl border border-bordure bg-white">
               <table className="w-full min-w-[860px] border-collapse text-sm">
@@ -135,7 +155,7 @@ export default function ReclamationsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {vue.items.map((r) => {
+                  {lignes.map((r) => {
                     const d = delai(r);
                     const e = ETAPES_RECLAMATION[r.etape] ?? { label: r.etape, ton: "neutre" as const };
                     return (

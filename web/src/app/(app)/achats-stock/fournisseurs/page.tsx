@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { BarreFiltres, filtrerLignes, useFiltres, type ColonneFiltre } from "@/components/barre-filtres";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
@@ -20,13 +21,31 @@ type Fiche = {
 type Form = { nom: string; contact: string; telephone: string; email: string; adresse: string; ville: string; ice: string; notes: string; actif: boolean };
 const VIDE: Form = { nom: "", contact: "", telephone: "", email: "", adresse: "", ville: "", ice: "", notes: "", actif: true };
 
+/** Filtres par colonne (décidé le 2026-12-17), sur la liste chargée, en plus de la recherche. */
+const COLONNES: ColonneFiltre<Ligne>[] = [
+  { cle: "nom", libelle: "Fournisseur", type: "texte", valeur: (l) => l.nom },
+  { cle: "contact", libelle: "Contact", type: "texte", valeur: (l) => `${l.contact ?? ""} ${l.telephone ?? ""}` },
+  { cle: "ville", libelle: "Ville", type: "texte", valeur: (l) => l.ville },
+  { cle: "enCours", libelle: "Commandes en cours", type: "nombre", valeur: (l) => l.enCours },
+  { cle: "reste", libelle: "Reste à payer", type: "nombre", valeur: (l) => l.reste },
+  { cle: "groupe", libelle: "Société du groupe", type: "booleen", valeur: (l) => !!l.entiteGroupe },
+  { cle: "actif", libelle: "Actif", type: "booleen", valeur: (l) => l.actif },
+];
+
+/** L'adresse porte les filtres par colonne. */
 export default function FournisseursPage() {
+  return <Suspense fallback={null}><Fournisseurs /></Suspense>;
+}
+
+function Fournisseurs() {
   const { user } = useAuth();
   const ecrit = peutEcrire(user, "negoce_fournisseurs");
   const [liste, setListe] = useState<Ligne[] | null>(null);
   const [recherche, setRecherche] = useState("");
   const [erreur, setErreur] = useState("");
   const [ouvert, setOuvert] = useState<Fiche | "nouveau" | null>(null);
+  const barre = useFiltres(COLONNES);
+  const filtres = useMemo(() => filtrerLignes(liste, barre), [liste, barre]);
 
   const charger = useCallback(() => {
     api<Ligne[]>("/negoce/fournisseurs").then((r) => { setListe(r); setErreur(""); }).catch((e) => setErreur(messageErreur(e, "Chargement impossible.")));
@@ -34,17 +53,17 @@ export default function FournisseursPage() {
   useEffect(() => { charger(); }, [charger]);
 
   const voitReste = liste?.some((l) => l.reste !== null) ?? false;
-  const affiche = (liste ?? []).filter((l) => !recherche.trim() || `${l.nom} ${l.contact ?? ""} ${l.ville ?? ""}`.toLowerCase().includes(recherche.trim().toLowerCase()));
+  const affiche = filtres.filter((l) => !recherche.trim() || `${l.nom} ${l.contact ?? ""} ${l.ville ?? ""}`.toLowerCase().includes(recherche.trim().toLowerCase()));
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <BarreFiltres filtres={barre} className="mb-5">
         <div className="relative w-full max-w-xs">
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
-          <Input className="pl-9" placeholder="Nom, contact, ville" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <Input className="pl-9" placeholder="Nom, contact, ville" aria-label="Recherche par nom, contact ou ville" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         {ecrit && <Button className="ml-auto" onClick={() => setOuvert("nouveau")}><Plus size={16} />Nouveau fournisseur</Button>}
-      </div>
+      </BarreFiltres>
       <Alerte message={erreur} />
       {liste && affiche.length === 0 ? <Vide texte="Aucun fournisseur." /> : (
         <div className={TABLE_BOITE}>

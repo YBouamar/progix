@@ -346,3 +346,142 @@ public static class ClaimsExtensions
     public static string UserName(this ClaimsPrincipal u) => u.FindFirstValue(ClaimTypes.Name) ?? "";
     public static string RoleLabel(this ClaimsPrincipal u) => Roles.Find(u.FindFirstValue(ClaimTypes.Role) ?? "")?.Label ?? "";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Synthèse (décidée le 2026-12-17) : états de consultation et d'impression réservés au directeur, au chef de projet et au responsable
+// administratif (Policies.Synthese). Le module Synthèse n'a aucune table : il lit les autres modules par ces contrats.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// <summary>Projets et avancement de leurs dalles, pour les états de synthèse (module Projets). Projets supprimés exclus.</summary>
+public interface ISyntheseProjets
+{
+    /// <param name="entite">Société des projets ; null : les deux.</param>
+    Task<IReadOnlyList<ProjetSynthese>> ProjetsAsync(string? entite, CancellationToken ct = default);
+}
+
+/// <param name="Statut">cree, etude, realisation ou termine.</param>
+public record ProjetSynthese(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string Statut, string StatutLibelle, string? TypeLabel, string? Ville,
+    Guid? CommercialId, string? CommercialNom, DateOnly DateCreation, bool Bloque, IReadOnlyList<DalleSynthese> Dalles)
+{
+    public decimal Surface => Dalles.Sum(d => d.Surface);
+}
+
+/// <param name="EtapesFaites">Étapes du suivi faites, de 0 à <paramref name="EtapesTotal"/> (11).</param>
+/// <param name="EtapeCourante">Libellé de la prochaine étape à faire, ou null quand toutes sont faites.</param>
+public record DalleSynthese(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites, int EtapesTotal, string? EtapeCourante)
+{
+    public bool Commencee => EtapesFaites > 0;
+    public bool Terminee => EtapesTotal > 0 && EtapesFaites >= EtapesTotal;
+}
+
+/// <summary>Devis et commandes des projets, pour les états de synthèse (module Devis).</summary>
+public interface ISyntheseDevis
+{
+    /// <summary>Devis des projets donnés, toutes versions et tous états.</summary>
+    Task<IReadOnlyList<DevisSynthese>> DevisAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+
+    /// <summary>Commande de chaque projet qui a au moins un devis validé : la somme de ses devis validés et le prix net de chaque dalle.</summary>
+    Task<IReadOnlyDictionary<Guid, CommandeProjet>> CommandesAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+}
+
+/// <param name="Etat">brouillon, envoye, expire, valide, annule (affiché « Rejeté ») ou remplace.</param>
+public record DevisSynthese(Guid Id, string Numero, int Version, string? Variante, string Entite, Guid ProjetId, string Etat, DateOnly DateDevis, DateTime? EnvoyeLe,
+    DateTime? ValideLe, DateTime? AnnuleLe, decimal NetHT, decimal TotalTTC, string? CommercialNom);
+
+/// <summary>
+/// Commande d'un projet : ses devis validés (le « commandé » du reste dû). <paramref name="PrixNet"/> donne le prix net au m² de chaque dalle commandée,
+/// pris dans le devis validé le plus récent qui la contient (même règle que la facture).
+/// </summary>
+public record CommandeProjet(Guid ProjetId, decimal NetHT, decimal TotalTTC, DateTime PremiereValidation, IReadOnlyDictionary<Guid, decimal> PrixNet)
+{
+    public IReadOnlyCollection<Guid> DallesCommandees => PrixNet.Keys.ToList();
+}
+
+/// <summary>Factures, règlements, bons de livraison, dépenses et situation financière des projets, pour les états de synthèse (module Facturation).</summary>
+public interface ISyntheseFacturation
+{
+    /// <summary>Situation financière de chaque projet, mêmes règles que le bloc « Situation financière » de la fiche projet.</summary>
+    Task<IReadOnlyList<SituationProjet>> SituationsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+
+    /// <summary>Factures émises, avec leurs avoirs et le réglé imputé par les paiements des dalles.</summary>
+    Task<IReadOnlyList<FactureSynthese>> FacturesAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Règlements et remboursements (annulés et retournés impayés compris), datés de la période.</summary>
+    Task<IReadOnlyList<ReglementSynthese>> ReglementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+
+    /// <summary>Bons de livraison émis, valorisés au prix net des devis validés.</summary>
+    Task<IReadOnlyList<BonSynthese>> BonsAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Dépenses générales et dépenses de dalle non annulées, datées de la période.</summary>
+    Task<IReadOnlyList<DepenseSynthese>> DepensesAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Situation financière d'un projet (BUSINESS_RULES 9) : commandé = TTC des devis validés ; reste dû = commandé moins avoirs moins encaissé ;
+/// l'encaissé ne compte pas les effets non échus et déduit les remboursements.
+/// </summary>
+/// <param name="FactureTTC">TTC de toutes les factures (une facture annulée par avoir total s'efface par son avoir).</param>
+/// <param name="ResteSurFactures">Reste des factures non annulées (facturé moins avoirs moins réglé imputé), positif.</param>
+/// <param name="Depenses">Dépenses non annulées du projet (dalles comprises).</param>
+public record SituationProjet(Guid ProjetId, decimal CommandeTTC, decimal FactureTTC, decimal AvoirsTTC, decimal EncaisseTTC, decimal EffetsEnAttente,
+    decimal ResteSurFactures, decimal Depenses = 0)
+{
+    public decimal ResteDu => CommandeTTC - AvoirsTTC - EncaisseTTC;
+    public decimal ResteAFacturer => Math.Max(0, CommandeTTC - FactureTTC);
+}
+
+/// <param name="Regle">Réglé imputé par les paiements des dalles (factures les plus anciennes d'abord).</param>
+/// <param name="EffetsEnAttente">Effets reçus non échus, imputés de même : la facture reste due jusqu'à leur échéance.</param>
+public record FactureSynthese(Guid Id, string Numero, string Entite, Guid ProjetId, string ProjetCode, Guid ClientId, string ClientNom, DateOnly Date, DateOnly Echeance,
+    decimal NetHT, decimal TotalTTC, decimal Regle, decimal EffetsEnAttente, IReadOnlyList<AvoirSynthese> Avoirs)
+{
+    /// <summary>Annulée par un avoir total non annulé.</summary>
+    public bool Annulee => Avoirs.Any(a => a.Total && !a.Annule);
+    public decimal AvoirsTTC => Avoirs.Where(a => !a.Annule).Sum(a => a.TotalTTC);
+    public decimal AvoirsHT => Avoirs.Where(a => !a.Annule).Sum(a => a.MontantHT);
+    /// <summary>Dû après avoirs moins réglé ; négatif en cas de trop-perçu.</summary>
+    public decimal Reste => TotalTTC - AvoirsTTC - Regle;
+}
+
+public record AvoirSynthese(string Numero, DateOnly Date, decimal MontantHT, decimal TotalTTC, bool Total, bool Annule);
+
+/// <param name="Montant">Montant reçu, ou remboursé au client (<paramref name="Remboursement"/>).</param>
+/// <param name="RetourneImpaye">Chèque ou effet retourné impayé par la banque : le règlement est annulé et reste visible comme impayé.</param>
+public record ReglementSynthese(Guid Id, string Entite, Guid ProjetId, string ProjetCode, Guid ClientId, string ClientNom, DateOnly Date, string Mode, decimal Montant,
+    string? Reference, string? Banque, DateOnly? EcheanceEffet, string? NumeroRecu, bool Remboursement, bool Annule, bool RetourneImpaye, DateOnly? RetourneLe, string? Motif)
+{
+    /// <summary>Un effet n'est encaissé qu'à sa date d'échéance.</summary>
+    public bool EnAttente(DateOnly jour) => !Annule && !Remboursement && Mode == "effet" && EcheanceEffet > jour;
+
+    /// <summary>Montant signé : un remboursement compte en négatif.</summary>
+    public decimal Signe => Remboursement ? -Montant : Montant;
+}
+
+/// <param name="FactureId">Facture du bon, ou null tant qu'il n'est pas facturé (un avoir total le libère).</param>
+/// <param name="MontantHT">Valeur au prix net du devis validé le plus récent de chaque dalle.</param>
+/// <param name="MontantTTC">Valeur TTC estimée (TVA de 20 %, sauf client exonéré), comme la future facture.</param>
+public record BonSynthese(Guid Id, string Numero, string Entite, Guid ProjetId, Guid ClientId, DateOnly Date, decimal Surface, Guid? FactureId,
+    IReadOnlyList<Guid> Dalles, decimal MontantHT, decimal MontantTTC);
+
+public record DepenseSynthese(Guid Id, string Entite, DateOnly Date, string Libelle, string? Categorie, decimal Montant, string Mode, Guid? ProjetId, string? ProjetCode,
+    string? DalleReference);
+
+/// <summary>
+/// État de synthèse imprimé dans la charte des PDF (module Facturation, qui porte l'identité et le logo des sociétés) : en-tête de la société
+/// filtrée, sinon en-tête PROGIX ; titre, filtres appliqués, date d'édition, indicateurs, tableaux avec leur ligne de total, pagination.
+/// </summary>
+/// <param name="Entite">Société filtrée ; null : en-tête PROGIX.</param>
+/// <param name="Paysage">A4 paysage pour un état large.</param>
+public record EtatPdf(string? Entite, string Titre, IReadOnlyList<string> Filtres, string EditePar, bool Paysage, IReadOnlyList<KeyValuePair<string, string>> Indicateurs,
+    IReadOnlyList<SectionEtatPdf> Sections);
+
+/// <param name="Total">Ligne de total (même nombre de cellules que les colonnes), ou null.</param>
+public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonneEtatPdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide);
+
+/// <param name="Largeur">Largeur relative de la colonne.</param>
+public record ColonneEtatPdf(string Titre, double Largeur, bool Droite);
+
+public interface IRenduPdfEtat
+{
+    Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default);
+}

@@ -16,6 +16,8 @@ const ITEMS: Record<string, NavItem> = {
   perfDes: { id: "perfDes", label: "Performance des dessinateurs", href: "/performance/dessinateurs", pret: true, icon: "M3 3v18h18M7 15l4-5 3 3 5-7" },
   perfIng: { id: "perfIng", label: "Performance des ingénieurs", href: "/performance/ingenieurs", pret: true, icon: "M3 3v18h18M8 17V11M13 17V7M18 17v-4" },
   niveaux: { id: "niveaux", label: "Niveaux des dalles", href: "/niveaux", pret: true, icon: "M4 20h16M4 15h16M4 10h16M4 5h16" },
+  // Synthèse (décidée le 2026-12-17) : états de consultation et d'impression, réservés au directeur, au chef de projet et au responsable administratif.
+  synthese: { id: "synthese", label: "Synthèse", href: "/synthese", pret: true, icon: "M4 19h16M6 16V9M11 16V5M16 16v-5M20 5l-4 4-3-2-4 4" },
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
@@ -29,18 +31,25 @@ const MODULES: Record<string, string> = {
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
 const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs"];
 
-type Droits = { droits?: Record<string, number> };
+type Droits = { droits?: Record<string, number>; role?: string };
+
+/** Fonctions (de référence) qui voient la Synthèse : les mêmes que la politique « synthese » de l'API (Policies.RolesSynthese). */
+const ROLES_SYNTHESE = ["directeur", "chef_projet", "responsable_administratif"];
+
+/** La Synthèse ne dépend pas d'un module d'habilitation : elle suit la fonction de référence, comme l'API. */
+export const voitSynthese = (u: Droits) => ROLES_SYNTHESE.includes(u.role ?? "");
 
 /** Regroupement du menu par domaine. L'ordre des groupes est celui de l'affichage. */
 const GROUPES: { label: string; ids: string[]; icon?: string; plat?: boolean }[] = [
   { label: "Suivi", ids: ["tdb", "projets"], plat: true },
   { label: "Commercial", ids: ["devis", "clients", "livraisons", "facturation", "tresorerie"], icon: "tresorerie" },
   { label: "Études et chantier", ids: ["etude", "execution", "chantier", "logistique", "repIng", "perfDes", "perfIng", "niveaux"], icon: "chantier" },
+  { label: "Synthèse", ids: ["synthese"], plat: true },
   { label: "Réglages", ids: ["param"], plat: true },
 ];
 
 /** Une entrée apparaît dès que la fonction de la personne a au moins la lecture sur son module. */
-const visible = (u: Droits, id: string) => !MODULES[id] || (u.droits?.[MODULES[id]] ?? 0) >= 1;
+const visible = (u: Droits, id: string) => id === "synthese" ? voitSynthese(u) : !MODULES[id] || (u.droits?.[MODULES[id]] ?? 0) >= 1;
 
 /**
  * Menu de la personne, par groupes non vides. Un groupe `plat` (Suivi, Réglages) ou réduit à une seule entrée s'affiche à plat ;
@@ -67,6 +76,7 @@ const RACCOURCIS: Record<string, string[]> = {
   agent_commercial: ["projets", "devis", "clients"],
   administrateur: ["projets", "devis", "facturation"],
   responsable_administratif: ["projets", "devis", "facturation"],
+  directeur: ["projets", "synthese", "facturation"],
 };
 const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "etude", "logistique"];
 

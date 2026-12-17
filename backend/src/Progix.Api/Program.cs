@@ -6,6 +6,7 @@ using Progix.Modules.Projets;
 using Progix.Modules.Devis;
 using Progix.Modules.Fichiers;
 using Progix.Modules.Facturation;
+using Progix.Modules.Synthese;
 using Progix.SharedKernel;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,7 +15,7 @@ var postgres = config.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres est obligatoire.");
 
 // Monolithe modulaire : chaque module métier s'enregistre ici.
-IModule[] modules = [new IdentityModule(), new PartenairesModule(), new ProjetsModule(), new DevisModule(), new FichiersModule(), new FacturationModule()];
+IModule[] modules = [new IdentityModule(), new PartenairesModule(), new ProjetsModule(), new DevisModule(), new FichiersModule(), new FacturationModule(), new SyntheseModule()];
 foreach (var m in modules) m.AddServices(builder.Services, config);
 
 builder.Services.AddStackExchangeRedisCache(o =>
@@ -85,3 +86,6 @@ if (app.Environment.IsDevelopment())
     app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] });
 
 app.Run();
+
+/// <summary>Point d'entrée rendu public pour les tests d'intégration (WebApplicationFactory).</summary>
+public partial class Program;

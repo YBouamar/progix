@@ -73,4 +73,9 @@ public static class Policies
 
     public static readonly string[] RolesCommercial =
         [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.Administrateur];
+
+    /// <summary>Synthèse (décidée le 2026-12-17) : consultation, impression et export des états, réservés à ces trois fonctions.</summary>
+    public const string Synthese = "synthese";
+
+    public static readonly string[] RolesSynthese = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 }

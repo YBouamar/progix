@@ -21,7 +21,7 @@ public static class PdfEndpoints
 
         g.MapGet("/factures/{id:guid}/pdf", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IConfiguration config) =>
         {
-            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
+            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Reajustements).FirstOrDefaultAsync(x => x.Id == id);
             if (f is null) return Results.NotFound();
             var e = await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == f.Entite);
             if (e is null) return Results.Conflict(new { message = "L'entité émettrice n'est pas paramétrée." });

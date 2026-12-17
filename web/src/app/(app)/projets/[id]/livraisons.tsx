@@ -11,7 +11,7 @@ type Bon = {
   facture: string | null; dalles: { reference: string; emplacement: string; surface: number }[];
 };
 type Facture = {
-  id: string; numero: string; ancienNumero: string | null; dateFacture: string; echeance: string; origine: string;
+  id: string; numero: string; ancienNumero: string | null; sansNumero?: boolean; dateFacture: string; echeance: string; origine: string;
   totalTTC: number; du: number; reste: number; statut: string; statutLabel: string;
 };
 
@@ -89,7 +89,7 @@ export function LivraisonsFacturesProjet({ projetId, livraisons, factures }: { p
                 <tbody>
                   {liste.map((f) => (
                     <tr key={f.id} className="border-b border-bordure last:border-0">
-                      <td className="px-4 py-3 font-display font-semibold whitespace-nowrap md:px-6">{f.numero}{f.ancienNumero && <div className="text-[12px] font-normal text-attenue">ex {f.ancienNumero}</div>}</td>
+                      <td className="px-4 py-3 font-display font-semibold whitespace-nowrap md:px-6">{f.sansNumero ? <><span className="rounded bg-orange-fond px-1.5 py-0.5 font-sans text-[12px] text-orange-texte">Sans numéro</span><div className="text-[12px] font-normal text-secondaire">Réf. interne {f.numero}</div></> : f.numero}{f.ancienNumero && <div className="text-[12px] font-normal text-attenue">ex {f.ancienNumero}</div>}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{formatDate(f.dateFacture)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{formatDate(f.echeance)}</td>
                       <td className="px-3 py-3 text-right font-display font-semibold whitespace-nowrap">{formatDH(f.totalTTC)}</td>

@@ -12,6 +12,7 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
     public DbSet<LigneLivraison> LignesLivraison => Set<LigneLivraison>();
     public DbSet<Facture> Factures => Set<Facture>();
     public DbSet<LigneFacture> LignesFacture => Set<LigneFacture>();
+    public DbSet<ReajustementSurface> ReajustementsSurface => Set<ReajustementSurface>();
     public DbSet<Encaissement> Encaissements => Set<Encaissement>();
     public DbSet<Avoir> Avoirs => Set<Avoir>();
     public DbSet<Depense> Depenses => Set<Depense>();
@@ -34,6 +35,8 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.HasIndex(x => new { x.Entite, x.Numero }).IsUnique();
             b.HasIndex(x => x.ProjetId);
             b.Property(x => x.Surface).HasPrecision(12, 2);
+            b.Property(x => x.SurfaceExecution).HasPrecision(12, 2);
+            b.Ignore(x => x.SurfaceAffichee);
             b.Property(x => x.EmisPar).HasMaxLength(200);
             b.Property(x => x.SignePar).HasMaxLength(200);
             b.Property(x => x.Jeton).HasMaxLength(64);
@@ -46,6 +49,8 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.Reference).HasMaxLength(30);
             b.Property(x => x.Emplacement).HasMaxLength(200);
             b.Property(x => x.Surface).HasPrecision(12, 2);
+            b.Property(x => x.SurfaceExecution).HasPrecision(12, 2);
+            b.Ignore(x => x.SurfaceAffichee);
             // Garantie en base : une dalle ne peut être livrée qu'une fois.
             b.HasIndex(x => x.DalleId).IsUnique();
         });
@@ -71,6 +76,9 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.DevisNumero).HasMaxLength(30);
             b.Property(x => x.Origine).HasMaxLength(200);
             b.Property(x => x.EmisPar).HasMaxLength(200);
+            b.Property(x => x.ReferenceInterne).HasMaxLength(20);
+            b.Property(x => x.NumerotePar).HasMaxLength(200);
+            b.HasMany(x => x.Reajustements).WithOne().HasForeignKey(r => r.FactureId).OnDelete(DeleteBehavior.Cascade);
             foreach (var p in new[] { nameof(Facture.TotalHT), nameof(Facture.AcompteDeduit), nameof(Facture.NetHT), nameof(Facture.Tva), nameof(Facture.TotalTTC) })
                 b.Property(p).HasPrecision(14, 2);
             b.Property(x => x.TauxTva).HasPrecision(5, 2);
@@ -131,6 +139,19 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.PrixM2).HasPrecision(10, 2);
             b.Property(x => x.Unite).HasMaxLength(10);
             b.Property(x => x.MontantHT).HasPrecision(14, 2);
+            b.Property(x => x.SurfaceOrigine).HasPrecision(12, 2);
+        });
+        builder.Entity<ReajustementSurface>(b =>
+        {
+            b.ToTable("reajustements_surface");
+            b.HasIndex(x => x.FactureId);
+            b.Property(x => x.Reference).HasMaxLength(30);
+            b.Property(x => x.SurfaceOrigine).HasPrecision(12, 2);
+            b.Property(x => x.SurfaceReajustee).HasPrecision(12, 2);
+            b.Property(x => x.Type).HasMaxLength(30);
+            b.Property(x => x.Motif).HasMaxLength(500);
+            b.Property(x => x.Par).HasMaxLength(200);
+            b.Ignore(x => x.Ecart);
         });
         builder.Entity<Depense>(b =>
         {

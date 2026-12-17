@@ -11,8 +11,22 @@ public static class TypesFacture
 /// <summary>Facture. Une fois émise, elle ne se modifie pas et ne se supprime pas : une erreur se corrige par un avoir.</summary>
 public class Facture : Entity
 {
-    /// <summary>Numéro FAC-XXXXX-AAAA, par entité et par an.</summary>
+    /// <summary>
+    /// Numéro FAC-XXXXX-AAAA, par entité et par an. Facture émise sans numéro (<see cref="SansNumero"/>) : porte sa référence interne SN-XXXXX-AAAA
+    /// jusqu'à l'attribution du numéro définitif.
+    /// </summary>
     public string Numero { get; set; } = "";
+
+    /// <summary>
+    /// Facture d'une société réglée sur « Factures émises sans numéro, à numéroter ensuite » (BECOMAR, 2026-12-17) : pièce émise, imprimée sans
+    /// information juridique, en attente de son numéro définitif.
+    /// </summary>
+    public bool SansNumero { get; set; }
+
+    /// <summary>Référence interne SN-XXXXX-AAAA donnée à l'émission sans numéro ; gardée après l'attribution du numéro.</summary>
+    public string? ReferenceInterne { get; set; }
+    public DateTime? NumeroteLe { get; set; }
+    public string? NumerotePar { get; set; }
     public string Entite { get; set; } = "";
     public string? AncienNumero { get; set; }
     public string Type { get; set; } = TypesFacture.Livraison;
@@ -64,6 +78,9 @@ public class Facture : Entity
     /// <summary>Montant TTC facturé par dalle : c'est sur ces parts que s'imputent les paiements des dalles.</summary>
     public List<PartFacture> Parts { get; set; } = [];
 
+    /// <summary>Réajustements de la surface facturée, saisis à l'émission (2026-12-17).</summary>
+    public List<ReajustementSurface> Reajustements { get; set; } = [];
+
     /// <summary>Réglé à ce jour, imputé depuis les paiements des dalles (<see cref="Imputation"/>) : non enregistré.</summary>
     public decimal Regle { get; set; }
     /// <summary>Effets reçus sur les dalles de la facture dont l'échéance n'est pas encore arrivée, imputés de même.</summary>
@@ -99,4 +116,39 @@ public class LigneFacture : Entity
 
     /// <summary>Unité de la quantité (champ Surface) quand ce n'est pas le m² : forfait, ml, u, h (devis à prix libre, lot 5). Null : m².</summary>
     public string? Unite { get; set; }
+
+    /// <summary>Surface du bon de livraison avant un réajustement à la facturation ; null si la surface n'a pas été réajustée.</summary>
+    public decimal? SurfaceOrigine { get; set; }
+}
+
+/// <summary>Types d'un réajustement de la surface à la facturation.</summary>
+public static class TypesReajustement
+{
+    public const string DemandeClient = "demande_client";
+    public const string Interne = "reajustement_interne";
+    public const string Autre = "autre";
+
+    public static readonly IReadOnlyDictionary<string, string> Libelles = new Dictionary<string, string>
+    {
+        [DemandeClient] = "Demande client", [Interne] = "Réajustement interne", [Autre] = "Autre",
+    };
+}
+
+/// <summary>
+/// Réajustement de la surface facturée d'une dalle, en plus ou en moins, saisi à l'émission de la facture : type, motif obligatoire,
+/// surface d'origine (celle du bon) et surface réajustée, qui donne le montant. Tracé (qui, quand) et figé avec la facture.
+/// </summary>
+public class ReajustementSurface : Entity
+{
+    public Guid FactureId { get; set; }
+    public Guid DalleId { get; set; }
+    public string Reference { get; set; } = "";
+    public decimal SurfaceOrigine { get; set; }
+    public decimal SurfaceReajustee { get; set; }
+    public string Type { get; set; } = TypesReajustement.DemandeClient;
+    public string Motif { get; set; } = "";
+    public string Par { get; set; } = "";
+    public DateTime Le { get; set; }
+
+    public decimal Ecart => SurfaceReajustee - SurfaceOrigine;
 }

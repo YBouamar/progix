@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileDown, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peut, useAuth } from "@/lib/auth";
-import { cn, formatDate, formatDH, formatNombre, lireNombre } from "@/lib/utils";
+import { cn, filtrerDecimal, formatDate, formatDateHeure, formatDH, formatNombre, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -12,9 +12,12 @@ import { Sheet } from "@/components/ui/sheet";
 import { useActualisation } from "@/lib/temps-reel";
 import { BadgeEntite } from "@/components/badge-entite";
 
-type Ligne = { libelle: string; surface: number | null; prixM2: number | null; montantHT: number };
+type Ligne = { libelle: string; surface: number | null; surfaceOrigine?: number | null; prixM2: number | null; montantHT: number };
+type Reajustement = { reference: string; surfaceOrigine: number; surfaceReajustee: number; ecart: number; type: string; typeLabel: string; motif: string; par: string; le: string };
 type Facture = {
-  id: string; numero: string; ancienNumero: string | null; entite: string; type: string; projetId: string; projetCode: string; projet: string;
+  id: string; numero: string; ancienNumero: string | null;
+  /** Facture émise sans numéro (société réglée ainsi, BECOMAR) : « numero » porte sa référence interne SN-… jusqu'à l'attribution du numéro. */
+  sansNumero: boolean; referenceInterne: string | null; numeroAffiche: string; numeroteLe: string | null; numerotePar: string | null; reajustements: Reajustement[] | null; entite: string; type: string; projetId: string; projetCode: string; projet: string;
   client: string; clientIdentifiants: string | null; clientAdresse: string | null; dateFacture: string; echeance: string; origine: string; origineLabel: string;
   totalHT: number; acompteDeduit: number; netHT: number; tauxTva: number; tva: number; totalTTC: number; regle: number;
   reste: number; statut: string; statutLabel: string; emisPar: string; emisLe: string; lignes: Ligne[] | null;
@@ -33,10 +36,13 @@ type Liste = {
   indicateurs: { facture: number; encaisse: number; reste: number; retard: number };
   compteurs: { statut: string; label: string; nb: number }[]; items: Facture[]; total: number;
 };
-type Bon = { id: string; numero: string; dateLivraison: string; surface: number; facturable: boolean; totalHT: number; acompte: number; lignes: { reference: string; emplacement: string; surface: number; prixM2: number | null; montantHT: number }[] };
+type LigneBon = { dalleId: string; reference: string; emplacement: string; surface: number; surfaceExecution: number; unite: string | null; prixM2: number | null; montantHT: number; acomptePct: number };
+type Bon = { id: string; numero: string; dateLivraison: string; surface: number; surfaceExecution: number; facturable: boolean; totalHT: number; acompte: number; lignes: LigneBon[] };
+/** Réajustement saisi à la création : nouvelle surface (texte saisi), type et motif. */
+type SaisieReajustement = { surface: string; type: string; motif: string };
 type Preparation = {
   projetId: string; code: string; libelle: string; entite: string; client: string; clientIdentifiants: string | null; exonereTva: boolean;
-  refus: string | null; tauxTva: number; delaiMaxJours: number;
+  refus: string | null; tauxTva: number; delaiMaxJours: number; sansNumero: boolean; typesReajustement: { code: string; libelle: string }[];
   devis: { id: string; numero: string; version: number; netHT: number; acompteDejaFacture: number }[]; bons: Bon[];
 };
 type ProjetOption = { id: string; code: string; libelle: string; client: string };
@@ -127,7 +133,7 @@ export default function FacturationPage() {
                 <tr key={a.id} onClick={() => ouvrir(a.factureId)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                   <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{a.numero}</div><div className="mt-0.5"><BadgeEntite entite={a.entite} className="" /></div></td>
                   <td className="whitespace-nowrap px-5 py-3 font-display">{formatDate(a.dateAvoir)}</td>
-                  <td className="whitespace-nowrap px-5 py-3"><div className="font-display">{a.factureNumero}</div><div className="text-[12px] text-secondaire">{a.total ? "Avoir total" : "Avoir partiel"}{a.annule ? " · annulé" : ""}</div></td>
+                  <td className="whitespace-nowrap px-5 py-3"><div className="font-display">{/^SN-/.test(a.factureNumero) ? `Sans numéro · ${a.factureNumero}` : a.factureNumero}</div><div className="text-[12px] text-secondaire">{a.total ? "Avoir total" : "Avoir partiel"}{a.annule ? " · annulé" : ""}</div></td>
                   <td className="px-5 py-3"><div className="font-semibold">{a.projet}</div><div className="text-[13px] text-secondaire">{a.client}</div></td>
                   <td className="px-5 py-3 text-[13px] text-secondaire">{a.motif}</td>
                   <td className={cn("whitespace-nowrap px-5 py-3 text-right font-display font-bold", a.annule && "text-attenue line-through")}>{formatDH(-a.totalTTC)}</td>
@@ -154,7 +160,7 @@ export default function FacturationPage() {
           <tbody>
             {data?.items.map((f) => (
               <tr key={f.id} onClick={() => ouvrir(f.id)} className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{f.numero}</div><div className="mt-0.5"><BadgeEntite entite={f.entite} className="" /></div></td>
+                <td className="whitespace-nowrap px-5 py-3"><NumeroFacture f={f} /><div className="mt-0.5"><BadgeEntite entite={f.entite} className="" /></div></td>
                 <td className="whitespace-nowrap px-5 py-3">
                   <div className="font-display">{formatDate(f.dateFacture)}</div>
                   <div className={cn("text-[12px]", f.statut === "retard" ? "font-semibold text-rouge-texte" : "text-secondaire")}>{f.statut === "retard" ? "Échue le" : "Échéance"} {formatDate(f.echeance)}</div>
@@ -186,11 +192,13 @@ export default function FacturationPage() {
 
       {creation && <Creation onClose={() => setCreation(false)} onEmise={(f) => { setCreation(false); charger(); setOuverte(f); }} />}
       {ouverte && (
-        <Sheet open onOpenChange={(o) => !o && setOuverte(null)} title={ouverte.numero}
-          description={`Émise le ${formatDate(ouverte.emisLe)} par ${ouverte.emisPar}${ouverte.ancienNumero ? ` · ancien numéro ${ouverte.ancienNumero}` : ""}`}>
-          <Apercu entite={ouverte.entite} numero={ouverte.numero} date={ouverte.dateFacture} echeance={ouverte.echeance} client={ouverte.client}
+        <Sheet open onOpenChange={(o) => !o && setOuverte(null)} title={ouverte.sansNumero ? `Facture sans numéro · ${ouverte.numero}` : ouverte.numero}
+          description={`Émise le ${formatDate(ouverte.emisLe)} par ${ouverte.emisPar}${ouverte.ancienNumero ? ` · ancien numéro ${ouverte.ancienNumero}` : ""}${!ouverte.sansNumero && ouverte.referenceInterne ? ` · émise sans numéro (${ouverte.referenceInterne}), numérotée le ${formatDate(ouverte.numeroteLe)} par ${ouverte.numerotePar}` : ""}`}>
+          {ouverte.sansNumero && <AttribuerNumero facture={ouverte} onChange={(f) => { setOuverte(f); charger(); }} />}
+          <Apercu entite={ouverte.entite} numero={ouverte.sansNumero ? `Sans numéro (réf. interne ${ouverte.numero})` : ouverte.numero} date={ouverte.dateFacture} echeance={ouverte.echeance} client={ouverte.client}
             identifiants={ouverte.clientIdentifiants} projet={`${ouverte.projetCode} · ${ouverte.projet}`} lignes={ouverte.lignes ?? []}
             totalHT={ouverte.totalHT} acompte={ouverte.acompteDeduit} tauxTva={ouverte.tauxTva} acompteSeul={ouverte.type === "acompte"} origine={ouverte.origine} />
+          <HistoriqueReajustements liste={ouverte.reajustements ?? []} />
           <SignatureDoc signePar={ouverte.signePar} signeLe={ouverte.signeLe} quoi="la facture" url={`/factures/${ouverte.id}`} onSigne={(f) => setOuverte(f)} />
           <Avoirs facture={ouverte} onChange={(f) => { setOuverte(f); charger(); }} />
           <Reglements facture={ouverte} />
@@ -234,7 +242,10 @@ function Apercu({ entite, numero, date, echeance, client, identifiants, projet, 
           {lignes.map((l, i) => (
             <tr key={i} className="border-b border-bordure">
               <td className="py-1.5">{l.libelle}</td>
-              <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">{l.surface === null ? "" : formatNombre(l.surface)}</td>
+              <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">
+                {l.surfaceOrigine != null && l.surfaceOrigine !== l.surface && <span className="mr-1.5 text-[11px] text-attenue line-through" title="Surface du bon, avant réajustement">{formatNombre(l.surfaceOrigine)}</span>}
+                {l.surface === null ? "" : formatNombre(l.surface)}
+              </td>
               <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">{l.prixM2 === null ? "" : formatNombre(l.prixM2)}</td>
               <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">{formatNombre(l.montantHT)}</td>
             </tr>
@@ -263,6 +274,8 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
   const [modeReglement, setModeReglement] = useState("virement");
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  // Réajustements de surface par dalle (ligne au m² seulement), saisis avant l'émission.
+  const [reaj, setReaj] = useState<Record<string, SaisieReajustement>>({});
 
   useEffect(() => {
     if (prep) return;
@@ -273,16 +286,26 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
   }, [recherche, prep]);
 
   const choisir = (p: ProjetOption) => api<Preparation>(`/factures/preparation?projetId=${p.id}`)
-    .then((r) => { setPrep(r); setChoix([]); setErreur(""); }).catch(() => setErreur("Chargement impossible."));
+    .then((r) => { setPrep(r); setChoix([]); setReaj({}); setErreur(""); }).catch(() => setErreur("Chargement impossible."));
 
   const calcul = useMemo(() => {
     if (!prep) return { lignes: [] as Ligne[], totalHT: 0, acompte: 0 };
     const bons = prep.bons.filter((b) => choix.includes(b.id));
-    return {
-      lignes: bons.flatMap((b) => b.lignes.map((l) => ({ libelle: `${l.reference} · ${l.emplacement}`, surface: l.surface, prixM2: l.prixM2, montantHT: l.montantHT }))),
-      totalHT: bons.reduce((s, b) => s + b.totalHT, 0), acompte: bons.reduce((s, b) => s + b.acompte, 0),
-    };
-  }, [prep, choix]);
+    // Même calcul que le serveur : montant = prix × surface réajustée, acompte déduit au même pourcentage.
+    const lignes = bons.flatMap((b) => b.lignes.map((l) => {
+      const s = reaj[l.dalleId] ? lireNombre(reaj[l.dalleId].surface) : null;
+      const surface = s !== null && s > 0 ? s : l.surface;
+      const montant = s !== null && s > 0 && l.prixM2 !== null ? Math.round(l.prixM2 * surface * 100) / 100 : l.montantHT;
+      return {
+        libelle: `${l.reference} · ${l.emplacement}`, surface, surfaceOrigine: surface !== l.surface ? l.surface : null, prixM2: l.prixM2, montantHT: montant,
+        acompte: Math.round(montant * l.acomptePct) / 100,
+      };
+    }));
+    return { lignes, totalHT: lignes.reduce((s, l) => s + l.montantHT, 0), acompte: lignes.reduce((s, l) => s + l.acompte, 0) };
+  }, [prep, choix, reaj]);
+  const reajustements = prep ? prep.bons.filter((b) => choix.includes(b.id)).flatMap((b) => b.lignes).filter((l) => reaj[l.dalleId])
+    .map((l) => ({ dalleId: l.dalleId, surface: lireNombre(reaj[l.dalleId].surface), type: reaj[l.dalleId].type, motif: reaj[l.dalleId].motif })) : [];
+  const reajIncomplet = reajustements.some((r) => r.surface === null || r.surface <= 0 || !r.motif.trim());
 
   async function emettre() {
     if (!prep) return;
@@ -290,14 +313,14 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
     try {
       onEmise(await api<Facture>("/factures", {
         method: "POST",
-        body: JSON.stringify({ projetId: prep.projetId, type: "livraison", bonIds: choix, dateFacture: date, echeance, modeReglement }),
+        body: JSON.stringify({ projetId: prep.projetId, type: "livraison", bonIds: choix, dateFacture: date, echeance, modeReglement, reajustements }),
       }));
     } catch (e) { setErreur(e instanceof ApiError ? e.message : "Émission impossible."); setEnvoi(false); }
   }
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} title="Nouvelle facture" description="1. Projet · 2. Bons de livraison · 3. Aperçu avant émission"
-      footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={envoi || !prep || !!prep.refus || calcul.lignes.length === 0} onClick={emettre}>Émettre la facture</Button></>}>
+      footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={envoi || !prep || !!prep.refus || calcul.lignes.length === 0 || reajIncomplet} onClick={emettre}>{prep?.sansNumero ? "Émettre la facture sans numéro" : "Émettre la facture"}</Button></>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {!prep ? (
         <Field label="Projet">
@@ -329,7 +352,7 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
                           <label className={cn("flex items-center gap-3 px-3 py-2.5", b.facturable ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
                             <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!b.facturable} checked={coche} onChange={(e) => setChoix(e.target.checked ? [...choix, b.id] : choix.filter((x) => x !== b.id))} />
                             <span className="font-display font-bold">{b.numero}</span>
-                            <span className="flex-1 truncate text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => l.reference.split("-").pop()).join(", ")} · {formatNombre(b.surface)} m²</span>
+                            <span className="flex-1 truncate text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => l.reference.split("-").pop()).join(", ")} · {formatNombre(b.surface)} m²{b.surfaceExecution !== b.surface ? ` (exécution ${formatNombre(b.surfaceExecution)} m²)` : ""}</span>
                             <span className="font-display text-[13px]">{b.facturable ? `${formatDH(b.totalHT)} HT` : "Dalle absente du devis validé"}</span>
                           </label>
                         </li>
@@ -337,8 +360,12 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
                     })}
                     {prep.bons.length === 0 && <li className="px-3 py-2 text-[13px] text-attenue">Aucun bon de livraison à facturer pour ce projet.</li>}
                   </ul>
-                  <p className="mt-1.5 text-[12px] text-attenue">Une facture s&apos;établit uniquement à partir de bons de livraison. Un bon ne peut être facturé qu&apos;une fois ; plusieurs bons peuvent être regroupés sur une facture. Le prix au m² est repris du devis validé, la surface du bon (celle de la commande usine).</p>
+                  <p className="mt-1.5 text-[12px] text-attenue">Une facture s&apos;établit uniquement à partir de bons de livraison. Un bon ne peut être facturé qu&apos;une fois ; plusieurs bons peuvent être regroupés sur une facture. Le prix au m² est repris du devis validé, la surface facturée est celle de la dalle ; le bon affiche la surface d&apos;exécution (commandes usine).</p>
                 </div>
+
+              {choix.length > 0 && (
+                <ReajustementsSaisie lignes={prep.bons.filter((b) => choix.includes(b.id)).flatMap((b) => b.lignes)} types={prep.typesReajustement} valeurs={reaj} onChange={setReaj} />
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Date de facture"><Input type="date" value={date} onChange={(e) => { setDate(e.target.value); if (e.target.value) setEcheance(plus(e.target.value, 30)); }} /></Field>
@@ -357,7 +384,13 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
 
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Aperçu avant émission</div>
-                <Apercu entite={prep.entite} numero="Numéro attribué à l'émission" date={date} echeance={echeance} client={prep.client} identifiants={prep.clientIdentifiants}
+                {prep.sansNumero && (
+                  <div role="note" className="mb-2 rounded-lg bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
+                    Cette société émet ses factures sans numéro : la facture recevra une référence interne (SN-…) et s&apos;imprimera sans information juridique.
+                    Son numéro définitif s&apos;attribue ensuite depuis la facture (« Attribuer le numéro »).
+                  </div>
+                )}
+                <Apercu entite={prep.entite} numero={prep.sansNumero ? "Sans numéro, référence interne attribuée à l'émission" : "Numéro attribué à l'émission"} date={date} echeance={echeance} client={prep.client} identifiants={prep.clientIdentifiants}
                   projet={`${prep.code} · ${prep.libelle}`} lignes={calcul.lignes} totalHT={calcul.totalHT} acompte={calcul.acompte} tauxTva={prep.tauxTva} acompteSeul={false}
                   origine={prep.bons.filter((b) => choix.includes(b.id)).map((b) => b.numero).join(", ")} />
                 <p className="mt-1.5 text-[12px] text-attenue">Une fois émise, la facture ne peut plus être modifiée ni supprimée. Une erreur se corrige par un avoir.</p>
@@ -367,6 +400,122 @@ function Creation({ onClose, onEmise }: { onClose: () => void; onEmise: (f: Fact
         </div>
       )}
     </Sheet>
+  );
+}
+
+/** Numéro d'une facture dans les listes : « Sans numéro » et sa référence interne tant que le numéro définitif n'est pas attribué. */
+function NumeroFacture({ f }: { f: Facture }) {
+  if (!f.sansNumero) return <div className="font-display font-bold text-marine">{f.numero}</div>;
+  return (
+    <div>
+      <span className="rounded bg-orange-fond px-1.5 py-0.5 text-[12px] font-semibold text-orange-texte">Sans numéro</span>
+      <div className="mt-0.5 font-display text-[12px] text-secondaire">Réf. interne {f.numero}</div>
+    </div>
+  );
+}
+
+/** « Attribuer le numéro » : la facture sans numéro reçoit son numéro FAC définitif (compteur de la société et de l'année de sa date). */
+function AttribuerNumero({ facture, onChange }: { facture: Facture; onChange: (f: Facture) => void }) {
+  const { user } = useAuth();
+  const [confirmer, setConfirmer] = useState(false);
+  const [erreur, setErreur] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const annulee = facture.statut === "annulee";
+  const attribuer = async () => {
+    setEnvoi(true); setErreur("");
+    try { onChange(await api<Facture>(`/factures/${facture.id}/numeroter`, { method: "POST", body: "{}" })); setConfirmer(false); }
+    catch (e) { setErreur(e instanceof ApiError ? e.message : "Attribution impossible."); }
+    finally { setEnvoi(false); }
+  };
+  return (
+    <div className="mb-4 rounded-lg border border-orange-texte/30 bg-orange-fond p-4 text-[13px]">
+      <div className="font-semibold text-orange-texte">Facture émise sans numéro · référence interne {facture.numero}</div>
+      <p className="mt-1 text-secondaire">
+        Elle s&apos;imprime sans information juridique, avec seulement le nom de la société en en-tête. Paiements, avoirs et recouvrement s&apos;appliquent normalement.
+        {annulee ? " Annulée par un avoir total, elle ne reçoit plus de numéro." : " Une fois le numéro attribué, l'impression devient complète (en-tête, mentions et pied de page)."}
+      </p>
+      {!annulee && peut(user, "factures", 2) && (!confirmer
+        ? <Button className="mt-3" size="sm" onClick={() => setConfirmer(true)}>Attribuer le numéro</Button>
+        : (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span>Le prochain numéro FAC de l&apos;année {facture.dateFacture.slice(0, 4)} sera attribué, sans retour possible.</span>
+            <Button size="sm" variant="outline" onClick={() => setConfirmer(false)}>Annuler</Button>
+            <Button size="sm" disabled={envoi} onClick={attribuer}>{envoi ? "Attribution..." : "Confirmer"}</Button>
+          </div>
+        ))}
+      {erreur && <div role="alert" className="mt-2 rounded-lg bg-rouge-fond px-3 py-2 text-[12px] text-rouge-texte">{erreur}</div>}
+    </div>
+  );
+}
+
+/** Saisie des réajustements de surface avant l'émission : une ligne au m² par dalle, en plus ou en moins, type et motif obligatoires. */
+function ReajustementsSaisie({ lignes, types, valeurs, onChange }: {
+  lignes: LigneBon[]; types: { code: string; libelle: string }[]; valeurs: Record<string, SaisieReajustement>; onChange: (v: Record<string, SaisieReajustement>) => void;
+}) {
+  const auM2 = lignes.filter((l) => l.unite === null && l.prixM2 !== null);
+  if (auM2.length === 0) return null;
+  const maj = (id: string, v: SaisieReajustement | null) => {
+    const n = { ...valeurs };
+    if (v) n[id] = v; else delete n[id];
+    onChange(n);
+  };
+  return (
+    <div>
+      <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Réajustement de la surface facturée (facultatif)</div>
+      <ul className="divide-y divide-bordure rounded-lg border border-bordure">
+        {auM2.map((l) => {
+          const v = valeurs[l.dalleId];
+          const s = v ? lireNombre(v.surface) : null;
+          return (
+            <li key={l.dalleId} className="px-3 py-2.5 text-[13px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span><span className="font-display font-bold">{l.reference}</span> · {formatNombre(l.surface)} m²
+                  {l.surfaceExecution !== l.surface && <span className="text-orange-texte"> · exécution {formatNombre(l.surfaceExecution)} m²</span>}</span>
+                {v
+                  ? <button type="button" className="cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => maj(l.dalleId, null)}>Retirer le réajustement</button>
+                  : <button type="button" className="cursor-pointer text-[12px] font-semibold text-marine hover:underline"
+                    onClick={() => maj(l.dalleId, { surface: String(l.surfaceExecution !== l.surface ? l.surfaceExecution : l.surface).replace(".", ","), type: types[0]?.code ?? "", motif: "" })}>Réajuster la surface</button>}
+              </div>
+              {v && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-[8rem_12rem_1fr]">
+                  <Field label="Surface facturée, m²" required><Input inputMode="decimal" value={v.surface} onChange={(e) => maj(l.dalleId, { ...v, surface: filtrerDecimal(e.target.value) })} /></Field>
+                  <Field label="Type" required>
+                    <Select value={v.type} onChange={(e) => maj(l.dalleId, { ...v, type: e.target.value })}>{types.map((t) => <option key={t.code} value={t.code}>{t.libelle}</option>)}</Select>
+                  </Field>
+                  <Field label="Motif" required><Input value={v.motif} maxLength={500} onChange={(e) => maj(l.dalleId, { ...v, motif: e.target.value })} /></Field>
+                  {s !== null && s > 0 && s !== l.surface && (
+                    <p className="text-[12px] text-secondaire sm:col-span-3">Écart : {s > l.surface ? "+" : "−"} {formatNombre(Math.abs(s - l.surface))} m², soit {formatDH(Math.round((s - l.surface) * (l.prixM2 ?? 0) * 100) / 100)} HT.</p>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1.5 text-[12px] text-attenue">Le réajustement change le montant de la ligne ; il est tracé (qui, quand, surface du bon et surface facturée) et visible sur la facture.</p>
+    </div>
+  );
+}
+
+/** Réajustements de surface d'une facture émise : historique figé avec la facture. */
+function HistoriqueReajustements({ liste }: { liste: Reajustement[] }) {
+  if (liste.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <h3 className="mb-2 font-display font-bold">Réajustements de surface</h3>
+      <ul className="divide-y divide-bordure rounded-lg border border-bordure">
+        {liste.map((r) => (
+          <li key={r.reference} className="px-3 py-2.5 text-[13px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span><span className="font-display font-bold">{r.reference}</span> · {formatNombre(r.surfaceOrigine)} m² → {formatNombre(r.surfaceReajustee)} m²
+                <span className={cn("ml-1 font-semibold", r.ecart > 0 ? "text-vert-texte" : "text-rouge-texte")}>({r.ecart > 0 ? "+" : "−"} {formatNombre(Math.abs(r.ecart))} m²)</span></span>
+              <Badge ton="neutre">{r.typeLabel}</Badge>
+            </div>
+            <div className="text-[12px] text-secondaire">{r.motif} · par {r.par} le {formatDateHeure(r.le)}</div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

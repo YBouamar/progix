@@ -15,7 +15,16 @@ public class BonLivraison : Entity
     public string? AncienNumero { get; set; }
     public Guid ProjetId { get; set; }
     public DateOnly DateLivraison { get; set; }
+    /// <summary>Surface facturable (celle des dalles, décision du 2026-11-22), reprise par la facture.</summary>
     public decimal Surface { get; set; }
+
+    /// <summary>
+    /// Surface d'exécution affichée sur le bon (écran et PDF, 2026-12-17) : surface totale des commandes usine non annulées des dalles,
+    /// celle de la dalle à défaut. Null pour un bon émis avant cette règle : il affiche <see cref="Surface"/>.
+    /// </summary>
+    public decimal? SurfaceExecution { get; set; }
+
+    public decimal SurfaceAffichee => SurfaceExecution ?? Surface;
     public string EmisPar { get; set; } = "";
 
     // Signature électronique par mot de passe : obligatoire avant d'imprimer ou d'envoyer le bon.
@@ -39,7 +48,13 @@ public class LigneLivraison : Entity
     public int Ordre { get; set; }
     public string Reference { get; set; } = "";
     public string Emplacement { get; set; } = "";
+    /// <summary>Surface facturable de la dalle.</summary>
     public decimal Surface { get; set; }
+
+    /// <summary>Surface d'exécution de la dalle (commandes usine), affichée sur le bon ; null pour un bon émis avant le 2026-12-17.</summary>
+    public decimal? SurfaceExecution { get; set; }
+
+    public decimal SurfaceAffichee => SurfaceExecution ?? Surface;
 }
 
 public class Compteur

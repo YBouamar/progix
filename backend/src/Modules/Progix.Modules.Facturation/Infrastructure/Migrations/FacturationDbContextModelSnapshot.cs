@@ -182,6 +182,10 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<decimal?>("SurfaceExecution")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -747,6 +751,13 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTime?>("NumeroteLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NumerotePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Origine")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -764,6 +775,13 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ReferenceInterne")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("SansNumero")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("SigneLe")
                         .HasColumnType("timestamp with time zone");
@@ -846,6 +864,10 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<decimal?>("SurfaceOrigine")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<string>("Unite")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
@@ -892,6 +914,10 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<decimal?>("SurfaceExecution")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -934,6 +960,9 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("FacturesSansNumero")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("FormeJuridique")
                         .HasMaxLength(100)
@@ -1005,6 +1034,62 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("entites", "facturation");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Facturation.Domain.ReajustementSurface", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FactureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Le")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Motif")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Par")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("SurfaceOrigine")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("SurfaceReajustee")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FactureId");
+
+                    b.ToTable("reajustements_surface", "facturation");
                 });
 
             modelBuilder.Entity("Progix.Modules.Facturation.Domain.SignatureFiche", b =>
@@ -1202,6 +1287,15 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Progix.Modules.Facturation.Domain.ReajustementSurface", b =>
+                {
+                    b.HasOne("Progix.Modules.Facturation.Domain.Facture", null)
+                        .WithMany("Reajustements")
+                        .HasForeignKey("FactureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Progix.Modules.Facturation.Domain.BonLivraison", b =>
                 {
                     b.Navigation("Lignes");
@@ -1212,6 +1306,8 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                     b.Navigation("Avoirs");
 
                     b.Navigation("Lignes");
+
+                    b.Navigation("Reajustements");
                 });
 #pragma warning restore 612, 618
         }

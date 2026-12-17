@@ -28,7 +28,11 @@ public partial class NumerotationLivraisons(FacturationDbContext db) : IReaffect
         {
             var annee = f.DateFacture.Year;
             f.AncienNumero = $"{f.Numero} ({ancienneEntite})";
-            f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{projet.Entite}:{annee}", ct):00000}-{annee}";
+            // Facture encore sans numéro : elle reste sans numéro, avec une nouvelle référence interne dans la société d'arrivée.
+            if (f.SansNumero)
+                f.ReferenceInterne = f.Numero = Endpoints.FacturesEndpoints.ReferenceInterne(projet.Entite, annee,
+                    await db.NumeroSuivantAsync(Endpoints.FacturesEndpoints.CleSansNumero(projet.Entite, annee), ct));
+            else f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{projet.Entite}:{annee}", ct):00000}-{annee}";
             f.Entite = projet.Entite;
             f.ProjetCode = projet.Code;
         }

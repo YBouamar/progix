@@ -64,7 +64,11 @@ internal sealed partial class Charte
     /// (mentions légales sur une ligne, « Page x / y »). Un titre terminé par « (ANNULÉ) », « (BROUILLON) »... affiche cet état sous le type.
     /// </summary>
     /// <param name="complement">Ligne discrète sous le numéro (ancienne numérotation...), facultative.</param>
-    internal static Charte Ouvrir(ParametresEntite e, string type, string numero, string? pastille, string? complement = null)
+    /// <param name="sobre">
+    /// Facture émise sans numéro (2026-12-17) : aucune information juridique, ni logo, ni coordonnées en en-tête, ni mentions en pied de page ;
+    /// seul le nom de la société reste, dans sa couleur. La pagination demeure.
+    /// </param>
+    internal static Charte Ouvrir(ParametresEntite e, string type, string numero, string? pastille, string? complement = null, bool sobre = false)
     {
         var (doc, s) = Nouveau(numero, e.RaisonSociale);
         var c = new Charte(doc, s, Theme(e));
@@ -81,13 +85,14 @@ internal sealed partial class Charte
         var t = h.AddTable();
         t.Borders.Visible = false; t.LeftPadding = 0; t.RightPadding = 0;
         const double droite = 6.6;
-        double logo = e.Logo is null ? 0 : 2.6;
+        var avecLogo = e.Logo is not null && !sobre;
+        double logo = avecLogo ? 2.6 : 0;
         if (logo > 0) t.AddColumn(Cm(logo));
         t.AddColumn(Cm(Largeur - droite - logo));
         t.AddColumn(Cm(droite));
         var r = t.AddRow(); r.VerticalAlignment = VerticalAlignment.Center;
         var i = 0;
-        if (e.Logo is not null)
+        if (avecLogo)
         {
             // Logo : il garde ses proportions dans 2,2 x 1,9 cm.
             var cl = r.Cells[i++];
@@ -95,9 +100,9 @@ internal sealed partial class Charte
             var br = boite.AddRow(); br.Height = "2.1cm"; br.VerticalAlignment = VerticalAlignment.Center;
             boite.LeftPadding = boite.RightPadding = 0;
             var p = br.Cells[0].AddParagraph(); p.Format.Alignment = ParagraphAlignment.Center;
-            var img = p.AddImage("base64:" + Convert.ToBase64String(e.Logo));
+            var img = p.AddImage("base64:" + Convert.ToBase64String(e.Logo!));
             img.LockAspectRatio = true;
-            var (lw, lh) = TailleImage(e.Logo);
+            var (lw, lh) = TailleImage(e.Logo!);
             if (lw / lh > 2.1 / 1.9) img.Width = "2.2cm"; else img.Height = "1.9cm";
         }
         var id = r.Cells[i++];
@@ -107,7 +112,7 @@ internal sealed partial class Charte
             string.Join(" · ", new[] { e.FormeJuridique, e.Capital is null ? null : $"Capital social : {DocumentsPdf.DH(e.Capital.Value)}" }.Where(x => x is not null)),
             string.Join(", ", new[] { e.Siege, e.Ville }.Where(x => x is not null)) is { Length: > 0 } siege ? $"Siège social : {siege}" : "",
             string.Join(" · ", new[] { e.Telephone is null ? null : $"Tél. {e.Telephone}", e.Email }.Where(x => x is not null)),
-        }.Where(x => x.Length > 0))
+        }.Where(x => x.Length > 0 && !sobre))
         {
             var p = id.AddParagraph(ligne); p.Format.Font.Size = 8.5; p.Format.Font.Color = couleurCoord; p.Format.LineSpacingRule = LineSpacingRule.Multiple; p.Format.LineSpacing = 1.1;
         }
@@ -137,7 +142,7 @@ internal sealed partial class Charte
         }
 
         // Pied de page : filet de la couleur de la société, mentions légales sur une ligne, pagination.
-        var mentions = string.Join(" · ", new[]
+        var mentions = sobre ? "" : string.Join(" · ", new[]
         {
             $"{e.RaisonSociale}{(e.FormeJuridique is null ? "" : $" {e.FormeJuridique}")}",
             e.Ice is null ? null : $"ICE {e.Ice}",

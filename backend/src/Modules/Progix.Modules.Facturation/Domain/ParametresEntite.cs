@@ -29,6 +29,12 @@ public class ParametresEntite : Entity
     /// <summary>Modèle de couleur de la société (code de <see cref="ThemesEntite"/>), choisi dans sa fiche.</summary>
     public string Theme { get; set; } = "ocean";
 
+    /// <summary>
+    /// « Factures émises sans numéro, à numéroter ensuite » (2026-12-17, activé pour BECOMAR) : une facture sort sans numéro ni information
+    /// juridique à l'impression, puis reçoit son numéro définitif par l'action « Attribuer le numéro ».
+    /// </summary>
+    public bool FacturesSansNumero { get; set; }
+
     public string? ModifiePar { get; set; }
 
     /// <summary>Valeurs de test, à remplacer dans le paramétrage.</summary>
@@ -45,6 +51,7 @@ public class ParametresEntite : Entity
             Code = Entites.Bbr, RaisonSociale = "BECOMAR", FormeJuridique = "SARL", Capital = 500_000m, Siege = "45, zone industrielle de test", Ville = "Casablanca",
             Telephone = "05 22 00 00 02", Email = "contact@becomar.test", Ice = "000000000000002", IdentifiantFiscal = "10000002", Rc = "100002", TribunalRc = "Casablanca",
             Patente = "30000002", Cnss = "1000002", Banque = "Banque de test", Rib = "000000000000000000000002", Theme = ThemesEntite.DefautPour(Entites.Bbr),
+            FacturesSansNumero = true,
         },
     ];
 }

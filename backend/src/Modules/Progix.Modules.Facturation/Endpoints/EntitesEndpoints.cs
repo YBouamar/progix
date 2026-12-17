@@ -10,7 +10,8 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Facturation.Endpoints;
 
 public record EntiteInput(string? RaisonSociale, string? FormeJuridique, decimal? Capital, string? Siege, string? Ville, string? Telephone, string? Email,
-    string? Ice, string? IdentifiantFiscal, string? Rc, string? TribunalRc, string? Patente, string? Cnss, string? Banque, string? Rib, string? Theme = null);
+    string? Ice, string? IdentifiantFiscal, string? Rc, string? TribunalRc, string? Patente, string? Cnss, string? Banque, string? Rib, string? Theme = null,
+    bool? FacturesSansNumero = null);
 
 public static class EntitesEndpoints
 {
@@ -58,6 +59,8 @@ public static class EntitesEndpoints
             e.Telephone = Net(input.Telephone); e.Email = Net(input.Email); e.Ice = ice; e.IdentifiantFiscal = Net(input.IdentifiantFiscal); e.Rc = Net(input.Rc);
             e.TribunalRc = Net(input.TribunalRc); e.Patente = Net(input.Patente); e.Cnss = Net(input.Cnss); e.Banque = Net(input.Banque); e.Rib = rib;
             if (theme is not null) e.Theme = theme;
+            // « Factures émises sans numéro, à numéroter ensuite » : absent, le réglage reste inchangé. Les factures déjà émises ne changent pas.
+            if (input.FacturesSansNumero is bool sansNumero) e.FacturesSansNumero = sansNumero;
             e.ModifiePar = user.UserName(); e.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             // La fiche client ou fournisseur qui représente cette entité chez l'autre société suit son identité.
@@ -107,6 +110,6 @@ public static class EntitesEndpoints
     {
         code = e.Code, raisonSociale = e.RaisonSociale, formeJuridique = e.FormeJuridique, capital = e.Capital, siege = e.Siege, ville = e.Ville, telephone = e.Telephone, email = e.Email,
         ice = e.Ice, identifiantFiscal = e.IdentifiantFiscal, rc = e.Rc, tribunalRc = e.TribunalRc, patente = e.Patente, cnss = e.Cnss, banque = e.Banque, rib = e.Rib,
-        logo = e.Logo is not null, theme = ThemesEntite.Pour(e.Theme, e.Code).Code, modifiePar = e.ModifiePar, modifieLe = e.UpdatedAt,
+        logo = e.Logo is not null, theme = ThemesEntite.Pour(e.Theme, e.Code).Code, facturesSansNumero = e.FacturesSansNumero, modifiePar = e.ModifiePar, modifieLe = e.UpdatedAt,
     };
 }

@@ -18,7 +18,8 @@ public class ReaffectationTests(BaseDeTest bd) : TestIntegration(bd)
         var ancienBon = (await Dir.GetOk($"/api/livraisons/{bonId}")).Texte("numero");
 
         // Dernière facture BBR avant la réaffectation : la facture réaffectée prend le numéro suivant de la série BBR.
-        var derniereBbr = (await Prep.FactureAsync("BBR")).Texte("numero");
+        // BECOMAR émet sans numéro : la facture est numérotée pour fixer le dernier numéro FAC de BBR.
+        var derniereBbr = (await Dir.PostOk($"/api/factures/{(await Prep.FactureAsync("BBR")).Id()}/numeroter")).Texte("numero");
 
         var p = await Dir.PostOk($"/api/projets/{projet}/reaffecter", new { entite = "BBR" });
         Assert.Equal("BBR", p.Texte("entite"));

@@ -71,6 +71,22 @@ public class ChartePdfTests
             facture.Lignes.Add(new LigneFacture { Ordre = i, Libelle = $"{pre}-2026-00015-0{i}A · Plancher haut {(i == 1 ? "rez-de-chaussée" : $"étage {i - 1}")}", DalleId = Guid.NewGuid(), Surface = 100m + i * 7.5m, PrixM2 = 940m, MontantHT = (100m + i * 7.5m) * 940m });
         yield return ("facture", DocumentsPdf.Facture(facture, e, [new DateOnly(2026, 12, 10)], Lien));
 
+        // Facture émise sans numéro (BECOMAR, 2026-12-17), avec un réajustement de surface, puis la même après l'attribution du numéro.
+        var sansNumero = new Facture
+        {
+            Numero = "SN-00004-2026", ReferenceInterne = "SN-00004-2026", SansNumero = true, Entite = e.Code, ProjetCode = projet.Code, ProjetLibelle = projet.Libelle, ClientNom = client.Nom,
+            ClientAdresse = client.Adresse, ClientIdentifiants = client.Identifiants, DateFacture = new DateOnly(2026, 12, 17), Echeance = new DateOnly(2027, 1, 16), ModeReglement = ModesPaiement.Virement,
+            Origine = "BL-00019-2026", SignePar = "Responsable administratif", SigneLe = Signe, TauxTva = 20,
+        };
+        sansNumero.Lignes.Add(new LigneFacture { Ordre = 1, Libelle = $"{pre}-2026-00015-07A · Plancher haut étage 6", DalleId = Guid.NewGuid(), Surface = 182.5m, SurfaceOrigine = 180m, PrixM2 = 940m, MontantHT = 171_550m });
+        sansNumero.Lignes.Add(new LigneFacture { Ordre = 2, Libelle = $"{pre}-2026-00015-08A · Terrasse", DalleId = Guid.NewGuid(), Surface = 135m, PrixM2 = 940m, MontantHT = 126_900m });
+        sansNumero.Reajustements.Add(new ReajustementSurface { Reference = $"{pre}-2026-00015-07A", SurfaceOrigine = 180m, SurfaceReajustee = 182.5m, Type = TypesReajustement.DemandeClient, Motif = "Débord de balcon ajouté à la demande du client" });
+        sansNumero.TotalHT = sansNumero.NetHT = 298_450m; sansNumero.Tva = 59_690m; sansNumero.TotalTTC = 358_140m;
+        yield return ("facture-sans-numero", DocumentsPdf.Facture(sansNumero, e, [new DateOnly(2026, 12, 15)], Lien));
+        yield return ("avoir-sans-numero", DocumentsPdf.Avoir(new Avoir { Numero = "AV-00005-2026", Entite = e.Code, DateAvoir = new DateOnly(2026, 12, 18), Motif = "Remise commerciale", MontantHT = 1_000m, TauxTva = 20, Tva = 200m, TotalTTC = 1_200m, SignePar = "Directeur", SigneLe = Signe }, sansNumero, e, Lien));
+        sansNumero.SansNumero = false; sansNumero.Numero = "FAC-00021-2026";
+        yield return ("facture-numerotee", DocumentsPdf.Facture(sansNumero, e, [new DateOnly(2026, 12, 15)], Lien));
+
         var acompte = new Facture
         {
             Numero = "FAC-00016-2026", Entite = e.Code, Type = TypesFacture.Acompte, ProjetCode = projet.Code, ProjetLibelle = projet.Libelle, ClientNom = client.Nom, ClientAdresse = client.Adresse,
@@ -90,9 +106,10 @@ public class ChartePdfTests
         yield return ("devis", DocumentsPdf.Devis(devis, projet, client, e, Lien));
         yield return ("devis-brouillon", DocumentsPdf.Devis(devis with { Etat = "brouillon", Echeances = [] }, projet, client, e, "", DocumentsPdf.PartieDevis.DevisSeul));
 
-        var bl = new BonLivraison { Numero = "BL-00017-2026", Entite = e.Code, DateLivraison = new DateOnly(2026, 12, 10), Surface = 315m, SignePar = "Chef de chantier", SigneLe = Signe };
-        bl.Lignes.Add(new LigneLivraison { Ordre = 1, Reference = $"{pre}-2026-00015-01A", Emplacement = "Plancher haut rez-de-chaussée", Surface = 180m });
-        bl.Lignes.Add(new LigneLivraison { Ordre = 2, Reference = $"{pre}-2026-00015-02A", Emplacement = "Plancher haut étage 1", Surface = 135m });
+        // Bon de livraison : la surface d'exécution (commandes usine) est affichée, pas la surface facturable de la dalle.
+        var bl = new BonLivraison { Numero = "BL-00017-2026", Entite = e.Code, DateLivraison = new DateOnly(2026, 12, 10), Surface = 315m, SurfaceExecution = 318.4m, SignePar = "Chef de chantier", SigneLe = Signe };
+        bl.Lignes.Add(new LigneLivraison { Ordre = 1, Reference = $"{pre}-2026-00015-01A", Emplacement = "Plancher haut rez-de-chaussée", Surface = 180m, SurfaceExecution = 183.4m });
+        bl.Lignes.Add(new LigneLivraison { Ordre = 2, Reference = $"{pre}-2026-00015-02A", Emplacement = "Plancher haut étage 1", Surface = 135m, SurfaceExecution = 135m });
         yield return ("livraison", DocumentsPdf.Livraison(bl, projet, client, e, Lien));
         bl.Intervention = true; bl.Numero = "BI-00004-2026";
         yield return ("intervention", DocumentsPdf.Livraison(bl, projet with { Activite = "renforcement", ActiviteLibelle = "Renforcement par fibres de carbone" }, client, e, Lien));

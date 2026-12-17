@@ -23,8 +23,10 @@ public static class DocumentsPdf
     public static byte[] Facture(Facture f, ParametresEntite e, IReadOnlyList<DateOnly> livraisons, string lienVerification, string? activite = null)
     {
         var acompte = f.Type == TypesFacture.Acompte;
-        var c = Charte.Ouvrir(e, acompte ? "FACTURE D'ACOMPTE" : "FACTURE", f.Numero, $"Émise le {Date(f.DateFacture)}",
-            complement: f.AncienNumero is null ? null : $"Ancien numéro : {f.AncienNumero}");
+        // Facture sans numéro (société réglée ainsi, BECOMAR) : ni numéro ni information juridique, seulement le nom de la société en en-tête.
+        var sobre = f.SansNumero;
+        var c = Charte.Ouvrir(e, acompte ? "FACTURE D'ACOMPTE" : "FACTURE", sobre ? "Sans numéro" : f.Numero, $"Émise le {Date(f.DateFacture)}",
+            complement: sobre || f.AncienNumero is null ? null : $"Ancien numéro : {f.AncienNumero}", sobre: sobre);
 
         var refs = new List<(string, string)>();
         if (livraisons.Count > 0 && livraisons.Any(d => d != f.DateFacture)) refs.Add(("Date de livraison", string.Join(", ", livraisons.Distinct().OrderBy(d => d).Select(Date))));
@@ -44,6 +46,14 @@ public static class DocumentsPdf
                 i > 0 ? $"{activite ?? "Dalle en béton précontraint par post-tension"}, {l.Libelle[(i + 3)..]}" : l.Libelle,
                 l.Surface is null ? "1" : autresUnites ? $"{Nb(l.Surface.Value)} {l.Unite ?? "m²"}" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
         }
+        // Réajustements de surface (2026-12-17) : rappelés sous le tableau, avec la surface du bon, la surface facturée et leur type.
+        if (f.Reajustements.Count > 0)
+        {
+            var p = c.S.AddParagraph(); p.Format.Font.Size = 8; p.Format.Font.Color = Charte.GrisDoux; p.Format.SpaceBefore = "0.15cm"; p.Format.SpaceAfter = "0.2cm";
+            p.AddFormattedText("Surface réajustée : ", new Font(Polices.DemiGras));
+            p.AddText(string.Join(" ; ", f.Reajustements.OrderBy(r => r.Reference).Select(r =>
+                $"{r.Reference}, {Nb(r.SurfaceOrigine)} m² au bon, {Nb(r.SurfaceReajustee)} m² facturés ({TypesReajustement.Libelles.GetValueOrDefault(r.Type, r.Type).ToLowerInvariant()})")) + ".");
+        }
 
         var totaux = new List<(string, string)>();
         if (f.AcompteDeduit > 0) { totaux.Add(("Total HT des prestations", DH(f.TotalHT))); totaux.Add(("Acompte déjà facturé, déduit", "- " + DH(f.AcompteDeduit))); }
@@ -56,24 +66,27 @@ public static class DocumentsPdf
             ("Date limite de paiement", Date(f.Echeance)),
             ("Mode de règlement", f.ModeReglement switch { ModesPaiement.Cheque => "Chèque", ModesPaiement.Effet => "Effet", ModesPaiement.Especes => "Espèces", _ => "Virement bancaire" }),
         };
-        if (e.Rib is not null) conditions.Add(("Coordonnées bancaires (RIB)", $"{Rib(e.Rib)}{(e.Banque is null ? "" : $" · {e.Banque}")}"));
+        if (e.Rib is not null && !sobre) conditions.Add(("Coordonnées bancaires (RIB)", $"{Rib(e.Rib)}{(e.Banque is null ? "" : $" · {e.Banque}")}"));
         var bloc = c.BlocFond("Conditions et modalités de paiement");
         foreach (var (label, valeur) in conditions) Charte.Mention(bloc.AddParagraph(), label, valeur);
 
-        c.PetiteMention(f.TauxTva == 0 ? $"{MentionExoneration} {MentionRetard}" : MentionRetard);
+        if (!sobre) c.PetiteMention(f.TauxTva == 0 ? $"{MentionExoneration} {MentionRetard}" : MentionRetard);
         c.Signature(f.SignePar ?? "", f.SigneLe ?? f.CreatedAt, lienVerification, "cette facture");
         return c.Rendu();
     }
 
     public static byte[] Avoir(Avoir a, Facture f, ParametresEntite e, string lienVerification)
     {
+        // Avoir d'une facture encore sans numéro : imprimé comme elle, sans information juridique (choix du 2026-12-17).
+        var sobre = f.SansNumero;
+        var facture = sobre ? "sans numéro" : f.Numero;
         var c = Charte.Ouvrir(e, a.Annule ? "AVOIR (ANNULÉ)" : "AVOIR", a.Numero, $"Émis le {Date(a.DateAvoir)}",
-            complement: a.AncienNumero is null ? null : $"Ancien numéro : {a.AncienNumero}");
+            complement: a.AncienNumero is null ? null : $"Ancien numéro : {a.AncienNumero}", sobre: sobre);
         c.Parties("Client", f.ClientNom, f.ClientAdresse, f.ClientIdentifiants,
-            [("Sur la facture", $"{f.Numero} du {Date(f.DateFacture)}"), ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}")]);
+            [("Sur la facture", $"{(sobre ? "Sans numéro" : f.Numero)} du {Date(f.DateFacture)}"), ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}")]);
 
         var t = c.Tableau([(13.4, "Désignation", false), (2.6, "Total HT", true), (1.4, "TVA", true)]);
-        Charte.LigneAvecGras(t, 1, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {f.Numero}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");
+        Charte.LigneAvecGras(t, 1, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {facture}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");
         c.Totaux([("Total hors taxes (HT)", DH(a.MontantHT)), ($"Montant de la TVA ({a.TauxTva:0.##} %)", DH(a.Tva))], "Total de l'avoir (TTC)", DH(a.TotalTTC),
             "Arrêté le présent avoir à la somme de : ", a.TotalTTC);
         if (a.Annule) c.Annulation($"Avoir annulé : {a.MotifAnnulation}");
@@ -212,8 +225,9 @@ public static class DocumentsPdf
 
         var t = c.Tableau([(4.2, "Référence", false), (10.4, bi ? "Prestation réalisée" : "Dalle livrée", false), (2.8, "Surface (m²)", true)], true);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
-            Charte.Ligne(t, l.Reference, p.HorsPostTension ? $"{p.ActiviteLibelle ?? "Zone"}, {l.Emplacement}" : $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.Surface));
-        c.Totaux([(bi ? "Nombre de zones" : "Nombre de dalles", b.Lignes.Count.ToString())], bi ? "Surface totale des zones" : "Surface totale livrée", Nb(b.Surface) + " m²");
+            Charte.Ligne(t, l.Reference, p.HorsPostTension ? $"{p.ActiviteLibelle ?? "Zone"}, {l.Emplacement}" : $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.SurfaceAffichee));
+        // Surface d'exécution (commandes usine) depuis le 2026-12-17 ; un bon plus ancien garde la surface imprimée à son émission.
+        c.Totaux([(bi ? "Nombre de zones" : "Nombre de dalles", b.Lignes.Count.ToString())], bi ? "Surface totale des zones" : "Surface totale livrée", Nb(b.SurfaceAffichee) + " m²");
 
         c.Signature(b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, bi ? "ce bon d'intervention" : "ce bon de livraison",
             bi ? "Prestation réceptionnée par le client : nom, date, cachet et signature" : "Reçu par le client : nom, date, cachet et signature");

@@ -9,7 +9,11 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Facturation.Endpoints;
 
-public record FactureInput(Guid ProjetId, string Type, List<Guid>? BonIds, Guid? DevisId, decimal? AcomptePct, DateOnly DateFacture, DateOnly Echeance, string? ModeReglement = null, decimal? AcompteTTC = null);
+public record FactureInput(Guid ProjetId, string Type, List<Guid>? BonIds, Guid? DevisId, decimal? AcomptePct, DateOnly DateFacture, DateOnly Echeance, string? ModeReglement = null, decimal? AcompteTTC = null,
+    List<ReajustementInput>? Reajustements = null);
+
+/// <summary>Numéro définitif d'une facture ou d'un avoir émis sans numéro, saisi à la main (société à numérotation manuelle) ; absent pour les autres.</summary>
+public record NumeroInput(string? Numero);
 
 public static class FacturesEndpoints
 {
@@ -42,12 +46,13 @@ public static class FacturesEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
-                query = query.Where(f => EF.Functions.ILike(f.Numero, like) || EF.Functions.ILike(f.ProjetLibelle, like)
+                query = query.Where(f => EF.Functions.ILike(f.Numero, like) || (f.ReferenceInterne != null && EF.Functions.ILike(f.ReferenceInterne, like)) || EF.Functions.ILike(f.ProjetLibelle, like)
                     || EF.Functions.ILike(f.ProjetCode, like) || EF.Functions.ILike(f.ClientNom, like));
             }
             var toutes = await query.OrderByDescending(f => f.DateFacture).ThenByDescending(f => f.Numero).ToListAsync();
             await db.ImputerAsync(toutes);
             var filtrees = string.IsNullOrEmpty(statut) ? toutes : toutes.Where(f => Statut(f) == statut).ToList();
+            var manuelles = await SocietesManuellesAsync(db);
             return Results.Ok(new
             {
                 indicateurs = new
@@ -56,17 +61,17 @@ public static class FacturesEndpoints
                     retard = toutes.Where(f => Statut(f) == "retard").Sum(f => f.Reste),
                 },
                 compteurs = Statuts.Select(s => new { statut = s.Key, label = s.Value, nb = toutes.Count(f => Statut(f) == s.Key) }),
-                items = filtrees.Skip((page - 1) * pageSize).Take(pageSize).Select(f => Dto(f, false)),
+                items = filtrees.Skip((page - 1) * pageSize).Take(pageSize).Select(f => Dto(f, false, numerotationManuelle: manuelles.Contains(f.Entite))),
                 total = filtrees.Count, page, pageSize,
             });
         });
 
         g.MapGet("/{id:guid}", async (Guid id, FacturationDbContext db) =>
         {
-            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Avoirs).FirstOrDefaultAsync(x => x.Id == id);
+            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Avoirs).Include(x => x.Reajustements).FirstOrDefaultAsync(x => x.Id == id);
             if (f is null) return Results.NotFound();
             await db.ImputerAsync([f]);
-            return Results.Ok(Dto(f, true, await PaiementsDe(db, f)));
+            return await ReponseAsync(db, f);
         });
 
         // Situation financière du projet. Reste dû = commandé (devis validés, TTC) moins avoirs moins encaissé.
@@ -96,16 +101,24 @@ public static class FacturesEndpoints
                 projetId, code = ctx.Projet.Code, libelle = ctx.Projet.Libelle, entite = ctx.Projet.Entite,
                 client = ctx.Client.Nom, clientIdentifiants = ctx.Client.Identifiants, exonereTva = ctx.Client.ExonereTva,
                 refus = Refus(ctx), tauxTva = ctx.Client.ExonereTva ? 0 : TauxTva, delaiMaxJours = DelaiMaxJours,
+                sansNumero = await db.Entites.AsNoTracking().AnyAsync(e => e.Code == ctx.Projet.Entite && e.FacturesSansNumero),
+                typesReajustement = TypesReajustement.Libelles.Select(t => new { code = t.Key, libelle = t.Value }),
                 devis = ctx.Devis.Select(d => new { id = d.Id, numero = d.Numero, version = d.Version, netHT = d.NetHT, acompteDejaFacture = ctx.AcomptePct(d.Id) }),
                 bons = ctx.Bons.Select(b =>
                 {
                     var lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l => Chiffrer(ctx, l)).ToList();
                     return new
                     {
-                        id = b.Id, numero = b.Numero, dateLivraison = b.DateLivraison, surface = b.Surface,
+                        // Surface du bon (exécution), facturée par défaut (2026-12-17) ; surface des dalles à côté, pour montrer l'écart.
+                        id = b.Id, numero = b.Numero, dateLivraison = b.DateLivraison, surface = b.SurfaceAffichee, surfaceDalle = b.Surface,
                         facturable = lignes.All(l => l.Prix != null),
                         totalHT = lignes.Sum(l => l.Montant), acompte = lignes.Sum(l => l.Acompte),
-                        lignes = lignes.Select(l => new { reference = l.Ligne.Reference, emplacement = l.Ligne.Emplacement, surface = l.Ligne.Surface, prixM2 = l.Prix, montantHT = l.Montant }),
+                        // Le pourcentage d'acompte permet à l'écran de recalculer l'aperçu d'une ligne réajustée.
+                        lignes = lignes.Select(l => new
+                        {
+                            dalleId = l.Ligne.DalleId, reference = l.Ligne.Reference, emplacement = l.Ligne.Emplacement, surface = l.Quantite,
+                            surfaceDalle = l.Ligne.Surface, ecartDalle = SurfaceFacturation.EcartDalle(l.Ligne), prixM2 = l.Prix, montantHT = l.Montant, acomptePct = l.AcomptePct,
+                        }),
                     };
                 }),
             });
@@ -141,12 +154,29 @@ public static class FacturesEndpoints
                 bons = await db.BonsLivraison.Include(b => b.Lignes).Where(b => ids.Contains(b.Id) && b.ProjetId == ctx.Projet.Id).OrderBy(b => b.DateLivraison).ThenBy(b => b.Numero).ToListAsync();
                 if (bons.Count != ids.Count) return Conflit("Un bon de livraison sélectionné n'appartient pas à ce projet.");
                 if (bons.Any(b => b.FactureId != null)) return Conflit("Un bon de livraison sélectionné est déjà facturé.");
+                var lignesBons = bons.SelectMany(b => b.Lignes.OrderBy(x => x.Ordre)).ToList();
+                if (Reajustements.Verifier(input.Reajustements, lignesBons.Select(l => l.DalleId).ToHashSet()) is { } refusReaj) return Conflit(refusReaj);
+                var reaj = (input.Reajustements ?? []).ToDictionary(r => r.DalleId);
                 var ordre = 0;
-                foreach (var l in bons.SelectMany(b => b.Lignes.OrderBy(x => x.Ordre)))
+                foreach (var l in lignesBons)
                 {
                     var c = Chiffrer(ctx, l);
                     if (c.Prix is null) return Conflit($"La dalle {l.Reference} ne figure dans aucun devis validé : son prix est inconnu.");
-                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = l.Surface, PrixM2 = c.Prix, MontantHT = c.Montant });
+                    decimal? origine = null;
+                    if (reaj.TryGetValue(l.DalleId, out var r))
+                    {
+                        // Réajustement de la surface facturée (2026-12-17) : le montant et l'acompte déduit suivent la surface réajustée.
+                        var surface = Math.Round(r.Surface, 2);
+                        if (surface == c.Quantite) return Conflit($"La surface réajustée de la dalle {l.Reference} est égale à celle du bon ({c.Quantite.ToString("N2", Fr)} m²).");
+                        origine = c.Quantite;
+                        c = Chiffrer(ctx, l, surface);
+                        f.Reajustements.Add(new ReajustementSurface
+                        {
+                            DalleId = l.DalleId, Reference = l.Reference, SurfaceOrigine = origine.Value, SurfaceReajustee = surface, Type = r.Type!, Motif = r.Motif!.Trim(),
+                            Par = user.UserName(), Le = DateTime.UtcNow,
+                        });
+                    }
+                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = c.Quantite, PrixM2 = c.Prix, MontantHT = c.Montant, SurfaceOrigine = origine });
                     f.AcompteDeduit += c.Acompte;
                 }
                 f.TotalHT = f.Lignes.Sum(x => x.MontantHT);
@@ -177,14 +207,76 @@ public static class FacturesEndpoints
 
             await using var tx = await db.Database.BeginTransactionAsync();
             var annee = f.DateFacture.Year;
-            f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{f.Entite}:{annee}"):00000}-{annee}";
+            // Société réglée sur « Factures émises sans numéro » (BECOMAR, 2026-12-17) : la facture sort avec une référence interne, le numéro se saisit ensuite.
+            if (await db.Entites.AsNoTracking().AnyAsync(e => e.Code == f.Entite && e.FacturesSansNumero))
+            {
+                f.SansNumero = true;
+                f.ReferenceInterne = f.Numero = NumerotationManuelle.ReferenceFacture(annee, await db.NumeroSuivantAsync(NumerotationManuelle.CleFacture(f.Entite, annee)));
+            }
+            else f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{f.Entite}:{annee}"):00000}-{annee}";
             db.Factures.Add(f);
             foreach (var b in bons) b.FactureId = f.Id;
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(Dto(f, true));
+            return Results.Ok(Dto(f, true, numerotationManuelle: f.SansNumero));
         });
+
+        g.MapPost("/{id:guid}/numeroter", (Guid id, NumeroInput? input, FacturationDbContext db, ClaimsPrincipal user) => NumeroterAsync(id, input?.Numero, db, user));
     }
+
+    private static readonly System.Globalization.CultureInfo Fr = new("fr-FR");
+
+    /// <summary>
+    /// Numérotation d'une facture émise sans numéro. Société à numérotation manuelle (BECOMAR, décision du 2026-12-17) : le numéro est SAISI
+    /// par l'utilisateur, unique par société parmi les factures, puis figé. Autre société (facture restée sans numéro après une réaffectation,
+    /// ou réglage décoché depuis) : numéro FAC du compteur de la société et de l'année de sa date. Même droit que l'émission.
+    /// Une facture annulée par un avoir total ne se numérote pas.
+    /// </summary>
+    internal static async Task<IResult> NumeroterAsync(Guid id, string? saisi, FacturationDbContext db, ClaimsPrincipal user)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var f = await db.Factures.Include(x => x.Lignes).Include(x => x.Avoirs).Include(x => x.Reajustements).FirstOrDefaultAsync(x => x.Id == id);
+        if (f is null) return Results.NotFound();
+        if (!f.SansNumero) return Conflit($"Cette facture porte déjà son numéro {f.Numero}.");
+        if (f.Annulee) return Conflit("Cette facture est annulée par un avoir total : elle ne reçoit pas de numéro.");
+        var manuelle = NumerotationManuelle.Applicable(await db.Entites.AsNoTracking().FirstOrDefaultAsync(e => e.Code == f.Entite));
+        var annee = f.DateFacture.Year;
+        f.ReferenceInterne ??= f.Numero;
+        if (manuelle)
+        {
+            if (NumerotationManuelle.Verifier(saisi) is { } refus) return Conflit(refus);
+            var numero = NumerotationManuelle.Normaliser(saisi);
+            if (await FactureNumeroUtiliseAsync(db, f.Entite, numero, f.Id)) return Conflit(NumerotationManuelle.MessageDoublon(numero));
+            f.Numero = numero;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(saisi)) return Conflit("Cette société numérote ses factures par compteur : le numéro ne se saisit pas.");
+            f.Numero = $"FAC-{await db.NumeroSuivantAsync($"facture:{f.Entite}:{annee}"):00000}-{annee}";
+        }
+        f.SansNumero = false;
+        f.NumeroteLe = DateTime.UtcNow; f.NumerotePar = user.UserName(); f.UpdatedAt = DateTime.UtcNow;
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { return Conflit(NumerotationManuelle.MessageDoublon(f.Numero)); }
+        await tx.CommitAsync();
+        await db.ImputerAsync([f]);
+        return await ReponseAsync(db, f);
+    }
+
+    /// <summary>Numéro déjà porté par une autre facture de la société (numéro ou référence interne), sans tenir compte de la casse.</summary>
+    internal static Task<bool> FactureNumeroUtiliseAsync(FacturationDbContext db, string entite, string numero, Guid sauf)
+    {
+        var n = numero.ToLower();
+        return db.Factures.AsNoTracking().AnyAsync(x => x.Entite == entite && x.Id != sauf && (x.Numero.ToLower() == n || (x.ReferenceInterne != null && x.ReferenceInterne.ToLower() == n)));
+    }
+
+    /// <summary>Sociétés dont les factures et avoirs se numérotent à la main.</summary>
+    internal static async Task<HashSet<string>> SocietesManuellesAsync(FacturationDbContext db) =>
+        (await db.Entites.AsNoTracking().Where(e => e.FacturesSansNumero).Select(e => e.Code).ToListAsync()).ToHashSet();
+
+    /// <summary>Réponse détaillée d'une facture, avec le mode de numérotation de sa société.</summary>
+    internal static async Task<IResult> ReponseAsync(FacturationDbContext db, Facture f) =>
+        Results.Ok(Dto(f, true, await PaiementsDe(db, f), await db.Entites.AsNoTracking().AnyAsync(e => e.Code == f.Entite && e.FacturesSansNumero)));
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
@@ -213,13 +305,17 @@ public static class FacturesEndpoints
         : null;
 
     /// <summary>Prix d'une dalle livrée : celui du devis validé le plus récent qui la contient. L'acompte de ce devis est déduit au prorata.</summary>
-    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte) Chiffrer(Ctx c, LigneLivraison l)
+    /// <param name="surface">Surface réajustée à la facturation, à la place de celle du bon.</param>
+    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte, decimal Quantite, decimal AcomptePct) Chiffrer(Ctx c, LigneLivraison l, decimal? surface = null)
     {
+        // Surface facturée par défaut : celle du bon, la surface d'exécution (2026-12-17).
+        var quantite = surface ?? SurfaceFacturation.ParDefaut(l);
         var d = c.Devis.FirstOrDefault(x => x.PrixNet.ContainsKey(l.DalleId));
-        if (d is null) return (l, null, 0, 0);
+        if (d is null) return (l, null, 0, 0, quantite, 0);
         var prix = d.PrixNet[l.DalleId];
-        var montant = Math.Round(prix * l.Surface, 2);
-        return (l, prix, montant, Math.Round(montant * Math.Min(100, c.AcomptePct(d.Id)) / 100m, 2));
+        var montant = Math.Round(prix * quantite, 2);
+        var pct = Math.Min(100, c.AcomptePct(d.Id));
+        return (l, prix, montant, Math.Round(montant * pct / 100m, 2), quantite, pct);
     }
 
     internal static DateOnly Jour => Aujourdhui;
@@ -232,14 +328,23 @@ public static class FacturesEndpoints
         return tous.Where(e => e.FactureId == f.Id || e.Dalles.Any(d => dalles.Contains(d.DalleId))).ToList();
     }
 
-    internal static object Dto(Facture f, bool detail, IEnumerable<Encaissement>? paiements = null) => new
+    /// <param name="numerotationManuelle">La société numérote à la main : « Saisir le numéro » au lieu de « Attribuer le numéro ».</param>
+    internal static object Dto(Facture f, bool detail, IEnumerable<Encaissement>? paiements = null, bool numerotationManuelle = false) => new
     {
-        id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero, entite = f.Entite, type = f.Type, projetId = f.ProjetId, projetCode = f.ProjetCode, projet = f.ProjetLibelle,
+        id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero,
+        sansNumero = f.SansNumero, referenceInterne = f.ReferenceInterne, numeroteLe = f.NumeroteLe, numerotePar = f.NumerotePar, numerotationManuelle,
+        numeroAffiche = f.SansNumero ? $"Sans numéro · {f.Numero}" : f.Numero, entite = f.Entite, type = f.Type, projetId = f.ProjetId, projetCode = f.ProjetCode, projet = f.ProjetLibelle,
         client = f.ClientNom, clientIdentifiants = f.ClientIdentifiants, clientAdresse = f.ClientAdresse,
         dateFacture = f.DateFacture, echeance = f.Echeance, modeReglement = f.ModeReglement, origine = f.Origine, devisNumero = f.DevisNumero, acomptePct = f.AcomptePct,
         totalHT = f.TotalHT, acompteDeduit = f.AcompteDeduit, netHT = f.NetHT, tauxTva = f.TauxTva, tva = f.Tva, totalTTC = f.TotalTTC,
         avoirsTTC = f.Avoirs_TTC, du = f.Du, regle = f.Regle, reste = f.Reste, effetsEnAttente = f.EffetsEnAttente, aCouvrir = f.ACouvrir, statut = Statut(f), statutLabel = Statuts[Statut(f)], signePar = f.SignePar, signeLe = f.SigneLe, emisPar = f.EmisPar, emisLe = f.CreatedAt,
-        lignes = detail ? f.Lignes.OrderBy(l => l.Ordre).Select(l => new { libelle = l.Libelle, surface = l.Surface, prixM2 = l.PrixM2, montantHT = l.MontantHT }) : null,
+        lignes = detail ? f.Lignes.OrderBy(l => l.Ordre).Select(l => new { libelle = l.Libelle, surface = l.Surface, surfaceOrigine = l.SurfaceOrigine, prixM2 = l.PrixM2, montantHT = l.MontantHT }) : null,
+        // Motif du réajustement : à l'écran seulement, il n'est pas imprimé.
+        reajustements = detail ? f.Reajustements.OrderBy(r => r.Reference).Select(r => new
+        {
+            reference = r.Reference, surfaceOrigine = r.SurfaceOrigine, surfaceReajustee = r.SurfaceReajustee, ecart = r.Ecart,
+            type = r.Type, typeLabel = TypesReajustement.Libelles.GetValueOrDefault(r.Type, r.Type), motif = r.Motif, par = r.Par, le = r.Le,
+        }) : null,
         encaissements = detail ? (paiements ?? []).OrderBy(e => e.DatePaiement).ThenBy(e => e.CreatedAt).Select(e => new
         {
             id = e.Id, datePaiement = e.DatePaiement, mode = e.Mode, modeLabel = ModesPaiement.Libelles.GetValueOrDefault(e.Mode, e.Mode), montant = e.Montant,
@@ -248,7 +353,8 @@ public static class FacturesEndpoints
         }) : null,
         avoirs = detail ? f.Avoirs.OrderBy(a => a.DateAvoir).ThenBy(a => a.Numero).Select(a => new
         {
-            id = a.Id, numero = a.Numero, ancienNumero = a.AncienNumero, dateAvoir = a.DateAvoir, motif = a.Motif, total = a.Total,
+            id = a.Id, numero = a.Numero, ancienNumero = a.AncienNumero,
+            sansNumero = a.SansNumero, referenceInterne = a.ReferenceInterne, numeroteLe = a.NumeroteLe, numerotePar = a.NumerotePar, dateAvoir = a.DateAvoir, motif = a.Motif, total = a.Total,
             montantHT = a.MontantHT, tva = a.Tva, totalTTC = a.TotalTTC, emisPar = a.EmisPar, signePar = a.SignePar, signeLe = a.SigneLe,
             annule = a.Annule, motifAnnulation = a.MotifAnnulation, annulePar = a.AnnulePar,
         }) : null,

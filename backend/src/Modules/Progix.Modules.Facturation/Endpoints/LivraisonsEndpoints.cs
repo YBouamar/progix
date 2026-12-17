@@ -64,7 +64,7 @@ public static class LivraisonsEndpoints
                     var prete = d.EtapesFaites >= EtapeCommandeUsine;
                     return new
                     {
-                        id = d.Id, reference = d.Reference, emplacement = d.Emplacement, surface = d.Surface, surfaceCommande = d.SurfaceCommande,
+                        id = d.Id, reference = d.Reference, emplacement = d.Emplacement, surface = d.Surface, surfaceCommande = d.SurfaceCommande, surfaceExecution = SurfaceExecution(d),
                         livrable = bl is null && prete,
                         etat = bl is not null ? $"Déjà livrée · {bl}" : prete ? "Commande préparée" : "Commande non préparée",
                     };
@@ -93,7 +93,8 @@ public static class LivraisonsEndpoints
             if (dalles.FirstOrDefault(d => d.EtapesFaites < EtapeCommandeUsine) is { } pasPrete)
                 return Conflit($"La commande usine de la dalle {pasPrete.Reference} n'est pas encore préparée.");
             if (await db.LignesLivraison.AnyAsync(l => ids.Contains(l.DalleId))) return Conflit("Une dalle sélectionnée figure déjà sur un bon de livraison.");
-            // La surface livrée et facturée est celle de la dalle, même si les commandes usine en indiquent une autre (décision du 2026-11-22).
+            // Surface de la dalle gardée sur le bon (décision du 2026-11-22). Le bon affiche et figera la surface d'exécution (2026-12-17) :
+            // celle des commandes usine non annulées, celle de la dalle à défaut ; la facture part de cette surface.
             decimal Livree(DalleResume d) => d.Surface;
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -101,8 +102,8 @@ public static class LivraisonsEndpoints
             var b = new BonLivraison
             {
                 Entite = projet.Entite, Numero = $"BL-{await db.NumeroSuivantAsync($"bl:{projet.Entite}:{annee}"):00000}-{annee}", ProjetId = projet.Id, DateLivraison = input.DateLivraison,
-                EmisPar = user.UserName(), Surface = dalles.Sum(Livree),
-                Lignes = dalles.Select((d, i) => new LigneLivraison { DalleId = d.Id, Ordre = i, Reference = d.Reference, Emplacement = d.Emplacement, Surface = Livree(d) }).ToList(),
+                EmisPar = user.UserName(), Surface = dalles.Sum(Livree), SurfaceExecution = dalles.Sum(SurfaceExecution),
+                Lignes = dalles.Select((d, i) => new LigneLivraison { DalleId = d.Id, Ordre = i, Reference = d.Reference, Emplacement = d.Emplacement, Surface = Livree(d), SurfaceExecution = SurfaceExecution(d) }).ToList(),
             };
             db.BonsLivraison.Add(b);
             await db.SaveChangesAsync();
@@ -112,6 +113,9 @@ public static class LivraisonsEndpoints
         });
     }
 
+    /// <summary>Surface d'exécution d'une dalle : surface totale de ses commandes usine non annulées, sinon celle de la dalle.</summary>
+    internal static decimal SurfaceExecution(DalleResume d) => SurfaceFacturation.Execution(d.Surface, d.SurfaceCommande);
+
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
     private static string? Refus(ProjetResume p) =>
@@ -120,8 +124,8 @@ public static class LivraisonsEndpoints
     private static object Dto(BonLivraison b, ProjetResume? p, IReadOnlyDictionary<Guid, string> noms, string? facture = null) => new
     {
         id = b.Id, numero = b.Numero, ancienNumero = b.AncienNumero, dateLivraison = b.DateLivraison, projetId = b.ProjetId, projetCode = p?.Code, projet = p?.Libelle,
-        entite = b.Entite, client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""), surface = b.Surface, emisPar = b.EmisPar, emisLe = b.CreatedAt, signePar = b.SignePar, signeLe = b.SigneLe,
+        entite = b.Entite, client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""), surface = b.SurfaceAffichee, surfaceDalles = b.Surface, emisPar = b.EmisPar, emisLe = b.CreatedAt, signePar = b.SignePar, signeLe = b.SigneLe,
         facture,
-        dalles = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface }),
+        dalles = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { reference = l.Reference, emplacement = l.Emplacement, surface = l.SurfaceAffichee, surfaceDalle = l.Surface }),
     };
 }

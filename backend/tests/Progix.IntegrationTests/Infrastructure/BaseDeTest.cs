@@ -113,6 +113,25 @@ public sealed class BaseDeTest : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Raccourci de mise en place, hors API : commande usine d'une dalle avec sa surface (la saisie réelle exige l'étape de commande soumise
+    /// et des fichiers). Une commande annulée ne compte pas dans la surface d'exécution.
+    /// </summary>
+    public async Task CommandeUsineAsync(Guid dalleId, int numero, decimal surface, bool annulee = false)
+    {
+        await using var c = new NpgsqlConnection(Chaine(NomBase).ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO projets.commandes_usine (\"Id\", \"DalleId\", \"Numero\", \"Surface\", \"NbCables\", \"Lignes\", \"Accessoires\", \"Modifications\", \"CreatedAt\", \"AnnuleeLe\") " +
+            "VALUES (@id, @d, @n, @s, 0, '[]', '[]', '[]', now(), @a)", c);
+        cmd.Parameters.AddWithValue("id", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("d", dalleId);
+        cmd.Parameters.AddWithValue("n", numero);
+        cmd.Parameters.AddWithValue("s", surface);
+        cmd.Parameters.AddWithValue("a", annulee ? DateTime.UtcNow : DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private async Task ExecuterAsync(string sql)
     {
         await using var c = new NpgsqlConnection(Chaine("postgres").ConnectionString);

@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 namespace Progix.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Aides de mise en place : client, projet, dalles, devis validé, bon de livraison, facture, comptes. Tout passe par l'API,
-/// sauf l'avancement des étapes (voir <see cref="BaseDeTest.FixerEtapesAsync"/>).
+/// Aides de mise en place : client, projet, dalles, devis validé, bon de livraison, facture. Tout passe par l'API, sauf l'avancement des étapes
+/// et les commandes usine (voir <see cref="BaseDeTest.FixerEtapesAsync"/> et <see cref="BaseDeTest.CommandeUsineAsync"/>).
 /// </summary>
 public sealed class Preparation(BaseDeTest bd, Session dir)
 {
@@ -12,7 +12,6 @@ public sealed class Preparation(BaseDeTest bd, Session dir)
 
     private static readonly Random Hasard = new();
 
-    /// <summary>Suffixe de lettres seules : les identifiants de connexion se forment du prénom et du nom.</summary>
     public static string Lettres(int n = 6) => new(Enumerable.Range(0, n).Select(_ => (char)('a' + Hasard.Next(26))).ToArray());
 
     private static string Chiffres(int n) => new(Enumerable.Range(0, n).Select(_ => (char)('0' + Hasard.Next(10))).ToArray());
@@ -36,7 +35,7 @@ public sealed class Preparation(BaseDeTest bd, Session dir)
     public async Task<Guid> DalleAsync(Guid projetId, decimal surface = 300) =>
         (await dir.PostOk($"/api/projets/{projetId}/dalles", new { bloc = "A", immeuble = (string?)null, niveau = 1, detail = (string?)null, surface })).Id();
 
-    /// <summary>Devis créé (prix du forfait), relu, envoyé et validé.</summary>
+    /// <summary>Devis créé, relu, envoyé et validé, au prix du forfait par défaut.</summary>
     public async Task<JsonNode> DevisValideAsync(Guid projetId)
     {
         var id = (await dir.PostOk("/api/devis", new { projetId })).Id();
@@ -45,13 +44,13 @@ public sealed class Preparation(BaseDeTest bd, Session dir)
         return await dir.PostOk($"/api/devis/{id}/valider");
     }
 
-    /// <summary>Projet avec ses dalles, un devis validé et des dalles livrables (commande usine faite).</summary>
-    public async Task<(JsonNode Projet, Guid ClientId, List<Guid> Dalles)> ProjetLivrableAsync(string entite, Guid? clientId = null, int dalles = 1)
+    /// <summary>Projet avec ses dalles, un devis validé et des dalles livrables (commande usine préparée).</summary>
+    public async Task<(JsonNode Projet, Guid ClientId, List<Guid> Dalles)> ProjetLivrableAsync(string entite, Guid? clientId = null, int dalles = 1, decimal surface = 300)
     {
         var client = clientId ?? await ClientAsync();
         var p = await ProjetAsync(client, entite);
         var ids = new List<Guid>();
-        for (var i = 0; i < dalles; i++) ids.Add(await DalleAsync(p.Id()));
+        for (var i = 0; i < dalles; i++) ids.Add(await DalleAsync(p.Id(), surface));
         await DevisValideAsync(p.Id());
         await bd.FixerEtapesAsync(p.Id(), 4);
         return (p, client, ids);
@@ -60,10 +59,20 @@ public sealed class Preparation(BaseDeTest bd, Session dir)
     public async Task<JsonNode> BonLivraisonAsync(Guid projetId, IEnumerable<Guid> dalleIds, DateOnly? date = null) =>
         await dir.PostOk("/api/livraisons", new { projetId, dateLivraison = date ?? Aujourdhui, dalleIds });
 
-    public Task<HttpResponseMessage> CreerFactureAsync(Session s, Guid projetId, IEnumerable<Guid> bonIds, DateOnly? date = null, string mode = "virement")
+    public Task<HttpResponseMessage> CreerFactureAsync(Session s, Guid projetId, IEnumerable<Guid> bonIds, DateOnly? date = null, string mode = "virement", object? reajustements = null)
     {
         var d = date ?? Aujourdhui;
-        return s.PostAsync("/api/factures", new { projetId, type = "livraison", bonIds, dateFacture = d, echeance = d.AddDays(30), modeReglement = mode });
+        return s.PostAsync("/api/factures", new { projetId, type = "livraison", bonIds, dateFacture = d, echeance = d.AddDays(30), modeReglement = mode, reajustements });
+    }
+
+    /// <summary>Projet livrable, bon de livraison et facture : la facture créée.</summary>
+    public async Task<JsonNode> FactureAsync(string entite, Guid? clientId = null)
+    {
+        var (p, _, dalles) = await ProjetLivrableAsync(entite, clientId);
+        var bl = await BonLivraisonAsync(p.Id(), dalles);
+        var r = await CreerFactureAsync(dir, p.Id(), [bl.Id()]);
+        await Session.Verifier(r, System.Net.HttpStatusCode.OK, "création de la facture");
+        return JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
     }
 
     /// <summary>Compte créé par le directeur ; renvoie son identifiant de connexion.</summary>

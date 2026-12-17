@@ -25,6 +25,7 @@ public class CommercialModule : IModule
             .AddScoped<Rattachement>().AddScoped(PiecesAffaires.Creer).AddScoped<ChiffreAffaires>().AddScoped<Carnet>().AddScoped<BalanceAgee>().AddScoped<RapportHebdo>()
             .AddScoped<EscaladeReclamations>().AddScoped<RecalculAffaires>().AddScoped<PhotoBalanceHebdo>()
             .AddScoped<IEntitesPieces, EntitesPiecesCommercial>().AddScoped<IReaffectationEntite, ReaffectationCommercial>()
+            .AddScoped<IUsagesTypeConstruction, UsagesTypeConstructionCommercial>().AddScoped<IUsagesCommercial, UsagesCommercialCommercial>()
             .AddScoped<ISuiviAffaires, SuiviAffaires>().AddScoped<IPortefeuilleCommercial, PortefeuilleCommercial>()
             .AddScoped<IContexteFichiers, FichiersReclamation>().AddScoped<IContexteFichiers, FichiersFiche>().AddScoped<IContexteFichiers, FichiersDemandeDevis>()
             .AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>()

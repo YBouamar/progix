@@ -97,9 +97,9 @@ public static class Habilitations
         new(Courriers, "Courriers", "Courriers d'un projet. Les attestations restent à la direction et à l'administratif.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs], [], null, GroupeProjet),
         new(Paiements, "Paiements du projet", "Paiements et remboursements d'un projet.", false, true, Policies.RolesCommercial, Ingenieurs, null, GroupeProjet),
         new(Depenses, "Dépenses du projet", "Dépenses de dalle d'un projet. Le menu Chantier garde la saisie des dépenses de chantier.", false, true, Policies.RolesCommercial, Tous.Except(Policies.RolesCommercial).Except(Chantiers).ToArray(), null, GroupeProjet),
-        new(TypesConstruction, "Types de construction", "Ajouter, renommer, ordonner ou retirer les types proposés sur la fiche du projet.", false, true, [.. Direction, .. Ingenieurs], [], null, GroupeProjet),
+        new(TypesConstruction, "Types de construction", "Ajouter, renommer, ordonner, désactiver ou supprimer les types proposés sur la fiche du projet (la suppression est refusée s'ils sont utilisés).", false, true, [.. Direction, .. Ingenieurs], [], null, GroupeProjet),
         new(Forfaits, "Prix forfaitaires", "Forfait propre à un projet, et grille des forfaits des devis.", false, true, [.. Direction, Roles.ResponsableAdministratif, .. Ingenieurs], [], null, GroupeProjet),
-        new(Commerciaux, "Commerciaux", "Ajouter, renommer ou désactiver les commerciaux proposés sur la fiche du projet.", false, true, [.. Direction, Roles.Administrateur, .. Ingenieurs], [], null, GroupeProjet),
+        new(Commerciaux, "Commerciaux", "Ajouter, renommer, désactiver ou supprimer les commerciaux proposés sur la fiche du projet (la suppression est refusée s'ils portent des pièces).", false, true, [.. Direction, Roles.Administrateur, .. Ingenieurs], [], null, GroupeProjet),
     ];
 
     public static Module? Trouver(string code) => Modules.FirstOrDefault(m => m.Code == code);

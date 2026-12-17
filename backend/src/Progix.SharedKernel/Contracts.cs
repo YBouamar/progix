@@ -247,6 +247,28 @@ public interface IUsagesProjet
     Task<string?> UsageAsync(Guid projetId, CancellationToken ct = default);
 }
 
+/// <summary>Ce qui retient un élément paramétré dans un module : un libellé au pluriel prêt à afficher (« projets », « affaires ») et un nombre.</summary>
+public record UsageReferentiel(string Libelle, int Nombre);
+
+/// <summary>
+/// Usage d'un type de construction dans un module (projets, demandes de devis...) : sert à refuser sa suppression, qu'on remplace par une désactivation.
+/// Les devis portent le type de leur projet : le décompte des projets les couvre.
+/// </summary>
+public interface IUsagesTypeConstruction
+{
+    Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(string code, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Usage d'un commercial dans un module (projets, devis, affaires, clients, demandes de devis...) : sert à refuser sa suppression, qu'on remplace par une désactivation.
+/// <see cref="RetirerAsync"/> nettoie ce qui ne garde aucune trace métier (rattachement à l'équipe commerciale), une fois la suppression acceptée.
+/// </summary>
+public interface IUsagesCommercial
+{
+    Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid commercialId, CancellationToken ct = default);
+    Task RetirerAsync(Guid commercialId, CancellationToken ct = default) => Task.CompletedTask;
+}
+
 /// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
 /// <summary>Commandé d'un projet : devis validés non remplacés.</summary>

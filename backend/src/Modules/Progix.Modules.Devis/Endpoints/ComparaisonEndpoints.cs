@@ -15,7 +15,7 @@ public record MotifEcartInput(Guid? DalleId, string? Nature, string? Motif);
 
 /// <summary>
 /// Comparaison du devis validé à l'exécution (décidé le 2026-12-17) : torons, surface et prix par dalle et pour le projet,
-/// hausses de prix signalées, motif tracé sur chaque écart. Montrée dans la section Exécution de la fiche projet.
+/// hausses de prix signalées, motif tracé sur chaque écart. Montrée dans les onglets « Pré-exécution » et « Dalles et suivi » de la fiche projet.
 /// </summary>
 public static class ComparaisonEndpoints
 {
@@ -77,7 +77,7 @@ public static class ComparaisonEndpoints
                     {
                         id = $"{e.Id:N}-ecart-{e.DetecteLe.Ticks}", genre = "alerte", le = e.DetecteLe, titre = $"{p.Code} · {p.Libelle}",
                         texte = $"{quoi} : l'exécution ({SourcesExecution.Label(e.Source)}) dépasse le devis de {(e.ValeurExecution - e.ValeurDevis).ToString("N2", Fr)} DH HT. Ajoutez un motif.",
-                        par = (string?)null, lien = $"/projets/{p.Id}#dalles",
+                        par = (string?)null, lien = $"/projets/{p.Id}#{(e.Source == SourcesExecution.PreExecution ? "preexecution" : "dalles")}",
                     };
                 });
             return Results.Ok(new { maintenant, items });
@@ -100,6 +100,7 @@ public static class ComparaisonEndpoints
         {
             disponible = true,
             devis = new { id = r.Devis.Id, numero = r.Devis.Numero, version = r.Devis.Version },
+            preExecution = r.Pre is null ? null : new { etat = r.Pre.Etat },
             peutMotiver = PeutMotiver(user) && !r.Projet.Supprime,
             hausses = actifs.Count(e => e.ASignaler),
             dalles = c.Dalles.Select(d => new

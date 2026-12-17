@@ -21,17 +21,17 @@ type Ligne = {
 type Comparaison =
   | { disponible: false }
   | {
-    disponible: true; devis: { id: string; numero: string; version: number }; peutMotiver: boolean; hausses: number;
+    disponible: true; devis: { id: string; numero: string; version: number }; preExecution: { etat: string } | null; peutMotiver: boolean; hausses: number;
     dalles: Ligne[]; total: { devis: Mesure; execution: Mesure; hausse: boolean; ecarts: Ecart[] } | null; historique: Ecart[];
   };
 
-const SOURCES: Record<string, string> = { commande_usine: "Commande usine" };
+const SOURCES: Record<string, string> = { commande_usine: "Commande usine", pre_execution: "Pré-exécution", mixte: "Commande usine et pré-exécution" };
 const signe = (n: number, f: (v: number) => string) => (n > 0 ? "+ " : n < 0 ? "− " : "") + f(Math.abs(n));
 const valeur = (nature: Ecart["nature"], v: number) => (nature === "prix" ? formatDH(v) : nature === "surface" ? `${formatNombre(v)} m²` : String(v));
 
 /**
  * Comparaison du devis validé à l'exécution (décidée le 2026-12-17) : torons, surface et prix par dalle et pour le projet.
- * L'exécution d'une dalle est sa commande usine (commandes non annulées) quand des tendons y sont saisis. Une hausse de prix est signalée
+ * L'exécution d'une dalle est sa commande usine (commandes non annulées) quand des tendons y sont saisis, sinon sa pré-exécution. Une hausse de prix est signalée
  * jusqu'à ce qu'un motif l'explique ; chaque motif est tracé (qui, quand, écart concerné).
  */
 export function ComparaisonExecution({ projetId, lectureSeule, cle }: { projetId: string; lectureSeule?: boolean; cle?: unknown }) {
@@ -82,7 +82,7 @@ export function ComparaisonExecution({ projetId, lectureSeule, cle }: { projetId
       <div className="px-6 py-4">
         <h3 className="text-[15px] font-bold">Devis et exécution</h3>
         <p className="text-[13px] text-secondaire">
-          Devis validé {c.devis.numero} v{c.devis.version} face à l&apos;exécution : la commande usine des dalles où des tendons sont saisis. Écart = exécution moins devis.
+          Devis validé {c.devis.numero} v{c.devis.version} face à l&apos;exécution : la commande usine des dalles où des tendons sont saisis, sinon la pré-exécution. Écart = exécution moins devis.
         </p>
         {c.hausses > 0 && (
           <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
@@ -137,8 +137,8 @@ export function ComparaisonExecution({ projetId, lectureSeule, cle }: { projetId
         </table>
       </div>
       <p className="border-t border-bordure px-6 py-3 text-[12px] text-attenue">
-        Torons : tendons × torons du type d&apos;ancrage (au devis, un tendon par ancrage, deux ancrages par tendon sur une dalle dont les ancrages sont doublés).
-        Prix de la commande usine : formule du devis avec les ancrages et la gaine commandés, la surface de la commande (à défaut celle de la dalle), le ratio actif et le forfait du devis validé.
+        Torons : tendons × torons du type d&apos;ancrage (au devis et en pré-exécution, un tendon par ancrage, deux ancrages par tendon sur une dalle dont les ancrages sont doublés).
+        Prix de la commande usine : formule du devis avec les ancrages et la gaine commandés, la surface de la commande (à défaut celle de la pré-exécution, puis de la dalle), le ratio actif de la pré-exécution (à défaut du devis) et le forfait du devis validé.
         <Badge ton="rouge" className="ml-2">hausse sans motif</Badge><Badge ton="vert" className="ml-1">motivé</Badge>
       </p>
 

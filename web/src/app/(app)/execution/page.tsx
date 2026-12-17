@@ -410,6 +410,12 @@ function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; d
             {!e.peutAffecter && e.prevue && <p className="mt-2 text-[13px] text-secondaire">Jour prévu : {formatDate(e.prevue)}.</p>}
           </section>
 
+          {/* Fichiers d'étude joints à la pré-exécution du projet : la base des plans d'exécution. */}
+          <section>
+            <Documents compact contexte="pre_execution" cibleId={e.projetId} lectureSeule titre="Fichiers d'étude de la pré-exécution" aideVisible
+              aide="Déposés par le bureau d'études pendant la pré-exécution du projet : ce sont les fichiers à reprendre pour les plans d'exécution." />
+          </section>
+
           <section>
             <h3 className="text-[15px] font-bold">Dossiers</h3>
             <p className="mt-1 text-[13px] text-secondaire">Chaque version des plans est un dossier : la première un EXE, les suivantes des MODIF. Un dossier se termine avec son plan et son modèle de calcul.</p>

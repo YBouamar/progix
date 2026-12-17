@@ -17,6 +17,7 @@ import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
 import { DevisProjet } from "./devis";
 import { ComparaisonExecution } from "./comparaison-execution";
+import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
 import { CourriersProjet } from "./courriers";
@@ -42,6 +43,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     ["informations", "Informations", true],
     ["dalles", "Dalles et suivi", true],
     ["commercial", voitMontants(user) && peutLire(user, "contrats") ? "Devis et contrats" : "Devis", voitMontants(user) || peutLire(user, "contrats")],
+    // Pré-exécution (portée en production le 2026-12-17) : chiffrage refait après le devis validé, réservé aux rôles qui voient les devis.
+    ["preexecution", "Pré-exécution", voitMontants(user) && peutLire(user, "devis")],
     ["courriers", "Courriers", peutLire(user, "courriers")],
     ["depenses", "Dépenses", peutEcrire(user, "depenses") || ["chef_chantier", "chef_region", "responsable_chantier"].includes(role)],
     ["intervenants", "Équipe et partenaires", true],
@@ -244,6 +247,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
         </>
       )}
+      {onglet === "preexecution" && <PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime} />}
       {onglet === "courriers" && <CourriersProjet key={`courriers-${version}`} projetId={p.id} />}
       {onglet === "depenses" && <DepensesProjet key={`depenses-${version}`} projetId={p.id} />}
       {onglet === "intervenants" && (

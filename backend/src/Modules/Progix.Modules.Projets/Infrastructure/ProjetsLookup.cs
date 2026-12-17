@@ -51,12 +51,13 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
                 .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
-                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages, contenus.GetValueOrDefault(d.Id))).ToList()
+                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages, contenus.GetValueOrDefault(d.Id),
+                    ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon))).ToList()
             : [];
         return Resume(p, dalles);
     }
 
-    /// <summary>Données ADAPT reprises par les devis : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
+    /// <summary>Données ADAPT reprises par les devis et la pré-exécution : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
     private static AdaptResume? ResumeAdapt(AdaptDalle? a, int parTendon) => a is null ? null
         : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages * parTendon, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar);
 

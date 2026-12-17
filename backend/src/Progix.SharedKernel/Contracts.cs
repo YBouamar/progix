@@ -227,8 +227,10 @@ public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, 
 /// <param name="SurfaceCommande">Surface totale saisie sur la commande usine : celle du bon de livraison et de la facture.</param>
 /// <param name="DoublerAncrages">Case « Doubler les ancrages » de la dalle (décidé le 2026-12-17) : les ancrages lus ou proposés valent 2 par tendon au lieu de 1.</param>
 /// <param name="Commande">Contenu des commandes usine non annulées de la dalle, par type d'ancrage ; null sans commande saisie.</param>
+/// <param name="AdaptPreExecution">Exports ADAPT de la pré-exécution, distincts de ceux du devis (ancrages selon la case « Doubler les ancrages »).</param>
 public record DalleResume(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites = 0, bool? Conforme = null,
-    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, bool DoublerAncrages = false, IReadOnlyList<SystemeCommandeResume>? Commande = null);
+    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, bool DoublerAncrages = false, IReadOnlyList<SystemeCommandeResume>? Commande = null,
+    AdaptResume? AdaptPreExecution = null);
 
 /// <summary>Tendons d'un type d'ancrage dans les commandes usine d'une dalle : nombre de tendons, ancrages et gaine (somme des longueurs, m).</summary>
 public record SystemeCommandeResume(int Torons, int Tendons, int Ancrages, decimal Gaine);

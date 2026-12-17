@@ -13,7 +13,7 @@ type Ligne = Type & { forfaitTexte: string };
 const versLigne = (t: Type): Ligne => ({ ...t, forfaitTexte: t.forfait ? String(t.forfait).replace(".", ",") : "" });
 type Vue = { modifiable: boolean; types: Type[] };
 
-/** Types de construction proposés à la création d'un projet, dans l'ordre de la liste déroulante. Un type porté par un projet se désactive, il ne se supprime pas. */
+/** Types de construction proposés à la création d'un projet, dans l'ordre de la liste déroulante. Un type porté par un projet se désactive, il ne se supprime pas ; sinon la corbeille le retire de la liste (à enregistrer). */
 export function TypesConstructionParam({ integre, onChange }: { integre?: boolean; onChange?: () => void } = {}) {
   const [vue, setVue] = useState<Vue | null>(null);
   const [liste, setListe] = useState<Ligne[]>([]);
@@ -59,8 +59,11 @@ export function TypesConstructionParam({ integre, onChange }: { integre?: boolea
               <>
                 <Button variant="ghost" size="icon" aria-label={`Monter ${t.libelle}`} disabled={i === 0} onClick={() => deplacer(i, -1)}><ArrowUp size={15} /></Button>
                 <Button variant="ghost" size="icon" aria-label={`Descendre ${t.libelle}`} disabled={i === liste.length - 1} onClick={() => deplacer(i, 1)}><ArrowDown size={15} /></Button>
-                <Button variant="ghost" size="icon" aria-label={`Supprimer ${t.libelle}`} disabled={t.projets > 0}
-                  title={t.projets > 0 ? "Porté par des projets : décochez « Proposé »" : undefined} onClick={() => maj(liste.filter((_, j) => j !== i))}><Trash2 size={15} /></Button>
+                <Button variant="ghost" size="icon" aria-label={`Supprimer ${t.libelle}`}
+                  title={t.projets > 0 ? "Porté par des projets : décochez « Proposé »" : undefined}
+                  onClick={() => t.projets > 0
+                    ? setMessage({ ok: false, texte: `Le type « ${t.libelle} » est utilisé par ${t.projets} projet(s) : il ne peut pas être supprimé. Désactivez-le (décochez « Proposé ») : il ne sera plus proposé dans les listes et les projets existants gardent son libellé.` })
+                    : maj(liste.filter((_, j) => j !== i))}><Trash2 size={15} /></Button>
               </>
             )}
           </div>

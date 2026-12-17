@@ -100,6 +100,18 @@ public interface IUsagesProjet
     Task<string?> UsageAsync(Guid projetId, CancellationToken ct = default);
 }
 
+/// <summary>Ce qui retient un élément paramétré dans un module : un libellé prêt à afficher après le nombre (« projet(s) ») et un nombre.</summary>
+public record UsageReferentiel(string Libelle, int Nombre);
+
+/// <summary>
+/// Usage d'un commercial dans un module (projets, devis...) : sert à refuser sa suppression, qu'on remplace par une désactivation.
+/// Chaque module qui référence un commercial l'implémente ; la liste est vide si le module n'en porte aucun.
+/// </summary>
+public interface IUsagesCommercial
+{
+    Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid commercialId, CancellationToken ct = default);
+}
+
 /// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
 public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0);

@@ -35,10 +35,8 @@ public static class TypesConstructionEndpoints
             if (liste.Any(t => t.Code is { } c && existants.All(e => e.Code != c))) return ProjetsEndpoints.Conflit("Un type de la liste n'existe plus : rechargez la page.");
             // Un type porté par un projet ne se supprime pas : il se désactive, et le projet garde son libellé.
             var retires = existants.Where(e => liste.All(t => t.Code != e.Code)).ToList();
-            var codesRetires = retires.Select(r => r.Code).ToList();
-            var utilises = await db.Projets.Where(p => codesRetires.Contains(p.TypeConstruction)).GroupBy(p => p.TypeConstruction).Select(x => new { x.Key, Nb = x.Count() }).ToListAsync();
-            if (utilises.FirstOrDefault() is { } u)
-                return ProjetsEndpoints.Conflit($"Le type « {retires.First(r => r.Code == u.Key).Libelle} » est porté par {u.Nb} projet(s) : décochez « Proposé » au lieu de le supprimer.");
+            foreach (var r in retires)
+                if (await RefusSuppression(db, r) is { } refus) return ProjetsEndpoints.Conflit(refus);
             db.TypesConstruction.RemoveRange(retires);
             var pris = existants.Select(e => e.Code).ToHashSet();
             for (var i = 0; i < liste.Count; i++)
@@ -55,7 +53,31 @@ public static class TypesConstructionEndpoints
             TypesConstruction.Charger(await db.TypesConstruction.AsNoTracking().ToListAsync());
             return Results.Ok(await Vue(db, true));
         });
+
+        // Suppression d'un seul type, par son code : refusée s'il est porté par un projet, avec l'invitation à le désactiver.
+        g.MapDelete("/{code}", async (string code, ProjetsDbContext db) =>
+        {
+            var t = await db.TypesConstruction.FirstOrDefaultAsync(x => x.Code == code);
+            if (t is null) return Results.NotFound();
+            if (await RefusSuppression(db, t) is { } refus) return ProjetsEndpoints.Conflit(refus);
+            if (!await db.TypesConstruction.AnyAsync(x => x.Code != code && x.Actif)) return ProjetsEndpoints.Conflit("Au moins un type doit rester proposé.");
+            db.TypesConstruction.Remove(t);
+            await db.SaveChangesAsync();
+            TypesConstruction.Charger(await db.TypesConstruction.AsNoTracking().ToListAsync());
+            return Results.Ok(await Vue(db, true));
+        });
     }
+
+    /// <summary>Phrase prête à afficher si le type est porté par des projets (donc non supprimable, mais désactivable), sinon null. Les devis portent le type de leur projet.</summary>
+    internal static async Task<string?> RefusSuppression(ProjetsDbContext db, TypeConstructionParam type)
+    {
+        var n = await db.Projets.CountAsync(p => p.TypeConstruction == type.Code);
+        return n == 0 ? null : MessageRefus(type.Libelle, n);
+    }
+
+    /// <summary>Message de refus : ce qui retient le type, et la solution (le désactiver).</summary>
+    internal static string MessageRefus(string libelle, int projets) =>
+        $"Le type « {libelle} » est utilisé par {projets} projet(s) : il ne peut pas être supprimé. Désactivez-le (décochez « Proposé ») : il ne sera plus proposé dans les listes et les projets existants gardent son libellé.";
 
     /// <summary>Code stable d'un nouveau type, tiré de son libellé : « Bâtiment industriel » donne « batiment_industriel ».</summary>
     internal static string NouveauCode(string libelle, HashSet<string> pris)

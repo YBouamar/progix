@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Progix.SharedKernel\Progix.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Progix.Modules.Identity\Progix.Modules.Identity.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Devis\Progix.Modules.Devis.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Projets\Progix.Modules.Projets.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Facturation\Progix.Modules.Facturation.csproj" />

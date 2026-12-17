@@ -13,6 +13,7 @@ import { HabilitationsParam } from "./habilitations";
 import { CoulisParam, DevisParam } from "./defauts";
 import { CategoriesDepenseParam } from "./categories-depense";
 import { ForfaitsParam } from "./forfaits";
+import { CommerciauxParam } from "./commerciaux";
 import { TypesConstructionParam } from "./types-construction";
 
 type Params = {
@@ -158,6 +159,7 @@ export default function ParametragePage() {
         </div>
         <div {...panneau("projets")} className={cn("grid items-start gap-5 xl:grid-cols-2", actif !== "projets" && "hidden")}>
           <div className="empty:hidden"><TypesConstructionParam /></div>
+          <div className="empty:hidden"><CommerciauxParam /></div>
           <div className="empty:hidden"><DevisParam /></div>
           <div className="empty:hidden"><ForfaitsParam /></div>
         </div>

@@ -57,6 +57,8 @@ public static class SuiviActiviteEndpoints
                     detail.Add(new
                     {
                         etapeZoneId = l.Id, etapeId = e.Id, fait = l.Fait, faitPar = l.FaitPar, faitLe = l.FaitLe, remarque = l.Remarque,
+                        forcee = l.Forcee, forceePar = l.ForceePar, forceeLe = l.ForceeLe, motifForcage = l.MotifForcage,
+                        peutForcer = prochaine?.Id == e.Id && !p.Supprime && !p.Bloque && user.Peut(Droits.EtapeForcage),
                         documents = SuiviActivite.DocumentExige(e) is null ? 0 : await fichiers.NombreAsync(FichiersEtapeZone.Nom, l.Id),
                         courante = prochaine?.Id == e.Id, peutRealiser = prochaine?.Id == e.Id && !p.Supprime
                             && (e.Nature == NaturesEtape.Pose ? peutPoser : Peut(e)),
@@ -215,6 +217,30 @@ public static class SuiviActiviteEndpoints
             return Results.Ok(new { id = ez.Id });
         });
 
+        // Forçage (décidé le 2026-12-17) : l'étape en cours de la zone est faite sans ses préalables (document, fonction, lots, bon),
+        // motif obligatoire, tracé sur l'étape et dans la messagerie du projet.
+        g.MapPost("/{ezid:guid}/forcer", async (Guid id, Guid ezid, MotifInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            var (p, ez, etapes, refusCtx) = await ContexteAsync(db, id, ezid);
+            if (refusCtx is not null) return refusCtx;
+            var etape = etapes.First(e => e.Id == ez!.EtapeActiviteId);
+            if (SuiviActivite.RefusForcage(etape, SuiviActivite.Prochaine(etapes, await FaitesAsync(db, ez!.DalleId)), input.Motif) is { } refus)
+                return ProjetsEndpoints.Conflit(refus);
+            var motif = input.Motif!.Trim();
+            var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId);
+            var maintenant = DateTime.UtcNow;
+            ez.FaitLe = maintenant; ez.FaitPar = user.UserName(); ez.Remarque = $"Étape forcée. Motif : {motif}";
+            if (ez.Remarque.Length > 1000) ez.Remarque = ez.Remarque[..997] + "...";
+            ez.ForceeLe = maintenant; ez.ForceePar = user.UserName(); ez.MotifForcage = motif; ez.UpdatedAt = maintenant;
+            db.Remarques.Add(new Remarque
+            {
+                ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"Étape « {etape.Libelle} » forcée sur {p.Code}-{dalle.Suffixe}. Motif : {motif}",
+            });
+            await db.SaveChangesAsync();
+            return Results.Ok(new { id = ez.Id });
+        }).Exige(Droits.EtapeForcage);
+
         // Retour en arrière : la dernière étape faite de la zone se défait, avec un motif tracé dans la messagerie du projet.
         g.MapPost("/{ezid:guid}/defaire", async (Guid id, Guid ezid, MotifInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
@@ -224,15 +250,16 @@ public static class SuiviActiviteEndpoints
             var etape = etapes.First(e => e.Id == ez!.EtapeActiviteId);
             if (SuiviActivite.Derniere(etapes, await FaitesAsync(db, ez!.DalleId)) is not { } derniere || derniere.Id != etape.Id)
                 return ProjetsEndpoints.Conflit("Seule la dernière étape faite de la zone se défait.");
-            if (etape.Nature == NaturesEtape.Fabrication) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » se défait en retirant un lot de la zone.");
-            if (etape.Nature is not NaturesEtape.Simple and not NaturesEtape.Pose) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » ne se défait pas ici.");
+            // Une étape forcée se défait toujours ici, quelle que soit sa nature : rien d'autre ne la porte (ni lot, ni bon).
+            if (!ez.Forcee && etape.Nature == NaturesEtape.Fabrication) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » se défait en retirant un lot de la zone.");
+            if (!ez.Forcee && etape.Nature is not NaturesEtape.Simple and not NaturesEtape.Pose) return ProjetsEndpoints.Conflit($"« {etape.Libelle} » ne se défait pas ici.");
             var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId);
             db.Remarques.Add(new Remarque
             {
                 ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
                 Texte = $"Étape « {etape.Libelle} » défaite sur {p.Code}-{dalle.Suffixe} (faite le {ez.FaitLe:dd/MM/yyyy} par {ez.FaitPar}). Motif : {input.Motif.Trim()}",
             });
-            ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; ez.UpdatedAt = DateTime.UtcNow;
+            ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; ez.ForceeLe = null; ez.ForceePar = null; ez.MotifForcage = null; ez.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(new { id = ez.Id });
         }).Exige(Droits.EtapeDeverrouillage);
@@ -271,7 +298,8 @@ public static class SuiviActiviteEndpoints
             ez.Remarque = "Lots : " + string.Join(", ", lots.GroupBy(l => (l.NumeroLot, l.Unite)).Select(g => $"{g.Key.NumeroLot} ({g.Sum(l => l.Quantite):0.####} {g.Key.Unite})"));
             if (ez.Remarque.Length > 1000) ez.Remarque = ez.Remarque[..997] + "...";
         }
-        else if (!couverte && ez.Fait) { ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; }
+        // Une fabrication forcée (2026-12-17) ne dépend pas des lots : elle ne se défait qu'à la main.
+        else if (!couverte && ez.Fait && !ez.Forcee) { ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; }
         else return;
         ez.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();

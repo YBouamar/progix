@@ -64,7 +64,7 @@ public static class CommandeEndpoints
             return Results.Ok(await Parametres(db, user));
         });
 
-        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commande").WithTags("Suivi de chantier").RequireAuthorization();
+        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commande").WithTags("Suivi de chantier").RequireAuthorization().AvecControleEcarts();
 
         g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
@@ -121,7 +121,7 @@ public static class CommandeEndpoints
             if (fichier.Length > 5 * 1024 * 1024) return ProjetsEndpoints.Conflit("Le fichier dépasse 5 Mo.");
             using var flux = new MemoryStream();
             await fichier.CopyToAsync(flux);
-            var (tendons, erreurs, refus) = ImportTendons.Lire(fichier.FileName, flux.ToArray());
+            var (tendons, erreurs, refus) = ImportTendons.Lire(fichier.FileName, flux.ToArray(), dalle.AncragesParTendon);
             if (refus is not null) return ProjetsEndpoints.Conflit(refus);
             return Results.Ok(new
             {
@@ -167,6 +167,8 @@ public static class CommandeEndpoints
         {
             modifiable = verrou is null && PeutSaisir(user), verrou, typesAncrage = SystemesAncrage.Torons,
             surface = c.Surface, surfaceDalle = dalle.Surface,
+            // Case « Doubler les ancrages » de la dalle (2026-12-17) : réglable ici par qui saisit la commande.
+            doublerAncrages = dalle.DoublerAncrages,
             tendons = c.Tendons().Select(t => new { numero = t.Numero, torons = t.Torons, sens = t.Sens, longueur = t.Longueur, ancrages = t.Ancrages }),
             accessoires = c.Accessoires.Select(a => new { libelle = a.Libelle, unite = a.Unite, quantite = a.Quantite }),
             // Accessoires paramétrés, proposés d'office à la saisie.

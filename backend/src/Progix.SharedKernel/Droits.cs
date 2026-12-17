@@ -23,8 +23,9 @@ public static class Droits
     /// 9 : activité commerciale (intégration d'Accroch', décidée le 2026-12-13) et ses cinq fonctions d'origine ;
     ///     l'agent commercial est remplacé par le technico-commercial (décision D6).
     /// 10 : demandes de devis (décidées le 2026-12-14) : création par le commercial, décision du chef de projet.
+    /// 11 : forcer une étape sans ses préalables (décidé le 2026-12-17) : chef de projet et responsable administratif (le directeur a l'accès complet).
     /// </summary>
-    public const int VersionCatalogue = 10;
+    public const int VersionCatalogue = 11;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -100,7 +101,7 @@ public static class Droits
     public const string Etudes = "etudes", EtudesAffectation = "etudes_affectation", ChargeIngenieurs = "charge_ingenieurs", Conformite = "conformite",
         Execution = "execution", ExecutionAffectation = "execution_affectation", PerformanceDessinateurs = "performance_dessinateurs", PerformanceIngenieurs = "performance_ingenieurs";
     public const string Chantier = "chantier", ChantierAffectation = "chantier_affectation", ValidationTechnique = "validation_technique",
-        ValidationAdministrative = "validation_administrative", ValidationChantier = "validation_chantier", EtapeDeverrouillage = "etape_deverrouillage",
+        ValidationAdministrative = "validation_administrative", ValidationChantier = "validation_chantier", EtapeDeverrouillage = "etape_deverrouillage", EtapeForcage = "etape_forcage",
         ParametresTension = "parametres_tension", AutoControle = "auto_controle";
     public const string Logistique = "logistique", CommandeSaisie = "commande_saisie", CommandePreparation = "commande_preparation",
         CommandeReception = "commande_reception", CommandeAnnulation = "commande_annulation";
@@ -139,7 +140,7 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -229,6 +230,8 @@ public static class Droits
         A(ValidationAdministrative, "Validation administrative des étapes", GroupeChantier, Habilitations.Chantier, RA),
         A(ValidationChantier, "Validation du responsable des chantiers", GroupeChantier, Habilitations.Chantier, RC),
         A(EtapeDeverrouillage, "Déverrouiller une étape", GroupeChantier, Habilitations.Chantier, CP),
+        // Forcer (décidé le 2026-12-17) : passer l'étape en cours sans ses préalables, avec un motif tracé ; dalle, zone ou démarrage du projet.
+        A(EtapeForcage, "Forcer une étape (sans ses préalables)", GroupeChantier, Habilitations.Chantier, CP, RA),
         N(ParametresTension, "Paramètres de mise en tension et d'injection", GroupeChantier, Modification, Habilitations.Chantier, M(CP)),
         N(AutoControle, "Auto-contrôle", GroupeChantier, Modification, Habilitations.Chantier, M(CP, RC, CC, CR)),
         // Page Interventions (décidé le 2026-12-13) : ouverte aussi à qui consulte les projets ; ce droit l'ouvre sans les projets.

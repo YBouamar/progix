@@ -12,11 +12,14 @@ import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
 import { FichiersAdapt } from "../../devis/[id]/fichiers-adapt";
+import { ComparaisonExecution } from "./comparaison-execution";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
 type Ligne = {
   id: string; dalleId: string; reference: string; emplacement: string; surface: number; ratioActif: number; ratioPassif: number;
-  prixM2: number; montantHT: number; systemes: Systeme[]; devis: { ratioActif: number; ratioPassif: number; prixM2: number; montantHT: number; systemes: Systeme[] } | null; ecart: number;
+  /** Surface saisie dans la pré-exécution (nouveaux plans), sinon null ; surfaceDalle : celle de la dalle du projet. */
+  surfaceSaisie: number | null; surfaceDalle: number;
+  prixM2: number; montantHT: number; systemes: Systeme[]; devis: { surface: number; ratioActif: number; ratioPassif: number; prixM2: number; montantHT: number; systemes: Systeme[] } | null; ecart: number;
 };
 type DevisRef = { id: string; numero: string; version: number; totalHT: number; surfaceTotale?: number };
 type Absente = { existe: false; peutDemarrer: boolean; devis: DevisRef | null };
@@ -25,7 +28,7 @@ type PreExec = {
   creePar: string; creeLe: string; valideeLe: string | null; valideePar: string | null; peutModifier: boolean; peutValider: boolean; typesAncrage: number[];
   devis: DevisRef | null; lignes: Ligne[];
 };
-type LigneForm = { dalleId: string; ra: string; rp: string; sys: Record<number, { a: string; g: string }> };
+type LigneForm = { dalleId: string; s: string; ra: string; rp: string; sys: Record<number, { a: string; g: string }> };
 
 const fr = (n: number) => (n ? String(n).replace(".", ",") : "");
 const ent = (n: number, d = 0) => n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, " ");
@@ -41,7 +44,7 @@ function versForm(p: PreExec) {
     // Types d'ancrage de la pré-exécution et du devis : un type abandonné reste visible avec son écart.
     systemes: [...new Set(p.lignes.flatMap((l) => [...l.systemes, ...(l.devis?.systemes ?? [])].map((s) => s.torons)))].sort((a, b) => a - b),
     lignes: p.lignes.map((l): LigneForm => ({
-      dalleId: l.dalleId, ra: fr(l.ratioActif), rp: fr(l.ratioPassif),
+      dalleId: l.dalleId, s: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif),
       sys: Object.fromEntries(l.systemes.map((s) => [s.torons, { a: fr(s.ancrages), g: fr(s.gaine) }])),
     })),
   };
@@ -61,9 +64,11 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
   const [importOuvert, setImportOuvert] = useState(false);
   // Comme la fiche du devis : les fichiers ADAPT d'abord, puis le chiffrage et ses écarts.
   const [etape, setEtape] = useState<"fichiers" | "chiffrage">("chiffrage");
+  // Relit la comparaison avec le devis après chaque enregistrement.
+  const [version, setVersion] = useState(0);
   const base = `/pre-execution/projet/${projetId}`;
 
-  const recevoir = useCallback((r: PreExec | Absente) => { setP(r); if (r.existe) setF(versForm(r)); setModifie(false); }, []);
+  const recevoir = useCallback((r: PreExec | Absente) => { setP(r); if (r.existe) setF(versForm(r)); setModifie(false); setVersion((v) => v + 1); }, []);
   useEffect(() => {
     api<PreExec | Absente>(base).then(recevoir).catch(() => setMessage({ ok: false, texte: "Chargement de la pré-exécution impossible." }));
   }, [base, recevoir]);
@@ -86,11 +91,13 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
     const rows = p.lignes.map((l, i) => {
       const x = f.lignes[i];
       const ra = lireNombre(x.ra);
+      // Surface saisie (nouveaux plans) ; vide ou 0 : celle de la dalle du projet.
+      const surf = lireNombre(x.s) > 0 ? lireNombre(x.s) : l.surfaceDalle;
       let sa = 0;
       for (const t of f.systemes) sa += lireNombre(x.sys[t]?.a ?? "") * 100 * t + lireNombre(x.sys[t]?.g ?? "") * 3 * t;
-      const prix = l.surface > 0 ? Math.floor(sa / l.surface + ra * 12 * 1.05 + p.forfait) + 1 : 0;
-      const montant = Math.round(prix * l.surface * 100) / 100;
-      total += montant; surface += l.surface; actif += ra * l.surface;
+      const prix = surf > 0 ? Math.floor(sa / surf + ra * 12 * 1.05 + p.forfait) + 1 : 0;
+      const montant = Math.round(prix * surf * 100) / 100;
+      total += montant; surface += surf; actif += ra * surf;
       // Écart = devis moins pré-exécution : positif quand le devis dépasse la pré-exécution.
       return { prix, montant, ecart: (l.devis?.montantHT ?? 0) - montant };
     });
@@ -132,7 +139,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       lignes: f.lignes.map((l) => {
         const x = lignes.find((i) => i.id === l.dalleId);
         if (!x) return l;
-        return { ...l, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
+        return { ...l, s: x.surface ? fr(x.surface) : l.s, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
       }),
     });
     setImportOuvert(false);
@@ -144,7 +151,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
     v === undefined ? null : <div className="mt-0.5 whitespace-nowrap text-right text-[10px] text-orange-texte">Devis : {ent(v, d)}</div>;
   const enregistrer = () => action("PUT", "", {
     lignes: f.lignes.map((l) => ({
-      id: l.dalleId, surface: 0, ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp),
+      id: l.dalleId, surface: lireNombre(l.s), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp),
       systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
     })),
   }, "Pré-exécution enregistrée.");
@@ -182,6 +189,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       )}
 
       {etape === "chiffrage" && <>
+      {/* Devis face à l'exécution : hausses de prix signalées, motif sur chaque écart. */}
+      <ComparaisonExecution projetId={projetId} lectureSeule={lectureSeule} cle={version} />
       {/* Comparaison avec le devis validé : même forfait, l'écart vient des seules quantités. */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi titre="Devis validé" valeur={p.devis ? formatDH(p.devis.totalHT) : "Introuvable"}>
@@ -196,7 +205,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
         <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
           <div>
             <h3 className="text-[15px] font-bold">Chiffrage par dalle</h3>
-            <p className="text-[13px] text-secondaire">Ratios et systèmes repris des plans d&apos;étude. La surface vient de la dalle du projet. Les montants du devis validé sont rappelés pour comparaison.</p>
+            <p className="text-[13px] text-secondaire">Comme sur un devis : surface, ratios, types d&apos;ancrage, ancrages et gaines des nouveaux plans et modèles d&apos;exécution. La surface part de celle de la dalle du projet ; les dalles s&apos;ajoutent dans la section <a href="#execution" className="font-semibold text-marine hover:underline">Exécution</a>. Les valeurs du devis validé sont rappelées pour comparaison.</p>
           </div>
           {!lecture && typesLibres.length > 0 && (
             <div className="flex items-center gap-2">
@@ -245,7 +254,11 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
                       <div className="font-display font-bold text-marine">{l.reference}</div>
                       <div className="text-[12px] text-secondaire">{l.emplacement}</div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-display">{ent(l.surface, 2)}</td>
+                    <td className="w-24 px-1 py-2 align-top">
+                      <input className={cn(CELL, ecartDevis(x.s, l.devis?.surface) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`}
+                        title={`Surface de la dalle : ${ent(l.surfaceDalle, 2)} m². Saisissez celle des nouveaux plans si elle diffère.`} value={x.s} onChange={(e) => majLigne(i, { s: filtrerDecimal(e.target.value) })} />
+                      <DuDevis v={ecartDevis(x.s, l.devis?.surface)} />
+                    </td>
                     <td className="w-20 px-1 py-2 align-top">
                       <input className={cn(CELL, ecartDevis(x.ra, l.devis?.ratioActif) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={x.ra} onChange={(e) => majLigne(i, { ra: filtrerDecimal(e.target.value) })} />
                       <DuDevis v={ecartDevis(x.ra, l.devis?.ratioActif)} />

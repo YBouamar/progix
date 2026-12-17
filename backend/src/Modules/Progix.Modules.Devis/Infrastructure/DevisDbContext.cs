@@ -14,6 +14,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
     public DbSet<CompteurDevis> Compteurs => Set<CompteurDevis>();
     public DbSet<ParametresDevis> Parametres => Set<ParametresDevis>();
     public DbSet<PreExecution> PreExecutions => Set<PreExecution>();
+    public DbSet<EcartExecution> EcartsExecution => Set<EcartExecution>();
 
     /// <summary>Paramètres en vigueur ; sans réglage enregistré, les valeurs d'origine.</summary>
     public async Task<ParametresDevis> ParametresAsync(CancellationToken ct = default) =>
@@ -105,11 +106,26 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.Reference).HasMaxLength(30);
             b.Property(l => l.Emplacement).HasMaxLength(200);
             b.Property(l => l.Surface).HasPrecision(12, 2);
+            b.Property(l => l.SurfaceSaisie).HasPrecision(12, 2);
             b.Property(l => l.RatioActif).HasPrecision(8, 3);
             b.Property(l => l.RatioPassif).HasPrecision(8, 3);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
             b.Property(l => l.PrixM2).HasPrecision(10, 2);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
+        });
+        // Écarts entre le devis validé et l'exécution (décidé le 2026-12-17), un par dalle (ou total du projet) et par grandeur.
+        builder.Entity<EcartExecution>(b =>
+        {
+            b.ToTable("ecarts_execution");
+            b.HasIndex(e => new { e.ProjetId, e.DalleId, e.Nature }).IsUnique();
+            b.Property(e => e.Nature).HasMaxLength(20);
+            b.Property(e => e.Source).HasMaxLength(20);
+            b.Property(e => e.ValeurDevis).HasPrecision(14, 2);
+            b.Property(e => e.ValeurExecution).HasPrecision(14, 2);
+            b.Ignore(e => e.Hausse);
+            b.Ignore(e => e.Justifie);
+            b.Ignore(e => e.ASignaler);
+            b.OwnsMany(e => e.Motifs, m => { m.ToJson(); });
         });
         builder.Entity<CompteurDevis>(b =>
         {

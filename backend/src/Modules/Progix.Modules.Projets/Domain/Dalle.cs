@@ -34,6 +34,15 @@ public class Dalle : Entity
     /// </summary>
     public AdaptDalle? AdaptPreExecution { get; set; }
 
+    /// <summary>
+    /// Case « Doubler les ancrages » (décidé le 2026-12-17, retour de l'équipe) : décochée par défaut, 1 ancrage par tendon ;
+    /// cochée, 2 par tendon, partout où l'on propose un nombre d'ancrages (lecture ADAPT, plans de câblage, import de tendons).
+    /// </summary>
+    public bool DoublerAncrages { get; set; }
+
+    /// <summary>Ancrages proposés par tendon pour cette dalle.</summary>
+    public int AncragesParTendon => AncragesDalle.ParTendon(DoublerAncrages);
+
     /// <summary>Premier dessinateur affecté à l'exécution de la dalle, et les noms de tous (voir AffectationExecution).</summary>
     public Guid? DessinateurId { get; set; }
     public string? DessinateurNom { get; set; }

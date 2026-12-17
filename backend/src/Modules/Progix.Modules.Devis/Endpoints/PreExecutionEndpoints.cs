@@ -43,10 +43,10 @@ public static class PreExecutionEndpoints
             }
             // En cours : la grille suit les dalles actuelles du projet (ajouts, retraits, surfaces).
             if (p.Etat == EtatsPreExecution.EnCours) { PreExecutions.Synchroniser(p, projet.Dalles); PreExecutions.Recalculer(p); }
-            return Results.Ok(await Detail(p, db, user, projet.Supprime));
+            return Results.Ok(await Detail(p, db, user, projet.Supprime, projet!.Dalles));
         });
 
-        g.MapPost("/", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
+        g.MapPost("/", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             if (!PeutModifier(user)) return Results.Forbid();
             var projet = await projets.ProjetAsync(projetId, avecDalles: true);
@@ -58,10 +58,11 @@ public static class PreExecutionEndpoints
             var p = PreExecutions.Initialiser(devis, projetId, projet.Dalles, user.UserName());
             db.PreExecutions.Add(p);
             await db.SaveChangesAsync();
-            return Results.Ok(await Detail(p, db, user, false));
+            await ecarts.SynchroniserAsync(projetId);
+            return Results.Ok(await Detail(p, db, user, false, projet!.Dalles));
         });
 
-        g.MapPut("/", async (Guid projetId, PreExecutionInput input, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
+        g.MapPut("/", async (Guid projetId, PreExecutionInput input, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             if (!PeutModifier(user)) return Results.Forbid();
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
@@ -71,8 +72,10 @@ public static class PreExecutionEndpoints
             var dejaSaisis = p.Lignes.SelectMany(l => l.Systemes.Select(s => s.Torons)).ToHashSet();
             foreach (var l in input.Lignes ?? [])
             {
-                if (l.RatioActif < 0 || l.RatioPassif < 0 || (l.Systemes ?? []).Any(s => s.Torons is < 1 or > 99 || s.Ancrages < 0 || s.Gaine < 0))
-                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["lignes"] = ["Les ratios, ancrages et gaines ne peuvent pas être négatifs."] });
+                if (l.RatioActif < 0 || l.RatioPassif < 0 || l.Surface < 0 || (l.Systemes ?? []).Any(s => s.Torons is < 1 or > 99 || s.Ancrages < 0 || s.Gaine < 0))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["lignes"] = ["Les surfaces, ratios, ancrages et gaines ne peuvent pas être négatifs."] });
+                if (l.Surface > 1_000_000)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["lignes"] = ["Une surface ne dépasse pas 1 000 000 m²."] });
                 if ((l.Systemes ?? []).FirstOrDefault(s => (s.Ancrages > 0 || s.Gaine > 0) && !SystemesAncrage.Existe(s.Torons) && !dejaSaisis.Contains(s.Torons)) is { } inconnu)
                     return Results.ValidationProblem(new Dictionary<string, string[]> { ["lignes"] = [$"Type d'ancrage S{inconnu.Torons} inconnu : les types existants sont {SystemesAncrage.Liste}."] });
             }
@@ -81,6 +84,8 @@ public static class PreExecutionEndpoints
             {
                 // Chaque ligne envoyée porte l'identifiant de sa dalle.
                 if (p.Lignes.FirstOrDefault(x => x.DalleId == li.Id) is not { } l) continue;
+                // Surface envoyée : celle des nouveaux plans ; égale à celle de la dalle (ou 0), la ligne suit la dalle.
+                PreExecutions.SaisirSurface(l, li.Surface, projet.Dalles.First(d => d.Id == l.DalleId).Surface);
                 l.RatioActif = li.RatioActif;
                 l.RatioPassif = li.RatioPassif;
                 l.Systemes = (li.Systemes ?? []).Where(s => s.Ancrages > 0 || s.Gaine > 0).GroupBy(s => s.Torons).Select(x => x.First())
@@ -89,11 +94,12 @@ public static class PreExecutionEndpoints
             PreExecutions.Recalculer(p);
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return Results.Ok(await Detail(p, db, user, false));
+            await ecarts.SynchroniserAsync(projetId);
+            return Results.Ok(await Detail(p, db, user, false, projet!.Dalles));
         });
 
         // Reprise des exports ADAPT de la pré-exécution (PTTotal, RebarTotal), déposés à part de ceux du devis.
-        g.MapPost("/adapt", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
+        g.MapPost("/adapt", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             if (!PeutModifier(user)) return Results.Forbid();
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
@@ -105,7 +111,8 @@ public static class PreExecutionEndpoints
             PreExecutions.Recalculer(p);
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return Results.Ok(await Detail(p, db, user, false));
+            await ecarts.SynchroniserAsync(projetId);
+            return Results.Ok(await Detail(p, db, user, false, projet!.Dalles));
         });
 
         // Validation : la pré-exécution est figée, ses fichiers d'étude aussi. Elle se rouvre au besoin.
@@ -120,18 +127,18 @@ public static class PreExecutionEndpoints
             if (p.Lignes.Any(l => l.RatioActif <= 0)) return DevisEndpoints.Conflit("Chaque dalle doit avoir un ratio actif avant la validation.");
             p.Etat = EtatsPreExecution.Validee; p.ValideeLe = DateTime.UtcNow; p.ValideePar = user.UserName(); p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return Results.Ok(await Detail(p, db, user, false));
+            return Results.Ok(await Detail(p, db, user, false, projet!.Dalles));
         });
 
         g.MapPost("/rouvrir", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             if (!PeutValider(user)) return Results.Forbid();
-            var (p, _, refus) = await ChargerAsync(projetId, db, projets);
+            var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.Validee) return DevisEndpoints.Conflit("Cette pré-exécution est déjà en cours.");
             p.Etat = EtatsPreExecution.EnCours; p.ValideeLe = null; p.ValideePar = null; p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return Results.Ok(await Detail(p, db, user, false));
+            return Results.Ok(await Detail(p, db, user, false, projet!.Dalles));
         });
 
         // Trame Excel et import : les mêmes que pour un devis, avec le forfait du devis validé.
@@ -182,7 +189,7 @@ public static class PreExecutionEndpoints
         }).ToList(),
     };
 
-    private static async Task<object> Detail(PreExecution p, DevisDbContext db, ClaimsPrincipal user, bool supprime)
+    private static async Task<object> Detail(PreExecution p, DevisDbContext db, ClaimsPrincipal user, bool supprime, IReadOnlyList<DalleResume> dalles)
     {
         var devis = await db.Devis.AsNoTracking().Include(d => d.Lignes).FirstOrDefaultAsync(d => d.Id == p.DevisId);
         var lignesDevis = devis?.Lignes ?? [];
@@ -201,12 +208,13 @@ public static class PreExecutionEndpoints
                 var d = lignesDevis.FirstOrDefault(x => x.DalleId == l.DalleId);
                 return new
                 {
-                    id = l.Id, dalleId = l.DalleId, reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface,
+                    id = l.Id, dalleId = l.DalleId, reference = l.Reference, emplacement = l.Emplacement, surface = l.Surface, surfaceSaisie = l.SurfaceSaisie,
+                    surfaceDalle = dalles.FirstOrDefault(x => x.Id == l.DalleId)?.Surface ?? l.Surface,
                     ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, prixM2 = l.PrixM2, montantHT = l.MontantHT,
                     systemes = l.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                     devis = d is null ? null : new
                     {
-                        ratioActif = d.RatioActif, ratioPassif = d.RatioPassif, prixM2 = d.PrixM2, montantHT = d.MontantHT,
+                        surface = d.Surface, ratioActif = d.RatioActif, ratioPassif = d.RatioPassif, prixM2 = d.PrixM2, montantHT = d.MontantHT,
                         systemes = d.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                     },
                     ecart = ecarts[l.DalleId].Ecart,

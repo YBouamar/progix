@@ -18,12 +18,13 @@ import { type Adapt, AdaptDalle } from "./adapt";
 import { TauxPaiement, type VuePaiements } from "./paiements";
 import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
 import { ExtraireDalles, peutExtraire } from "./extraction";
+import { CaseDoublerAncrages } from "./doubler-ancrages";
 import type { Ref } from "../types";
 
 type Dalle = {
   id: string; reference: string; numero: number; version: string; produit: string;
   bloc: string | null; immeuble: string | null; niveau: number; niveauLabel: string; detail: string | null; surface: number;
-  dessinateurId: string | null; dessinateur: string | null; etapesFaites: number; etape: string; adapt: Adapt | null;
+  dessinateurId: string | null; dessinateur: string | null; etapesFaites: number; etape: string; adapt: Adapt | null; doublerAncrages?: boolean;
 };
 type Personne = { id: string; nom: string };
 type Niveau = { valeur: number; label: string; actif: boolean };
@@ -323,6 +324,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                               ? <Badge ton="vert">{d.adapt.systemes.map((x) => `S${x.torons}`).join(" · ")}</Badge>
                               : <Badge ton={peutAdapt ? "orange" : "neutre"}>{peutAdapt ? "À importer" : "Non importé"}</Badge>}
                           </button>
+                          {d.doublerAncrages && <span title="Case « Doubler les ancrages » cochée : 2 ancrages par tendon"><Badge ton="violet" className="ml-1">Ancrages × 2</Badge></span>}
                         </td>
                         <td className="px-5 py-2">
                           {peutDessin ? (
@@ -460,6 +462,12 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
             <Field label="Détail" className="col-span-2">
               <Input value={form.detail} placeholder="Parking, commerces, logements" onChange={(e) => set("detail", e.target.value)} />
             </Field>
+            {form.id && (
+              <div className="col-span-2">
+                <CaseDoublerAncrages projetId={projetId} dalleId={form.id} valeur={!!dalles.find((x) => x.id === form.id)?.doublerAncrages} modifiable={ecriture}
+                  onChange={(v) => setDalles((l) => l.map((x) => (x.id === form.id ? { ...x, doublerAncrages: v } : x)))} />
+              </div>
+            )}
           </div>
           <p className="mt-4 text-[12px] text-attenue">Bloc et immeuble sont facultatifs. S&apos;ils sont renseignés, les dalles sont regroupées avec des sous-totaux. Une surface laissée vide est reprise des fichiers ADAPT à leur import.</p>
         </Sheet>

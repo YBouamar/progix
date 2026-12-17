@@ -47,13 +47,15 @@ export function Notifications({ userId }: { userId: string }) {
   }, [userId]);
 
   const relire = useCallback(async () => {
-    // Deux sources : les étapes des projets et l'activité commerciale (une panne de l'une ne masque pas l'autre).
-    const [etapes, commercial] = await Promise.all([
+    // Trois sources : les étapes des projets, l'activité commerciale et les hausses de prix de l'exécution sur le devis (2026-12-17).
+    // Une panne de l'une ne masque pas les autres.
+    const [etapes, commercial, ecarts] = await Promise.all([
       api<Reponse>("/notifications/etapes").catch(() => null),
       api<Reponse>("/notifications/commercial").catch(() => null),
+      api<Reponse>("/notifications/ecarts").catch(() => null),
     ]);
-    if (!etapes && !commercial) return;
-    const items = [...(etapes?.items ?? []), ...(commercial?.items ?? []).map((a) => ({ ...a, commercial: true }))].sort((a, b) => (a.le < b.le ? 1 : -1));
+    if (!etapes && !commercial && !ecarts) return;
+    const items = [...(etapes?.items ?? []), ...(commercial?.items ?? []).map((a) => ({ ...a, commercial: true })), ...(ecarts?.items ?? [])].sort((a, b) => (a.le < b.le ? 1 : -1));
     setAvis(items);
     // Première lecture de la session : ce qui existe déjà ne sonne pas, seuls les avis apparus ensuite déclenchent une notification.
     if (dejaMontres.current === null) { dejaMontres.current = new Set(items.map((a) => a.id)); return; }

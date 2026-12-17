@@ -218,6 +218,56 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.ToTable("devis", "devis");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.EcartExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DetecteLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Nature")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ProjetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("ValeurDevis")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("ValeurExecution")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjetId", "DalleId", "Nature")
+                        .IsUnique();
+
+                    b.ToTable("ecarts_execution", "devis");
+                });
+
             modelBuilder.Entity("Progix.Modules.Devis.Domain.EvenementDevis", b =>
                 {
                     b.Property<Guid>("Id")
@@ -376,6 +426,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<decimal?>("SurfaceSaisie")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -505,6 +559,47 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         });
 
                     b.Navigation("Echeances");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Devis.Domain.EcartExecution", b =>
+                {
+                    b.OwnsMany("Progix.Modules.Devis.Domain.MotifEcart", "Motifs", b1 =>
+                        {
+                            b1.Property<Guid>("EcartExecutionId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer");
+
+                            b1.Property<DateTime>("Le")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("Par")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<string>("Texte")
+                                .IsRequired()
+                                .HasColumnType("text");
+
+                            b1.Property<decimal>("ValeurDevis")
+                                .HasColumnType("numeric");
+
+                            b1.Property<decimal>("ValeurExecution")
+                                .HasColumnType("numeric");
+
+                            b1.HasKey("EcartExecutionId", "Id");
+
+                            b1.ToTable("ecarts_execution", "devis");
+
+                            b1.ToJson("Motifs");
+
+                            b1.WithOwner()
+                                .HasForeignKey("EcartExecutionId");
+                        });
+
+                    b.Navigation("Motifs");
                 });
 
             modelBuilder.Entity("Progix.Modules.Devis.Domain.EvenementDevis", b =>

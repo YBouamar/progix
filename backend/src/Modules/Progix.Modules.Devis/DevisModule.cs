@@ -13,7 +13,7 @@ public class DevisModule : IModule
     public string Name => "Devis";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IEntitesPieces, Infrastructure.EntitesPiecesDevis>().AddScoped<IDevisLookup, Infrastructure.DevisLookup>().AddScoped<IDevisCreation, Infrastructure.DevisCreation>().AddScoped<Infrastructure.SynchroIngenieurDevis>().AddScoped<ISynchroIngenieurDevis>(sp => sp.GetRequiredService<Infrastructure.SynchroIngenieurDevis>()).AddScoped<IPiecesAffaire, Infrastructure.PiecesAffaireDevis>().AddScoped<Infrastructure.SuiviAffairesDevis>().AddScoped<IUsagesDalle, Infrastructure.UsagesDalleDevis>().AddScoped<IUsagesProjet, Infrastructure.UsagesProjetDevis>().AddScoped<IUsagesCommercial, Infrastructure.UsagesCommercialDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisSignes>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisTravail>().AddScoped<IContexteFichiers, Infrastructure.FichiersPreExecution>().AddScoped<Infrastructure.DevisDocuments>()
+        services.AddScoped<Infrastructure.ControleEcarts>().AddScoped<IControleEcarts>(sp => sp.GetRequiredService<Infrastructure.ControleEcarts>()).AddScoped<IEntitesPieces, Infrastructure.EntitesPiecesDevis>().AddScoped<IDevisLookup, Infrastructure.DevisLookup>().AddScoped<IDevisCreation, Infrastructure.DevisCreation>().AddScoped<Infrastructure.SynchroIngenieurDevis>().AddScoped<ISynchroIngenieurDevis>(sp => sp.GetRequiredService<Infrastructure.SynchroIngenieurDevis>()).AddScoped<IPiecesAffaire, Infrastructure.PiecesAffaireDevis>().AddScoped<Infrastructure.SuiviAffairesDevis>().AddScoped<IUsagesDalle, Infrastructure.UsagesDalleDevis>().AddScoped<IUsagesProjet, Infrastructure.UsagesProjetDevis>().AddScoped<IUsagesCommercial, Infrastructure.UsagesCommercialDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevis>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisSignes>().AddScoped<IContexteFichiers, Infrastructure.FichiersDevisTravail>().AddScoped<IContexteFichiers, Infrastructure.FichiersPreExecution>().AddScoped<Infrastructure.DevisDocuments>()
             .AddScoped<IDevisDocuments>(sp => sp.GetRequiredService<Infrastructure.DevisDocuments>()).AddScoped<IVerificationDocuments>(sp => sp.GetRequiredService<Infrastructure.DevisDocuments>()).AddScoped<IReaffectationEntite, Infrastructure.NumerotationDevis>().AddScoped<INumerotationDevis, Infrastructure.NumerotationDevisPartagee>().AddDbContext<DevisDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", DevisDbContext.Schema)));
@@ -24,6 +24,7 @@ public class DevisModule : IModule
         DevisEtatsEndpoints.Map(app);
         DevisImportEndpoints.Map(app);
         PreExecutionEndpoints.Map(app);
+        ComparaisonEndpoints.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

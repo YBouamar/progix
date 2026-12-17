@@ -23,6 +23,7 @@ import { Documents } from "@/components/documents";
 import { DevisProjet } from "./devis";
 import { EtudesProjet } from "./etudes";
 import { PreExecutionProjet } from "./pre-execution";
+import { ComparaisonExecution } from "./comparaison-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
 import { VentesDirectesProjet } from "./ventes";
@@ -310,6 +311,10 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "preexecution" && <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} onChange={chargerDevisSansPdf} />}
       {onglet === "execution" && p.activite !== POST_TENSION && <ZonesActivite key={`zones-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime && !consultationSeule} lectureSeule={p.supprime || consultationSeule} />}
+      {/* Devis face à l'exécution (2026-12-17) : hausses de prix signalées, pour qui voit la pré-exécution. */}
+      {onglet === "execution" && p.activite === POST_TENSION && peut(user, "pre_execution") && (
+        <div className="mb-5"><ComparaisonExecution key={`comparaison-${version}`} projetId={p.id} lectureSeule={p.supprime || consultationSeule} /></div>
+      )}
       {onglet === "execution" && p.activite === POST_TENSION && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime && !consultationSeule} lectureSeule={p.supprime || consultationSeule} onSuivi={charger}
         extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
       {onglet === "contrat" && (

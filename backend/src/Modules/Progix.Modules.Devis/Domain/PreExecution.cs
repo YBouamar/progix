@@ -38,7 +38,13 @@ public class LignePreExecution : Entity
     public int Ordre { get; set; }
     public string Reference { get; set; } = "";
     public string Emplacement { get; set; } = "";
+    /// <summary>Surface chiffrée : celle saisie dans la pré-exécution, à défaut celle de la dalle du projet.</summary>
     public decimal Surface { get; set; }
+    /// <summary>
+    /// Surface saisie dans la pré-exécution (décidé le 2026-12-17, comme sur un devis) quand les nouveaux plans en donnent une autre ;
+    /// null : la surface de la dalle du projet.
+    /// </summary>
+    public decimal? SurfaceSaisie { get; set; }
     public decimal RatioActif { get; set; }
     public decimal RatioPassif { get; set; }
     public List<SystemeLigne> Systemes { get; set; } = [];
@@ -82,7 +88,7 @@ public static class PreExecutions
     }
 
     /// <summary>
-    /// Aligne les lignes sur les dalles actuelles du projet : référence, niveau et surface viennent de la dalle,
+    /// Aligne les lignes sur les dalles actuelles du projet : référence, niveau et surface viennent de la dalle (sauf surface saisie),
     /// une dalle ajoutée entre à zéro, une dalle retirée du projet sort de la pré-exécution.
     /// </summary>
     public static void Synchroniser(PreExecution p, IReadOnlyList<DalleResume> dalles)
@@ -93,7 +99,7 @@ public static class PreExecutions
             var dalle = dalles[i];
             var l = p.Lignes.FirstOrDefault(x => x.DalleId == dalle.Id);
             if (l is null) p.Lignes.Add(l = new LignePreExecution { PreExecutionId = p.Id, DalleId = dalle.Id });
-            l.Ordre = i; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; l.Surface = dalle.Surface;
+            l.Ordre = i; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; l.Surface = l.SurfaceSaisie ?? dalle.Surface;
         }
     }
 
@@ -111,6 +117,16 @@ public static class PreExecutions
         }
         if (a.AvecRebar) l.RatioPassif = a.RatioPassif;
         return a.AvecPt || a.AvecRebar;
+    }
+
+    /// <summary>
+    /// Surface saisie d'une ligne : gardée seulement si elle diffère de celle de la dalle (0 ou vide : la surface de la dalle).
+    /// </summary>
+    public static void SaisirSurface(LignePreExecution l, decimal saisie, decimal surfaceDalle)
+    {
+        var s = Math.Round(saisie, 2);
+        l.SurfaceSaisie = s > 0 && s != surfaceDalle ? s : null;
+        l.Surface = l.SurfaceSaisie ?? surfaceDalle;
     }
 
     /// <summary>Prix au m² et montants avec la formule du devis et le forfait figé du devis validé.</summary>

@@ -126,6 +126,12 @@ public class EtapeZone : Entity
     public DateTime? FaitLe { get; set; }
     public string? Remarque { get; set; }
     public bool Fait => FaitLe is not null;
+
+    // Étape forcée (décidé le 2026-12-17) : faite sans ses préalables (document, lots, bon), avec un motif tracé.
+    public DateTime? ForceeLe { get; set; }
+    public string? ForceePar { get; set; }
+    public string? MotifForcage { get; set; }
+    public bool Forcee => ForceeLe is not null;
 }
 
 /// <summary>Règles du suivi d'une zone dans les étapes de son activité, testables sans base.</summary>
@@ -170,6 +176,16 @@ public static class SuiviActivite
     public static bool PeutPoser(EtapeActivite etape, string? fonction, bool accesComplet, bool responsableChantiers, bool suitLeChantier) =>
         PeutRealiser(etape, fonction, accesComplet) && (accesComplet || fonction == Roles.ChefProjet || responsableChantiers
             || (fonction is not Roles.ChefChantier and not Roles.ChefRegion) || suitLeChantier);
+
+    /// <summary>Refus de forcer une étape de zone (décidé le 2026-12-17), ou null : seule l'étape en cours se force, avec un motif.</summary>
+    public static string? RefusForcage(EtapeActivite etape, EtapeActivite? prochaine, string? motif)
+    {
+        if (string.IsNullOrWhiteSpace(motif)) return "Le motif est obligatoire pour forcer une étape.";
+        if (motif.Trim().Length > ForcageEtape.MotifMax) return $"Le motif ne dépasse pas {ForcageEtape.MotifMax} caractères.";
+        if (prochaine is null) return "Toutes les étapes de cette zone sont faites.";
+        if (prochaine.Id != etape.Id) return $"Seule l'étape en cours se force : « {prochaine.Libelle} ».";
+        return null;
+    }
 
     /// <summary>Étape à défaire : la dernière faite dans l'ordre des étapes actives ; les étapes se défont à rebours.</summary>
     public static EtapeActivite? Derniere(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>

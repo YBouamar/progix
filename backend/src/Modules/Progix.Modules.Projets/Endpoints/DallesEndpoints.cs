@@ -11,6 +11,7 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Endpoints;
 
 public record DalleInput(string? Bloc, string? Immeuble, int Niveau, string? Detail, decimal Surface);
+public record DoublerAncragesInput(bool Doubler);
 public record DallesParNiveauxInput(string? Bloc, string? Immeuble, List<int>? Niveaux);
 public record NiveauParamInput(int? Valeur, string? Libelle, bool Actif);
 public record NiveauxParamInput(List<NiveauParamInput>? Niveaux);
@@ -108,6 +109,22 @@ public static class DallesEndpoints
             await db.SaveChangesAsync();
             return Results.Ok(Dto(d, projet.Code));
         }).Exige(Droits.Dalles, Droits.Modification);
+
+        // Case « Doubler les ancrages » (décidé le 2026-12-17) : réglée dalle par dalle par qui modifie les dalles ou saisit la commande usine.
+        // Elle change les ancrages proposés ensuite (lecture ADAPT, plans de câblage, import de tendons), jamais un devis émis ni une commande enregistrée.
+        g.MapPut("/{did:guid}/doubler-ancrages", async (Guid id, Guid did, DoublerAncragesInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!user.Peut(Droits.Dalles, Droits.Modification) && !user.Peut(Droits.CommandeSaisie)) return Results.Forbid();
+            var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
+            if (projet is null || d is null) return Results.NotFound();
+            if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+            if (projet.Activite != Activites.PostTension) return ProjetsEndpoints.Conflit("Les ancrages ne concernent que la post-tension.");
+            d.DoublerAncrages = input.Doubler;
+            d.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Ok(Dto(d, projet.Code));
+        });
 
         // Suppression d'une dalle créée par erreur : seulement si rien n'en dépend (chantier, étude, devis, facturation).
         // La numérotation du projet ne revient pas en arrière : le numéro supprimé n'est pas réattribué.
@@ -389,11 +406,12 @@ public static class DallesEndpoints
         d.Surface = Math.Round(i.Surface, 2);
     }
 
-    private static object? AdaptDto(AdaptDalle? a) => a is null ? null : new
+    /// <summary>Exports ADAPT lus ; les ancrages tiennent compte de la case « Doubler les ancrages » de la dalle (2026-12-17).</summary>
+    private static object? AdaptDto(AdaptDalle? a, int parTendon) => a is null ? null : new
     {
         ratioActif = a.RatioActif, ratioPassif = a.RatioPassif, surfacePlancher = a.SurfacePlancher, plancher = a.Plancher,
         fichierPt = a.FichierPt, fichierRebar = a.FichierRebar, fichierPtId = a.FichierPtId, fichierRebarId = a.FichierRebarId, importeLe = a.ImporteLe, importePar = a.ImportePar,
-        systemes = a.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, tendons = s.Cables, extremitesActives = s.ExtremitesActives, gaine = s.LongueurGaines, longueurTorons = s.LongueurTorons }),
+        systemes = a.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages * parTendon, tendons = s.Cables, extremitesActives = s.ExtremitesActives, gaine = s.LongueurGaines, longueurTorons = s.LongueurTorons }),
     };
 
     internal static object Dto(Dalle d, string codeProjet) => new
@@ -403,7 +421,7 @@ public static class DallesEndpoints
         niveau = d.Niveau, niveauLabel = Dalle.NiveauLabel(d.Niveau), detail = d.Detail, surface = d.Surface,
         dessinateurId = d.DessinateurId, dessinateur = d.DessinateurNom,
         etapesFaites = d.EtapesFaites,
-        adapt = AdaptDto(d.Adapt), adaptPreExecution = AdaptDto(d.AdaptPreExecution),
+        adapt = AdaptDto(d.Adapt, d.AncragesParTendon), adaptPreExecution = AdaptDto(d.AdaptPreExecution, d.AncragesParTendon), doublerAncrages = d.DoublerAncrages,
         etape = d.EtapesFaites >= Etapes.Total ? "Réalisée" : d.EtapesFaites == 0 ? "Non commencée" : $"{d.EtapesFaites + 1} · {Etapes.Get(d.EtapesFaites + 1).Label}",
     };
 }

@@ -78,7 +78,8 @@ public static class ImportTendons
         }
     }
 
-    public static (List<Tendon> Tendons, List<string> Erreurs, string? Refus) Lire(string nom, byte[] contenu)
+    /// <param name="ancragesParDefaut">Ancrages d'un tendon sans colonne d'ancrages : 1, ou 2 si la dalle double ses ancrages (décidé le 2026-12-17).</param>
+    public static (List<Tendon> Tendons, List<string> Erreurs, string? Refus) Lire(string nom, byte[] contenu, int ancragesParDefaut = 1)
     {
         List<string?[]> lignes;
         try
@@ -110,8 +111,8 @@ public static class ImportTendons
             if (!int.TryParse(sys, out var torons) || !SystemesAncrage.Existe(torons)) { erreurs.Add($"{qui} : type d'ancrage « {l[1]} » inconnu, attendu {SystemesAncrage.Liste}."); continue; }
             if (Sens(l[2]) is not { } sens) { erreurs.Add($"{qui} : orientation « {l[2]} » inconnue, attendu x ou y."); continue; }
             if (Nombre(l[3]) is not { } longueur || longueur is <= 0 or > 500) { erreurs.Add($"{qui} : longueur « {l[3]} » invalide."); continue; }
-            // Colonne vide : 1 ancrage par tendon (décidé le 2026-12-03, comme le devis).
-            var ancrages = 1;
+            // Colonne vide : 1 ancrage par tendon (décidé le 2026-12-03, comme le devis), 2 si la dalle double ses ancrages (2026-12-17).
+            var ancrages = ancragesParDefaut;
             if (!string.IsNullOrWhiteSpace(l[4]) && (Nombre(l[4]) is not { } a || a != Math.Floor(a) || a is < 0 or > 99 || (ancrages = (int)a) < 0)) { erreurs.Add($"{qui} : ancrages « {l[4]} » invalide."); continue; }
             tendons.Add(new Tendon(num, torons, sens, Math.Round(longueur, 2), ancrages));
         }

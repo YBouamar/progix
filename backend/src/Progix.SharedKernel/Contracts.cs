@@ -481,8 +481,33 @@ public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, 
 /// <param name="Conforme">Avis de conformité d'une dalle réalisée : vrai, faux, ou null tant qu'il n'est pas donné.</param>
 /// <param name="SurfaceCommande">Surface totale saisie sur la commande usine : celle du bon de livraison et de la facture.</param>
 /// <param name="AdaptPreExecution">Exports ADAPT de la pré-exécution, distincts de ceux du devis.</param>
+/// <param name="DoublerAncrages">Case « Doubler les ancrages » de la dalle (décidé le 2026-12-17) : les ancrages lus ou proposés valent 2 par tendon au lieu de 1.</param>
+/// <param name="Commande">Contenu des commandes usine non annulées de la dalle, par type d'ancrage ; null sans commande saisie.</param>
 public record DalleResume(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites = 0, bool? Conforme = null,
-    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, AdaptResume? AdaptPreExecution = null);
+    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, AdaptResume? AdaptPreExecution = null, bool DoublerAncrages = false,
+    IReadOnlyList<SystemeCommandeResume>? Commande = null);
+
+/// <summary>Tendons d'un type d'ancrage dans les commandes usine d'une dalle : nombre de tendons, ancrages et gaine (somme des longueurs, m).</summary>
+public record SystemeCommandeResume(int Torons, int Tendons, int Ancrages, decimal Gaine);
+
+/// <summary>
+/// Ancrages par tendon (décidé le 2026-12-17, retour de l'équipe) : 1 par défaut ; 2 sur une dalle dont la case « Doubler les ancrages » est cochée.
+/// La case s'applique partout où l'on propose un nombre d'ancrages : lecture des exports ADAPT (devis et pré-exécution),
+/// aperçu des plans de câblage et import d'un fichier de tendons sans colonne d'ancrages.
+/// </summary>
+public static class AncragesDalle
+{
+    public static int ParTendon(bool doubler) => doubler ? 2 : 1;
+}
+
+/// <summary>
+/// Écarts entre le devis validé et l'exécution d'un projet (décidé le 2026-12-17), tenus par le module Devis.
+/// Les autres modules le préviennent quand l'exécution change (commande usine) : les écarts de prix à la hausse sont relevés et signalés.
+/// </summary>
+public interface IControleEcarts
+{
+    Task SynchroniserAsync(Guid projetId, CancellationToken ct = default);
+}
 
 /// <summary>Données ADAPT d'une dalle, telles qu'un devis les reprend.</summary>
 /// <param name="AvecPt">PTTotal lu : ratio actif et câbles connus. Les deux exports peuvent arriver séparément.</param>

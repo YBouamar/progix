@@ -13,11 +13,14 @@ namespace Progix.Modules.Projets.Endpoints;
 public record RealisationInput(string? Remarque, string? MotDePasse);
 public record ValidationInput(string Type);
 public record DeverrouillageInput(string? Motif);
+public record ForcageInput(string? Motif);
 
 /// <summary>Suivi de chantier : les 11 étapes d'une dalle, dans l'ordre strict et sans exception.</summary>
 public static class SuiviEndpoints
 {
     private static bool Direction(ClaimsPrincipal u) => u.Peut(Droits.EtapeDeverrouillage);
+    /// <summary>Forcer une étape (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif d'origine.</summary>
+    internal static bool PeutForcer(ClaimsPrincipal u) => u.Peut(Droits.EtapeForcage);
     private static bool PeutRealiser(ClaimsPrincipal u, Etapes.Definition e) => u.Peut(Droits.Etape(e.Numero));
     // Chaque validation a son rôle : technique = chef de projet, administrative = responsable administratif, chantier = responsable des chantiers.
     // Le directeur peut donner toutes les validations.
@@ -118,6 +121,8 @@ public static class SuiviEndpoints
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
+        MapForcage(g, app);
+
         // Déverrouillage : le directeur ou le chef de projet rouvre la dernière étape réalisée, avec un motif.
         g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours, IStockPostTension stock) =>
         {
@@ -140,12 +145,68 @@ public static class SuiviEndpoints
                     return ProjetsEndpoints.Conflit(refusStock);
             }
             db.Etapes.Remove(derniere);
-            db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = input.Motif.Trim(), Par = user.UserName() });
+            db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = input.Motif.Trim(), Par = user.UserName(), Nature = EtapeTrace.Deverrouillage });
             dalle.EtapesFaites = n - 1;
             await db.SaveChangesAsync();
             await MajStatut(db, projet);
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
+    }
+
+    /// <summary>
+    /// Forçage (décidé le 2026-12-17) : l'étape en cours de la dalle passe sans ses préalables (photos, fiches, rapport, commande, validations).
+    /// Motif obligatoire ; qui, quand, étape et motif sont tracés dans l'historique de l'étape et notés dans la messagerie du projet.
+    /// Le démarrage forcé du projet ouvre le suivi d'un projet encore « Créé ».
+    /// </summary>
+    private static void MapForcage(RouteGroupBuilder g, IEndpointRouteBuilder app)
+    {
+        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours) =>
+        {
+            if (!PeutForcer(user)) return Results.Forbid();
+            var (projet, dalle) = await Charger(db, id, did, suivi: true);
+            if (projet is null || dalle is null) return Results.NotFound();
+            if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+            if (projet.Bloque) return ProjetsEndpoints.Conflit("Projet bloqué : les étapes de chantier sont suspendues.");
+            if (projet.Statut == StatutsProjet.Cree) return ProjetsEndpoints.Conflit("Le suivi de chantier commence après la validation d'un devis : forcez d'abord le démarrage du projet.");
+            if (ForcageEtape.Refus(n, dalle.EtapesFaites, input.Motif) is { } refus) return ProjetsEndpoints.Conflit(refus);
+            var motif = input.Motif!.Trim();
+            var e = await db.Etapes.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == n);
+            if (e is null) db.Etapes.Add(e = new EtapeDalle { DalleId = did, Numero = n });
+            ForcageEtape.Forcer(e, user.UserName(), motif, DateTime.UtcNow);
+            dalle.EtapesFaites = n;
+            dalle.UpdatedAt = DateTime.UtcNow;
+            db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = motif, Par = user.UserName(), Nature = EtapeTrace.Forcage });
+            db.Remarques.Add(new Remarque
+            {
+                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"Étape {n} « {Etapes.Get(n).Label} » forcée sur {projet.Code}-{dalle.Suffixe}. Motif : {motif}",
+            });
+            await db.SaveChangesAsync();
+            await MajStatut(db, projet);
+            return Results.Ok(await Vue(db, projet, dalle, user, encours));
+        });
+
+        app.MapPost("/api/projets/{id:guid}/forcer-demarrage", async (Guid id, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!PeutForcer(user)) return Results.Forbid();
+            var projet = await db.Projets.FirstOrDefaultAsync(p => p.Id == id);
+            if (projet is null) return Results.NotFound();
+            if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
+            if (string.IsNullOrWhiteSpace(input.Motif)) return ProjetsEndpoints.Conflit("Le motif est obligatoire pour forcer le démarrage du projet.");
+            if (input.Motif.Trim().Length > ForcageEtape.MotifMax) return ProjetsEndpoints.Conflit($"Le motif ne dépasse pas {ForcageEtape.MotifMax} caractères.");
+            if (projet.Statut != StatutsProjet.Cree) return ProjetsEndpoints.Conflit("Le projet est déjà démarré.");
+            var motif = input.Motif.Trim();
+            projet.Statut = StatutsProjet.EnEtude;
+            projet.DemarrageForceLe = DateTime.UtcNow; projet.DemarrageForcePar = user.UserName(); projet.DemarrageForceMotif = motif;
+            projet.UpdatedAt = DateTime.UtcNow;
+            db.Remarques.Add(new Remarque
+            {
+                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                Texte = $"Démarrage du projet {projet.Code} forcé sans devis validé. Motif : {motif}",
+            });
+            await db.SaveChangesAsync();
+            return Results.Ok(new { statut = projet.Statut, demarrageForceLe = projet.DemarrageForceLe, demarrageForcePar = projet.DemarrageForcePar, demarrageForceMotif = projet.DemarrageForceMotif });
+        }).WithTags("Suivi de chantier").RequireAuthorization();
     }
 
     private static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did, bool suivi)
@@ -222,6 +283,8 @@ public static class SuiviEndpoints
             rappelPaiement,
             dalle = DallesEndpoints.Dto(dalle, projet.Code),
             statutProjet = projet.Statut,
+            peutForcerDemarrage = projet.Statut == StatutsProjet.Cree && !projet.Supprime && PeutForcer(user),
+            demarrageForce = projet.DemarrageForceLe is null ? null : new { le = projet.DemarrageForceLe, par = projet.DemarrageForcePar, motif = projet.DemarrageForceMotif },
             suspendu = refus,
             laboratoire,
             etapes = Etapes.All.Select(def =>
@@ -243,7 +306,12 @@ public static class SuiviEndpoints
                     peutValiderTechnique = ouvert && attente && e?.ValidationTechniqueLe is null && PeutValiderTechnique(user),
                     peutValiderAdministratif = ouvert && attente && e?.ValidationAdministrativeLe is null && PeutValiderAdministratif(user),
                     peutDeverrouiller = !projet.Supprime && e is not null && def.Numero == derniere && Direction(user),
-                    deverrouillages = traces.Where(t => t.Numero == def.Numero).Select(t => new { motif = t.Motif, par = t.Par, date = t.CreatedAt }),
+                    // Forçage (2026-12-17) : l'étape en cours, sur un projet démarré, non bloqué, par qui a le droit.
+                    peutForcer = !projet.Supprime && !projet.Bloque && projet.Statut != StatutsProjet.Cree && def.Numero == courante && e?.Terminee != true && PeutForcer(user),
+                    forcee = e?.Forcee == true, forceePar = e?.ForceePar, forceeLe = e?.ForceeLe, motifForcage = e?.MotifForcage,
+                    deverrouillages = traces.Where(t => t.Numero == def.Numero && t.Nature != EtapeTrace.Forcage).Select(t => new { motif = t.Motif, par = t.Par, date = t.CreatedAt }),
+                    // Historique de l'étape : déverrouillages et forçages, du plus récent au plus ancien.
+                    historique = traces.Where(t => t.Numero == def.Numero).Select(t => new { nature = t.Nature, motif = t.Motif, par = t.Par, date = t.CreatedAt }),
                 };
             }),
         };

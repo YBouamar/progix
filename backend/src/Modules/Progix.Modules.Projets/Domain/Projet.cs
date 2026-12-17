@@ -108,6 +108,14 @@ public class Projet : Entity
     public DateTime? SuppressionLe { get; set; }
 
     public string CreePar { get; set; } = "";
+
+    /// <summary>
+    /// Démarrage forcé (décidé le 2026-12-17) : le projet passe de « Créé » à « En étude » sans devis validé, pour ouvrir le suivi de ses dalles.
+    /// Motif obligatoire, tracé ; la dernière trace est gardée ici, chaque forçage est aussi noté dans la messagerie du projet.
+    /// </summary>
+    public DateTime? DemarrageForceLe { get; set; }
+    public string? DemarrageForcePar { get; set; }
+    public string? DemarrageForceMotif { get; set; }
 }
 
 /// <summary>Dernier numéro attribué par entité et par an.</summary>

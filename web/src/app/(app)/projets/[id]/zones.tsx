@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Check, FastForward, Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, filtrerDecimal, formatDate, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,8 @@ type EtapeDef = { id: string; libelle: string; nature: string; documentExige: st
 type EtapeZone = {
   etapeZoneId: string; etapeId: string; fait: boolean; faitPar: string | null; faitLe: string | null; remarque: string | null;
   documents: number; courante: boolean; peutRealiser: boolean;
+  // Forçage (2026-12-17) : l'étape en cours faite sans ses préalables, avec un motif.
+  peutForcer?: boolean; forcee?: boolean; forceePar?: string | null; forceeLe?: string | null; motifForcage?: string | null;
 };
 type Fabrication = {
   besoins: { articleId: string; designation: string; unite: string; quantite: number; rattache: number }[];
@@ -136,6 +138,7 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
   const [erreur, setErreur] = useState("");
   const [remarque, setRemarque] = useState("");
   const [defaire, setDefaire] = useState<{ ez: EtapeZone; libelle: string } | null>(null);
+  const [forcer, setForcer] = useState<{ ez: EtapeZone; libelle: string } | null>(null);
   const derniere = [...zone.etapes].reverse().find((e) => e.fait);
   const faire = async (ez: EtapeZone) => {
     setErreur("");
@@ -167,6 +170,7 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
                   </div>
                   {!ez.fait && NATURE[def.nature] && <div className="mt-1 text-[13px] text-attenue">{NATURE[def.nature]}</div>}
                 </div>
+                {ez.forcee && <Badge ton="orange">Forcée</Badge>}
                 {ez.fait ? <Badge ton="vert">Faite</Badge> : ez.courante ? <Badge ton="violet">À faire</Badge> : null}
               </div>
               {def.documentExige && (
@@ -184,7 +188,12 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
                   <Button disabled={!!def.documentExige && ez.documents === 0} onClick={() => faire(ez)}>Marquer « {def.libelle} » faite</Button>
                 </div>
               )}
-              {ez.fait && suivi.peutDefaire && derniere?.etapeId === def.id && (def.nature === "simple" || def.nature === "pose") && (
+              {ez.courante && !ez.fait && ez.peutForcer && !lectureSeule && (
+                <div className="mt-2 pl-10">
+                  <Button variant="ghost" size="sm" className="text-orange-texte" onClick={() => setForcer({ ez, libelle: def.libelle })}><FastForward size={14} />Forcer cette étape</Button>
+                </div>
+              )}
+              {ez.fait && suivi.peutDefaire && derniere?.etapeId === def.id && (def.nature === "simple" || def.nature === "pose" || ez.forcee) && (
                 <div className="mt-2 pl-10">
                   <Button variant="ghost" size="sm" className="text-rouge-texte" onClick={() => setDefaire({ ez, libelle: def.libelle })}>Défaire cette étape</Button>
                 </div>
@@ -194,20 +203,23 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
         })}
       </ol>
       {defaire && <Defaire projetId={projetId} ez={defaire.ez} libelle={defaire.libelle} onFermer={() => setDefaire(null)} onFait={() => { setDefaire(null); onChange(); }} />}
+      {forcer && <Defaire forcer projetId={projetId} ez={forcer.ez} libelle={forcer.libelle} onFermer={() => setForcer(null)} onFait={() => { setForcer(null); onChange(); }} />}
     </Sheet>
   );
 }
 
-function Defaire({ projetId, ez, libelle, onFermer, onFait }: { projetId: string; ez: EtapeZone; libelle: string; onFermer: () => void; onFait: () => void }) {
+/** Défaire la dernière étape faite, ou forcer l'étape en cours (2026-12-17) : motif obligatoire, noté dans la messagerie du projet. */
+function Defaire({ projetId, ez, libelle, forcer, onFermer, onFait }: { projetId: string; ez: EtapeZone; libelle: string; forcer?: boolean; onFermer: () => void; onFait: () => void }) {
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState("");
   const valider = async () => {
-    try { await api(`/projets/${projetId}/suivi-activite/${ez.etapeZoneId}/defaire`, { method: "POST", body: JSON.stringify({ motif }) }); onFait(); }
+    try { await api(`/projets/${projetId}/suivi-activite/${ez.etapeZoneId}/${forcer ? "forcer" : "defaire"}`, { method: "POST", body: JSON.stringify({ motif }) }); onFait(); }
     catch (e) { setErreur(message(e)); }
   };
   return (
-    <Modal open onOpenChange={(o) => !o && onFermer()} title={`Défaire « ${libelle} »`} description="L'étape redevient à faire. Le motif est noté dans la messagerie du projet."
-      footer={<><Button variant="outline" onClick={onFermer}>Retour</Button><Button variant="danger" disabled={!motif.trim()} onClick={valider}>Défaire l&apos;étape</Button></>}>
+    <Modal open onOpenChange={(o) => !o && onFermer()} title={forcer ? `Forcer « ${libelle} »` : `Défaire « ${libelle} »`}
+      description={forcer ? "L'étape est marquée faite sans ses préalables (document, lots, bon). Le motif est tracé sur l'étape et dans la messagerie du projet." : "L'étape redevient à faire. Le motif est noté dans la messagerie du projet."}
+      footer={<><Button variant="outline" onClick={onFermer}>Retour</Button><Button variant={forcer ? "default" : "danger"} disabled={!motif.trim()} onClick={valider}>{forcer ? "Forcer l'étape" : "Défaire l'étape"}</Button></>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       <Field label="Motif" required><Input value={motif} onChange={(e) => setMotif(e.target.value)} autoFocus /></Field>
     </Modal>

@@ -127,7 +127,7 @@ public class DemandesDevisTests
     [Fact]
     public void Version_10_le_commercial_cree_et_le_chef_de_projet_decide()
     {
-        Assert.Equal(10, Droits.VersionCatalogue);
+        Assert.True(Droits.VersionCatalogue >= 10);
         Assert.True(Personne(Roles.TechnicoCommercial).Peut(Droits.ComDemandesDevis, Droits.Modification));
         Assert.False(Personne(Roles.TechnicoCommercial).Peut(Droits.DemandesDevisDecision));
         Assert.True(Personne(Roles.ChefProjet).Peut(Droits.DemandesDevisDecision));
@@ -135,8 +135,9 @@ public class DemandesDevisTests
         Assert.True(Personne(Roles.Directeur).Peut(Droits.DemandesDevisDecision));
         Assert.False(Personne(Roles.Ingenieur).Peut(Droits.DemandesDevisDecision));
         // Une fonction d'origine réglée à la main reçoit les deux fonctionnalités à leur niveau d'origine, et rien d'autre.
-        var ajouts = DroitsFonctions.Completements(Roles.ChefProjet, 9).ToDictionary(x => x.Code, x => x.Niveau);
+        // (Les versions suivantes ajoutent leurs propres fonctionnalités : seules celles de la version 10 sont regardées ici.)
+        var ajouts = DroitsFonctions.Completements(Roles.ChefProjet, 9).Where(x => Droits.FonctionnalitesCompletees[10].Contains(x.Code)).ToDictionary(x => x.Code, x => x.Niveau);
         Assert.Equal(new Dictionary<string, int> { [Droits.ComDemandesDevis] = Droits.Consultation, [Droits.DemandesDevisDecision] = Droits.Autorise }, ajouts);
-        Assert.Empty(DroitsFonctions.Completements(Roles.ChefProjet, 10));
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ChefProjet, 10), x => Droits.FonctionnalitesCompletees[10].Contains(x.Code));
     }
 }

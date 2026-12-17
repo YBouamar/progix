@@ -1,6 +1,6 @@
 # Règles métier de PROGIX
 
-**Dernière mise à jour** : 2026-10-28
+**Dernière mise à jour** : 2026-12-17 (Synthèse : états de consultation et d'impression, section 14)
 
 Sources : règles décidées (cadrage du 2026-10-22) et règles observées dans le code. Chaque règle indique où elle vit dans le code. Les écarts entre une règle décidée et le code sont listés dans [PROGRESS.md](PROGRESS.md), section « Écarts ».
 
@@ -270,3 +270,12 @@ Légende : **[décidé]** règle donnée par le métier ; **[code]** règle trou
 ## 13. Points mis de côté
 
 Formule poutre, tableaux de commande, tableaux de mise en tension / injection : à reprendre plus tard, rien à coder sans nouvelle décision.
+
+## 14. Synthèse (décidée le 2026-12-17, Yassine)
+
+- [décidé 2026-12-17, code] Interface « Synthèse » (`/synthese`, entrée du menu « Synthèse ») réservée au directeur, au chef de projet et au responsable administratif : politique `Policies.Synthese` (`Policies.RolesSynthese`), contrôlée par l'API sur tout `/api/synthese` ; une fonction créée y accède si sa fonction de référence est l'une des trois. Le menu applique la même liste. Module `Progix.Modules.Synthese`, sans table, qui lit les autres modules par contrats (`ISyntheseProjets`, `ISyntheseDevis`, `ISyntheseFacturation`, `IRenduPdfEtat`).
+- [code] Seize états, rangés par thème avec une recherche : **Clients et projets** (fiche de synthèse d'un client, fiche de synthèse d'un projet, projets d'un client, situation des clients) ; **Facturation et règlements** (règlements reçus, factures non réglées, effets à échoir, impayés : chèques et effets retournés, balance âgée, projets livrés non facturés, dépenses et trésorerie) ; **Commercial** (chiffre d'affaires par pièce, mois, client, société ou commercial ; carnet de commandes ; devis et taux de transformation) ; **Exécution** (projets non livrés, avancement des projets par étape).
+- [code] Chaque état : filtres adaptés et gardés dans l'adresse (période, société, client, projet, commercial, et un choix propre : statut, mode, échéance, état, regroupement), indicateurs, tableaux triables avec totaux en pied, tableau sur ordinateur et cartes sur téléphone, « Imprimer » en PDF dans la charte des documents (en-tête de la société filtrée, sinon en-tête PROGIX ; titre, filtres appliqués, date d'édition, pagination, A4 paysage ; le tri du premier tableau est repris), export Excel (une feuille par tableau, totaux en formules).
+- [code] Définitions : reste dû d'un projet = commandé (TTC des devis validés) moins avoirs moins encaissé (effets non échus exclus, remboursements déduits), calcul unique `SituationFinanciere` partagé avec `/api/factures/situation` ; projet **non livré** = au moins une dalle commandée (devis validés) sur aucun bon de livraison, reste à livrer HT = commandé HT moins livré HT ; **livré non facturé** = bon sans facture (un avoir total le libère), valorisé au prix net de la dalle dans le devis validé le plus récent qui la contient, TTC estimé à 20 % sauf client exonéré ; **facture non réglée** = facture non annulée au reste positif, retard = jours depuis l'échéance, les effets non échus restent dus et sont montrés à part ; **balance âgée** : âge depuis la date de facture, tranches moins de 20 j, 20 à 40, 40 à 60, 60 à 90, 90 à 120, 120 à 180, plus de 180 (celles de la refonte) ; **taux de transformation** = devis validés sur devis remis (envoyés, expirés, validés, rejetés), brouillons et versions remplacées exclus ; **avancement** = étapes faites sur étapes à faire (11 par dalle) ; **chiffre d'affaires** = factures (net HT, TTC) moins avoirs non annulés, à leur date.
+- [code] Impayés : les chèques et effets retournés impayés (règlement annulé, dalle redevenue due), datés de leur retour ; la version de production n'a pas de suivi des relances ni de régularisation.
+- Choix de codage, **À confirmer** : le commercial d'une pièce est celui de son projet ; la période des devis porte sur la date de remise (ou de validation, ou la date du devis pour un brouillon) ; l'encaissé de « Dépenses et trésorerie » suit la trésorerie (remboursements déduits, effets à leur échéance).

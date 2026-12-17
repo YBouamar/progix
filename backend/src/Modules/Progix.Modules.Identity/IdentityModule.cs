@@ -96,7 +96,9 @@ public class IdentityModule : IModule
             .AddPolicy(Policies.Commercial, p => p.RequireAuthenticatedUser().RequireAssertion(c => Habilitations.AccordeAsync(c.User, c.Resource, Policies.RolesCommercial)))
             .AddPolicy(Policies.Devis, p => p.RequireAuthenticatedUser().RequireAssertion(c => Habilitations.AccordeAsync(c.User, c.Resource, Policies.RolesDevis)))
             .AddPolicy(Policies.Logistique, p => p.RequireAuthenticatedUser().RequireAssertion(c => Habilitations.AccordeAsync(c.User, c.Resource, Policies.RolesLogistique)))
-            .AddPolicy(Policies.Direction, p => p.RequireRole(Policies.RolesDirection));
+            .AddPolicy(Policies.Direction, p => p.RequireRole(Policies.RolesDirection))
+            // Synthèse : fonctions d'origine prévues, ou fonction créée sur l'une d'elles (rôle de référence).
+            .AddPolicy(Policies.Synthese, p => p.RequireRole(Policies.RolesSynthese));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder app)

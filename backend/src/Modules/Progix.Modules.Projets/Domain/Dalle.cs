@@ -26,6 +26,12 @@ public class Dalle : Entity
     public AdaptDalle? Adapt { get; set; }
 
     /// <summary>
+    /// Exports ADAPT de la pré-exécution (plans d'étude refaits après le devis validé), gardés à part :
+    /// ils ne remplacent pas ceux du devis, que la pré-exécution compare aux siens.
+    /// </summary>
+    public AdaptDalle? AdaptPreExecution { get; set; }
+
+    /// <summary>
     /// Case « Doubler les ancrages » (décidé le 2026-12-17, retour de l'équipe) : décochée par défaut, 1 ancrage par tendon ;
     /// cochée, 2 par tendon, partout où l'on propose un nombre d'ancrages (lecture ADAPT, plans de câblage, import de tendons).
     /// </summary>

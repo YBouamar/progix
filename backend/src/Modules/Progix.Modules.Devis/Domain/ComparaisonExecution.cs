@@ -14,15 +14,18 @@ public static class NaturesEcart
     public static string Label(string nature) => nature switch { Prix => "Prix", Torons => "Nombre de torons", Surface => "Surface", _ => nature };
 }
 
-/// <summary>
-/// D'où vient l'exécution d'une dalle. Sur cette version, seule la commande usine existe :
-/// la phase de pré-exécution n'est pas encore en place (voir PROGRESS.md).
-/// </summary>
+/// <summary>D'où vient l'exécution d'une dalle : la commande usine quand elle est saisie, sinon la pré-exécution.</summary>
 public static class SourcesExecution
 {
+    public const string PreExecution = "pre_execution";
     public const string Commande = "commande_usine";
+    /// <summary>Total d'un projet dont les dalles comparées viennent des deux sources.</summary>
+    public const string Mixte = "mixte";
 
-    public static string Label(string source) => source == Commande ? "Commande usine" : source;
+    public static string Label(string source) => source switch
+    {
+        Commande => "Commande usine", PreExecution => "Pré-exécution", Mixte => "Commande usine et pré-exécution", _ => source,
+    };
 }
 
 /// <summary>Surface (m²), nombre de torons et montant hors taxe d'une dalle, au devis ou à l'exécution.</summary>
@@ -58,14 +61,15 @@ public record ComparaisonProjet(IReadOnlyList<ComparaisonDalle> Dalles)
 
 /// <summary>
 /// Comparaison du devis validé à l'exécution, dalle par dalle et pour le projet (décidé le 2026-12-17) : nombre de torons, surface et prix.
-/// L'exécution d'une dalle est sa commande usine (commandes non annulées) quand des tendons y sont saisis ; sans commande, rien à comparer.
+/// L'exécution d'une dalle est sa commande usine (commandes non annulées) quand des tendons y sont saisis, sinon sa ligne de pré-exécution ;
+/// sans l'une ni l'autre, rien à comparer.
 /// </summary>
 public static class ComparaisonExecution
 {
     public const decimal Tolerance = 0.005m;
 
     /// <summary>
-    /// Nombre de torons d'une ligne de devis : tendons de chaque type × torons du type. Les ancrages d'une ligne comptent un tendon chacun,
+    /// Nombre de torons d'une ligne chiffrée (devis ou pré-exécution) : tendons de chaque type × torons du type. Les ancrages d'une ligne comptent un tendon chacun,
     /// deux sur une dalle qui double ses ancrages (case « Doubler les ancrages »).
     /// </summary>
     public static int Torons(IEnumerable<SystemeLigne> systemes, bool doublerAncrages) =>
@@ -76,7 +80,7 @@ public static class ComparaisonExecution
 
     /// <summary>
     /// Prix de la commande usine d'une dalle : la formule du devis, avec les ancrages et la gaine commandés (somme des longueurs),
-    /// le ratio actif de la ligne du devis et le forfait figé du devis validé.
+    /// le ratio actif de la pré-exécution (à défaut celui du devis) et le forfait figé du devis validé.
     /// </summary>
     public static (int PrixM2, decimal MontantHT) PrixCommande(IReadOnlyList<SystemeCommandeResume> commande, decimal surface, decimal ratioActif, decimal forfait)
     {
@@ -85,20 +89,28 @@ public static class ComparaisonExecution
         return (prix, Math.Round(prix * surface, 2));
     }
 
-    public static ComparaisonProjet Comparer(DevisEntete devis, IReadOnlyList<DalleResume> dalles) =>
+    public static ComparaisonProjet Comparer(DevisEntete devis, PreExecution? pre, IReadOnlyList<DalleResume> dalles) =>
         new(dalles.Select(d =>
         {
             var ld = devis.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
+            var lp = pre?.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
             var mesureDevis = ld is null ? null : new MesureDalle(ld.Surface, Torons(ld.Systemes, d.DoublerAncrages), ld.MontantHT);
             MesureDalle? execution = null;
             string? source = null;
             if (d.Commande is { Count: > 0 } commande)
             {
-                // Surface de la commande (celle du bon de livraison et de la facture), à défaut celle de la dalle.
-                var surface = d.SurfaceCommande is > 0 ? d.SurfaceCommande.Value : d.Surface;
-                var (_, montant) = PrixCommande(commande, surface, ld?.RatioActif ?? 0, devis.Forfait);
+                // Surface de la commande (celle du bon de livraison et de la facture), à défaut celle de la pré-exécution, puis de la dalle.
+                var surface = d.SurfaceCommande is > 0 ? d.SurfaceCommande.Value : lp?.Surface ?? d.Surface;
+                var ratio = lp is { RatioActif: > 0 } ? lp.RatioActif : ld?.RatioActif ?? 0;
+                var (_, montant) = PrixCommande(commande, surface, ratio, devis.Forfait);
                 execution = new MesureDalle(surface, Torons(commande), montant);
                 source = SourcesExecution.Commande;
+            }
+            else if (lp is not null)
+            {
+                // Sans commande : la ligne de pré-exécution, torons comptés comme au devis (case « Doubler les ancrages » de la dalle).
+                execution = new MesureDalle(lp.Surface, Torons(lp.Systemes, d.DoublerAncrages), lp.MontantHT);
+                source = SourcesExecution.PreExecution;
             }
             return new ComparaisonDalle(d.Id, d.Reference, d.Emplacement, mesureDevis, execution, source);
         }).ToList());
@@ -114,7 +126,11 @@ public static class ComparaisonExecution
             if (Math.Abs(ex.Surface - dv.Surface) > Tolerance) liste.Add(new(dalle, NaturesEcart.Surface, source, dv.Surface, ex.Surface));
         }
         foreach (var d in c.Comparables) Ajouter(d.DalleId, d.Source!, d.Devis!, d.Execution!);
-        if (c.TotalDevis is { } td) Ajouter(Guid.Empty, SourcesExecution.Commande, td, c.TotalExecution!);
+        if (c.TotalDevis is { } td)
+        {
+            var sources = c.Comparables.Select(d => d.Source!).Distinct().ToList();
+            Ajouter(Guid.Empty, sources.Count == 1 ? sources[0] : SourcesExecution.Mixte, td, c.TotalExecution!);
+        }
         // Valeurs au centime, comme en base : un écart relu ne doit pas paraître changé.
         return liste.Select(e => e with { ValeurDevis = Math.Round(e.ValeurDevis, 2), ValeurExecution = Math.Round(e.ValeurExecution, 2) }).ToList();
     }

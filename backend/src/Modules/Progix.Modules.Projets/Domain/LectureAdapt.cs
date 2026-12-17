@@ -35,6 +35,11 @@ public class AdaptDalle
     public const string Contexte = "adapt";
     public const string CategoriePt = "pt";
     public const string CategorieRebar = "rebar";
+    /// <summary>Exports de la pré-exécution : mêmes fichiers, gardés dans leurs propres catégories.</summary>
+    public const string CategoriePtPreExecution = "pt_pre_execution";
+    public const string CategorieRebarPreExecution = "rebar_pre_execution";
+    /// <summary>Valeur du champ « phase » du dépôt groupé qui range les exports dans la pré-exécution.</summary>
+    public const string PhasePreExecution = "pre_execution";
 
     public bool AvecPt => FichierPt.Length > 0;
     public bool AvecRebar => FichierRebar.Length > 0;

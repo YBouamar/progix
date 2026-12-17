@@ -17,6 +17,10 @@ public class SuppressionDalleTests
         Assert.Contains("ADAPT", SuppressionDalle.Refus(new Dalle { Adapt = new AdaptDalle() }));
 
     [Fact]
+    public void Une_dalle_avec_exports_adapt_de_pre_execution_se_garde() =>
+        Assert.Contains("ADAPT", SuppressionDalle.Refus(new Dalle { AdaptPreExecution = new AdaptDalle() }));
+
+    [Fact]
     public void Une_dalle_avec_dessinateur_se_garde() =>
         Assert.Contains("dessinateur", SuppressionDalle.Refus(new Dalle { DessinateurId = Guid.NewGuid() }));
 

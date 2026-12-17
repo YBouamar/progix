@@ -14,6 +14,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
     public DbSet<CompteurDevis> Compteurs => Set<CompteurDevis>();
     public DbSet<ParametresDevis> Parametres => Set<ParametresDevis>();
     public DbSet<EcartExecution> EcartsExecution => Set<EcartExecution>();
+    public DbSet<PreExecution> PreExecutions => Set<PreExecution>();
 
     /// <summary>Paramètres en vigueur ; sans réglage enregistré, les valeurs d'origine.</summary>
     public async Task<ParametresDevis> ParametresAsync(CancellationToken ct = default) =>
@@ -94,6 +95,30 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Ignore(e => e.Justifie);
             b.Ignore(e => e.ASignaler);
             b.OwnsMany(e => e.Motifs, m => { m.ToJson(); });
+        });
+        builder.Entity<PreExecution>(b =>
+        {
+            b.ToTable("pre_executions");
+            b.HasIndex(p => p.ProjetId).IsUnique();
+            b.Property(p => p.DevisNumero).HasMaxLength(20);
+            b.Property(p => p.Etat).HasMaxLength(20);
+            b.Property(p => p.CreePar).HasMaxLength(200);
+            b.Property(p => p.ValideePar).HasMaxLength(200);
+            foreach (var p in new[] { nameof(PreExecution.Forfait), nameof(PreExecution.SurfaceTotale), nameof(PreExecution.TotalHT) })
+                b.Property(p).HasPrecision(14, 2);
+            b.HasMany(p => p.Lignes).WithOne().HasForeignKey(l => l.PreExecutionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<LignePreExecution>(b =>
+        {
+            b.ToTable("lignes_pre_execution");
+            b.Property(l => l.Reference).HasMaxLength(30);
+            b.Property(l => l.Emplacement).HasMaxLength(200);
+            b.Property(l => l.Surface).HasPrecision(12, 2);
+            b.Property(l => l.SurfaceSaisie).HasPrecision(12, 2);
+            b.Property(l => l.RatioActif).HasPrecision(8, 3);
+            b.Property(l => l.RatioPassif).HasPrecision(8, 3);
+            b.Property(l => l.MontantHT).HasPrecision(14, 2);
+            b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<CompteurDevis>(b =>
         {

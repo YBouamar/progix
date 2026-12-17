@@ -83,9 +83,17 @@ public class ChartePdfTests
         sansNumero.Reajustements.Add(new ReajustementSurface { Reference = $"{pre}-2026-00015-07A", SurfaceOrigine = 180m, SurfaceReajustee = 182.5m, Type = TypesReajustement.DemandeClient, Motif = "Débord de balcon ajouté à la demande du client" });
         sansNumero.TotalHT = sansNumero.NetHT = 298_450m; sansNumero.Tva = 59_690m; sansNumero.TotalTTC = 358_140m;
         yield return ("facture-sans-numero", DocumentsPdf.Facture(sansNumero, e, [new DateOnly(2026, 12, 15)], Lien));
-        yield return ("avoir-sans-numero", DocumentsPdf.Avoir(new Avoir { Numero = "AV-00005-2026", Entite = e.Code, DateAvoir = new DateOnly(2026, 12, 18), Motif = "Remise commerciale", MontantHT = 1_000m, TauxTva = 20, Tva = 200m, TotalTTC = 1_200m, SignePar = "Directeur", SigneLe = Signe }, sansNumero, e, Lien));
-        sansNumero.SansNumero = false; sansNumero.Numero = "FAC-00021-2026";
+        // Avoir sans numéro (numérotation manuelle) : imprimé sans information juridique, puis complet une fois l'avoir et sa facture numérotés à la main.
+        var avoirSn = new Avoir
+        {
+            Numero = "SN-AV-00002-2026", ReferenceInterne = "SN-AV-00002-2026", SansNumero = true, Entite = e.Code, DateAvoir = new DateOnly(2026, 12, 18), Motif = "Remise commerciale",
+            MontantHT = 1_000m, TauxTva = 20, Tva = 200m, TotalTTC = 1_200m, SignePar = "Directeur", SigneLe = Signe,
+        };
+        yield return ("avoir-sans-numero", DocumentsPdf.Avoir(avoirSn, sansNumero, e, Lien));
+        sansNumero.SansNumero = false; sansNumero.Numero = "F2026/0147";
         yield return ("facture-numerotee", DocumentsPdf.Facture(sansNumero, e, [new DateOnly(2026, 12, 15)], Lien));
+        avoirSn.SansNumero = false; avoirSn.Numero = "AV2026/0012";
+        yield return ("avoir-numerote", DocumentsPdf.Avoir(avoirSn, sansNumero, e, Lien));
 
         var acompte = new Facture
         {

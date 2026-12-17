@@ -20,7 +20,7 @@ public class NegoceModule : IModule
             .AddScoped<IVerificationDocuments, VerificationNegoce>().AddScoped<IEspecesClient, EspecesNegoce>()
             // Activité commerciale (lot 3) : ventes directes lues par contrats, avancement des affaires signalé après chaque pièce.
             .AddScoped<IChiffreAffairesClients, ChiffreAffairesNegoce>().AddScoped<ICreancesClients, CreancesNegoce>().AddScoped<ICarnetVentes, CarnetVentesNegoce>()
-            .AddScoped<IPiecesAffaire, PiecesAffaireNegoce>().AddScoped<SuiviVentes>().AddScoped<ISyntheseNegoce, SyntheseNegoce>()
+            .AddScoped<IPiecesAffaire, PiecesAffaireNegoce>().AddScoped<SuiviVentes>().AddScoped<ISyntheseNegoce, SyntheseNegoce>().AddScoped<INumerosVenteDirecte, NumerosVenteDirecte>()
             .AddScoped<IContexteFichiers, FichiersFactureFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementFournisseur>().AddScoped<IContexteFichiers, FichiersPaiementClient>()
             .AddDbContext<NegoceDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
                 configuration.GetConnectionString("Postgres"),

@@ -12,8 +12,8 @@ public static class TypesFacture
 public class Facture : Entity
 {
     /// <summary>
-    /// Numéro FAC-XXXXX-AAAA, par entité et par an. Facture émise sans numéro (<see cref="SansNumero"/>) : porte sa référence interne SN-XXXXX-AAAA
-    /// jusqu'à l'attribution du numéro définitif.
+    /// Numéro FAC-XXXXX-AAAA, par entité et par an, ou numéro saisi à la main (société à numérotation manuelle). Facture émise sans numéro
+    /// (<see cref="SansNumero"/>) : porte sa référence interne SN-XXXXX-AAAA jusqu'à la saisie du numéro définitif.
     /// </summary>
     public string Numero { get; set; } = "";
 

@@ -103,6 +103,8 @@ public class FacturationDbContext(DbContextOptions<FacturationDbContext> options
             b.Property(x => x.MotifAnnulation).HasMaxLength(500);
             b.Property(x => x.AnnulePar).HasMaxLength(200);
             b.Property(x => x.EmisPar).HasMaxLength(200);
+            b.Property(x => x.ReferenceInterne).HasMaxLength(20);
+            b.Property(x => x.NumerotePar).HasMaxLength(200);
             foreach (var p in new[] { nameof(Avoir.MontantHT), nameof(Avoir.Tva), nameof(Avoir.TotalTTC) }) b.Property(p).HasPrecision(14, 2);
             b.Property(x => x.TauxTva).HasPrecision(5, 2);
         });

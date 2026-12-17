@@ -17,20 +17,17 @@ public class ReaffectationTests(BaseDeTest bd) : TestIntegration(bd)
         var bonId = (await Dir.GetOk($"/api/livraisons?projetId={projet}"))["items"]!.AsArray().Single()!.Id();
         var ancienBon = (await Dir.GetOk($"/api/livraisons/{bonId}")).Texte("numero");
 
-        // Dernière facture BBR avant la réaffectation : la facture réaffectée prend le numéro suivant de la série BBR.
-        // BECOMAR émet sans numéro : la facture est numérotée pour fixer le dernier numéro FAC de BBR.
-        var derniereBbr = (await Dir.PostOk($"/api/factures/{(await Prep.FactureAsync("BBR")).Id()}/numeroter")).Texte("numero");
-
         var p = await Dir.PostOk($"/api/projets/{projet}/reaffecter", new { entite = "BBR" });
         Assert.Equal("BBR", p.Texte("entite"));
         Assert.StartsWith($"BBR-{ancienCode.Split('-')[1]}-", p.Texte("code"));
 
         var f = await Dir.GetOk($"/api/factures/{facture.Id()}");
         Assert.Equal("BBR", f.Texte("entite"));
-        // Le nouveau numéro vient du compteur BBR ; l'ancien est gardé avec son entité : « FAC-00004-2026 (APT) ».
+        // BECOMAR numérote à la main (2026-12-17) : la facture arrive sans numéro, avec une référence interne SN de BBR ;
+        // l'ancien numéro est gardé avec son entité : « FAC-00004-2026 (APT) ».
         Assert.Equal($"{ancienneFacture} (APT)", f.Texte("ancienNumero"));
-        Assert.Matches(@"^FAC-\d{5}-\d{4}$", f.Texte("numero"));
-        Assert.Equal(Preparation.Rang(derniereBbr) + 1, Preparation.Rang(f.Texte("numero")));
+        Assert.True(f["sansNumero"]!.GetValue<bool>());
+        Assert.Matches(@"^SN-\d{5}-\d{4}$", f.Texte("numero"));
 
         var b = await Dir.GetOk($"/api/livraisons/{bonId}");
         Assert.Equal("BBR", b.Texte("entite"));

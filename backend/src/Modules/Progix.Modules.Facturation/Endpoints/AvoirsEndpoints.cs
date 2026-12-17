@@ -29,13 +29,15 @@ public static class AvoirsEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
-                query = query.Where(x => EF.Functions.ILike(x.a.Numero, like) || EF.Functions.ILike(x.f.Numero, like) || EF.Functions.ILike(x.f.ProjetLibelle, like)
+                query = query.Where(x => EF.Functions.ILike(x.a.Numero, like) || (x.a.ReferenceInterne != null && EF.Functions.ILike(x.a.ReferenceInterne, like)) || EF.Functions.ILike(x.f.Numero, like) || EF.Functions.ILike(x.f.ProjetLibelle, like)
                     || EF.Functions.ILike(x.f.ProjetCode, like) || EF.Functions.ILike(x.f.ClientNom, like));
             }
             var items = await query.OrderByDescending(x => x.a.DateAvoir).ThenByDescending(x => x.a.Numero).Take(500).ToListAsync();
+            var manuelles = await FacturesEndpoints.SocietesManuellesAsync(db);
             return Results.Ok(items.Select(x => new
             {
-                id = x.a.Id, numero = x.a.Numero, entite = x.a.Entite, dateAvoir = x.a.DateAvoir, motif = x.a.Motif, total = x.a.Total, totalTTC = x.a.TotalTTC, annule = x.a.Annule,
+                id = x.a.Id, numero = x.a.Numero, sansNumero = x.a.SansNumero, referenceInterne = x.a.ReferenceInterne, numerotationManuelle = manuelles.Contains(x.a.Entite),
+                factureSansNumero = x.f.SansNumero, entite = x.a.Entite, dateAvoir = x.a.DateAvoir, motif = x.a.Motif, total = x.a.Total, totalTTC = x.a.TotalTTC, annule = x.a.Annule,
                 factureId = x.f.Id, factureNumero = x.f.Numero, projet = x.f.ProjetLibelle, client = x.f.ClientNom,
             }));
         });
@@ -74,7 +76,13 @@ public static class AvoirsEndpoints
             }
 
             var annee = a.DateAvoir.Year;
-            a.Numero = $"AV-{await db.NumeroSuivantAsync($"avoir:{a.Entite}:{annee}"):00000}-{annee}";
+            // Société à numérotation manuelle (BECOMAR, 2026-12-17) : l'avoir sort sans numéro, avec une référence interne ; le numéro se saisit ensuite.
+            if (NumerotationManuelle.Applicable(await db.Entites.AsNoTracking().FirstOrDefaultAsync(e => e.Code == a.Entite)))
+            {
+                a.SansNumero = true;
+                a.ReferenceInterne = a.Numero = NumerotationManuelle.ReferenceAvoir(annee, await db.NumeroSuivantAsync(NumerotationManuelle.CleAvoir(a.Entite, annee)));
+            }
+            else a.Numero = $"AV-{await db.NumeroSuivantAsync($"avoir:{a.Entite}:{annee}"):00000}-{annee}";
             db.Avoirs.Add(a);
             if (a.Total)
             {
@@ -85,7 +93,7 @@ public static class AvoirsEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             await db.ImputerAsync([f]);
-            return Results.Ok(FacturesEndpoints.Dto(f, true, await FacturesEndpoints.PaiementsDe(db, f)));
+            return await FacturesEndpoints.ReponseAsync(db, f);
         });
 
         g.MapPost("/avoirs/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
@@ -117,8 +125,58 @@ public static class AvoirsEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             await db.ImputerAsync([f]);
-            return Results.Ok(FacturesEndpoints.Dto(f, true, await FacturesEndpoints.PaiementsDe(db, f)));
+            return await FacturesEndpoints.ReponseAsync(db, f);
         });
+
+        g.MapPost("/avoirs/{id:guid}/numeroter", (Guid id, NumeroInput? input, FacturationDbContext db, ClaimsPrincipal user, IEnumerable<INumerosVenteDirecte> ventes) =>
+            NumeroterAsync(id, input?.Numero, db, user, ventes));
+    }
+
+    /// <summary>
+    /// Numérotation d'un avoir émis sans numéro (2026-12-17). Société à numérotation manuelle : numéro saisi, unique par société parmi les avoirs
+    /// (post-tension et ventes directes), puis figé. Autre société (avoir resté sans numéro après une réaffectation) : numéro AV du compteur.
+    /// Un avoir annulé ne se numérote pas (même règle que la facture annulée, à confirmer).
+    /// </summary>
+    internal static async Task<IResult> NumeroterAsync(Guid id, string? saisi, FacturationDbContext db, ClaimsPrincipal user, IEnumerable<INumerosVenteDirecte> ventes)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var a = await db.Avoirs.FirstOrDefaultAsync(x => x.Id == id);
+        if (a is null) return Results.NotFound();
+        if (!a.SansNumero) return Conflit($"Cet avoir porte déjà son numéro {a.Numero}.");
+        if (a.Annule) return Conflit("Cet avoir est annulé : il ne reçoit pas de numéro.");
+        var manuelle = NumerotationManuelle.Applicable(await db.Entites.AsNoTracking().FirstOrDefaultAsync(e => e.Code == a.Entite));
+        a.ReferenceInterne ??= a.Numero;
+        if (manuelle)
+        {
+            if (NumerotationManuelle.Verifier(saisi, "l'avoir") is { } refus) return Conflit(refus);
+            var numero = NumerotationManuelle.Normaliser(saisi);
+            if (await NumeroUtiliseAsync(db, ventes, a.Entite, numero, a.Id)) return Conflit(NumerotationManuelle.MessageDoublon(numero, "pièce d'avoir"));
+            a.Numero = numero;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(saisi)) return Conflit("Cette société numérote ses avoirs par compteur : le numéro ne se saisit pas.");
+            var annee = a.DateAvoir.Year;
+            a.Numero = $"AV-{await db.NumeroSuivantAsync($"avoir:{a.Entite}:{annee}"):00000}-{annee}";
+        }
+        a.SansNumero = false;
+        a.NumeroteLe = DateTime.UtcNow; a.NumerotePar = user.UserName(); a.UpdatedAt = DateTime.UtcNow;
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { return Conflit(NumerotationManuelle.MessageDoublon(a.Numero, "pièce d'avoir")); }
+        await tx.CommitAsync();
+        var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Avoirs).Include(x => x.Reajustements).FirstAsync(x => x.Id == a.FactureId);
+        await db.ImputerAsync([f]);
+        return await FacturesEndpoints.ReponseAsync(db, f);
+    }
+
+    /// <summary>Numéro déjà porté par un autre avoir de la société : numéro ou référence interne en post-tension, numéro en vente directe.</summary>
+    internal static async Task<bool> NumeroUtiliseAsync(FacturationDbContext db, IEnumerable<INumerosVenteDirecte> ventes, string entite, string numero, Guid sauf)
+    {
+        var n = numero.ToLower();
+        if (await db.Avoirs.AsNoTracking().AnyAsync(x => x.Entite == entite && x.Id != sauf && (x.Numero.ToLower() == n || (x.ReferenceInterne != null && x.ReferenceInterne.ToLower() == n))))
+            return true;
+        foreach (var v in ventes) if (await v.UtiliseAsync(TypesNumero.Avoir, entite, numero)) return true;
+        return false;
     }
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });

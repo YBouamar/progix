@@ -84,8 +84,22 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTime?>("NumeroteLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NumerotePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ReferenceInterne")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("SansNumero")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("SigneLe")
                         .HasColumnType("timestamp with time zone");

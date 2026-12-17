@@ -116,7 +116,7 @@ export function ImportCablage({ open, onOpenChange, projetId, dalleId, dejaNumer
                 {apercu.surfaceDifferente ? (
                   <label className="mt-1 flex items-start gap-2 text-orange-texte">
                     <input type="checkbox" className="mt-0.5" checked={modifierSurface} onChange={(e) => setModifierSurface(e.target.checked)} />
-                    <span><CircleAlert size={14} className="mr-1 inline" aria-hidden />Les deux surfaces diffèrent. Modifier la surface de la dalle pour reprendre celle des plans ? Sans cela, la surface de la dalle reste celle utilisée pour les statistiques et la facturation.</span>
+                    <span><CircleAlert size={14} className="mr-1 inline" aria-hidden />Les deux surfaces diffèrent. Modifier la surface de la dalle pour reprendre celle des plans ? Sans cela, la surface de la dalle reste celle utilisée pour les statistiques (la facture, elle, part de la surface des commandes usine).</span>
                   </label>
                 ) : <span className="text-secondaire"> Elles sont identiques.</span>}
                 {!surfaceCommande && <div className="text-secondaire">La surface de la commande sera préremplie avec celle des plans.</div>}

@@ -265,7 +265,7 @@ function Creation({ onClose, onEmis }: { onClose: () => void; onEmis: (b: Bon) =
             </ul>
             <p className="mt-1.5 text-[12px] text-attenue">
               Une dalle devient livrable dès que sa commande usine est préparée (étape 4). Une dalle déjà livrée ne peut pas figurer sur un second bon de livraison.
-              La surface indiquée est la surface d&apos;exécution, celle des commandes usine ; la facture part de la surface de la dalle.
+              La surface indiquée est la surface d&apos;exécution, celle des commandes usine ; la facture part de cette surface, l&apos;écart avec la dalle se réajuste au besoin à la facturation.
             </p>
           </div>
           <div>

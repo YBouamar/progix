@@ -704,6 +704,17 @@ public static class TypesNumero
 }
 
 /// <summary>
+/// Numéros déjà portés par les factures et avoirs de vente directe (module Négoce) : une facture ou un avoir de la post-tension numéroté à la main
+/// (société réglée sur « Factures émises sans numéro », 2026-12-17) ne reprend pas un numéro déjà utilisé par la société pour le même type de pièce.
+/// </summary>
+public interface INumerosVenteDirecte
+{
+    /// <param name="type"><see cref="TypesNumero.Facture"/> ou <see cref="TypesNumero.Avoir"/>.</param>
+    /// <param name="numero">Numéro saisi, comparé sans tenir compte de la casse.</param>
+    Task<bool> UtiliseAsync(string type, string entite, string numero, CancellationToken ct = default);
+}
+
+/// <summary>
 /// Espèces encaissées auprès d'un client sur un mois civil. Le plafond légal de 5 000 DH vaut par client et par mois, toutes activités confondues :
 /// chaque module qui encaisse en espèces fournit son total, et les autres modules l'ajoutent au leur avant d'accepter un nouveau règlement.
 /// </summary>

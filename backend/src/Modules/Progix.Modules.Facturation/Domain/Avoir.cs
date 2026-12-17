@@ -5,7 +5,15 @@ namespace Progix.Modules.Facturation.Domain;
 /// <summary>Avoir : seule façon de corriger une facture émise. Numéro AV-XXXXX-AAAA, par entité et par an.</summary>
 public class Avoir : Entity
 {
+    /// <summary>Numéro AV-XXXXX-AAAA, ou numéro saisi à la main ; avoir sans numéro (<see cref="SansNumero"/>) : sa référence interne SN-AV-XXXXX-AAAA.</summary>
     public string Numero { get; set; } = "";
+
+    /// <summary>Avoir d'une société à numérotation manuelle (BECOMAR, 2026-12-17) : émis sans numéro, imprimé sans information juridique.</summary>
+    public bool SansNumero { get; set; }
+    /// <summary>Référence interne donnée à l'émission sans numéro ; gardée après la saisie du numéro.</summary>
+    public string? ReferenceInterne { get; set; }
+    public DateTime? NumeroteLe { get; set; }
+    public string? NumerotePar { get; set; }
     public string Entite { get; set; } = "";
     public string? AncienNumero { get; set; }
     public Guid FactureId { get; set; }

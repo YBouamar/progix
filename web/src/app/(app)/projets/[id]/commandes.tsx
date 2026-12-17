@@ -42,8 +42,8 @@ export function CommandesDalle({ projetId, dalleId }: { projetId: string; dalleI
       <div className="rounded-lg border border-bordure bg-white p-3 text-[13px]">
         <div className="font-bold">Commandes de la dalle</div>
         <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1">
-          <span>Surface de la dalle : <b className="font-display">{formatSurface(liste.surfaceDalle)}</b>{liste.ecartSurface && <Alerte texte="La surface des commandes diffère de celle de la dalle. La surface de la dalle est retenue pour la facturation." />}</span>
-          <span>Surface des commandes : <b className="font-display">{formatSurface(liste.surfaceCommandes)}</b>{liste.ecartSurface && <Alerte texte="La surface des commandes diffère de celle de la dalle. La surface de la dalle est retenue pour la facturation." />}</span>
+          <span>Surface de la dalle : <b className="font-display">{formatSurface(liste.surfaceDalle)}</b>{liste.ecartSurface && <Alerte texte="La surface des commandes diffère de celle de la dalle. Le bon de livraison et la facture partent de la surface des commandes ; l'écart se réajuste au besoin à la facturation." />}</span>
+          <span>Surface des commandes : <b className="font-display">{formatSurface(liste.surfaceCommandes)}</b>{liste.ecartSurface && <Alerte texte="La surface des commandes diffère de celle de la dalle. Le bon de livraison et la facture partent de la surface des commandes ; l'écart se réajuste au besoin à la facturation." />}</span>
         </div>
         <ul className="mt-2 divide-y divide-bordure">
           {liste.commandes.map((c) => (

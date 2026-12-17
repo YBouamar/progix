@@ -19,20 +19,15 @@ public class NumerotationTests(BaseDeTest bd) : TestIntegration(bd)
         var g1 = await Prep.FactureAsync("BBR");
         var f2 = await Prep.FactureAsync("APT");
         var g2 = await Prep.FactureAsync("BBR");
-        // BECOMAR émet sans numéro (référence interne SN), puis attribue le numéro FAC de son compteur (2026-12-17).
+        // BECOMAR émet sans numéro (référence interne SN, compteur propre), puis son numéro est saisi à la main (décisions du 2026-12-17).
         foreach (var g in new[] { g1, g2 }) Format("SN", g.Texte("numero"));
         Assert.Equal(Preparation.Rang(g1.Texte("numero")) + 1, Preparation.Rang(g2.Texte("numero")));
-        var origines = new[] { g1, g2 }.Select(g => g.Texte("origine")).ToArray();
-        g1 = await Dir.PostOk($"/api/factures/{g1.Id()}/numeroter");
-        g2 = await Dir.PostOk($"/api/factures/{g2.Id()}/numeroter");
-        Assert.Equal(origines, new[] { g1, g2 }.Select(g => g.Texte("origine")).ToArray());
 
-        foreach (var f in new[] { f1, g1, f2, g2 }) Format("FAC", f.Texte("numero"));
+        foreach (var f in new[] { f1, f2 }) Format("FAC", f.Texte("numero"));
         Assert.Equal("APT", f1.Texte("entite"));
         Assert.Equal("BBR", g1.Texte("entite"));
-        // La facture BBR émise entre deux factures APT ne consomme pas le compteur APT, et inversement.
+        // Les factures BBR émises entre deux factures APT ne consomment pas le compteur APT.
         Assert.Equal(Preparation.Rang(f1.Texte("numero")) + 1, Preparation.Rang(f2.Texte("numero")));
-        Assert.Equal(Preparation.Rang(g1.Texte("numero")) + 1, Preparation.Rang(g2.Texte("numero")));
 
         // Même règle pour les bons de livraison, repris dans l'origine de chaque facture.
         var bl = new[] { f1, g1, f2, g2 }.Select(f => f.Texte("origine")).ToArray();

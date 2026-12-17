@@ -31,7 +31,7 @@ public static class PdfEndpoints
             if (f.Jeton is null) return NonSigne();
             // Projet d'une autre activité : la désignation des lignes reprend l'activité (lot 4).
             var activite = f.ProjetId is { } pid && await projets.ProjetAsync(pid) is { HorsPostTension: true } pr ? pr.ActiviteLibelle ?? "Zone" : null;
-            return Results.File(DocumentsPdf.Facture(f, e, livraisons, Lien(config, f.Jeton), activite), "application/pdf", $"{f.Numero}.pdf");
+            return Results.File(DocumentsPdf.Facture(f, e, livraisons, Lien(config, f.Jeton), activite), "application/pdf", $"{NomFichier(f.Numero)}.pdf");
         });
 
         // Reçu de paiement ou de remboursement : imprimable par les rôles qui voient les chiffres financiers.
@@ -50,13 +50,13 @@ public static class PdfEndpoints
         // Signature électronique par la personne connectée, exigée avant toute impression ou tout envoi. Le mot de passe n'est plus demandé.
         g.MapPost("/factures/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var f = await db.Factures.Include(x => x.Lignes).Include(x => x.Avoirs).FirstOrDefaultAsync(x => x.Id == id);
+            var f = await db.Factures.Include(x => x.Lignes).Include(x => x.Avoirs).Include(x => x.Reajustements).FirstOrDefaultAsync(x => x.Id == id);
             if (f is null) return Results.NotFound();
             if (f.Jeton is not null) return Results.Conflict(new { message = "Cette facture est déjà signée." });
             f.SignePar = user.UserName(); f.SigneLe = DateTime.UtcNow; f.Jeton = NouveauJeton();
             await db.SaveChangesAsync();
             await db.ImputerAsync([f]);
-            return Results.Ok(FacturesEndpoints.Dto(f, true, await FacturesEndpoints.PaiementsDe(db, f)));
+            return await FacturesEndpoints.ReponseAsync(db, f);
         });
 
         g.MapPost("/avoirs/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -66,9 +66,9 @@ public static class PdfEndpoints
             if (a.Jeton is not null) return Results.Conflict(new { message = "Cet avoir est déjà signé." });
             a.SignePar = user.UserName(); a.SigneLe = DateTime.UtcNow; a.Jeton = NouveauJeton();
             await db.SaveChangesAsync();
-            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Avoirs).FirstAsync(x => x.Id == a.FactureId);
+            var f = await db.Factures.AsNoTracking().Include(x => x.Lignes).Include(x => x.Avoirs).Include(x => x.Reajustements).FirstAsync(x => x.Id == a.FactureId);
             await db.ImputerAsync([f]);
-            return Results.Ok(FacturesEndpoints.Dto(f, true, await FacturesEndpoints.PaiementsDe(db, f)));
+            return await FacturesEndpoints.ReponseAsync(db, f);
         });
 
         g.MapPost("/livraisons/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -166,9 +166,13 @@ public static class PdfEndpoints
             var e = await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == a.Entite);
             if (e is null) return Results.Conflict(new { message = "L'entité émettrice n'est pas paramétrée." });
             if (a.Jeton is null) return NonSigne();
-            return Results.File(DocumentsPdf.Avoir(a, f, e, Lien(config, a.Jeton)), "application/pdf", $"{a.Numero}.pdf");
+            return Results.File(DocumentsPdf.Avoir(a, f, e, Lien(config, a.Jeton)), "application/pdf", $"{NomFichier(a.Numero)}.pdf");
         });
     }
+
+    /// <summary>Nom de fichier tiré d'un numéro saisi à la main (2026-12-17) : une barre oblique ou un caractère interdit devient un tiret.</summary>
+    internal static string NomFichier(string numero) =>
+        string.Concat(numero.Select(c => c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) ? '-' : c));
 
     public static string NouveauJeton() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     public static string Lien(IConfiguration config, string jeton) => $"{(config["App:PublicUrl"] ?? "http://localhost:3000").TrimEnd('/')}/verification/{jeton}";

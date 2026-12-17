@@ -77,13 +77,14 @@ public static class DocumentsPdf
 
     public static byte[] Avoir(Avoir a, Facture f, ParametresEntite e, string lienVerification)
     {
-        // Avoir d'une facture encore sans numéro : imprimé comme elle, sans information juridique (choix du 2026-12-17).
-        var sobre = f.SansNumero;
-        var facture = sobre ? "sans numéro" : f.Numero;
-        var c = Charte.Ouvrir(e, a.Annule ? "AVOIR (ANNULÉ)" : "AVOIR", a.Numero, $"Émis le {Date(a.DateAvoir)}",
-            complement: a.AncienNumero is null ? null : $"Ancien numéro : {a.AncienNumero}", sobre: sobre);
+        // Avoir sans numéro (société à numérotation manuelle, 2026-12-17), ou avoir d'une facture encore sans numéro : imprimé sans information
+        // juridique, comme la facture sans numéro. Une fois l'avoir et sa facture numérotés, l'impression est complète.
+        var sobre = a.SansNumero || f.SansNumero;
+        var facture = f.SansNumero ? "sans numéro" : f.Numero;
+        var c = Charte.Ouvrir(e, a.Annule ? "AVOIR (ANNULÉ)" : "AVOIR", a.SansNumero ? "Sans numéro" : a.Numero, $"Émis le {Date(a.DateAvoir)}",
+            complement: a.SansNumero || a.AncienNumero is null ? null : $"Ancien numéro : {a.AncienNumero}", sobre: sobre);
         c.Parties("Client", f.ClientNom, f.ClientAdresse, f.ClientIdentifiants,
-            [("Sur la facture", $"{(sobre ? "Sans numéro" : f.Numero)} du {Date(f.DateFacture)}"), ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}")]);
+            [("Sur la facture", $"{(f.SansNumero ? "Sans numéro" : f.Numero)} du {Date(f.DateFacture)}"), ("Projet", $"{f.ProjetCode} · {f.ProjetLibelle}")]);
 
         var t = c.Tableau([(13.4, "Désignation", false), (2.6, "Total HT", true), (1.4, "TVA", true)]);
         Charte.LigneAvecGras(t, 1, $"{(a.Total ? "Avoir total" : "Avoir partiel")} sur la facture {facture}. Motif : {a.Motif}", Nb(a.MontantHT), $"{a.TauxTva:0.##} %");

@@ -124,7 +124,8 @@ function Fiche({ e, modifiable, onChange }: { e: Entite; modifiable: boolean; on
             <span className="font-semibold">Factures émises sans numéro, à numéroter ensuite</span>
             <span className="mt-0.5 block text-secondaire">
               La facture sort avec une référence interne (SN-…) et s&apos;imprime sans information juridique, avec seulement le nom de la société en en-tête.
-              L&apos;action « Attribuer le numéro » lui donne ensuite son numéro définitif et l&apos;impression complète. Les factures déjà émises ne changent pas.
+              Son numéro définitif se saisit ensuite à la main (« Saisir le numéro »), unique pour la société, sans passer par le compteur de PROGIX ; l&apos;impression devient alors complète.
+              Les avoirs de la société suivent la même règle. Les pièces déjà émises ne changent pas.
             </span>
           </span>
         </label>

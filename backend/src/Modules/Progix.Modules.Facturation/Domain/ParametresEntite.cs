@@ -31,7 +31,8 @@ public class ParametresEntite : Entity
 
     /// <summary>
     /// « Factures émises sans numéro, à numéroter ensuite » (2026-12-17, activé pour BECOMAR) : une facture sort sans numéro ni information
-    /// juridique à l'impression, puis reçoit son numéro définitif par l'action « Attribuer le numéro ».
+    /// juridique à l'impression, puis reçoit son numéro définitif SAISI à la main (« Saisir le numéro », 2026-12-17) ; de même pour les avoirs.
+    /// PROGIX ne tire pas ces numéros de son compteur : la société tient aussi une activité hors PROGIX dont il ne voit pas la suite des numéros.
     /// </summary>
     public bool FacturesSansNumero { get; set; }
 

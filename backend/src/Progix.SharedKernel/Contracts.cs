@@ -254,6 +254,16 @@ public interface IControleEcarts
     Task SynchroniserAsync(Guid projetId, CancellationToken ct = default);
 }
 
+/// <summary>
+/// État de la pré-exécution d'un projet, tenu par le module Devis (décidé le 2026-12-17) :
+/// le module Projets refuse le dépôt d'exports ADAPT de pré-exécution quand elle est validée.
+/// </summary>
+public interface IEtatPreExecution
+{
+    /// <summary>Vrai quand la pré-exécution du projet existe et est validée (figée jusqu'à sa réouverture).</summary>
+    Task<bool> EstValideeAsync(Guid projetId, CancellationToken ct = default);
+}
+
 /// <summary>Données ADAPT d'une dalle, telles qu'un devis les reprend.</summary>
 /// <param name="AvecPt">PTTotal lu : ratio actif et câbles connus. Les deux exports peuvent arriver séparément.</param>
 /// <param name="AvecRebar">RebarTotal lu : ratio passif connu.</param>

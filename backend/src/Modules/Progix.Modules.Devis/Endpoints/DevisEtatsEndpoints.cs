@@ -129,7 +129,7 @@ public static class DevisEtatsEndpoints
                 return null;
             }));
 
-        g.MapPost("/valider", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ClaimsPrincipal user) =>
+        g.MapPost("/valider", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             // Projet lancé : une variante se valide même si un devis l'est déjà, il est alors remplacé.
             var projetId = await db.Devis.AsNoTracking().Where(x => x.Id == id).Select(x => (Guid?)x.ProjetId).FirstOrDefaultAsync();
@@ -158,10 +158,10 @@ public static class DevisEtatsEndpoints
                 }
                 Tracer(db, d, user, annules.Count == 0 ? "Devis validé" : $"Devis validé ; {annules.Count} autre(s) devis du projet annulé(s)");
                 return null;
-            }, d => statut.PasserEnEtudeAsync(d.ProjetId));
+            }, async d => { await statut.PasserEnEtudeAsync(d.ProjetId); await ReleverEcartsAsync(ecarts, d.ProjetId); });
         });
 
-        g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ClaimsPrincipal user) =>
+        g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ControleEcarts ecarts, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!RolesRejet.Any(user.IsInRole)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
@@ -176,6 +176,7 @@ public static class DevisEtatsEndpoints
             {
                 // Sans aucun devis validé, le projet n'est plus en étude.
                 if (!await db.Devis.AnyAsync(x => x.ProjetId == d.ProjetId && x.Etat == EtatsDevis.Valide)) await statut.RevenirCreeAsync(d.ProjetId);
+                await ReleverEcartsAsync(ecarts, d.ProjetId);
             }));
 
         // Duplication : copie d'un devis, quel que soit son état, en brouillon sous un nouveau numéro (variante du même projet).
@@ -220,7 +221,7 @@ public static class DevisEtatsEndpoints
         });
 
         // Nouvelle version : copie en brouillon avec les dalles et surfaces à jour du projet ; l'ancienne version est remplacée.
-        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -257,6 +258,8 @@ public static class DevisEtatsEndpoints
             Tracer(db, d, user, $"Remplacé par la version {n.Version}");
             db.Devis.Add(n);
             await db.SaveChangesAsync();
+            // La version validée est remplacée : la comparaison suit le devis validé qui reste, ou s'arrête.
+            await ReleverEcartsAsync(ecarts, n.ProjetId);
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
     }
@@ -264,6 +267,13 @@ public static class DevisEtatsEndpoints
     // Ajout explicite au contexte : la clé étant déjà renseignée, un simple ajout à la collection serait pris pour une modification.
     private static void Tracer(DevisDbContext db, DevisEntete d, ClaimsPrincipal user, string quoi) =>
         db.Evenements.Add(new EvenementDevis { DevisId = d.Id, Quoi = quoi, Qui = user.UserName() });
+
+    /// <summary>Relève les écarts devis / exécution après un changement de devis validé. Un échec du relevé ne bloque jamais le devis : il se refait à la prochaine lecture.</summary>
+    private static async Task ReleverEcartsAsync(ControleEcarts ecarts, Guid projetId)
+    {
+        try { await ecarts.SynchroniserAsync(projetId); }
+        catch { /* relevé repris à la prochaine lecture de la comparaison */ }
+    }
 
     private static async Task<IResult> Transition(Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers,
         ClaimsPrincipal user, Func<DevisEntete, string?> appliquer, Func<DevisEntete, Task>? apres = null)

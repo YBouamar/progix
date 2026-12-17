@@ -183,6 +183,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
 
       {etape === "fichiers" && (
         <FichiersAdapt devis={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }} phase="pre_execution" modifiable={!lecture} occupe={envoi}
+          verrou={valide ? "La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT." : undefined}
           bloque={modifie ? "Enregistrez d'abord les modifications du chiffrage" : null}
           onGenerer={async () => { await action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution."); setEtape("chiffrage"); }}
           onSaisir={() => setEtape("chiffrage")} onImporte={() => undefined} />

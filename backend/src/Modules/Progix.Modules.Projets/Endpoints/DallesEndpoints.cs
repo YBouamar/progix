@@ -57,7 +57,7 @@ public static class DallesEndpoints
             return Results.Ok(await NiveauxParam(db, habilitations, user));
         });
 
-        var g = app.MapGroup("/api/projets/{id:guid}/dalles").WithTags("Dalles").RequireAuthorization();
+        var g = app.MapGroup("/api/projets/{id:guid}/dalles").WithTags("Dalles").RequireAuthorization().AvecControleEcarts();
 
         g.MapGet("/", async (Guid id, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
@@ -224,7 +224,7 @@ public static class DallesEndpoints
         // Champs du formulaire : « fichiers » ; « dalles », un identifiant ou vide par fichier, dans le même ordre ;
         // « candidates », les dalles entre lesquelles deviner (celles du devis), toutes celles du projet par défaut ;
         // « phase » = pre_execution : les exports vont dans la pré-exécution de la dalle, sans toucher à ceux du devis.
-        g.MapPost("/adapt", async (Guid id, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapPost("/adapt", async (Guid id, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IEtatPreExecution etatPre, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
@@ -233,6 +233,9 @@ public static class DallesEndpoints
             if (!req.HasFormContentType) return ProjetsEndpoints.Conflit("Déposez les exports ADAPT : PTTotal et RebarTotal.");
             var form = await req.ReadFormAsync();
             var preExecution = form["phase"] == AdaptDalle.PhasePreExecution;
+            // Pré-exécution validée : figée jusqu'à sa réouverture, refus avant toute lecture ou tout envoi au stockage (décidé le 2026-12-17).
+            if (preExecution && await etatPre.EstValideeAsync(id, ct))
+                return ProjetsEndpoints.Conflit("La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT.");
             AdaptDalle? Jeu(Dalle x) => preExecution ? x.AdaptPreExecution : x.Adapt;
             if (form.Files.Count is 0 or > MaxFichiersAdapt) return ProjetsEndpoints.Conflit($"Déposez entre 1 et {MaxFichiersAdapt} exports ADAPT à la fois.");
             var dalles = await db.Dalles.Where(x => x.ProjetId == id).OrderBy(x => x.Numero).ToListAsync();

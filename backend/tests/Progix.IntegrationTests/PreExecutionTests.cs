@@ -141,4 +141,78 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal(("pre_execution", 24), (Dalle(c, dalles[1]).Texte("source"), Dalle(c, dalles[1])["execution"]!["torons"]!.GetValue<int>()));
         Assert.All(c["total"]!["ecarts"]!.AsArray(), e => Assert.Equal("mixte", e!.Texte("source")));
     }
+
+    /// <summary>Projet avec devis validé et pré-exécution saisie à la hausse, écarts déjà relevés par une lecture de la comparaison.</summary>
+    private async Task<(Guid Projet, Guid Dalle)> ProjetAvecEcartsAsync()
+    {
+        var p = await Prep.ProjetAsync(await Prep.ClientAsync(), "APT");
+        var pid = p.Id();
+        var dalle = await Prep.DalleAsync(pid, 300);
+        await Prep.DevisValideAsync(pid);
+        await Dir.PostOk(Base(pid));
+        await Dir.PutOk(Base(pid), new { lignes = new[] { new { id = dalle, surface = 320m, ratioActif = 6m, ratioPassif = 4m, systemes = new[] { new { torons = 4, ancrages = 12m, gaine = 240m } } } } });
+        await Dir.GetOk(Comparaison(pid));
+        Assert.True(await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"Actif\"", pid) > 0);
+        return (pid, dalle);
+    }
+
+    [FactIntegration]
+    public async Task Les_ecarts_sont_releves_apres_une_ecriture_sur_une_dalle_sans_lire_la_comparaison()
+    {
+        var (pid, dalle) = await ProjetAvecEcartsAsync();
+        // Valeurs périmées posées à la main : la prochaine écriture sur la dalle doit les relever de nouveau.
+        await Bd.SqlAsync("UPDATE devis.ecarts_execution SET \"ValeurExecution\" = -1 WHERE \"ProjetId\" = @id", pid);
+        await Dir.PutOk($"/api/projets/{pid}/dalles/{dalle}/doubler-ancrages", new { doubler = true });
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"ValeurExecution\" = -1", pid));
+    }
+
+    [FactIntegration]
+    public async Task Le_rejet_du_devis_valide_ferme_les_ecarts_releves_et_la_comparaison_s_arrete()
+    {
+        var (pid, _) = await ProjetAvecEcartsAsync();
+        var c = await Dir.GetOk(Comparaison(pid));
+        var devisId = c["devis"]!["id"]!.GetValue<Guid>();
+        await Dir.PostOk($"/api/devis/{devisId}/annuler", new { motif = "Rejet de test" });
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"Actif\"", pid));
+        Assert.False((await Dir.GetOk(Comparaison(pid)))["disponible"]!.GetValue<bool>());
+    }
+
+    [FactIntegration]
+    public async Task La_comparaison_reste_disponible_a_tous_les_statuts_du_projet_jusqu_a_la_cloture()
+    {
+        var (pid, dalle) = await ProjetAvecEcartsAsync();
+        foreach (var statut in new[] { "realisation", "termine" })
+        {
+            await Bd.SqlAsync($"UPDATE projets.projets SET \"Statut\" = '{statut}' WHERE \"Id\" = @id", pid);
+            var c = await Dir.GetOk(Comparaison(pid));
+            Assert.True(c["disponible"]!.GetValue<bool>(), statut);
+            Assert.Equal("pre_execution", Dalle(c, dalle).Texte("source"));
+        }
+    }
+
+    [FactIntegration]
+    public async Task Le_depot_ADAPT_de_pre_execution_est_refuse_avant_tout_envoi_quand_elle_est_validee()
+    {
+        var p = await Prep.ProjetAsync(await Prep.ClientAsync(), "APT");
+        var pid = p.Id();
+        var dalle = await Prep.DalleAsync(pid, 300);
+        await Prep.DevisValideAsync(pid);
+        await Dir.PostOk(Base(pid));
+        await Dir.PutOk(Base(pid), new { lignes = new[] { new { id = dalle, surface = 0m, ratioActif = 6m, ratioPassif = 4m, systemes = new[] { new { torons = 4, ancrages = 12m, gaine = 240m } } } } });
+        await Dir.PostOk($"{Base(pid)}/valider");
+
+        HttpContent Depot(string? phase)
+        {
+            var corps = new MultipartFormDataContent { { new ByteArrayContent("{\\rtf1 export}"u8.ToArray()), "fichiers", "PTTotal.rtf" }, { new StringContent(""), "dalles" } };
+            if (phase is not null) corps.Add(new StringContent(phase), "phase");
+            return corps;
+        }
+        // Validée : refus Conflit, message prêt à afficher, avant toute lecture ou tout envoi au stockage (injoignable ici).
+        var refus = await Dir.Client.PostAsync($"/api/projets/{pid}/dalles/adapt", Depot("pre_execution"));
+        await Session.Verifier(refus, HttpStatusCode.Conflict, "dépôt de pré-exécution validée");
+        Assert.Contains("La pré-exécution est validée", await refus.Content.ReadAsStringAsync());
+        // Les exports du devis (sans phase) ne sont pas concernés : le refus ci-dessus vient bien de la phase.
+        var devis = await Dir.Client.PostAsync($"/api/projets/{pid}/dalles/adapt", Depot(null));
+        Assert.DoesNotContain("La pré-exécution est validée", await devis.Content.ReadAsStringAsync());
+    }
 }

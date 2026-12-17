@@ -24,8 +24,9 @@ public static class Droits
     ///     l'agent commercial est remplacé par le technico-commercial (décision D6).
     /// 10 : demandes de devis (décidées le 2026-12-14) : création par le commercial, décision du chef de projet.
     /// 11 : forcer une étape sans ses préalables (décidé le 2026-12-17) : chef de projet et responsable administratif (le directeur a l'accès complet).
+    /// 12 : Synthèse (décidée le 2026-12-17) : états de consultation et d'impression, pour le chef de projet et le responsable administratif.
     /// </summary>
-    public const int VersionCatalogue = 11;
+    public const int VersionCatalogue = 12;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -52,6 +53,7 @@ public static class Droits
     public const string GroupeNegoce = "Ventes directes, achats et stock";
     public const string GroupeProduction = "Production de l'usine";
     public const string GroupeActiviteCommerciale = "Activité commerciale";
+    public const string GroupeSynthese = "Synthèse et états";
 
     /// <param name="Action">Action ponctuelle : autorisée ou non, sans niveaux.</param>
     /// <param name="Maximum">Niveau le plus haut qui a un sens (consultation seule, jusqu'à la modification, ou jusqu'à la suppression).</param>
@@ -124,6 +126,8 @@ public static class Droits
         ComPlafondAvis = "com_plafond_avis", ComPlafondDecision = "com_plafond_decision", ComRapport = "com_rapport", ComParametres = "com_parametres";
     /// <summary>Demandes de devis (version 10, décidées le 2026-12-14) : création et suivi côté commercial, décision côté projets.</summary>
     public const string ComDemandesDevis = "com_demandes_devis", DemandesDevisDecision = "demandes_devis_decision";
+    /// <summary>Synthèse (version 12, décidée le 2026-12-17) : consultation, impression et export de tous les états de synthèse.</summary>
+    public const string Synthese = "synthese";
 
     /// <summary>Fonctions d'origine ajoutées après la création des premières bases, avec la version du catalogue qui les apporte.</summary>
     public static readonly IReadOnlyDictionary<string, int> FonctionsAjoutees = new Dictionary<string, int>
@@ -140,7 +144,7 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -301,6 +305,9 @@ public static class Droits
         A(ComPlafondDecision, "Plafond de crédit : décision", GroupeActiviteCommerciale, ""),
         A(ComRapport, "Rapport hebdomadaire de la direction commerciale", GroupeActiviteCommerciale, "", DCOM, MCOM, CP),
         N(ComParametres, "Paramètres commerciaux (régions, équipe, listes, délais)", GroupeActiviteCommerciale, Modification, "", M(DCOM, CP)),
+
+        // Synthèse (version 12, décidée le 2026-12-17) : le directeur (accès complet), le chef de projet et le responsable administratif.
+        N(Synthese, "Synthèse : consulter, imprimer et exporter les états (clients, projets, facturation, commercial, exécution, négoce)", GroupeSynthese, Consultation, "", C(CP, RA)),
     ];
 
     /// <summary>Codes des fonctionnalités de l'activité commerciale.</summary>

@@ -73,6 +73,8 @@ public static class ControleDroits
         R(@"^/api/parametres/activites(/|$)", Droits.Activites, true),
         R(@"^/api/parametres(/|$)", Droits.Parametrage, true),
         R(@"^/api/projets(/|$)", Droits.Projets),
+        // Synthèse (décidée le 2026-12-17) : états de consultation et d'impression.
+        R(@"^/api/synthese(/|$)", Droits.Synthese),
     ];
 
     /// <summary>Niveau qu'exige une méthode HTTP, ramené au plus haut niveau de la fonctionnalité.</summary>

@@ -45,8 +45,8 @@ public class DroitsTests
         {
             Assert.InRange(f.Maximum, Droits.Consultation, f.Action ? Droits.Autorise : Droits.Suppression);
             Assert.All(f.Origine.Values, n => Assert.InRange(n, Droits.Consultation, f.Maximum));
-            // Seules les fonctionnalités venues après les anciennes habilitations (négoce, production, activité commerciale) n'en ont pas.
-            if (f.Groupe is Droits.GroupeNegoce or Droits.GroupeProduction or Droits.GroupeActiviteCommerciale) Assert.Equal("", f.ModuleHerite);
+            // Seules les fonctionnalités venues après les anciennes habilitations (négoce, production, activité commerciale, synthèse) n'en ont pas.
+            if (f.Groupe is Droits.GroupeNegoce or Droits.GroupeProduction or Droits.GroupeActiviteCommerciale or Droits.GroupeSynthese) Assert.Equal("", f.ModuleHerite);
             else Assert.NotNull(Habilitations.Trouver(f.ModuleHerite));
         });
     }

@@ -1116,3 +1116,127 @@ public interface ISuiviAffaires
 {
     Task PieceChangeeAsync(EvenementPiece evenement, CancellationToken ct = default);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Synthèse (décidée le 2026-12-17) : états de consultation et d'impression réservés au droit « synthese ». Le module Synthèse n'a
+// aucune table : il lit tout par ces contrats et par ceux de l'activité commerciale (ICreancesClients, IChiffreAffairesClients,
+// ICarnetProjets, ICarnetVentes, IPiecesAffaire).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// <summary>Projets et avancement de leurs zones, pour les états de synthèse (module Projets). Projets supprimés exclus.</summary>
+public interface ISyntheseProjets
+{
+    /// <param name="entite">Société des projets ; null : les deux.</param>
+    Task<IReadOnlyList<ProjetSynthese>> ProjetsAsync(string? entite, CancellationToken ct = default);
+}
+
+/// <param name="Statut">cree, etude, realisation ou termine.</param>
+/// <param name="Zones">Dalles de la post-tension ou zones des autres activités, avec leur avancement.</param>
+public record ProjetSynthese(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string Statut, string StatutLibelle, string Activite, string ActiviteLibelle,
+    bool Prestation, string? TypeLabel, string? Ville, Guid? CommercialId, string? CommercialNom, DateOnly DateCreation, bool Bloque, IReadOnlyList<ZoneSynthese> Zones)
+{
+    public decimal Surface => Zones.Sum(z => z.Surface);
+}
+
+/// <param name="EtapesFaites">Étapes faites : de 0 à 11 en post-tension ; étapes actives faites pour une autre activité.</param>
+/// <param name="EtapesTotal">11 en post-tension ; nombre d'étapes actives de l'activité sinon.</param>
+/// <param name="EtapeCourante">Libellé de la prochaine étape à faire, ou null quand toutes sont faites.</param>
+public record ZoneSynthese(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites, int EtapesTotal, string? EtapeCourante)
+{
+    public bool Commencee => EtapesFaites > 0;
+    public bool Terminee => EtapesTotal > 0 && EtapesFaites >= EtapesTotal;
+}
+
+/// <summary>Situation financière des projets et dépenses, pour les états de synthèse (module Facturation). Mêmes règles que la fiche projet.</summary>
+public interface ISituationsProjets
+{
+    Task<IReadOnlyList<SituationProjet>> SituationsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+
+    /// <summary>Dépenses générales et dépenses de dalle non annulées, datées de la période.</summary>
+    Task<IReadOnlyList<DepenseSynthese>> DepensesAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Situation financière d'un projet (BUSINESS_RULES 9) : commandé = TTC des devis validés ; reste dû = commandé moins avoirs moins encaissé ;
+/// l'encaissé ne compte pas les effets non échus et déduit les remboursements.
+/// </summary>
+/// <param name="FactureTTC">TTC de toutes les factures (une facture annulée par avoir total s'efface par son avoir).</param>
+/// <param name="ResteSurFactures">Reste des factures non annulées (facturé moins avoirs moins réglé imputé), positif.</param>
+/// <param name="Depenses">Dépenses non annulées du projet (dalles comprises).</param>
+public record SituationProjet(Guid ProjetId, decimal CommandeTTC, decimal FactureTTC, decimal AvoirsTTC, decimal EncaisseTTC, decimal EffetsEnAttente,
+    decimal ResteSurFactures, decimal Depenses)
+{
+    public decimal ResteDu => CommandeTTC - AvoirsTTC - EncaisseTTC;
+    public decimal ResteAFacturer => Math.Max(0, CommandeTTC - FactureTTC);
+}
+
+public record DepenseSynthese(Guid Id, string Entite, DateOnly Date, string Libelle, string? Categorie, decimal Montant, string Mode, Guid? ProjetId, string? ProjetCode,
+    string? DalleReference);
+
+/// <summary>Stock et achats du négoce, pour les états de synthèse (module Négoce).</summary>
+public interface ISyntheseNegoce
+{
+    /// <summary>Stock de chaque article actif chez chaque société (une ligne par article et par société).</summary>
+    Task<IReadOnlyList<StockSynthese>> StockAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Commandes d'achat datées de la période, annulées comprises (état « annulee »), cessions entre sociétés du groupe comprises et signalées.</summary>
+    Task<IReadOnlyList<AchatSynthese>> AchatsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+}
+
+public record StockSynthese(string Entite, string Code, string Designation, string Categorie, string Unite, decimal Quantite, decimal Seuil, decimal CoutMoyen, decimal PrixVente)
+{
+    public decimal Valeur => Math.Round(Quantite * CoutMoyen, 2);
+    public bool SousSeuil => Seuil > 0 && Quantite < Seuil;
+}
+
+/// <param name="Etat">en_attente, partielle, recue ou annulee.</param>
+public record AchatSynthese(Guid Id, string Numero, string Entite, string Fournisseur, DateOnly Date, string Etat, decimal TotalTTC, decimal Paye, bool Cession)
+{
+    public decimal Reste => Etat == "annulee" ? 0 : TotalTTC - Paye;
+}
+
+/// <summary>Demandes de devis, réclamations et suivi des impayés, pour les états de synthèse (module Commercial).</summary>
+public interface ISyntheseCommercial
+{
+    /// <summary>Demandes de devis créées dans la période (bornes facultatives).</summary>
+    Task<IReadOnlyList<DemandeDevisSynthese>> DemandesDevisAsync(DateOnly? du, DateOnly? au, string? entite, CancellationToken ct = default);
+
+    /// <summary>Réclamations reçues dans la période (bornes facultatives).</summary>
+    Task<IReadOnlyList<ReclamationSynthese>> ReclamationsAsync(DateOnly? du, DateOnly? au, string? entite, CancellationToken ct = default);
+
+    /// <summary>Commentaires de suivi (relances) des chèques et effets retournés, par règlement retourné.</summary>
+    Task<IReadOnlyDictionary<Guid, SuiviImpayeSynthese>> SuivisImpayesAsync(IReadOnlyCollection<Guid> encaissementIds, CancellationToken ct = default);
+}
+
+/// <param name="Statut">en_attente, validee ou annulee.</param>
+/// <param name="EnRetard">En attente depuis plus que le délai de réponse réglé (3 jours par défaut).</param>
+public record DemandeDevisSynthese(Guid Id, string Code, string Entite, DateTime CreeLe, string Libelle, string Tiers, Guid? PartenaireId, string CommercialNom,
+    Guid CommercialId, decimal Surface, string Statut, string StatutLibelle, DateTime? DecideLe, string? DecideParNom, Guid? ProjetId, string? ProjetCode, decimal? EstimationHT,
+    bool EnRetard)
+{
+    /// <summary>Délai de réponse en jours (décision moins création), arrondi à 0,1 ; null tant qu'elle n'est pas décidée.</summary>
+    public decimal? DelaiJours => DecideLe is { } d ? Math.Round((decimal)(d - CreeLe).TotalDays, 1) : null;
+}
+
+/// <param name="Etape">identification, traitement, verification, analyse ou cloturee.</param>
+public record ReclamationSynthese(Guid Id, string Numero, string Entite, DateOnly DateReception, string Tiers, Guid? PartenaireId, Guid? ProjetId, string? Projet,
+    string Description, string Etape, string EtapeLibelle, string? ResponsableNom, DateTime? Echeance, int Relances, DateTime? ClotureeLe);
+
+public record SuiviImpayeSynthese(int Nombre, DateTime? Dernier, string? DernierCommentaire);
+
+/// <summary>
+/// État de synthèse imprimé dans la charte des PDF (module Facturation, qui porte les sociétés, leur logo et leurs couleurs) : en-tête de la société
+/// filtrée, sinon en-tête PROGIX ; titre, filtres appliqués, date d'édition, indicateurs, tableaux avec leur ligne de total, pagination.
+/// </summary>
+/// <param name="Entite">Société filtrée ; null : en-tête PROGIX, couleur neutre.</param>
+/// <param name="Paysage">A4 paysage pour un état large.</param>
+public record EtatPdf(string? Entite, string Titre, IReadOnlyList<string> Filtres, string EditePar, bool Paysage, IReadOnlyList<KeyValuePair<string, string>> Indicateurs,
+    IReadOnlyList<SectionEtatPdf> Sections);
+
+/// <param name="Total">Ligne de total (même nombre de cellules que les colonnes), ou null.</param>
+public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonnePiecePdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide);
+
+public interface IRenduPdfEtat
+{
+    Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default);
+}

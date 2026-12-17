@@ -84,15 +84,12 @@ public static class FacturesEndpoints
             var factures = await db.Factures.AsNoTracking().Include(f => f.Avoirs).Where(f => f.ProjetId == projetId).ToListAsync();
             var encaissements = await db.Encaissements.AsNoTracking().Where(e => e.ProjetId == projetId && !e.Annule).ToListAsync();
             Imputation.Imputer(factures, encaissements, Aujourdhui);
-            var facture = factures.Sum(f => f.TotalTTC);
-            var avoirs = factures.Sum(f => f.Avoirs_TTC);
-            var encaisse = encaissements.Where(e => !e.EnAttente(Aujourdhui)).Sum(e => e.Remboursement ? -e.Montant : e.Montant);
+            // Même calcul que les états de synthèse (SituationFinanciere).
+            var s = SituationFinanciere.Calculer(projetId, commande, factures, encaissements, Aujourdhui);
             return Results.Ok(new
             {
-                commande, facture, avoirs, encaisse, effetsEnAttente = encaissements.Where(e => e.EnAttente(Aujourdhui)).Sum(e => e.Montant),
-                resteDu = commande - avoirs - encaisse,
-                resteAFacturer = Math.Max(0, commande - facture),
-                resteSurFactures = factures.Where(f => !f.Annulee).Sum(f => Math.Max(0, f.Reste)),
+                commande, facture = s.FactureTTC, avoirs = s.AvoirsTTC, encaisse = s.EncaisseTTC, effetsEnAttente = s.EffetsEnAttente,
+                resteDu = s.ResteDu, resteAFacturer = s.ResteAFacturer, resteSurFactures = s.ResteSurFactures,
             });
         });
 

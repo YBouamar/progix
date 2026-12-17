@@ -28,7 +28,7 @@ public class CommercialModule : IModule
             .AddScoped<IUsagesTypeConstruction, UsagesTypeConstructionCommercial>().AddScoped<IUsagesCommercial, UsagesCommercialCommercial>()
             .AddScoped<ISuiviAffaires, SuiviAffaires>().AddScoped<IPortefeuilleCommercial, PortefeuilleCommercial>()
             .AddScoped<IContexteFichiers, FichiersReclamation>().AddScoped<IContexteFichiers, FichiersFiche>().AddScoped<IContexteFichiers, FichiersDemandeDevis>()
-            .AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>()
+            .AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>().AddScoped<ISyntheseCommercial, SyntheseCommercial>()
             .AddDbContext<CommercialDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
                 configuration.GetConnectionString("Postgres"),
                 npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", CommercialDbContext.Schema)));

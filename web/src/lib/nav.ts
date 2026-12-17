@@ -42,6 +42,8 @@ const ITEMS: Record<string, NavItem> = {
   cObjectifs: { id: "cObjectifs", label: "Objectifs", href: "/commercial/objectifs", pret: true, icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
   cCa: { id: "cCa", label: "CA commercial", href: "/commercial/chiffre-affaires", pret: true, icon: "M3 3v18h18M8 17V12M13 17V8M18 17V5" },
   cParametres: { id: "cParametres", label: "Paramètres commerciaux", href: "/commercial/parametres", pret: true, icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
+  // Synthèse (décidée le 2026-12-17) : états de consultation et d'impression, droit « synthese » (directeur, chef de projet, responsable administratif).
+  synthese: { id: "synthese", label: "États de synthèse", href: "/synthese", pret: true, icon: "M4 19h16M6 16V9M11 16V5M16 16v-5M20 5l-4 4-3-2-4 4" },
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
@@ -59,6 +61,7 @@ const MODULES: Record<string, string> = {
   demandesDevis: "com_demandes_devis",
   cTableau: "com_tableau", cProspects: "com_prospects", cAffaires: "com_affaires", cCarnet: "com_carnet", cClients: "com_tiers", cReclamations: "com_reclamations",
   cRecouvrement: "com_recouvrement", cValidations: "com_tiers", cObjectifs: "com_objectifs", cCa: "com_ca", cParametres: "com_parametres",
+  synthese: "synthese",
 };
 
 /** Écrans qui réunissent plusieurs fonctionnalités : le niveau de la page est le plus haut d'entre elles (pas de bandeau « lecture seule » pour qui écrit sur l'une). */
@@ -89,7 +92,7 @@ const RESTREINTS: Record<string, Record<string, string[]>> = {
 };
 
 /** Modules de consultation : ils n'ont pas de niveau « écriture ». */
-const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs", "interventions", "com_tableau", "com_recouvrement"];
+const CONSULTATION = ["tresorerie", "performance_dessinateurs", "performance_ingenieurs", "interventions", "com_tableau", "com_recouvrement", "synthese"];
 
 type Droits = { droits?: Record<string, number> };
 
@@ -121,6 +124,8 @@ const ESPACES: { id: string; label: string; icon: string; groupes: { titre: stri
     groupes: [{ titre: "Ventes directes", ids: ["vDevis", "vLivraisons", "vFactures", "vGroupes"] }, { titre: "Achats et stock", ids: ["aArticles", "aFournisseurs", "aCommandes", "aStock"] }, { titre: "Usine", ids: ["pProduction"] }],
   },
   { id: "pilotage", label: "Pilotage", icon: ITEMS.perfDes.icon, groupes: [{ titre: "", ids: ["perfDes", "perfIng", "repIng"] }] },
+  // Synthèse : une seule entrée, la page d'accueil range les états par thème.
+  { id: "synthese", label: "Synthèse", icon: ITEMS.synthese.icon, groupes: [{ titre: "", ids: ["synthese"] }] },
 ];
 
 /** Les réglages ne sont pas un espace de la barre : ils s'ouvrent par leur bouton, à droite de la barre marine. */

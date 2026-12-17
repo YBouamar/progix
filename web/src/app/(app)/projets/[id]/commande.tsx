@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, FileDown, FileCog, Plus, Trash2, Upload } from "lucide-react";
+import { CaseDoublerAncrages } from "./doubler-ancrages";
 import { api, ApiError } from "@/lib/api";
 import { cn, filtrerDecimal, formatNombre, formatSurface, lireNombre } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,8 @@ type Vue = {
   modifiable: boolean; verrou: string | null; tendons: TendonVue[]; typesAncrage: number[]; surface: number | null; surfaceDalle: number;
   accessoires: { libelle: string; unite: string | null; quantite: number }[]; proposes: { libelle: string; unite: string | null }[];
   numero?: number; modifications?: Modification[];
+  /** Case « Doubler les ancrages » de la dalle, sur la commande initiale seulement. */
+  doublerAncrages?: boolean;
 };
 /** Réponse de GET /commandes/{id} : la commande soumise, modifiable avec trace. */
 type VueCommande = { commande: { numero: number; surface: number | null; tendons: TendonVue[]; accessoires: Vue["accessoires"]; modifications: Modification[] }; modifiable: boolean; typesAncrage: number[]; proposes: Vue["proposes"]; surfaceDalle: number };
@@ -218,6 +221,12 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
           onClick={() => { const d = lignes[lignes.length - 1]; const n = parseInt(d?.numero ?? "0", 10); setLignes([...lignes, { numero: Number.isNaN(n) ? "" : String(n + 1).padStart(2, "0"), torons: d?.torons ?? "4", sens: d?.sens ?? "X", longueur: "", ancrages: d?.ancrages ?? "" }]); touche(); }}>
           <Plus size={14} />Ajouter un tendon
         </Button>
+      )}
+
+      {vue.doublerAncrages !== undefined && (
+        <div className="mt-3 rounded-md border border-bordure px-3 py-2">
+          <CaseDoublerAncrages projetId={projetId} dalleId={dalleId} valeur={vue.doublerAncrages} modifiable={vue.modifiable} />
+        </div>
       )}
 
       {lignes.length > 0 && (

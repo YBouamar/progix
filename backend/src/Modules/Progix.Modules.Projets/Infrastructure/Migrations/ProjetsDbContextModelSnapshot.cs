@@ -340,6 +340,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("DoublerAncrages")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("EtapesFaites")
                         .HasColumnType("integer");
 
@@ -403,6 +406,17 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime?>("ForceeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ForceePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotifForcage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int>("Numero")
                         .HasColumnType("integer");
 
@@ -458,6 +472,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Nature")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("deverrouillage");
 
                     b.Property<int>("Numero")
                         .HasColumnType("integer");
@@ -970,6 +991,17 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
 
                     b.Property<DateOnly>("DateCreation")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("DemarrageForceLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DemarrageForceMotif")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DemarrageForcePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Description")
                         .HasMaxLength(2000)

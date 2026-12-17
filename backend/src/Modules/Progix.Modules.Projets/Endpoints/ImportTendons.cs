@@ -67,7 +67,7 @@ public static class ImportTendons
                     }
                     var aide = wb.AddWorksheet("Aide");
                     string[] lignes = ["Une ligne par tendon. Remplacez les deux lignes d'exemple.", "num : numéro du tendon, des chiffres seulement, unique dans la dalle (1, 2, 3...).", $"system : type d'ancrage, parmi {SystemesAncrage.Liste} (le nombre est celui des torons).",
-                        "orientation : x ou y.", "longueur : en mètres.", "ancrages : nombre d'ancrages du tendon (1 si la case est vide)."];
+                        "orientation : x ou y.", "longueur : en mètres.", "ancrages : nombre d'ancrages du tendon (1 si la case est vide, 2 si la dalle double ses ancrages)."];
                     for (var r = 0; r < lignes.Length; r++) aide.Cell(r + 1, 1).Value = lignes[r];
                     ws.Columns().AdjustToContents(); aide.Column(1).AdjustToContents();
                     using var ms = new MemoryStream();
@@ -78,7 +78,8 @@ public static class ImportTendons
         }
     }
 
-    public static (List<Tendon> Tendons, List<string> Erreurs, string? Refus) Lire(string nom, byte[] contenu)
+    /// <param name="ancragesParDefaut">Ancrages d'un tendon sans colonne d'ancrages : 1, ou 2 si la dalle double ses ancrages (décidé le 2026-12-17).</param>
+    public static (List<Tendon> Tendons, List<string> Erreurs, string? Refus) Lire(string nom, byte[] contenu, int ancragesParDefaut = 1)
     {
         List<string?[]> lignes;
         try
@@ -110,8 +111,8 @@ public static class ImportTendons
             if (!int.TryParse(sys, out var torons) || !SystemesAncrage.Existe(torons)) { erreurs.Add($"{qui} : type d'ancrage « {l[1]} » inconnu, attendu {SystemesAncrage.Liste}."); continue; }
             if (Sens(l[2]) is not { } sens) { erreurs.Add($"{qui} : orientation « {l[2]} » inconnue, attendu x ou y."); continue; }
             if (Nombre(l[3]) is not { } longueur || longueur is <= 0 or > 500) { erreurs.Add($"{qui} : longueur « {l[3]} » invalide."); continue; }
-            // Colonne vide : 1 ancrage par tendon (décidé le 2026-12-03, comme le devis).
-            var ancrages = 1;
+            // Colonne vide : 1 ancrage par tendon (décidé le 2026-12-03, comme le devis), 2 si la dalle double ses ancrages (2026-12-17).
+            var ancrages = ancragesParDefaut;
             if (!string.IsNullOrWhiteSpace(l[4]) && (Nombre(l[4]) is not { } a || a != Math.Floor(a) || a is < 0 or > 99 || (ancrages = (int)a) < 0)) { erreurs.Add($"{qui} : ancrages « {l[4]} » invalide."); continue; }
             tendons.Add(new Tendon(num, torons, sens, Math.Round(longueur, 2), ancrages));
         }

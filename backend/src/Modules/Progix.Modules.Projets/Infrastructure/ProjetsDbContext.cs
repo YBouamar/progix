@@ -47,6 +47,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasIndex(p => p.Code).IsUnique();
             b.Property(p => p.Libelle).HasMaxLength(200);
             b.Property(p => p.Entite).HasMaxLength(5);
+            b.Property(p => p.DemarrageForcePar).HasMaxLength(200);
+            b.Property(p => p.DemarrageForceMotif).HasMaxLength(500);
             b.Property(p => p.ProprietaireLibre).HasMaxLength(200);
             b.Property(p => p.Adresse).HasMaxLength(300);
             b.Property(p => p.Ville).HasMaxLength(100);
@@ -66,6 +68,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
         {
             b.ToTable("dalles");
             b.Ignore(d => d.Suffixe);
+            b.Ignore(d => d.AncragesParTendon);
             b.Property(d => d.Bloc).HasMaxLength(60);
             b.Property(d => d.Immeuble).HasMaxLength(60);
             b.Property(d => d.Detail).HasMaxLength(200);
@@ -107,6 +110,9 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.ToTable("etapes");
             b.Ignore(e => e.Terminee);
             b.Ignore(e => e.Validee);
+            b.Ignore(e => e.Forcee);
+            b.Property(e => e.ForceePar).HasMaxLength(200);
+            b.Property(e => e.MotifForcage).HasMaxLength(500);
             b.Property(e => e.FaitPar).HasMaxLength(200);
             b.Property(e => e.Remarque).HasMaxLength(2000);
             b.Property(e => e.ValidationTechniquePar).HasMaxLength(200);
@@ -249,6 +255,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.ToTable("etape_traces");
             b.Property(e => e.Motif).HasMaxLength(500);
             b.Property(e => e.Par).HasMaxLength(200);
+            b.Property(e => e.Nature).HasMaxLength(20).HasDefaultValue(EtapeTrace.Deverrouillage);
             b.HasOne<Dalle>().WithMany().HasForeignKey(e => e.DalleId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<AffectationEtude>(b =>

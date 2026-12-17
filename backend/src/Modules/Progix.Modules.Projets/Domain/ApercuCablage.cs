@@ -59,7 +59,8 @@ public class ApercuCablage
         return paires;
     }
 
-    public static ApercuCablage Composer(IReadOnlyList<PlanCablage> plans, IReadOnlyList<SystemeAdapt>? pt, decimal surlongueurCm, decimal surfaceDalle, IReadOnlyList<TendonAdapt>? tendonsPt = null)
+    /// <param name="ancragesParTendon">1, ou 2 sur une dalle dont la case « Doubler les ancrages » est cochée (décidé le 2026-12-17).</param>
+    public static ApercuCablage Composer(IReadOnlyList<PlanCablage> plans, IReadOnlyList<SystemeAdapt>? pt, decimal surlongueurCm, decimal surfaceDalle, IReadOnlyList<TendonAdapt>? tendonsPt = null, int ancragesParTendon = 1)
     {
         var a = new ApercuCablage();
         if (plans.Count == 0) { a.Erreurs.Add("Aucun plan de câblage DXF n'est déposé dans le dossier de plans."); return a; }
@@ -92,7 +93,7 @@ public class ApercuCablage
             // Le PTTotal fait foi pour les longueurs : sa valeur est reprise dès que le tendon y figure.
             var longueur = pair?.Longueur ?? c.Longueur;
             var sur = Math.Round(act * surlongueurCm / 100m, 2);
-            a.Lignes.Add(new LigneApercu(c.Numero.ToString("00"), c.Torons, c.Orientation, Math.Round(longueur, 2), act, sur, Math.Round(longueur + sur, 2), 1, pair?.Etiquette));
+            a.Lignes.Add(new LigneApercu(c.Numero.ToString("00"), c.Torons, c.Orientation, Math.Round(longueur, 2), act, sur, Math.Round(longueur + sur, 2), ancragesParTendon, pair?.Etiquette));
         }
         foreach (var g in a.Lignes.GroupBy(l => (l.Sens, l.Torons)).OrderBy(g => g.Key.Sens).ThenBy(g => g.Key.Torons))
             a.Recap.Add(new RecapApercu(g.Key.Sens, g.Key.Torons, g.Count(), g.Sum(l => l.Longueur)));

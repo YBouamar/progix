@@ -205,7 +205,7 @@ public static class CommandesEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commandes").WithTags("Suivi de chantier").RequireAuthorization();
+        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commandes").WithTags("Suivi de chantier").RequireAuthorization().AvecControleEcarts();
 
         // Liste des commandes de la dalle, avec le rapprochement des surfaces (dalle contre commandes).
         g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>
@@ -239,7 +239,7 @@ public static class CommandesEndpoints
             if (fichier.Length > 5 * 1024 * 1024) return ProjetsEndpoints.Conflit("Le fichier dépasse 5 Mo.");
             using var flux = new MemoryStream();
             await fichier.CopyToAsync(flux);
-            var (tendons, erreurs, refus) = ImportTendons.Lire(fichier.FileName, flux.ToArray());
+            var (tendons, erreurs, refus) = ImportTendons.Lire(fichier.FileName, flux.ToArray(), dalle.AncragesParTendon);
             if (refus is not null) return ProjetsEndpoints.Conflit(refus);
             return Results.Ok(new
             {
@@ -269,7 +269,7 @@ public static class CommandesEndpoints
             List<TendonAdapt>? tendonsPt = null;
             if (dalle.Adapt?.FichierPtId is { } ptId && await fichiers.LireAsync(AdaptDalle.Contexte, ptId, ct) is { } pt)
                 using (pt.Contenu) tendonsPt = LectureAdapt.Tendons(System.Text.Encoding.Latin1.GetString(pt.Contenu.ToArray()));
-            var a = ApercuCablage.Composer(plans, dalle.Adapt?.Systemes, surlongueur ?? 0, dalle.Surface, tendonsPt);
+            var a = ApercuCablage.Composer(plans, dalle.Adapt?.Systemes, surlongueur ?? 0, dalle.Surface, tendonsPt, dalle.AncragesParTendon);
             return Results.Ok(new
             {
                 version = version.Lettre, importable = a.Importable, erreurs = a.Erreurs, avertissements = a.Avertissements,

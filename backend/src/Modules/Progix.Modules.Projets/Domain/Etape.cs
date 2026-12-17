@@ -62,16 +62,53 @@ public class EtapeDalle : Entity
     public string? ValidationChantierPar { get; set; }
     public DateTime? ValidationChantierLe { get; set; }
 
+    // Étape forcée (décidé le 2026-12-17) : passée sans ses préalables (photos, fiches, commande, validations), avec un motif tracé.
+    public DateTime? ForceeLe { get; set; }
+    public string? ForceePar { get; set; }
+    public string? MotifForcage { get; set; }
+    public bool Forcee => ForceeLe != null;
+
     public bool Validee => ValidationTechniqueLe != null && ValidationAdministrativeLe != null
                            && (!Etapes.Get(Numero).ValidationChantier || ValidationChantierLe != null);
-    public bool Terminee => FaitLe != null && (!Etapes.Get(Numero).DoubleValidation || Validee);
+    /// <summary>Faite, et validée si l'étape l'exige ; une étape forcée est terminée sans ses validations.</summary>
+    public bool Terminee => FaitLe != null && (Forcee || !Etapes.Get(Numero).DoubleValidation || Validee);
 }
 
-/// <summary>Trace des déverrouillages d'étape, réservés au directeur et au chef de projet.</summary>
+/// <summary>Règles du forçage d'une étape (décidé le 2026-12-17), testables sans base.</summary>
+public static class ForcageEtape
+{
+    public const int MotifMax = 500;
+
+    /// <summary>Refus de forcer l'étape n d'une dalle, ou null : seule l'étape en cours se force, avec un motif.</summary>
+    public static string? Refus(int n, int etapesFaites, string? motif)
+    {
+        if (string.IsNullOrWhiteSpace(motif)) return "Le motif est obligatoire pour forcer une étape.";
+        if (motif.Trim().Length > MotifMax) return $"Le motif ne dépasse pas {MotifMax} caractères.";
+        if (etapesFaites >= Etapes.Total) return "Toutes les étapes de cette dalle sont faites.";
+        if (n != etapesFaites + 1) return "Seule l'étape en cours se force : les étapes restent dans l'ordre.";
+        return null;
+    }
+
+    /// <summary>Marque l'étape faite et forcée : la réalisation et les validations manquantes ne sont plus attendues.</summary>
+    public static void Forcer(EtapeDalle e, string par, string motif, DateTime maintenant)
+    {
+        e.FaitLe ??= maintenant;
+        e.FaitPar ??= par;
+        e.ForceeLe = maintenant;
+        e.ForceePar = par;
+        e.MotifForcage = motif.Trim();
+    }
+}
+
+/// <summary>Trace des déverrouillages d'étape (directeur et chef de projet) et, depuis le 2026-12-17, des étapes forcées : historique de l'étape.</summary>
 public class EtapeTrace : Entity
 {
+    public const string Deverrouillage = "deverrouillage";
+    public const string Forcage = "forcage";
+
     public Guid DalleId { get; set; }
     public int Numero { get; set; }
     public string Motif { get; set; } = "";
     public string Par { get; set; } = "";
+    public string Nature { get; set; } = Deverrouillage;
 }

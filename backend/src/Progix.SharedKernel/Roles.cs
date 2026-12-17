@@ -65,6 +65,12 @@ public static class Policies
 
     public static readonly string[] RolesDirection = [Roles.Directeur, Roles.ChefProjet];
 
+    /// <summary>Forcer une étape sans ses préalables, ou le démarrage d'un projet « Créé » (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
+    public static readonly string[] RolesForcageEtape = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
+
+    /// <summary>Motif sur un écart entre le devis validé et l'exécution (décidé le 2026-12-17) : direction, administratif et ingénieurs.</summary>
+    public static readonly string[] RolesMotifEcart = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
+
     /// <summary>Changement d'entité : la direction et l'administratif sans condition, les ingénieurs tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.</summary>
     public static readonly string[] RolesChangementEntite = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 

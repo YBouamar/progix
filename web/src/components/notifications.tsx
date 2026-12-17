@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte"; le: string; titre: string; texte: string; par: string | null; lien: string };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "alerte"; le: string; titre: string; texte: string; par: string | null; lien: string };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
@@ -47,8 +47,13 @@ export function Notifications({ userId }: { userId: string }) {
   }, [userId]);
 
   const relire = useCallback(async () => {
-    let r: Reponse;
-    try { r = await api<Reponse>("/notifications/etapes"); } catch { return; }
+    // Avis d'étapes et, pour la direction, hausses de prix de l'exécution sans motif (2026-12-17).
+    const [etapes, ecarts] = await Promise.all([
+      api<Reponse>("/notifications/etapes").catch(() => null),
+      api<Reponse>("/notifications/ecarts").catch(() => null),
+    ]);
+    if (!etapes && !ecarts) return;
+    const r = { items: [...(etapes?.items ?? []), ...(ecarts?.items ?? [])].sort((a, b) => (a.le < b.le ? 1 : -1)) };
     setAvis(r.items);
     // Première lecture de la session : ce qui existe déjà ne sonne pas, seuls les avis apparus ensuite déclenchent une notification.
     if (dejaMontres.current === null) { dejaMontres.current = new Set(r.items.map((a) => a.id)); return; }

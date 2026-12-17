@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Lock } from "lucide-react";
+import { Check, FastForward, Lock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -24,8 +24,12 @@ type Etape = {
   validationChantier: boolean; validationChantierPar: string | null; validationChantierLe: string | null; peutValiderChantier: boolean;
   peutRealiser: boolean; peutValiderTechnique: boolean; peutValiderAdministratif: boolean; peutDeverrouiller: boolean;
   deverrouillages: { motif: string; par: string; date: string }[];
+  // Forçage (2026-12-17) : l'étape en cours passée sans ses préalables, motif obligatoire, tracé dans l'historique.
+  peutForcer: boolean; forcee: boolean; forceePar: string | null; forceeLe: string | null; motifForcage: string | null;
+  historique: { nature: "deverrouillage" | "forcage"; motif: string; par: string; date: string }[];
 };
 type Vue = { dalle: { id: string; reference: string; niveauLabel: string; etape: string }; suspendu: string | null; laboratoire: boolean; etapes: Etape[];
+  peutForcerDemarrage: boolean; demarrageForce: { le: string; par: string; motif: string } | null;
   rappelPaiement: { factures: number; echues: number; reste: number | null; resteEchu: number | null } | null };
 
 const DH = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " DH";
@@ -37,6 +41,8 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   const [vue, setVue] = useState<Vue | null>(null);
   const [remarque, setRemarque] = useState("");
   const [deverrou, setDeverrou] = useState<{ n: number; motif: string } | null>(null);
+  const [forcage, setForcage] = useState<{ n: number; motif: string } | null>(null);
+  const [demarrage, setDemarrage] = useState<string | null>(null);
   const [erreur, setErreur] = useState("");
   // Étape dont l'action vient d'échouer : le message s'affiche à côté de son bouton, là où l'on regarde.
   const [erreurEtape, setErreurEtape] = useState<number | null>(null);
@@ -50,10 +56,24 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
     setEnvoi(true); setErreur(""); setErreurEtape(null);
     try {
       const r = await api<Vue>(`${base}/${chemin}`, { method: "POST", body: JSON.stringify(corps) });
-      setVue(r); setRemarque(""); setDeverrou(null); setSel(null); onChange(r.dalle);
+      setVue(r); setRemarque(""); setDeverrou(null); setForcage(null); setSel(null); onChange(r.dalle);
     } catch (e) {
       setErreur(e instanceof ApiError ? (e.status === 403 ? "Votre rôle ne permet pas cette action." : e.errors?.motif?.[0] ?? e.message) : "Action impossible.");
       setErreurEtape(parseInt(chemin, 10) || null);
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  // Démarrage forcé du projet (projet « Créé », sans devis validé) : le suivi des dalles s'ouvre ensuite.
+  async function forcerDemarrage(motif: string) {
+    setEnvoi(true); setErreur(""); setErreurEtape(null);
+    try {
+      await api(`/projets/${projetId}/forcer-demarrage`, { method: "POST", body: JSON.stringify({ motif }) });
+      setDemarrage(null);
+      setVue(await api<Vue>(base));
+    } catch (e) {
+      setErreur(e instanceof ApiError ? (e.status === 403 ? "Votre rôle ne permet pas cette action." : e.message) : "Action impossible.");
     } finally {
       setEnvoi(false);
     }
@@ -71,7 +91,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   useEffect(() => {
     bande.current?.querySelector<HTMLElement>('[aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [numeroAffiche]);
-  const aDesActions = !!e && (e.peutRealiser || e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier || e.peutDeverrouiller || (erreur && erreurEtape === e.numero));
+  const aDesActions = !!e && (e.peutRealiser || e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier || e.peutDeverrouiller || e.peutForcer || (erreur && erreurEtape === e.numero));
 
   return (
     <Sheet large plein open onOpenChange={(o) => !o && onClose()} title={vue ? `Suivi · ${vue.dalle.reference}` : "Suivi de chantier"}
@@ -81,7 +101,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
           {vue?.etapes.map((x) => {
             const choisie = x.numero === e?.numero, active = x.etat === "courante" || x.etat === "validation";
             return (
-              <button key={x.numero} type="button" aria-current={choisie ? "step" : undefined} onClick={() => { setSel(x.numero); setDeverrou(null); }}
+              <button key={x.numero} type="button" aria-current={choisie ? "step" : undefined} onClick={() => { setSel(x.numero); setDeverrou(null); setForcage(null); }}
                 className={cn("relative flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left max-md:max-w-[190px] max-md:shrink-0",
                   choisie ? "border-marine bg-white" : "border-transparent hover:bg-white/70")}>
                 {x.numero < (vue?.etapes.length ?? 0) && (
@@ -104,6 +124,20 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
             {erreur && erreurEtape === null && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
             {vue?.suspendu && <div className="mb-4 rounded-lg bg-orange-fond px-4 py-3 text-orange-texte">{vue.suspendu}</div>}
+            {vue?.peutForcerDemarrage && (demarrage === null ? (
+              <button onClick={() => setDemarrage("")} className="-mt-2 mb-4 inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-secondaire hover:text-orange-texte">
+                <FastForward size={12} />Forcer le démarrage du projet sans devis validé
+              </button>
+            ) : (
+              <div className="mb-4 rounded-lg border border-orange-texte/40 bg-orange-fond/40 p-3">
+                <textarea rows={2} autoFocus maxLength={500} className={ZONE} placeholder="Motif du démarrage forcé (obligatoire)" value={demarrage} onChange={(ev) => setDemarrage(ev.target.value)} />
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" disabled={envoi || !demarrage.trim()} onClick={() => forcerDemarrage(demarrage)}>Forcer le démarrage</Button>
+                  <Button size="sm" variant="outline" onClick={() => setDemarrage(null)}>Annuler</Button>
+                </div>
+              </div>
+            ))}
+            {vue?.demarrageForce && <div className="mb-3 text-[12px] text-attenue">Démarrage du projet forcé par {vue.demarrageForce.par} le {formatDateHeure(vue.demarrageForce.le)}. Motif : {vue.demarrageForce.motif}</div>}
             {vue && e && (
               <div key={e.numero}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -111,6 +145,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
                   <Badge ton={e.etat === "terminee" ? "vert" : e.etat === "a_venir" ? "neutre" : e.etat === "validation" ? "orange" : "violet"}>
                     {e.etat === "terminee" ? "Réalisée" : e.etat === "a_venir" ? "À venir" : e.etat === "validation" ? "En attente de validation" : "En cours"}
                   </Badge>
+                  {e.forcee && <Badge ton="orange">Forcée</Badge>}
                   {e.doubleValidation && <Badge ton="violet">{e.validationChantier ? "Triple validation" : "Double validation"}</Badge>}
                   {e.etat === "validation" && e.validationAvant && <Badge ton="orange">{e.validationChantier ? "Trois validations avant la saisie" : "Deux validations avant la saisie"}</Badge>}
                 </div>
@@ -132,8 +167,11 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
                 )}
               </ul>
             )}
-            {e.deverrouillages.map((t, i) => (
-              <div key={i} className="mt-1 text-[12px] text-attenue">Déverrouillée par {t.par} le {formatDateHeure(t.date)}. Motif : {t.motif}</div>
+            {/* Historique de l'étape : forçages et déverrouillages, avec leur motif. */}
+            {e.historique.map((t, i) => (
+              <div key={i} className={cn("mt-1 text-[12px]", t.nature === "forcage" ? "text-orange-texte" : "text-attenue")}>
+                {t.nature === "forcage" ? "Forcée" : "Déverrouillée"} par {t.par} le {formatDateHeure(t.date)}. Motif : {t.motif}
+              </div>
             ))}
 
             {e.numero === 1 && <VersionsPlans key={vue.dalle.etape} projetId={projetId} dalleId={dalleId} onChange={(dalle) => { onChange(dalle); api<Vue>(base).then(setVue).catch(() => undefined); }} />}
@@ -199,6 +237,20 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
                 {e.peutValiderChantier && <Button size="sm" className="max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "chantier" })}>Validation du responsable des chantiers</Button>}
               </div>
             )}
+            {e.peutForcer && (forcage?.n === e.numero ? (
+              <div className="mt-2 rounded-lg border border-orange-texte/40 bg-orange-fond/40 p-3">
+                <p className="mb-2 text-[12px] text-orange-texte">L&apos;étape passe sans ses préalables (photos, fiches, commande, validations). Le motif est tracé dans son historique et dans la messagerie du projet.</p>
+                <textarea rows={2} autoFocus maxLength={500} className={ZONE} placeholder="Motif du forçage (obligatoire)" value={forcage.motif} onChange={(ev) => setForcage({ n: e.numero, motif: ev.target.value })} />
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" disabled={envoi || !forcage.motif.trim()} onClick={() => agir(`${e.numero}/forcer`, { motif: forcage.motif })}>Forcer l&apos;étape</Button>
+                  <Button size="sm" variant="outline" onClick={() => setForcage(null)}>Annuler</Button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => setForcage({ n: e.numero, motif: "" })} className="mr-4 mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-secondaire hover:text-orange-texte">
+                <FastForward size={12} />Forcer cette étape
+              </button>
+            ))}
             {e.peutDeverrouiller && (deverrou?.n === e.numero ? (
               <div className="mt-2">
                 <textarea rows={2} autoFocus className={ZONE} placeholder="Motif du déverrouillage" value={deverrou.motif} onChange={(ev) => setDeverrou({ n: e.numero, motif: ev.target.value })} />

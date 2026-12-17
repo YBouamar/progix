@@ -13,6 +13,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
     public DbSet<EvenementDevis> Evenements => Set<EvenementDevis>();
     public DbSet<CompteurDevis> Compteurs => Set<CompteurDevis>();
     public DbSet<ParametresDevis> Parametres => Set<ParametresDevis>();
+    public DbSet<EcartExecution> EcartsExecution => Set<EcartExecution>();
 
     /// <summary>Paramètres en vigueur ; sans réglage enregistré, les valeurs d'origine.</summary>
     public async Task<ParametresDevis> ParametresAsync(CancellationToken ct = default) =>
@@ -79,6 +80,20 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(x => x.ModifiePar).HasMaxLength(200);
             b.OwnsMany(x => x.Echeances, e => e.ToJson());
             b.OwnsMany(x => x.Forfaits, e => e.ToJson());
+        });
+        // Écarts entre le devis validé et l'exécution (décidé le 2026-12-17), un par dalle (ou total du projet) et par grandeur.
+        builder.Entity<EcartExecution>(b =>
+        {
+            b.ToTable("ecarts_execution");
+            b.HasIndex(e => new { e.ProjetId, e.DalleId, e.Nature }).IsUnique();
+            b.Property(e => e.Nature).HasMaxLength(20);
+            b.Property(e => e.Source).HasMaxLength(20);
+            b.Property(e => e.ValeurDevis).HasPrecision(14, 2);
+            b.Property(e => e.ValeurExecution).HasPrecision(14, 2);
+            b.Ignore(e => e.Hausse);
+            b.Ignore(e => e.Justifie);
+            b.Ignore(e => e.ASignaler);
+            b.OwnsMany(e => e.Motifs, m => { m.ToJson(); });
         });
         builder.Entity<CompteurDevis>(b =>
         {

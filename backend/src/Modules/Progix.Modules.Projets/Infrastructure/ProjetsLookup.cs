@@ -27,7 +27,10 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
 
     public Task PasserEnEtudeAsync(Guid projetId, CancellationToken ct = default) => Changer(projetId, StatutsProjet.Cree, StatutsProjet.EnEtude, ct);
 
-    public Task RevenirCreeAsync(Guid projetId, CancellationToken ct = default) => Changer(projetId, StatutsProjet.EnEtude, StatutsProjet.Cree, ct);
+    /// <summary>Un projet dont le démarrage a été forcé (2026-12-17) reste en étude : le forçage ne dépend pas du devis.</summary>
+    public Task RevenirCreeAsync(Guid projetId, CancellationToken ct = default) =>
+        db.Projets.Where(p => p.Id == projetId && p.Statut == StatutsProjet.EnEtude && p.DemarrageForceLe == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Statut, StatutsProjet.Cree).SetProperty(p => p.UpdatedAt, DateTime.UtcNow), ct);
 
     private Task Changer(Guid id, string de, string vers, CancellationToken ct) =>
         db.Projets.Where(p => p.Id == id && p.Statut == de)
@@ -37,19 +40,32 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
     {
         var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (p is null) return null;
-        var commandes = avecDalles
+        // Commandes usine non annulées : surface saisie et contenu par type d'ancrage (comparaison du devis à l'exécution, 2026-12-17).
+        var cmds = avecDalles
             ? await (from c in db.CommandesUsine.AsNoTracking() join d in db.Dalles.AsNoTracking() on c.DalleId equals d.Id
-                     where d.ProjetId == id && c.Surface != null && c.AnnuleeLe == null select new { c.DalleId, c.Surface }).GroupBy(x => x.DalleId).ToDictionaryAsync(g => g.Key, g => (decimal?)g.Sum(x => x.Surface), ct)
-            : new Dictionary<Guid, decimal?>();
+                     where d.ProjetId == id && c.AnnuleeLe == null select c).ToListAsync(ct)
+            : [];
+        var commandes = cmds.Where(c => c.Surface != null).GroupBy(c => c.DalleId).ToDictionary(g => g.Key, g => (decimal?)g.Sum(c => c.Surface));
+        var contenus = cmds.GroupBy(c => c.DalleId).ToDictionary(g => g.Key, g => ContenuCommandes(g));
         var dalles = avecDalles
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
                 .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
-                    d.Adapt is null ? null : new AdaptResume(d.Adapt.RatioActif, d.Adapt.RatioPassif,
-                        d.Adapt.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages, s.LongueurGaines)).ToList(), d.Adapt.AvecPt, d.Adapt.AvecRebar),
-                    commandes.GetValueOrDefault(d.Id))).ToList()
+                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages, contenus.GetValueOrDefault(d.Id))).ToList()
             : [];
         return Resume(p, dalles);
+    }
+
+    /// <summary>Données ADAPT reprises par les devis : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
+    private static AdaptResume? ResumeAdapt(AdaptDalle? a, int parTendon) => a is null ? null
+        : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages * parTendon, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar);
+
+    /// <summary>Tendons des commandes d'une dalle regroupés par type d'ancrage, tels que l'usine les reçoit.</summary>
+    internal static IReadOnlyList<SystemeCommandeResume>? ContenuCommandes(IEnumerable<CommandeUsine> commandes)
+    {
+        var tendons = commandes.SelectMany(c => c.Tendons()).ToList();
+        return tendons.Count == 0 ? null
+            : tendons.GroupBy(t => t.Torons).OrderBy(g => g.Key).Select(g => new SystemeCommandeResume(g.Key, g.Count(), g.Sum(t => t.Ancrages), g.Sum(t => t.Longueur))).ToList();
     }
 
     public async Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default)

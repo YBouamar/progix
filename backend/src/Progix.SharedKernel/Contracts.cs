@@ -1192,6 +1192,23 @@ public interface ISyntheseNegoce
 
     /// <summary>Commandes d'achat datées de la période, annulées comprises (état « annulee »), cessions entre sociétés du groupe comprises et signalées.</summary>
     Task<IReadOnlyList<AchatSynthese>> AchatsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+
+    /// <summary>Mouvements de stock datés de la période (Centre d'infos : entrées stock, sorties hors-ventes).</summary>
+    Task<IReadOnlyList<MouvementSynthese>> MouvementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<MouvementSynthese>>([]);
+}
+
+/// <param name="Type">entree, production, sortie, inventaire ou correction.</param>
+/// <param name="Quantite">Quantité signée : positive pour une entrée, négative pour une sortie.</param>
+/// <param name="PieceType">Pièce d'origine : reception (achat), bl (vente directe), livraison_projet, commande_usine..., null pour une saisie.</param>
+public record MouvementSynthese(Guid Id, string Entite, DateOnly Date, string Type, string Code, string Designation, string Famille, string Unite, decimal Quantite,
+    decimal CoutUnitaire, string? Motif, string? PieceType, string? PieceNumero, string Par);
+
+/// <summary>Ligne d'une commande d'achat (produit commandé).</summary>
+public record LigneAchatSynthese(string Code, string Designation, string Famille, string Unite, decimal Quantite, decimal QuantiteRecue, decimal PrixUnitaire)
+{
+    public decimal Reste => Math.Max(0, Quantite - QuantiteRecue);
+    public decimal MontantHT => Math.Round(Quantite * PrixUnitaire, 2, MidpointRounding.AwayFromZero);
 }
 
 public record StockSynthese(string Entite, string Code, string Designation, string Categorie, string Unite, decimal Quantite, decimal Seuil, decimal CoutMoyen, decimal PrixVente)
@@ -1201,7 +1218,9 @@ public record StockSynthese(string Entite, string Code, string Designation, stri
 }
 
 /// <param name="Etat">en_attente, partielle, recue ou annulee.</param>
-public record AchatSynthese(Guid Id, string Numero, string Entite, string Fournisseur, DateOnly Date, string Etat, decimal TotalTTC, decimal Paye, bool Cession)
+/// <param name="Lignes">Produits commandés (Centre d'infos).</param>
+public record AchatSynthese(Guid Id, string Numero, string Entite, string Fournisseur, DateOnly Date, string Etat, decimal TotalTTC, decimal Paye, bool Cession,
+    IReadOnlyList<LigneAchatSynthese>? Lignes = null)
 {
     public decimal Reste => Etat == "annulee" ? 0 : TotalTTC - Paye;
 }
@@ -1236,18 +1255,127 @@ public record ReclamationSynthese(Guid Id, string Numero, string Entite, DateOnl
 public record SuiviImpayeSynthese(int Nombre, DateTime? Dernier, string? DernierCommentaire);
 
 /// <summary>
-/// État de synthèse imprimé dans la charte des PDF (module Facturation, qui porte les sociétés, leur logo et leurs couleurs) : en-tête de la société
-/// filtrée, sinon en-tête PROGIX ; titre, filtres appliqués, date d'édition, indicateurs, tableaux avec leur ligne de total, pagination.
+/// État de synthèse imprimé comme les états de l'ancien logiciel (« Centre d'infos », 2026-12-20) : titre en majuscules, « Edition le » et
+/// « Page n / N » en tête de chaque page, rappel des critères, tableau quadrillé noir et blanc, totaux et sous-totaux ; sans en-tête de société.
 /// </summary>
-/// <param name="Entite">Société filtrée ; null : en-tête PROGIX, couleur neutre.</param>
+/// <param name="Entite">Société filtrée, ou null pour les deux.</param>
+/// <param name="Filtres">Rappel des critères, un par ligne (« Client : ... », « Date du : ... Au : ... »).</param>
 /// <param name="Paysage">A4 paysage pour un état large.</param>
 public record EtatPdf(string? Entite, string Titre, IReadOnlyList<string> Filtres, string EditePar, bool Paysage, IReadOnlyList<KeyValuePair<string, string>> Indicateurs,
     IReadOnlyList<SectionEtatPdf> Sections);
 
 /// <param name="Total">Ligne de total (même nombre de cellules que les colonnes), ou null.</param>
-public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonnePiecePdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide);
+/// <param name="SousTotaux">Rang des lignes de sous-total (groupage par client ou par produit), imprimées en gras.</param>
+public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonneEtatPdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide,
+    IReadOnlySet<int>? SousTotaux = null);
+
+/// <param name="Largeur">Largeur relative de la colonne.</param>
+/// <param name="Centre">Valeur centrée (dates, numéros courts).</param>
+public record ColonneEtatPdf(string Titre, double Largeur, bool Droite, bool Centre = false);
 
 public interface IRenduPdfEtat
 {
     Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Centre d'infos (2026-12-20) : pièces détaillées des listes de l'ancien logiciel (factures et leurs lignes, avoirs, règlements de tous
+// états, bons et leurs lignes, devis), lues dans la post-tension et les autres activités (module Facturation, module Devis) et dans les
+// ventes directes (module Négoce). Un « produit » est une dalle (post-tension), une zone (autres activités) ou un article (négoce).
+// Les cessions entre sociétés du groupe sont rendues et signalées (Cession) : le module Synthèse les écarte des états de créances (D18).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// <summary>Factures, règlements et bons d'une source de pièces (<see cref="SourcesPieces"/>), pour le Centre d'infos.</summary>
+public interface ISynthesePieces
+{
+    string Source { get; }
+
+    /// <summary>Factures émises (annulées comprises), avec leurs avoirs, leurs lignes et le réglé imputé.</summary>
+    Task<IReadOnlyList<FactureSynthese>> FacturesAsync(string? entite, CancellationToken ct = default);
+
+    /// <summary>Règlements et remboursements de la période, annulés et retournés impayés compris.</summary>
+    Task<IReadOnlyList<ReglementSynthese>> ReglementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default);
+
+    /// <summary>Bons de livraison (et d'intervention) non annulés, avec leurs lignes valorisées.</summary>
+    Task<IReadOnlyList<BonSynthese>> BonsAsync(string? entite, CancellationToken ct = default);
+}
+
+/// <param name="ProjetId">Projet de la facture ; null pour une vente directe sans projet.</param>
+/// <param name="Annulee">Annulée : par un avoir total non annulé (post-tension), ou annulée avec un motif (vente directe).</param>
+/// <param name="Regle">Réglé imputé (paiements des dalles en post-tension, paiements de la facture en vente directe).</param>
+/// <param name="EffetsEnAttente">Effets reçus non échus imputés à la facture : elle reste due jusqu'à leur échéance (zéro en vente directe).</param>
+/// <param name="TauxTva">Taux de TVA en pour cent (0 pour un client exonéré).</param>
+public record FactureSynthese(string Source, Guid Id, string Numero, string Entite, Guid? ProjetId, string? ProjetCode, Guid ClientId, string ClientNom, DateOnly Date,
+    DateOnly? Echeance, decimal NetHT, decimal TotalTTC, decimal Regle, decimal EffetsEnAttente, IReadOnlyList<AvoirSynthese> Avoirs, decimal TauxTva,
+    IReadOnlyList<LigneFactureSynthese> Lignes, bool Annulee, bool Cession = false)
+{
+    /// <summary>Dalles ou zones facturées.</summary>
+    public IEnumerable<Guid> Dalles => Lignes.Where(l => l.DalleId is not null).Select(l => l.DalleId!.Value);
+    public decimal AvoirsTTC => Avoirs.Where(a => !a.Annule).Sum(a => a.TotalTTC);
+    public decimal AvoirsHT => Avoirs.Where(a => !a.Annule).Sum(a => a.MontantHT);
+    /// <summary>Dû après avoirs moins réglé ; négatif en cas de trop-perçu.</summary>
+    public decimal Reste => TotalTTC - AvoirsTTC - Regle;
+}
+
+public record AvoirSynthese(string Numero, DateOnly Date, decimal MontantHT, decimal TotalTTC, bool Total, bool Annule);
+
+/// <summary>
+/// Ligne de facture : une dalle ou une zone (<paramref name="DalleId"/>), un article (vente directe, <paramref name="Article"/> = son code) ou une ligne
+/// sans produit (acompte). Le montant HT est celui de la ligne, avant déduction d'un acompte.
+/// </summary>
+/// <param name="Unite">Unité de la quantité : null pour le m², sinon celle de la ligne (forfait, ml, u, ou l'unité de l'article).</param>
+/// <param name="Famille">Famille de l'article (catégorie du catalogue), vente directe seulement.</param>
+public record LigneFactureSynthese(Guid? DalleId, string Libelle, decimal? Quantite, decimal? PrixUnitaire, decimal MontantHT, string? Unite = null,
+    string? Article = null, string? Famille = null);
+
+/// <param name="Montant">Montant reçu, ou remboursé au client (<paramref name="Remboursement"/>).</param>
+/// <param name="RetourneImpaye">Chèque ou effet retourné impayé par la banque : le règlement est annulé et reste visible comme impayé.</param>
+/// <param name="FactureId">Facture réglée : celle d'un règlement d'avant le suivi par dalle, ou la facture payée en vente directe.</param>
+/// <param name="Dalles">Dalles ou zones que le règlement paie (post-tension et autres activités).</param>
+public record ReglementSynthese(string Source, Guid Id, string Entite, Guid? ProjetId, string? ProjetCode, Guid ClientId, string ClientNom, DateOnly Date, string Mode,
+    decimal Montant, string? Reference, string? Banque, DateOnly? EcheanceEffet, string? NumeroRecu, bool Remboursement, bool Annule, bool RetourneImpaye,
+    DateOnly? RetourneLe, string? Motif, Guid? FactureId, IReadOnlyList<Guid> Dalles, bool Cession = false)
+{
+    /// <summary>Un effet n'est encaissé qu'à sa date d'échéance.</summary>
+    public bool EnAttente(DateOnly jour) => !Annule && !Remboursement && Mode == "effet" && EcheanceEffet > jour;
+
+    /// <summary>Montant signé : un remboursement compte en négatif.</summary>
+    public decimal Signe => Remboursement ? -Montant : Montant;
+}
+
+/// <param name="FactureId">Facture du bon (post-tension) ; null tant qu'il n'est pas facturé, et toujours en vente directe (facturation par commande).</param>
+/// <param name="NonFacture">Bon livré non facturé : sans facture (post-tension), ou dont une quantité reste à facturer (vente directe).</param>
+/// <param name="MontantHT">Valeur des lignes : au prix net du devis validé (post-tension et autres activités), au prix de la commande (vente directe).</param>
+/// <param name="MontantTTC">Valeur TTC estimée au taux de la future facture (0 % pour un client exonéré).</param>
+/// <param name="Intervention">Bon d'intervention d'une activité de service (numéro BI).</param>
+public record BonSynthese(string Source, Guid Id, string Numero, string Entite, Guid? ProjetId, Guid ClientId, DateOnly Date, Guid? FactureId, bool NonFacture,
+    decimal MontantHT, decimal MontantTTC, IReadOnlyList<LigneBonSynthese> Lignes, bool Intervention = false, bool Cession = false)
+{
+    /// <summary>Dalles ou zones du bon.</summary>
+    public IReadOnlyList<Guid> Dalles => Lignes.Where(l => l.DalleId is not null).Select(l => l.DalleId!.Value).ToList();
+    /// <summary>Surface livrée : somme des lignes au m².</summary>
+    public decimal Surface => Lignes.Where(l => l.Unite is null).Sum(l => l.Quantite);
+}
+
+/// <param name="Quantite">Surface imprimée sur le bon (surface d'exécution figée à l'émission, celle de la dalle à défaut), quantité du devis pour une
+/// ligne hors m², quantité livrée de l'article en vente directe.</param>
+/// <param name="Unite">Null pour le m², sinon l'unité de la ligne.</param>
+public record LigneBonSynthese(Guid? DalleId, string Article, string Produit, decimal Quantite, decimal PrixNet, decimal MontantHT, string? Unite = null,
+    string? Famille = null);
+
+/// <summary>Devis des projets (module Devis) ou des ventes directes (module Négoce), pour la liste des devis du Centre d'infos.</summary>
+public interface ISyntheseDevis
+{
+    string Source { get; }
+
+    /// <summary>Tous les devis, versions remplacées comprises (<see cref="DevisSynthese.Remplace"/>).</summary>
+    Task<IReadOnlyList<DevisSynthese>> DevisAsync(string? entite, CancellationToken ct = default);
+}
+
+/// <param name="ClientId">Client d'un devis de vente directe ; null pour un devis de projet (le client est celui du projet).</param>
+/// <param name="Etat">État propre à la source (brouillon, envoye, valide... ; ouvert, accepte, refuse, annule en vente directe).</param>
+/// <param name="Confirme">Devis validé (projet) ou accepté (vente directe).</param>
+/// <param name="Surface">Surface totale chiffrée (m²) ; zéro en vente directe.</param>
+public record DevisSynthese(string Source, Guid Id, string Numero, int Version, string? Variante, string Entite, Guid? ProjetId, Guid? ClientId, string Etat,
+    string EtatLibelle, bool Confirme, bool Remplace, DateOnly DateDevis, DateTime? EnvoyeLe, DateTime? ValideLe, decimal NetHT, decimal TotalTTC,
+    string? CommercialNom, decimal Surface);

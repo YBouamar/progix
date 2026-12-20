@@ -59,12 +59,8 @@ public class SituationsProjetsFacturation(FacturationDbContext db, IDevisLookup 
             .ToListAsync(ct);
 }
 
-/// <summary>États de synthèse imprimés dans la charte des PDF : en-tête de la société filtrée, sinon en-tête PROGIX.</summary>
-public class RenduPdfEtatFacturation(FacturationDbContext db) : IRenduPdfEtat
+/// <summary>États de synthèse imprimés comme ceux de l'ancien logiciel (Centre d'infos, 2026-12-20) : sans en-tête de société.</summary>
+public class RenduPdfEtatFacturation : IRenduPdfEtat
 {
-    public async Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default)
-    {
-        var e = etat.Entite is null ? null : await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == etat.Entite, ct);
-        return Pdf.EtatsPdf.Generer(etat, e);
-    }
+    public Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default) => Task.FromResult(Pdf.EtatsPdf.Generer(etat));
 }

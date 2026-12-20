@@ -8,7 +8,8 @@ namespace Progix.Modules.Synthese.Application;
 /// </summary>
 public class Sources(ISyntheseProjets syntheseProjets, ISituationsProjets situations, IPartenairesLookup partenaires, IProjetsLookup projetsLookup, IDevisLookup devis,
     ICarnetProjets carnetProjets, IEnumerable<ICarnetVentes> carnetsVentes, IEnumerable<ICreancesClients> creances, IEnumerable<IChiffreAffairesClients> chiffres,
-    IEnumerable<IPiecesAffaire> piecesAffaire, IEnumerable<ISyntheseNegoce> negoce, IEnumerable<ISyntheseCommercial> commercial)
+    IEnumerable<IPiecesAffaire> piecesAffaire, IEnumerable<ISyntheseNegoce> negoce, IEnumerable<ISyntheseCommercial> commercial,
+    IEnumerable<ISynthesePieces> pieces, IEnumerable<ISyntheseDevis> devisSources)
 {
     private readonly Dictionary<string, object> _cache = [];
 
@@ -40,6 +41,9 @@ public class Sources(ISyntheseProjets syntheseProjets, ISituationsProjets situat
 
     public async Task<IReadOnlyDictionary<Guid, CommandeProjet>> CommandesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         ids.Count == 0 ? new Dictionary<Guid, CommandeProjet>() : await devis.ValidesParProjetsAsync(ids, ct);
+
+    /// <summary>Devis validés d'un projet (prix net et quantité de chaque dalle ou zone), le plus récent d'abord.</summary>
+    public Task<IReadOnlyList<DevisValide>> DevisValidesAsync(Guid projetId, CancellationToken ct) => devis.ValidesAsync(projetId, ct);
 
     public async Task<IReadOnlyDictionary<Guid, LivraisonsProjet>> LivraisonsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         (await carnetProjets.LivraisonsAsync(ids, ct)).ToDictionary(l => l.ProjetId);
@@ -91,12 +95,13 @@ public class Sources(ISyntheseProjets syntheseProjets, ISituationsProjets situat
         return r.Where(p => p.Type == TypesPiece.Devis).ToList();
     }
 
-    public async Task<IReadOnlyList<StockSynthese>> StockAsync(string? entite, CancellationToken ct)
-    {
-        var r = new List<StockSynthese>();
-        foreach (var n in negoce) r.AddRange(await n.StockAsync(entite, ct));
-        return r;
-    }
+    public Task<IReadOnlyList<StockSynthese>> StockAsync(string? entite, CancellationToken ct) =>
+        Garder($"stock|{entite}", async () =>
+        {
+            var r = new List<StockSynthese>();
+            foreach (var n in negoce) r.AddRange(await n.StockAsync(entite, ct));
+            return (IReadOnlyList<StockSynthese>)r;
+        });
 
     public async Task<IReadOnlyList<AchatSynthese>> AchatsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct)
     {
@@ -124,6 +129,50 @@ public class Sources(ISyntheseProjets syntheseProjets, ISituationsProjets situat
         var r = new Dictionary<Guid, SuiviImpayeSynthese>();
         foreach (var c in commercial)
             foreach (var (k, v) in await c.SuivisImpayesAsync(ids, ct)) r[k] = v;
+        return r;
+    }
+
+    // ---------------------------------------------------------------- Centre d'infos (2026-12-20) : pièces détaillées des deux sources
+
+    /// <summary>Factures des deux sources (post-tension et autres activités, ventes directes), annulées comprises.</summary>
+    public Task<IReadOnlyList<FactureSynthese>> FacturesAsync(string? entite, CancellationToken ct) =>
+        Garder($"factures|{entite}", async () =>
+        {
+            var r = new List<FactureSynthese>();
+            foreach (var p in pieces) r.AddRange(await p.FacturesAsync(entite, ct));
+            return (IReadOnlyList<FactureSynthese>)r.OrderBy(f => f.Date).ThenBy(f => f.Numero).ToList();
+        });
+
+    /// <summary>Règlements des deux sources, tous états (annulés, retournés impayés, remboursements compris).</summary>
+    public Task<IReadOnlyList<ReglementSynthese>> ReglementsDetailAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct) =>
+        Garder($"reglements-detail|{du}|{au}|{entite}", async () =>
+        {
+            var r = new List<ReglementSynthese>();
+            foreach (var p in pieces) r.AddRange(await p.ReglementsAsync(du, au, entite, ct));
+            return (IReadOnlyList<ReglementSynthese>)r.OrderBy(x => x.Date).ToList();
+        });
+
+    /// <summary>Bons des deux sources, valorisés.</summary>
+    public Task<IReadOnlyList<BonSynthese>> BonsAsync(string? entite, CancellationToken ct) =>
+        Garder($"bons|{entite}", async () =>
+        {
+            var r = new List<BonSynthese>();
+            foreach (var p in pieces) r.AddRange(await p.BonsAsync(entite, ct));
+            return (IReadOnlyList<BonSynthese>)r.OrderBy(b => b.Date).ThenBy(b => b.Numero).ToList();
+        });
+
+    /// <summary>Devis des projets et des ventes directes.</summary>
+    public async Task<IReadOnlyList<DevisSynthese>> DevisAsync(string? entite, CancellationToken ct)
+    {
+        var r = new List<DevisSynthese>();
+        foreach (var d in devisSources) r.AddRange(await d.DevisAsync(entite, ct));
+        return r;
+    }
+
+    public async Task<IReadOnlyList<MouvementSynthese>> MouvementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct)
+    {
+        var r = new List<MouvementSynthese>();
+        foreach (var n in negoce) r.AddRange(await n.MouvementsAsync(du, au, entite, ct));
         return r;
     }
 

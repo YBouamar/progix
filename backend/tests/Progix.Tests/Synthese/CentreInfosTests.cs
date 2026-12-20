@@ -236,14 +236,17 @@ public class CentreInfosTests
     public async Task Factures_non_soldees_avec_montant_solde_et_rappel_des_criteres()
     {
         var e = await Etat("factures-non-soldees");
-        var f = Assert.Single(Lignes(e));
+        // F2 (BBR) est un trop-perçu : réglée 2 400 pour 2 400 TTC moins 120 d'avoir actif, solde dû négatif (décidé 2026-12-20).
+        Assert.Equal(2, Lignes(e).Count);
+        Assert.Equal(-120m, V(Assert.Single(Lignes(e), l => V(l, "numero") == "FAC-00001-2026-B"), "solde"));
+        var f = Assert.Single(Lignes(e), l => V(l, "numero") == "FAC-00001-2026");
         Assert.Equal(("Alpha BTP", "FAC-00001-2026", "ADMIN"), (V(f, "client"), V(f, "numero"), V(f, "commercial")));
         Assert.Equal((18000m, 10000m, 3000m, 8000m, 20m), (V(f, "montant"), V(f, "regle"), V(f, "effets"), V(f, "solde"), V(f, "tva")));
         Assert.Equal("ht", CatalogueEtats.Trouver("produits-livres")!.Statistique);
         Assert.Equal("solde", e.Statistique);
         Assert.Empty(Lignes(await Etat("factures-non-soldees", new FiltresEtat { Solde = 8000.01m })));
         Assert.Single(Lignes(await Etat("factures-non-soldees", new FiltresEtat { Solde = 8000 })));
-        Assert.Empty(Lignes(await Etat("factures-non-soldees", new FiltresEtat(Commercial: ComB))));
+        Assert.Equal(-120m, V(Assert.Single(Lignes(await Etat("factures-non-soldees", new FiltresEtat(Commercial: ComB)))), "solde"));
         Assert.Empty(Lignes(await Etat("factures-non-soldees", new FiltresEtat(Du: J.AddDays(-20)))));
         Assert.Empty(Lignes(await Etat("factures-non-soldees", new FiltresEtat { Tva = 0 })));
         // Rappel des critères comme sous le titre des états imprimés de l'ancien logiciel, même vides.
@@ -450,6 +453,7 @@ public class CentreInfosTests
                 [new LigneBonSynthese(dalle, $"SSOUL{i % 5}", emplacements[i % emplacements.Length], surface, prix, ht)]));
             var ttc = ht * 1.2m;
             var regle = i % 5 == 0 ? 0 : Math.Round(ttc * (i % 4) / 4m, 2);
+            if (i % 13 == 6) regle = Math.Round(ttc * 1.1m, 2); // trop-perçu : solde dû négatif
             d.Factures.Add(new FactureSynthese(factureId, $"FAC-{i + 1:00000}-2026", entite, projet, "", client, d.Noms[client], J.AddDays(-170 + i * 4), J.AddDays(-140 + i * 4),
                 ht, ttc, regle, 0, [], i % 9 == 0 ? 0 : 20, [new LigneFactureSynthese(dalle, "", surface, prix, ht)]));
             if (regle > 0)

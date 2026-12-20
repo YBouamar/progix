@@ -176,7 +176,7 @@ public static class CatalogueEtats
             "Par projet : facturé, avoirs, encaissé, effets non échus et reste sur factures (situation financière de la fiche projet).",
             [E, C, Pr, Co, S, G], Statistique: "solde"),
         new("factures-non-soldees", PartieListe, "Liste des factures non soldées",
-            "Factures au solde dû positif : montant, avoirs, réglé, effets non échus, solde, TVA et commercial.",
+            "Factures au solde dû différent de zéro, trop-perçus compris, en négatif : montant, avoirs, réglé, effets non échus, solde, TVA et commercial.",
             [P, E, C, Pr, Co, S, F, Tv, G], Choix: new("Échéance", [O("echues", "Échues"), O("non_echues", "Non échues")]), Statistique: "solde",
             Periode: "date de la facture"),
         new("liste-reglements", PartieListe, "Liste des règlements",

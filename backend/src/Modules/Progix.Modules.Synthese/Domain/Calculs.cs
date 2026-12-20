@@ -130,6 +130,15 @@ public static class CalculsListes
     public static bool NonSoldee(FactureSynthese f) => !f.Annulee && f.Reste > 0;
 
     /// <summary>
+    /// Liste des factures non soldées : non annulées, au solde dû différent de zéro, trop-perçus compris (solde négatif), comme l'ancien logiciel.
+    /// <paramref name="choix"/> : « echues », « non_echues » ou null pour toutes.
+    /// </summary>
+    public static IReadOnlyList<FactureSynthese> NonSoldees(IEnumerable<FactureSynthese> factures, DateOnly jour, string? choix = null) =>
+        factures.Where(f => !f.Annulee && f.Reste != 0)
+            .Where(f => choix switch { "echues" => Calculs.Retard(f.Echeance, jour) > 0, "non_echues" => Calculs.Retard(f.Echeance, jour) == 0, _ => true })
+            .OrderBy(f => f.Echeance).ThenBy(f => f.Numero).ToList();
+
+    /// <summary>
     /// BL facturés non réglés : bons portés par une facture non soldée. Le solde est celui de la facture (une facture peut porter plusieurs bons).
     /// </summary>
     public static IReadOnlyList<(BonSynthese Bon, FactureSynthese Facture)> BlFacturesNonRegles(IEnumerable<BonSynthese> bons, IEnumerable<FactureSynthese> factures)

@@ -74,6 +74,26 @@ public class SyntheseTests
     }
 
     [Fact]
+    public void Les_factures_non_soldees_incluent_les_trop_percus_et_excluent_les_soldes_nuls_sans_changer_les_non_reglees()
+    {
+        var factures = new[]
+        {
+            Facture(1000, 400, Jour.AddDays(-5), Jour.AddDays(25)),
+            Facture(800, 800, Jour.AddDays(-5), Jour.AddDays(25)),
+            Facture(500, 650, Jour.AddDays(-5), Jour.AddDays(-2)),
+            Facture(900, 0, Jour.AddDays(-5), Jour.AddDays(25), 0, new AvoirSynthese("AV-1", Jour, 750, 900, true, false)),
+        };
+        var liste = CalculsListes.NonSoldees(factures, Jour);
+        Assert.Equal(2, liste.Count);
+        Assert.Contains(liste, f => f.Reste == -150);
+        Assert.DoesNotContain(liste, f => f.Reste == 0);
+        Assert.Equal(-150, Assert.Single(CalculsListes.NonSoldees(factures, Jour, "echues")).Reste);
+        Assert.Equal(600, Assert.Single(CalculsListes.NonSoldees(factures, Jour, "non_echues")).Reste);
+        // Les autres états gardent la règle du solde positif.
+        Assert.Equal(600, Assert.Single(Calculs.NonReglees(factures, Jour)).Reste);
+    }
+
+    [Fact]
     public void Le_reste_du_est_le_commande_moins_les_avoirs_moins_l_encaisse_sans_les_effets_non_echus()
     {
         Assert.Equal(6000, Calculs.ResteDu(12000, 1000, 5000));

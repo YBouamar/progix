@@ -163,13 +163,15 @@ public partial class Constructeur
 
     private async Task<Res> FacturesNonSoldees(Ctx ctx, CancellationToken ct)
     {
-        var factures = Calculs.NonReglees(await Factures(ctx, ct), ctx.Jour, ctx.F.Choix)
+        var factures = CalculsListes.NonSoldees(await Factures(ctx, ct), ctx.Jour, ctx.F.Choix)
             .Where(f => ctx.F.Solde is not { } min || f.Reste >= min)
             .OrderBy(f => NomClient(ctx, f.ClientId, f.ClientNom), StringComparer.CurrentCultureIgnoreCase).ThenBy(f => f.Date).ThenBy(f => f.Numero).ToList();
         var echues = factures.Where(f => Calculs.Retard(f.Echeance, ctx.Jour) > 0).ToList();
         return (
         [
-            Nb("Factures", factures.Count), I("Solde dû", T.Montant, factures.Sum(f => f.Reste)), I("Dont échu", T.Montant, echues.Sum(f => f.Reste), echues.Count > 0),
+            Nb("Factures", factures.Count), I("Solde dû", T.Montant, factures.Where(f => f.Reste > 0).Sum(f => f.Reste)),
+            I("Dont échu", T.Montant, echues.Where(f => f.Reste > 0).Sum(f => f.Reste), echues.Any(f => f.Reste > 0)),
+            I("Dont trop-perçus", T.Montant, factures.Where(f => f.Reste < 0).Sum(f => f.Reste)),
             I("Dont effets non échus", T.Montant, factures.Sum(f => f.EffetsEnAttente)),
         ],
         [

@@ -56,7 +56,7 @@ public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, 
 
     public async Task<IReadOnlyList<FactureSynthese>> FacturesAsync(string? entite, CancellationToken ct = default)
     {
-        var factures = await db.Factures.AsNoTracking().Include(f => f.Avoirs)
+        var factures = await db.Factures.AsNoTracking().Include(f => f.Avoirs).Include(f => f.Lignes)
             .Where(f => string.IsNullOrEmpty(entite) || f.Entite == entite).ToListAsync(ct);
         if (factures.Count == 0) return [];
         // Le réglé s'impute par projet, sur toutes les factures du projet : les paiements des dalles suivent les dalles.
@@ -70,16 +70,18 @@ public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, 
             Imputation.Imputer(g.ToList(), parProjetE.GetValueOrDefault(g.Key) ?? [], jour);
         return factures.OrderBy(f => f.DateFacture).ThenBy(f => f.Numero).Select(f => new FactureSynthese(f.Id, f.Numero, f.Entite, f.ProjetId, f.ProjetCode, f.ClientId,
             f.ClientNom, f.DateFacture, f.Echeance, f.NetHT, f.TotalTTC, f.Regle, f.EffetsEnAttente,
-            f.Avoirs.OrderBy(a => a.DateAvoir).Select(a => new AvoirSynthese(a.Numero, a.DateAvoir, a.MontantHT, a.TotalTTC, a.Total, a.Annule)).ToList())).ToList();
+            f.Avoirs.OrderBy(a => a.DateAvoir).Select(a => new AvoirSynthese(a.Numero, a.DateAvoir, a.MontantHT, a.TotalTTC, a.Total, a.Annule)).ToList(), f.TauxTva,
+            f.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneFactureSynthese(l.DalleId, l.Libelle, l.Surface, l.PrixM2, l.MontantHT)).ToList())).ToList();
     }
 
     public async Task<IReadOnlyList<ReglementSynthese>> ReglementsAsync(DateOnly du, DateOnly au, string? entite, CancellationToken ct = default) =>
-        await db.Encaissements.AsNoTracking()
+        (await db.Encaissements.AsNoTracking()
             .Where(e => e.DatePaiement >= du && e.DatePaiement <= au && (string.IsNullOrEmpty(entite) || e.Entite == entite))
-            .OrderBy(e => e.DatePaiement).ThenBy(e => e.CreatedAt)
+            .OrderBy(e => e.DatePaiement).ThenBy(e => e.CreatedAt).ToListAsync(ct))
             .Select(e => new ReglementSynthese(e.Id, e.Entite, e.ProjetId, e.ProjetCode, e.ClientId, e.ClientNom, e.DatePaiement, e.Mode, e.Montant, e.Reference, e.Banque,
-                e.EcheanceEffet, e.NumeroRecu, e.Remboursement, e.Annule, e.RetourneImpaye, e.RetourneLe, e.MotifAnnulation))
-            .ToListAsync(ct);
+                e.EcheanceEffet, e.NumeroRecu, e.Remboursement, e.Annule, e.RetourneImpaye, e.RetourneLe, e.MotifAnnulation, e.FactureId,
+                e.Dalles.Select(d => d.DalleId).ToList()))
+            .ToList();
 
     public async Task<IReadOnlyList<BonSynthese>> BonsAsync(string? entite, CancellationToken ct = default)
     {
@@ -94,11 +96,17 @@ public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, 
         return bons.Select(b =>
         {
             var prix = commandes.GetValueOrDefault(b.ProjetId)?.PrixNet;
-            var ht = b.Lignes.Sum(l => prix is not null && prix.TryGetValue(l.DalleId, out var p) ? Math.Round(p * l.Surface, 2) : 0);
+            // Surface livrée : celle imprimée sur le bon et facturée par défaut (surface d'exécution figée à l'émission, celle de la dalle à défaut).
+            var lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l =>
+            {
+                var p = prix is not null && prix.TryGetValue(l.DalleId, out var x) ? x : 0;
+                return new LigneBonSynthese(l.DalleId, l.Reference, l.Emplacement, l.SurfaceAffichee, p, Math.Round(p * l.SurfaceAffichee, 2));
+            }).ToList();
+            var ht = lignes.Sum(l => l.MontantHT);
             var client = clientDe.GetValueOrDefault(b.ProjetId);
             var taux = fiches.GetValueOrDefault(client)?.ExonereTva == true ? 0 : FacturesEndpoints.TauxTva;
-            return new BonSynthese(b.Id, b.Numero, b.Entite, b.ProjetId, client, b.DateLivraison, b.Surface, b.FactureId, b.Lignes.Select(l => l.DalleId).ToList(),
-                ht, ht + Math.Round(ht * taux / 100m, 2));
+            return new BonSynthese(b.Id, b.Numero, b.Entite, b.ProjetId, client, b.DateLivraison, b.SurfaceAffichee, b.FactureId, b.Lignes.Select(l => l.DalleId).ToList(),
+                ht, ht + Math.Round(ht * taux / 100m, 2), lignes);
         }).ToList();
     }
 
@@ -110,12 +118,8 @@ public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, 
             .ToListAsync(ct);
 }
 
-/// <summary>États de synthèse imprimés dans la charte des PDF : en-tête de la société filtrée, sinon en-tête PROGIX.</summary>
-public class RenduPdfEtatFacturation(FacturationDbContext db) : IRenduPdfEtat
+/// <summary>États de synthèse imprimés comme ceux de l'ancien logiciel (2026-12-20) : sans en-tête de société.</summary>
+public class RenduPdfEtatFacturation : IRenduPdfEtat
 {
-    public async Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default)
-    {
-        var e = etat.Entite is null ? null : await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == etat.Entite, ct);
-        return Pdf.EtatsPdf.Generer(etat, e);
-    }
+    public Task<byte[]> RendreAsync(EtatPdf etat, CancellationToken ct = default) => Task.FromResult(Pdf.EtatsPdf.Generer(etat));
 }

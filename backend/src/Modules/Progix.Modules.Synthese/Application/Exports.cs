@@ -35,16 +35,25 @@ public static class Exports
         _ => Texte(v, i.Type),
     };
 
-    /// <summary>État mis en forme pour la charte des PDF (module Facturation).</summary>
+    /// <summary>
+    /// État mis en forme pour l'impression (module Facturation) : rappel des critères, tableau, sous-totaux et total ; les indicateurs ne sont imprimés
+    /// que pour les autres états (les états de la liste n'en ont pas, comme dans l'ancien logiciel).
+    /// </summary>
     public static EtatPdf VersPdf(EtatSynthese e, string editePar) => new(e.Entite, e.Titre, e.Filtres, editePar, e.Paysage,
-        e.Indicateurs.Select(i => new KeyValuePair<string, string>(i.Libelle, Indicateur(i))).ToList(),
+        e.Theme == CatalogueEtats.PartieListe ? [] : e.Indicateurs.Select(i => new KeyValuePair<string, string>(i.Libelle, Indicateur(i))).ToList(),
         e.Sections.Select(s =>
         {
             var totaux = s.Totaux;
+            var n = s.Nombre;
             IReadOnlyList<string>? total = totaux.Count == 0 ? null
-                : s.Colonnes.Select((c, i) => totaux.TryGetValue(c.Cle, out var t) ? Texte(t, c.Type) : i == 0 ? $"Total ({s.Lignes.Count} ligne{(s.Lignes.Count > 1 ? "s" : "")})" : "").ToList();
-            return new SectionEtatPdf(s.Titre, s.Colonnes.Select(c => new ColonneEtatPdf(c.Titre, c.Largeur, T.Numerique(c.Type))).ToList(),
-                s.Lignes.Select(l => (IReadOnlyList<string>)s.Colonnes.Select(c => Texte(l.Valeurs.GetValueOrDefault(c.Cle), c.Type)).ToList()).ToList(), total, s.Vide);
+                : s.Colonnes.Select((c, i) => totaux.TryGetValue(c.Cle, out var t) ? Texte(t, c.Type) : i == 0 ? $"Total ({n} ligne{(n > 1 ? "s" : "")})" : "").ToList();
+            var sousTotaux = s.Lignes.Select((l, i) => (l, i)).Where(x => !x.l.Ordinaire).Select(x => x.i).ToHashSet();
+            return new SectionEtatPdf(s.Titre,
+                s.Colonnes.Select(c => new ColonneEtatPdf(c.Titre, c.Largeur, T.Numerique(c.Type), c.Type is T.Date or T.Entite || c.Cle is "mesure" or "article")).ToList(),
+                // Comme dans les états de l'ancien logiciel, un montant nul d'une ligne ordinaire reste vide (« Montant réglé » d'une facture non réglée).
+                s.Lignes.Select(l => (IReadOnlyList<string>)s.Colonnes.Select(c => l.Ordinaire && c.Total && l.Valeurs.GetValueOrDefault(c.Cle) is { } v and not string
+                    && Calculs.EnDecimal(v) == 0 ? "" : Texte(l.Valeurs.GetValueOrDefault(c.Cle), c.Type)).ToList()).ToList(), total, s.Vide,
+                sousTotaux.Count == 0 ? null : sousTotaux);
         }).ToList());
 
     /// <summary>Classeur Excel : une feuille par tableau (indicateurs et filtres en tête de la première), totaux en formules.</summary>
@@ -59,7 +68,7 @@ public static class Exports
             var ws = wb.AddWorksheet(nom);
             ws.Cell(1, 1).Value = s.Titre is null || n == 0 ? e.Titre : $"{e.Titre} : {s.Titre}";
             ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
-            ws.Cell(2, 1).Value = string.Join(" · ", e.Filtres);
+            ws.Cell(2, 1).Value = string.Join("   ", e.Filtres);
             ws.Cell(3, 1).Value = $"Édité le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}";
             ws.Cell(3, 1).Style.Font.Italic = true;
             var ligne = 5;
@@ -77,10 +86,33 @@ public static class Exports
             var entete = ligne;
             for (var c = 0; c < s.Colonnes.Count; c++) ws.Cell(entete, c + 1).Value = s.Colonnes[c].Titre;
             var plage = ws.Range(entete, 1, entete, s.Colonnes.Count);
-            plage.Style.Font.Bold = true; plage.Style.Font.FontColor = XLColor.White; plage.Style.Fill.BackgroundColor = XLColor.FromHtml("#1B2A6B");
+            plage.Style.Font.Bold = true; plage.Style.Fill.BackgroundColor = XLColor.FromHtml("#E4E4E4");
+            plage.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
             var r = entete + 1;
+            var debutGroupe = r;
             foreach (var l in s.Lignes)
             {
+                if (!l.Ordinaire)
+                {
+                    // Sous-total d'un groupe : SOUS.TOTAL ignore les autres sous-totaux, le total de la section ne les compte pas deux fois.
+                    ws.Cell(r, 1).Value = l.Valeurs.GetValueOrDefault(s.Colonnes[0].Cle)?.ToString() ?? "Sous-total";
+                    for (var c = 0; c < s.Colonnes.Count; c++)
+                    {
+                        var col = s.Colonnes[c];
+                        if (col.Total && r > debutGroupe)
+                        {
+                            var lettre = ws.Column(c + 1).ColumnLetter();
+                            ws.Cell(r, c + 1).FormulaA1 = $"SUBTOTAL(9,{lettre}{debutGroupe}:{lettre}{r - 1})";
+                        }
+                        else if (c > 0 && l.Valeurs.GetValueOrDefault(col.Cle) is { } v and not string) ws.Cell(r, c + 1).Value = Calculs.EnDecimal(v);
+                        if (TypesColonne.Numerique(col.Type)) ws.Cell(r, c + 1).Style.NumberFormat.Format = Format(col.Type);
+                    }
+                    ws.Range(r, 1, r, s.Colonnes.Count).Style.Font.Bold = true;
+                    ws.Range(r, 1, r, s.Colonnes.Count).Style.Fill.BackgroundColor = XLColor.FromHtml("#EEEEEE");
+                    r++;
+                    debutGroupe = r;
+                    continue;
+                }
                 for (var c = 0; c < s.Colonnes.Count; c++)
                 {
                     var col = s.Colonnes[c];
@@ -103,8 +135,8 @@ public static class Exports
                     if (s.Colonnes[c].Total)
                     {
                         var lettre = ws.Column(c + 1).ColumnLetter();
-                        // Une formule plutôt qu'un total figé : il suit les lignes si le classeur est retouché.
-                        ws.Cell(r, c + 1).FormulaA1 = $"SUM({lettre}{entete + 1}:{lettre}{r - 1})";
+                        // Une formule plutôt qu'un total figé : il suit les lignes si le classeur est retouché ; SOUS.TOTAL ignore les sous-totaux.
+                        ws.Cell(r, c + 1).FormulaA1 = $"SUBTOTAL(9,{lettre}{entete + 1}:{lettre}{r - 1})";
                         ws.Cell(r, c + 1).Style.NumberFormat.Format = Format(s.Colonnes[c].Type);
                     }
                 ws.Range(r, 1, r, s.Colonnes.Count).Style.Font.Bold = true;

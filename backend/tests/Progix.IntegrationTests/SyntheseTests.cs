@@ -63,13 +63,37 @@ public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal(bl2.Texte("numero"), b.Texte("numero"));
         Assert.True(b.Nombre("ht") > 0);
 
-        // Factures non réglées : la facture du projet 1, au TTC moins le virement ; l'effet non échu reste dû et se montre à part.
+        // Factures non soldées (ancien lien « factures-non-reglees ») : la facture du projet 1, au TTC moins le virement ; l'effet non échu reste dû
+        // et se montre à part ; « Montant solde >= » au-delà du solde l'écarte.
         var factures = Lignes(await Dir.GetOk($"/api/synthese/etats/factures-non-reglees?client={client}"));
         var f = V(Assert.Single(factures)!);
         Assert.Equal(facture.Texte("numero"), f.Texte("numero"));
-        Assert.Equal(facture.Nombre("totalTTC") - 1000m, f.Nombre("reste"));
+        Assert.Equal(facture.Nombre("totalTTC") - 1000m, f.Nombre("solde"));
         Assert.Equal(500m, f.Nombre("effets"));
-        Assert.Equal(situation.Nombre("resteSurFactures"), f.Nombre("reste"));
+        Assert.Equal(situation.Nombre("resteSurFactures"), f.Nombre("solde"));
+        Assert.Equal(20m, f.Nombre("tva"));
+        var solde = f.Nombre("solde").ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Single(Lignes(await Dir.GetOk($"/api/synthese/etats/factures-non-soldees?client={client}&solde={solde}")));
+        Assert.Empty(Lignes(await Dir.GetOk($"/api/synthese/etats/factures-non-soldees?client={client}&solde={f.Nombre("solde") + 1}")));
+
+        // Produits livrés : une ligne par dalle des deux bons, au montant des bons.
+        var produits = Lignes(await Dir.GetOk($"/api/synthese/etats/produits-livres?client={client}"));
+        Assert.Equal(d1.Count + d2.Count, produits.Count);
+        Assert.All(produits, l => Assert.Equal("m²", V(l!).Texte("mesure")));
+        var listeBl = Lignes(await Dir.GetOk($"/api/synthese/etats/liste-bl?client={client}"));
+        Assert.Equal(listeBl.Sum(l => V(l!).Nombre("ht")), produits.Sum(l => V(l!).Nombre("ht")));
+        // BL facturés non réglés : le bon du projet 1, avec sa facture et son solde.
+        var blNonRegles = V(Assert.Single(Lignes(await Dir.GetOk($"/api/synthese/etats/bl-factures-non-regles?client={client}")))!);
+        Assert.Equal((bl1.Texte("numero"), facture.Texte("numero")), (blNonRegles.Texte("numero"), blNonRegles.Texte("facture")));
+        // Produits facturés : les dalles de la facture du projet 1.
+        Assert.Equal(d1.Count, Lignes(await Dir.GetOk($"/api/synthese/etats/produits-factures?client={client}")).Count);
+        // Relevé : facture au débit, virement au crédit, l'effet non échu attend son échéance.
+        var releve = Lignes(await Dir.GetOk($"/api/synthese/etats/releve-clients?client={client}"));
+        var totalReleve = V(releve.Single(l => l!["genre"]?.GetValue<string>() == "sous-total")!);
+        Assert.Equal(facture.Nombre("totalTTC") - 1000m, totalReleve.Nombre("solde"));
+        // Groupage par client : un sous-total après les lignes du client.
+        var groupe = Lignes(await Dir.GetOk($"/api/synthese/etats/liste-bl?client={client}&groupage=1"));
+        Assert.Equal("sous-total", groupe[^1]!["genre"]!.GetValue<string>());
 
         // Effets à échoir et règlements de la période.
         Assert.Equal(500m, V(Assert.Single(Lignes(await Dir.GetOk($"/api/synthese/etats/effets-a-echoir?client={client}")))!).Nombre("montant"));
@@ -90,11 +114,14 @@ public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
         // Chaque état du catalogue se calcule, s'imprime en PDF et s'exporte en Excel.
         var catalogue = await Dir.GetOk("/api/synthese/etats");
         var codes = catalogue["themes"]!.AsArray().SelectMany(t => t!["etats"]!.AsArray().Select(e => e!.Texte("code"))).ToList();
-        Assert.Equal(16, codes.Count);
+        Assert.Equal(26, codes.Count);
+        Assert.Contains(catalogue["themes"]![0]!["etats"]![0]!["criteres"]!.AsArray(), c => c!.GetValue<string>() == "periode");
         foreach (var code in codes)
         {
             var q = code switch { "fiche-client" => $"?client={client}", "fiche-projet" => $"?projet={p1.Id()}", _ => "?du=2026-01-01" };
             await Dir.GetOk($"/api/synthese/etats/{code}{q}");
+            // Toutes les cases cochées : chaque état les prend ou les ignore sans erreur.
+            await Dir.GetOk($"/api/synthese/etats/{code}{q}&detail=1&groupage=1&parProduit=1&triLiv=1&surface=1&solde=0&confirme=oui");
             var pdf = await Dir.GetAsync($"/api/synthese/etats/{code}/pdf{q}&entite=APT&tri=montant&sens=desc");
             await Session.Verifier(pdf, HttpStatusCode.OK, $"PDF de {code}");
             var octets = await pdf.Content.ReadAsByteArrayAsync();
@@ -114,7 +141,9 @@ public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
         foreach (var role in new[] { Roles.Ingenieur, Roles.Administrateur, Roles.AgentCommercial })
         {
             var s = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(role));
-            foreach (var chemin in new[] { "/api/synthese/etats", "/api/synthese/references", "/api/synthese/etats/reglements", "/api/synthese/etats/reglements/pdf", "/api/synthese/etats/balance-agee/excel" })
+            foreach (var chemin in new[] { "/api/synthese/etats", "/api/synthese/references", "/api/synthese/etats/reglements", "/api/synthese/etats/reglements/pdf",
+                         "/api/synthese/etats/balance-agee/excel", "/api/synthese/etats/factures-non-soldees", "/api/synthese/etats/produits-livres/pdf",
+                         "/api/synthese/etats/releve-clients/excel" })
                 await Session.Verifier(await s.GetAsync(chemin), HttpStatusCode.Forbidden, $"{chemin} pour {role}");
         }
         foreach (var role in new[] { Roles.ChefProjet, Roles.ResponsableAdministratif })
@@ -122,6 +151,7 @@ public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
             var s = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(role));
             await s.GetOk("/api/synthese/etats");
             await s.GetOk("/api/synthese/etats/balance-agee");
+            await s.GetOk("/api/synthese/etats/factures-non-soldees");
         }
     }
 }

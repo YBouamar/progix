@@ -153,39 +153,44 @@ public class SyntheseTests
         Assert.Empty(s.Totaux);
     }
 
-    public static TheoryData<string?> Societes => [null, Entites.Apt, Entites.Bbr];
-
-    /// <summary>Chaque état du catalogue s'imprime, en portrait ou en paysage, avec l'en-tête PROGIX ou celui de la société filtrée.</summary>
+    /// <summary>Chaque état du catalogue s'imprime (présentation de l'ancien logiciel, 2026-12-20) et s'exporte, avec ou sans sous-totaux.</summary>
     [Theory]
-    [MemberData(nameof(Societes))]
-    public void Chaque_etat_s_imprime_et_s_exporte(string? societe)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Chaque_etat_s_imprime_et_s_exporte(bool sousTotaux)
     {
         var dossier = Environment.GetEnvironmentVariable("PROGIX_APERCUS_PDF");
         foreach (var def in CatalogueEtats.Tous)
         {
             var colonnes = new[]
             {
-                new ColonneEtat("code", "Projet", TypesColonne.Texte, 1.6), new ColonneEtat("client", "Client", TypesColonne.Texte, 2.6),
+                new ColonneEtat("client", "Client", TypesColonne.Texte, 2.6), new ColonneEtat("code", "Projet", TypesColonne.Texte, 1.6),
                 new ColonneEtat("entite", "Société", TypesColonne.Entite, 0.9), new ColonneEtat("date", "Date", TypesColonne.Date),
                 new ColonneEtat("retard", "Retard", TypesColonne.Jours, 0.8), new ColonneEtat("taux", "Avancement", TypesColonne.Pourcentage),
                 new ColonneEtat("surface", "Surface (m²)", TypesColonne.Surface, 1.2, true), new ColonneEtat("montant", "Montant", TypesColonne.Montant, 1.5, true),
             };
             var lignes = Enumerable.Range(1, 45).Select(i => new LigneEtat(new Dictionary<string, object?>
             {
-                ["code"] = $"APT-2026-{i:00000}", ["client"] = $"Client numéro {i} SARL", ["entite"] = i % 2 == 0 ? Entites.Apt : Entites.Bbr, ["date"] = Jour.AddDays(-i),
+                ["code"] = $"APT-2026-{i:00000}", ["client"] = $"Client numéro {i % 4} SARL", ["entite"] = i % 2 == 0 ? Entites.Apt : Entites.Bbr, ["date"] = Jour.AddDays(-i),
                 ["retard"] = i, ["taux"] = 12.5m, ["surface"] = 250.5m * i, ["montant"] = 12345.67m * i,
             })).ToList();
-            var etat = new EtatSynthese(def.Code, def.Titre, def.Theme, societe, ["Les deux sociétés", "Du 01/01/2026 au 17/12/2026"], def.Paysage,
+            var section = new SectionEtat(null, colonnes, lignes);
+            if (sousTotaux) section = Groupage.SousTotaux(section, "client");
+            var etat = new EtatSynthese(def.Code, def.Titre, def.Theme, null, ["Société : les deux sociétés", "Client : ", "Date du : 01/01/2026   Au : 17/12/2026"], def.Paysage,
                 [new IndicateurEtat("Reste dû", TypesColonne.Montant, 123456.78m), new IndicateurEtat("Projets", TypesColonne.Entier, 45),
                  new IndicateurEtat("Avancement", TypesColonne.Pourcentage, 42.5m), new IndicateurEtat("Délai", TypesColonne.Jours, null)],
-                [new SectionEtat(null, colonnes, lignes), new SectionEtat("Vide", colonnes, [], "Aucune ligne.")]);
-            var entite = societe is null ? null : ParametresEntite.Defauts().First(e => e.Code == societe);
-            var pdf = EtatsPdf.Generer(Exports.VersPdf(etat, "Directeur Test"), entite);
+                [section, new SectionEtat("Vide", colonnes, [], "Aucune ligne.")], def.Statistique);
+            var imprime = Exports.VersPdf(etat, "Directeur Test");
+            // Les états de la liste s'impriment sans indicateurs, comme dans l'ancien logiciel.
+            Assert.Equal(def.Theme == CatalogueEtats.PartieListe, imprime.Indicateurs.Count == 0);
+            Assert.Equal(sousTotaux ? 4 : 0, imprime.Sections[0].SousTotaux?.Count ?? 0);
+            Assert.Equal("Total (45 lignes)", imprime.Sections[0].Total![0]);
+            var pdf = EtatsPdf.Generer(imprime);
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
             Assert.True(pdf.Length > 3000, def.Code);
             var xlsx = Exports.Excel(etat);
             Assert.Equal("PK", System.Text.Encoding.ASCII.GetString(xlsx, 0, 2));
-            if (!string.IsNullOrEmpty(dossier)) File.WriteAllBytes(Path.Combine(dossier, $"etat-{def.Code}-{societe ?? "progix"}.pdf"), pdf);
+            if (!string.IsNullOrEmpty(dossier)) File.WriteAllBytes(Path.Combine(dossier, $"etat-{def.Code}{(sousTotaux ? "-groupe" : "")}.pdf"), pdf);
         }
     }
 }

@@ -434,7 +434,7 @@ public interface ISyntheseDevis
 
 /// <param name="Etat">brouillon, envoye, expire, valide, annule (affiché « Rejeté ») ou remplace.</param>
 public record DevisSynthese(Guid Id, string Numero, int Version, string? Variante, string Entite, Guid ProjetId, string Etat, DateOnly DateDevis, DateTime? EnvoyeLe,
-    DateTime? ValideLe, DateTime? AnnuleLe, decimal NetHT, decimal TotalTTC, string? CommercialNom);
+    DateTime? ValideLe, DateTime? AnnuleLe, decimal NetHT, decimal TotalTTC, string? CommercialNom, decimal Surface = 0);
 
 /// <summary>
 /// Commande d'un projet : ses devis validés (le « commandé » du reste dû). <paramref name="PrixNet"/> donne le prix net au m² de chaque dalle commandée,
@@ -480,9 +480,15 @@ public record SituationProjet(Guid ProjetId, decimal CommandeTTC, decimal Factur
 
 /// <param name="Regle">Réglé imputé par les paiements des dalles (factures les plus anciennes d'abord).</param>
 /// <param name="EffetsEnAttente">Effets reçus non échus, imputés de même : la facture reste due jusqu'à leur échéance.</param>
+/// <param name="TauxTva">Taux de TVA de la facture, en pour cent (0 pour un client exonéré).</param>
+/// <param name="Lignes">Lignes de la facture (une par dalle, ou la ligne d'acompte), pour les états par produit.</param>
 public record FactureSynthese(Guid Id, string Numero, string Entite, Guid ProjetId, string ProjetCode, Guid ClientId, string ClientNom, DateOnly Date, DateOnly Echeance,
-    decimal NetHT, decimal TotalTTC, decimal Regle, decimal EffetsEnAttente, IReadOnlyList<AvoirSynthese> Avoirs)
+    decimal NetHT, decimal TotalTTC, decimal Regle, decimal EffetsEnAttente, IReadOnlyList<AvoirSynthese> Avoirs, decimal TauxTva = 0,
+    IReadOnlyList<LigneFactureSynthese>? Lignes = null)
 {
+    /// <summary>Dalles facturées.</summary>
+    public IEnumerable<Guid> Dalles => (Lignes ?? []).Where(l => l.DalleId is not null).Select(l => l.DalleId!.Value);
+
     /// <summary>Annulée par un avoir total non annulé.</summary>
     public bool Annulee => Avoirs.Any(a => a.Total && !a.Annule);
     public decimal AvoirsTTC => Avoirs.Where(a => !a.Annule).Sum(a => a.TotalTTC);
@@ -493,10 +499,14 @@ public record FactureSynthese(Guid Id, string Numero, string Entite, Guid Projet
 
 public record AvoirSynthese(string Numero, DateOnly Date, decimal MontantHT, decimal TotalTTC, bool Total, bool Annule);
 
+/// <summary>Ligne de facture : une dalle (surface, prix au m², montant HT) ou une ligne sans dalle (acompte).</summary>
+public record LigneFactureSynthese(Guid? DalleId, string Libelle, decimal? Surface, decimal? PrixM2, decimal MontantHT);
+
 /// <param name="Montant">Montant reçu, ou remboursé au client (<paramref name="Remboursement"/>).</param>
 /// <param name="RetourneImpaye">Chèque ou effet retourné impayé par la banque : le règlement est annulé et reste visible comme impayé.</param>
 public record ReglementSynthese(Guid Id, string Entite, Guid ProjetId, string ProjetCode, Guid ClientId, string ClientNom, DateOnly Date, string Mode, decimal Montant,
-    string? Reference, string? Banque, DateOnly? EcheanceEffet, string? NumeroRecu, bool Remboursement, bool Annule, bool RetourneImpaye, DateOnly? RetourneLe, string? Motif)
+    string? Reference, string? Banque, DateOnly? EcheanceEffet, string? NumeroRecu, bool Remboursement, bool Annule, bool RetourneImpaye, DateOnly? RetourneLe, string? Motif,
+    Guid? FactureId = null, IReadOnlyList<Guid>? Dalles = null)
 {
     /// <summary>Un effet n'est encaissé qu'à sa date d'échéance.</summary>
     public bool EnAttente(DateOnly jour) => !Annule && !Remboursement && Mode == "effet" && EcheanceEffet > jour;
@@ -508,26 +518,35 @@ public record ReglementSynthese(Guid Id, string Entite, Guid ProjetId, string Pr
 /// <param name="FactureId">Facture du bon, ou null tant qu'il n'est pas facturé (un avoir total le libère).</param>
 /// <param name="MontantHT">Valeur au prix net du devis validé le plus récent de chaque dalle.</param>
 /// <param name="MontantTTC">Valeur TTC estimée (TVA de 20 %, sauf client exonéré), comme la future facture.</param>
+/// <param name="Lignes">Dalles du bon, chacune valorisée comme le bon.</param>
 public record BonSynthese(Guid Id, string Numero, string Entite, Guid ProjetId, Guid ClientId, DateOnly Date, decimal Surface, Guid? FactureId,
-    IReadOnlyList<Guid> Dalles, decimal MontantHT, decimal MontantTTC);
+    IReadOnlyList<Guid> Dalles, decimal MontantHT, decimal MontantTTC, IReadOnlyList<LigneBonSynthese>? Lignes = null);
+
+/// <param name="Surface">Surface livrée : celle imprimée sur le bon (surface d'exécution figée à l'émission, celle de la dalle à défaut).</param>
+/// <param name="MontantHT">Surface livrée au prix net de la dalle dans le devis validé le plus récent qui la contient.</param>
+public record LigneBonSynthese(Guid DalleId, string Reference, string Emplacement, decimal Surface, decimal PrixNet, decimal MontantHT);
 
 public record DepenseSynthese(Guid Id, string Entite, DateOnly Date, string Libelle, string? Categorie, decimal Montant, string Mode, Guid? ProjetId, string? ProjetCode,
     string? DalleReference);
 
 /// <summary>
-/// État de synthèse imprimé dans la charte des PDF (module Facturation, qui porte l'identité et le logo des sociétés) : en-tête de la société
-/// filtrée, sinon en-tête PROGIX ; titre, filtres appliqués, date d'édition, indicateurs, tableaux avec leur ligne de total, pagination.
+/// État de synthèse imprimé comme les états de l'ancien logiciel (« Centre d'infos », 2026-12-20) : titre en majuscules, « Edition le » et
+/// « Page n / N » en tête de chaque page, rappel des critères, tableau quadrillé noir et blanc, totaux et sous-totaux ; sans en-tête de société.
 /// </summary>
-/// <param name="Entite">Société filtrée ; null : en-tête PROGIX.</param>
+/// <param name="Entite">Société filtrée, ou null pour les deux.</param>
+/// <param name="Filtres">Rappel des critères, un par ligne (« Client : ... », « Date du : ... Au : ... »).</param>
 /// <param name="Paysage">A4 paysage pour un état large.</param>
 public record EtatPdf(string? Entite, string Titre, IReadOnlyList<string> Filtres, string EditePar, bool Paysage, IReadOnlyList<KeyValuePair<string, string>> Indicateurs,
     IReadOnlyList<SectionEtatPdf> Sections);
 
 /// <param name="Total">Ligne de total (même nombre de cellules que les colonnes), ou null.</param>
-public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonneEtatPdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide);
+/// <param name="SousTotaux">Rang des lignes de sous-total (groupage par client ou par produit), imprimées en gras.</param>
+public record SectionEtatPdf(string? Titre, IReadOnlyList<ColonneEtatPdf> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes, IReadOnlyList<string>? Total, string Vide,
+    IReadOnlySet<int>? SousTotaux = null);
 
 /// <param name="Largeur">Largeur relative de la colonne.</param>
-public record ColonneEtatPdf(string Titre, double Largeur, bool Droite);
+/// <param name="Centre">Valeur centrée (dates, numéros courts).</param>
+public record ColonneEtatPdf(string Titre, double Largeur, bool Droite, bool Centre = false);
 
 public interface IRenduPdfEtat
 {

@@ -14,7 +14,7 @@ public class SyntheseDevis(DevisDbContext db) : ISyntheseDevis
         return await db.Devis.AsNoTracking().Where(d => ids.Contains(d.ProjetId))
             .OrderBy(d => d.Numero).ThenBy(d => d.Version)
             .Select(d => new DevisSynthese(d.Id, d.Numero, d.Version, d.Variante, d.Entite, d.ProjetId, d.Etat, d.DateDevis, d.EnvoyeLe, d.ValideLe, d.AnnuleLe,
-                d.NetHT, d.TotalTTC, d.CommercialNom))
+                d.NetHT, d.TotalTTC, d.CommercialNom, d.SurfaceTotale))
             .ToListAsync(ct);
     }
 

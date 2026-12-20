@@ -8,7 +8,7 @@ namespace Progix.Modules.Synthese.Application;
 public sealed class RefusEtat(string message) : Exception(message);
 
 /// <summary>Calcul des états de synthèse (décidés le 2026-12-17) à partir des contrats des autres modules.</summary>
-public class Constructeur(Sources src)
+public partial class Constructeur(Sources src)
 {
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -71,29 +71,41 @@ public class Constructeur(Sources src)
         if (def.Requis == "client" && f.Client is null) throw new RefusEtat("Choisissez un client pour établir sa fiche de synthèse.");
         if (def.Requis == "projet" && f.Projet is null) throw new RefusEtat("Choisissez un projet pour établir sa fiche de synthèse.");
         if (f.Du is { } du && f.Au is { } au && du > au) throw new RefusEtat("La date de début doit précéder la date de fin.");
+        if (f.LivDu is { } ld && f.LivAu is { } la && ld > la) throw new RefusEtat("La date de début de livraison doit précéder la date de fin.");
+        f = f.Restreindre(def);
         var ctx = new Ctx(f, def, await src.ProjetsParIdAsync(ct));
         var (indicateurs, sections) = def.Code switch
         {
             "fiche-client" => await FicheClient(ctx, ct),
             "fiche-projet" => await FicheProjet(ctx, ct),
-            "projets" => await Projets(ctx, ct),
             "clients" => await Clients(ctx, ct),
-            "reglements" => await Reglements(ctx, ct),
-            "factures-non-reglees" => await NonReglees(ctx, ct),
             "effets-a-echoir" => await EffetsAEchoir(ctx, ct),
             "impayes" => await Impayes(ctx, ct),
             "balance-agee" => await Balance(ctx, ct),
-            "livres-non-factures" => await LivresNonFactures(ctx, ct),
             "depenses-tresorerie" => await Depenses(ctx, ct),
             "chiffre-affaires" => await ChiffreAffaires(ctx, ct),
-            "carnet" => await Carnet(ctx, ct),
             "devis" => await Devis(ctx, ct),
+            "liste-projets" => await ListeProjets(ctx, ct),
+            "liste-factures" => await ListeFactures(ctx, ct),
+            "factures-reglements" => await FacturesReglements(ctx, ct),
+            "factures-non-soldees" => await FacturesNonSoldees(ctx, ct),
+            "liste-reglements" => await ListeReglements(ctx, ct),
+            "produits-livres" => await ProduitsLivres(ctx, ct),
+            "liste-bl" => await ListeBons(ctx, ct, "tous"),
+            "bl-non-factures" => await ListeBons(ctx, ct, "non-factures"),
+            "bl-factures-non-regles" => await BonsFacturesNonRegles(ctx, ct),
+            "liste-devis" => await ListeDevis(ctx, ct),
+            "detail-reglements-factures" => await DetailReglementsFactures(ctx, ct),
+            "liste-avoirs" => await ListeAvoirs(ctx, ct),
+            "commandes-non-soldees" => await CommandesNonSoldees(ctx, ct),
+            "produits-factures" => await ProduitsFactures(ctx, ct),
+            "releve-clients" => await Releve(ctx, ct),
             "non-livres" => await NonLivres(ctx, ct),
             "avancement" => await Avancement(ctx, ct),
             _ => throw new RefusEtat("État inconnu."),
         };
-        sections = sections.Select((s, i) => i == 0 ? Trier(s, f.Tri, f.Desc) : s).ToList();
-        return new EtatSynthese(def.Code, Titre(def, ctx), def.Theme, f.Entite, await FiltresEnClair(def, ctx, ct), def.Paysage, indicateurs, sections);
+        sections = sections.Select((s, i) => i == 0 ? Grouper(Trier(s, f.Tri, f.Desc), f) : s).ToList();
+        return new EtatSynthese(def.Code, Titre(def, ctx), def.Theme, f.Entite, await FiltresEnClair(def, ctx, ct), def.Paysage, indicateurs, sections, def.Statistique);
     }
 
     private static string Titre(DefinitionEtat def, Ctx ctx) => def.Code switch
@@ -106,7 +118,8 @@ public class Constructeur(Sources src)
     /// <summary>Tri d'une section par une de ses colonnes (texte sans tenir compte de la casse, nombres et dates dans leur ordre ; les vides d'abord).</summary>
     public static SectionEtat Trier(SectionEtat s, string? cle, bool desc)
     {
-        if (string.IsNullOrEmpty(cle) || s.Colonnes.FirstOrDefault(c => c.Cle == cle) is not { } col) return s;
+        // Une section à sous-totaux (relevé) garde son ordre : le tri casserait les groupes.
+        if (string.IsNullOrEmpty(cle) || s.Colonnes.FirstOrDefault(c => c.Cle == cle) is not { } col || s.Lignes.Any(l => !l.Ordinaire)) return s;
         IComparer<object?> comparateur = Comparer<object?>.Create((a, b) => (a, b) switch
         {
             (null, null) => 0,
@@ -121,22 +134,59 @@ public class Constructeur(Sources src)
         return s with { Lignes = lignes };
     }
 
+    /// <summary>
+    /// Rappel des critères pris en compte, comme sous le titre des états de l'ancien logiciel : un critère par ligne, même vide (« Client : »),
+    /// les cases cochées seulement quand elles le sont.
+    /// </summary>
     private async Task<IReadOnlyList<string>> FiltresEnClair(DefinitionEtat def, Ctx ctx, CancellationToken ct)
     {
         var f = ctx.F;
         var r = new List<string>();
-        if (def.Filtres.Contains("entite")) r.Add(f.Entite is null ? "Les deux sociétés" : $"Société : {CatalogueEtats.LibelleEntite(f.Entite)}");
-        if (def.Filtres.Contains("periode")) r.Add($"Du {ctx.Du:dd/MM/yyyy} au {ctx.Au:dd/MM/yyyy}");
-        if (f.Client is { } c && def.Code != "fiche-client")
+        static string Dt(DateOnly? d) => d?.ToString("dd/MM/yyyy") ?? "";
+        var liste = def.Theme == CatalogueEtats.PartieListe;
+        if (def.Prend(Criteres.Entite)) r.Add($"Société : {(f.Entite is null ? "les deux sociétés" : CatalogueEtats.LibelleEntite(f.Entite))}");
+        if (def.Prend(Criteres.Client) && def.Code != "fiche-client")
         {
-            await Nommer(ctx, [c], ct);
-            r.Add($"Client : {ctx.Nom(c)}");
+            if (f.Client is { } c) await Nommer(ctx, [c], ct);
+            r.Add($"Client : {(f.Client is { } x ? ctx.Nom(x) : "")}");
         }
-        if (f.Projet is { } p && def.Code != "fiche-projet") r.Add($"Projet : {ctx.Projet(p)?.Code}");
-        if (f.Commercial is { } co) r.Add($"Commercial : {ctx.Projets.Values.FirstOrDefault(x => x.CommercialId == co)?.CommercialNom ?? "inconnu"}");
+        if (def.Prend(Criteres.Periode))
+            r.Add(liste ? $"Date du : {Dt(f.Du)}   Au : {Dt(f.Au)}" : $"Date du : {ctx.Du:dd/MM/yyyy}   Au : {ctx.Au:dd/MM/yyyy}");
+        if (def.Prend(Criteres.Livraison)) r.Add($"Livraison du : {Dt(f.LivDu)}   Au : {Dt(f.LivAu)}");
+        if (def.Prend(Criteres.Projet) && def.Code != "fiche-projet")
+            r.Add($"Projet attaché : {(ctx.Projet(f.Projet) is { } p ? $"{p.Code} {p.Libelle}" : "")}");
+        if (def.Prend(Criteres.Commercial))
+            r.Add($"Commercial(e) : {(f.Commercial is { } co ? ctx.Projets.Values.FirstOrDefault(x => x.CommercialId == co)?.CommercialNom ?? "inconnu" : "")}");
+        if (def.Prend(Criteres.Mode)) r.Add($"Mode de règlement : {(f.Mode is null ? "" : Mode(f.Mode))}");
+        if (def.Prend(Criteres.EtatReglement)) r.Add($"État du règlement : {(f.EtatReglement is null ? "" : CalculsListes.EtatsReglement.GetValueOrDefault(f.EtatReglement, f.EtatReglement))}");
+        if (def.Prend(Criteres.Produit)) r.Add($"Nom du produit : {f.Produit}");
+        if (def.Prend(Criteres.Solde)) r.Add($"Montant solde >= : {(f.Solde is { } so ? Exports.Texte(so, T.Montant) : "")}");
+        if (def.Prend(Criteres.DevisConfirme)) r.Add($"Devis confirmé : {(f.Confirme is null ? "Tout" : f.Confirme.Value ? "Oui" : "Non")}");
+        if (def.Prend(Criteres.Facture)) r.Add($"Facture n° : {f.Facture}");
+        if (def.Prend(Criteres.Tva) && f.Tva is { } tva) r.Add($"Taux TVA : {Exports.Texte(tva, T.Nombre)} %");
         if (def.Choix is { } choix && (f.Choix ?? choix.Defaut) is { Length: > 0 } valeur && choix.Options.FirstOrDefault(o => o.Key == valeur) is { Key: not null } o)
             r.Add($"{choix.Libelle} : {o.Value}");
+        var cases = new[]
+        {
+            (f.Detail, "Avec détail"), (f.TriLivraison, "Avec tri sur date livraison"), (f.Groupage, "Groupage par client"),
+            (f.GroupeProduit, "Liste groupée par produit"), (f.AvecSurface, "Liste avec total surface"),
+        }.Where(x => x.Item1).Select(x => x.Item2).ToList();
+        if (cases.Count > 0) r.Add(string.Join(" · ", cases));
         return r;
+    }
+
+    /// <summary>Lien vers la fiche de synthèse d'un client, dans le Centre d'infos.</summary>
+    private static string LienFiche(Guid client) => $"/synthese?etat=fiche-client&client={client}";
+
+    /// <summary>
+    /// Groupages du premier tableau, après le tri : liste groupée par produit (une ligne par produit, ou par client et produit), puis sous-totaux par client.
+    /// </summary>
+    public static SectionEtat Grouper(SectionEtat s, FiltresEtat f)
+    {
+        if (f.GroupeProduit && s.Colonnes.Any(c => c.Cle == "produit"))
+            s = Groupage.Regrouper(s, f.Groupage && s.Colonnes.Any(c => c.Cle == "client") ? ["client", "produit"] : ["produit"]);
+        if (f.Groupage) s = Groupage.SousTotaux(s, "client");
+        return s;
     }
 
     private async Task Nommer(Ctx ctx, IEnumerable<Guid> ids, CancellationToken ct)
@@ -179,12 +229,6 @@ public class Constructeur(Sources src)
         I("Reste dû", T.Montant, l.Sum(x => x.S?.ResteDu ?? 0), l.Sum(x => x.S?.ResteDu ?? 0) > 0),
     ];
 
-    private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Projets(Ctx ctx, CancellationToken ct)
-    {
-        var l = await ProjetsFiltres(ctx, ct);
-        return (IndicateursProjets(l), [new SectionEtat(null, ColonnesProjets, l.Select(x => LigneProjet(ctx, x.P, x.S)).ToList(), "Aucun projet pour ces filtres.")]);
-    }
-
     private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Clients(Ctx ctx, CancellationToken ct)
     {
         var l = await ProjetsFiltres(ctx, ct);
@@ -211,7 +255,7 @@ public class Constructeur(Sources src)
                 ["encaisse"] = siens.Sum(x => x.S?.EncaisseTTC ?? 0), ["reste"] = siens.Sum(x => x.S?.ResteDu ?? 0), ["nonReglees"] = fc.Sum(x => x.Reste),
                 ["echu"] = fc.Where(x => Calculs.Retard(x.Echeance, ctx.Jour) > 0).Sum(x => x.Reste),
                 ["bl"] = bons.Where(b => b.ClientId == c).Sum(x => x.MontantTTC), ["impayes"] = retours.Where(r => r.ClientId == c).Sum(r => r.Montant),
-            }, $"/synthese/fiche-client?client={c}");
+            }, LienFiche(c));
         }).OrderBy(x => x.Valeurs["client"] as string, StringComparer.CurrentCultureIgnoreCase).ToList();
         return (
         [
@@ -410,45 +454,10 @@ public class Constructeur(Sources src)
 
     // ---------------------------------------------------------------- Facturation et règlements
 
-    private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Reglements(Ctx ctx, CancellationToken ct)
-    {
-        var liste = (await src.ReglementsAsync(ctx.Du, ctx.Au, ctx.F.Entite, ct))
-            .Where(r => !r.Annule && ctx.Retenu(r.ClientId, r.ProjetId) && (string.IsNullOrEmpty(ctx.F.Choix) || r.Mode == ctx.F.Choix)).ToList();
-        await Nommer(ctx, liste.Select(r => r.ClientId), ct);
-        var recus = liste.Where(r => !r.Remboursement).ToList();
-        var indicateurs = new List<IndicateurEtat>
-        {
-            I("Règlements", T.Entier, recus.Count), I("Total reçu", T.Montant, recus.Sum(r => r.Montant)),
-            I("Remboursements", T.Montant, liste.Where(r => r.Remboursement).Sum(r => r.Montant)), I("Net", T.Montant, liste.Sum(r => r.Signe)),
-            I("Dont effets non échus", T.Montant, liste.Where(r => r.EnAttente(ctx.Jour)).Sum(r => r.Montant)),
-        };
-        var parMode = new SectionEtat("Par mode de paiement", [Col("mode", "Mode", T.Texte, 2), Col("nombre", "Règlements", T.Entier, 1, true), Col("montant", "Montant net", T.Montant, 1.5, true)],
-            liste.GroupBy(r => r.Mode).OrderByDescending(g => g.Sum(r => r.Signe))
-                .Select(g => L(new Dictionary<string, object?> { ["mode"] = Mode(g.Key), ["nombre"] = g.Count(), ["montant"] = g.Sum(r => r.Signe) })).ToList());
-        var parMois = new SectionEtat("Par mois", [Col("mois", "Mois", T.Texte, 2), Col("nombre", "Règlements", T.Entier, 1, true), Col("montant", "Montant net", T.Montant, 1.5, true)],
-            liste.GroupBy(r => new DateOnly(r.Date.Year, r.Date.Month, 1)).OrderBy(g => g.Key)
-                .Select(g => L(new Dictionary<string, object?> { ["mois"] = Mois(g.Key), ["nombre"] = g.Count(), ["montant"] = g.Sum(r => r.Signe) })).ToList());
-        return (indicateurs, [SectionReglements(null, ctx, liste), parMode, parMois]);
-    }
-
     private static string Mois(DateOnly d)
     {
         var s = d.ToString("MMMM yyyy", new System.Globalization.CultureInfo("fr-FR"));
         return char.ToUpper(s[0]) + s[1..];
-    }
-
-    private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> NonReglees(Ctx ctx, CancellationToken ct)
-    {
-        var factures = Calculs.NonReglees((await src.FacturesAsync(ctx.F.Entite, ct)).Where(p => ctx.Retenu(p.ClientId, p.ProjetId)), ctx.Jour, ctx.F.Choix);
-        await Nommer(ctx, factures.Select(p => p.ClientId), ct);
-        var echues = factures.Where(p => Calculs.Retard(p.Echeance, ctx.Jour) > 0).ToList();
-        return (
-        [
-            I("Factures", T.Entier, factures.Count), I("Reste dû TTC", T.Montant, factures.Sum(p => p.Reste)),
-            I("Échues", T.Entier, echues.Count, echues.Count > 0), I("Montant échu", T.Montant, echues.Sum(p => p.Reste), echues.Count > 0),
-            I("Dont effets non échus", T.Montant, factures.Sum(p => p.EffetsEnAttente)),
-            I("Retard moyen des échues", T.Jours, echues.Count == 0 ? null : Math.Round((decimal)echues.Average(p => Calculs.Retard(p.Echeance, ctx.Jour)), 0)),
-        ], [SectionFactures(null, ctx, factures)]);
     }
 
     private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> EffetsAEchoir(Ctx ctx, CancellationToken ct)
@@ -487,7 +496,7 @@ public class Constructeur(Sources src)
             retours.GroupBy(r => r.ClientId).Select(g => L(new Dictionary<string, object?>
             {
                 ["client"] = ctx.Nom(g.Key) is { Length: > 0 } n ? n : g.First().ClientNom, ["nombre"] = g.Count(), ["montant"] = g.Sum(r => r.Montant),
-            }, $"/synthese/fiche-client?client={g.Key}")).OrderByDescending(l => (decimal)l.Valeurs["montant"]!).ToList());
+            }, LienFiche(g.Key))).OrderByDescending(l => (decimal)l.Valeurs["montant"]!).ToList());
         return (
         [
             I("Retours", T.Entier, retours.Count, retours.Count > 0), I("Montant retourné", T.Montant, retours.Sum(r => r.Montant), retours.Count > 0),
@@ -514,7 +523,7 @@ public class Constructeur(Sources src)
             v["total"] = siennes.Sum(f => f.Reste);
             v["echu"] = siennes.Where(f => Calculs.Retard(f.Echeance, ctx.Jour) > 0).Sum(f => f.Reste);
             v["bl"] = bons.Where(b => b.ClientId == k.ClientId && b.Entite == k.Entite).Sum(b => b.MontantTTC);
-            return L(v, $"/synthese/fiche-client?client={k.ClientId}", k.Entite);
+            return L(v, LienFiche(k.ClientId), k.Entite);
         }).OrderByDescending(l => (decimal)l.Valeurs["total"]!).ToList();
         return (
         [
@@ -523,26 +532,6 @@ public class Constructeur(Sources src)
             I("Plus de 60 jours", T.Montant, factures.Where(p => Calculs.Age(p.Date, ctx.Jour) >= 60).Sum(p => p.Reste), true),
             I("BL non facturés TTC", T.Montant, bons.Sum(b => b.MontantTTC)),
         ], [new SectionEtat(null, colonnes, lignes, "Aucune créance.")]);
-    }
-
-    private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> LivresNonFactures(Ctx ctx, CancellationToken ct)
-    {
-        var bons = Calculs.LivresNonFactures((await src.BonsAsync(ctx.F.Entite, ct)).Where(p => ctx.Retenu(p.ClientId, p.ProjetId)));
-        await Nommer(ctx, bons.Select(p => p.ClientId), ct);
-        var parProjet = new SectionEtat("Par projet",
-            [Col("projet", "Projet", T.Texte, 1.6), Col("libelle", "Libellé", T.Texte, 2.6), Col("client", "Client", T.Texte, 2.4), Col("entite", "Société", T.Entite, 0.9),
-             Col("bons", "Bons", T.Entier, 0.8, true), Col("ht", "Valeur HT", T.Montant, 1.5, true), Col("ttc", "Valeur TTC", T.Montant, 1.5, true)],
-            bons.GroupBy(b => b.ProjetId).Select(g => L(new Dictionary<string, object?>
-            {
-                ["projet"] = ctx.CodeProjet(g.Key), ["libelle"] = ctx.Projet(g.Key)?.Libelle, ["client"] = ctx.Nom(g.First().ClientId),
-                ["entite"] = g.First().Entite, ["bons"] = g.Count(), ["ht"] = g.Sum(b => b.MontantHT), ["ttc"] = g.Sum(b => b.MontantTTC),
-            }, LienProjet(g.Key), g.First().Entite)).ToList());
-        return (
-        [
-            I("Bons non facturés", T.Entier, bons.Count), I("Valeur HT", T.Montant, bons.Sum(b => b.MontantHT)), I("Valeur TTC", T.Montant, bons.Sum(b => b.MontantTTC)),
-            I("Projets concernés", T.Entier, bons.Select(b => b.ProjetId).Distinct().Count()),
-            I("Plus de 30 jours (TTC)", T.Montant, bons.Where(b => Calculs.Age(b.Date, ctx.Jour) > 30).Sum(b => b.MontantTTC), bons.Any(b => Calculs.Age(b.Date, ctx.Jour) > 30)),
-        ], [SectionBons(null, ctx, bons), parProjet]);
     }
 
     private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Depenses(Ctx ctx, CancellationToken ct)
@@ -638,42 +627,6 @@ public class Constructeur(Sources src)
             Col("groupe", char.ToUpper(titre[0]) + titre[1..], T.Texte, 3), Col("pieces", "Pièces", T.Entier, 0.9, true), Col("ht", "Montant HT", T.Montant, 1.6, true),
             Col("ttc", "Montant TTC", T.Montant, 1.6, true), Col("part", "Part du HT", T.Pourcentage, 1),
         ], groupes, "Aucune facture sur la période.")]);
-    }
-
-    private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Carnet(Ctx ctx, CancellationToken ct)
-    {
-        var tous = ctx.F.Choix == "tous";
-        var projets = (await src.ProjetsAsync(ctx.F.Entite, ct)).Where(ctx.RetenuProjet).ToList();
-        var commandes = await src.CommandesAsync(projets.Select(p => p.Id).ToList(), ct);
-        var bons = (await src.BonsAsync(null, ct)).GroupBy(b => b.ProjetId).ToDictionary(g => g.Key, g => g.ToList());
-        var factures = (await src.FacturesAsync(null, ct)).GroupBy(f => f.ProjetId).ToDictionary(g => g.Key, g => g.ToList());
-        await Nommer(ctx, projets.Select(p => p.ClientId), ct);
-        var lignes = projets.Where(p => commandes.ContainsKey(p.Id)).Select(p =>
-        {
-            var c = commandes[p.Id];
-            var livre = (bons.GetValueOrDefault(p.Id) ?? []).Sum(b => b.MontantHT);
-            var facture = (factures.GetValueOrDefault(p.Id) ?? []).Sum(f => f.NetHT - f.AvoirsHT);
-            var resteLivrer = Math.Max(0, c.NetHT - livre); var resteFacturer = Math.Max(0, c.NetHT - facture);
-            return (Reste: resteLivrer + resteFacturer, Ligne: L(new Dictionary<string, object?>
-            {
-                ["projet"] = p.Code, ["libelle"] = p.Libelle, ["client"] = ctx.Nom(p.ClientId), ["entite"] = p.Entite, ["statut"] = p.StatutLibelle,
-                ["date"] = DateOnly.FromDateTime(c.PremiereValidation), ["commande"] = c.NetHT, ["livre"] = livre, ["resteLivrer"] = resteLivrer,
-                ["facture"] = facture, ["resteFacturer"] = resteFacturer,
-            }, LienProjet(p.Id), p.Entite));
-        }).Where(x => tous || x.Reste > 0).Select(x => x.Ligne).ToList();
-        var colonnes = new[]
-        {
-            Col("projet", "Projet", T.Texte, 1.6), Col("libelle", "Libellé", T.Texte, 2.3), Col("client", "Client", T.Texte, 2.2), Col("entite", "Société", T.Entite, 0.9),
-            Col("statut", "Statut", T.Texte, 1.2), Col("date", "Commandé le", T.Date, 1), Col("commande", "Commandé HT", T.Montant, 1.5, true),
-            Col("livre", "Livré HT", T.Montant, 1.5, true), Col("resteLivrer", "Reste à livrer", T.Montant, 1.5, true), Col("facture", "Facturé HT", T.Montant, 1.5, true),
-            Col("resteFacturer", "Reste à facturer", T.Montant, 1.5, true),
-        };
-        decimal S(string cle) => lignes.Sum(l => Calculs.EnDecimal(l.Valeurs[cle]));
-        return (
-        [
-            I("Projets commandés", T.Entier, lignes.Count), I("Commandé HT", T.Montant, S("commande")), I("Livré HT", T.Montant, S("livre")),
-            I("Reste à livrer HT", T.Montant, S("resteLivrer")), I("Facturé HT", T.Montant, S("facture")), I("Reste à facturer HT", T.Montant, S("resteFacturer")),
-        ], [new SectionEtat(null, colonnes, lignes, "Aucune commande en cours pour ces filtres.")]);
     }
 
     private async Task<(IReadOnlyList<IndicateurEtat>, IReadOnlyList<SectionEtat>)> Devis(Ctx ctx, CancellationToken ct)

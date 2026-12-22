@@ -6,6 +6,9 @@ namespace Progix.Modules.Devis.Infrastructure;
 
 public class DevisLookup(DevisDbContext db) : IDevisLookup
 {
+    public async Task<IReadOnlyList<Guid>> ProjetsDeLIngenieurAsync(Guid userId, CancellationToken ct = default) =>
+        await db.Devis.AsNoTracking().Where(d => d.IngenieurId == userId && d.Etat != Domain.EtatsDevis.Annule && d.Etat != Domain.EtatsDevis.Remplace).Select(d => d.ProjetId).Distinct().ToListAsync(ct);
+
     public async Task<IReadOnlyList<DevisValide>> ValidesAsync(Guid projetId, CancellationToken ct = default)
     {
         var rows = await db.Devis.AsNoTracking().Include(d => d.Lignes)

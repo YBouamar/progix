@@ -49,6 +49,8 @@ public record PartenaireLegal(Guid Id, string Nom, string Nature, string? Identi
 /// <summary>Accès en lecture aux devis validés pour la facturation.</summary>
 public interface IDevisLookup
 {
+    /// <summary>Projets dont un devis en cours ou validé (ni remplacé, ni annulé) désigne cette personne comme ingénieur du devis.</summary>
+    Task<IReadOnlyList<Guid>> ProjetsDeLIngenieurAsync(Guid userId, CancellationToken ct = default);
     Task<IReadOnlyList<DevisValide>> ValidesAsync(Guid projetId, CancellationToken ct = default);
     /// <summary>Projets apportés par un agent commercial : ceux dont un devis non annulé le désigne.</summary>
     Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default);

@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { ArrowDown, MessageCircle, Send, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useActualisation } from "@/lib/temps-reel";
+import { OUVRIR_MESSAGERIE, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure, initiales } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -78,6 +78,11 @@ export function MessagerieProjet({ projetId, titre, ecriture, ouvertAuDepart }: 
   const ouvrir = useCallback(() => { ouvertRef.current = true; enBas.current = true; setOuvert(true); void relire(true); }, [relire]);
   const fermer = useCallback(() => { ouvertRef.current = false; setOuvert(false); setRepere(null); setEdition(null); setHistorique(null); bulle.current?.focus(); }, []);
   useEffect(() => { if (ouvertAuDepart) ouvrir(); }, [ouvertAuDepart, ouvrir]);
+  useEffect(() => {
+    const surDemande = () => { if (!ouvertRef.current) ouvrir(); };
+    window.addEventListener(OUVRIR_MESSAGERIE, surDemande);
+    return () => window.removeEventListener(OUVRIR_MESSAGERIE, surDemande);
+  }, [ouvrir]);
 
   // Messages en direct, d'une autre personne ou d'une autre fenêtre ; une lecture faite ailleurs par la même personne remet la pastille à jour.
   useActualisation((s) => (s.includes(`projet:${projetId}`) && s.includes("type:Remarque")) || (!!user && s.includes(`lecture:${user.id}:${projetId}`)),

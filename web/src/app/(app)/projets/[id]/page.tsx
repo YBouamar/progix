@@ -71,7 +71,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const lireAdresse = useCallback(() => {
     const ancre = window.location.hash.slice(1), q = new URLSearchParams(window.location.search);
     const suivi = q.get("suivi"), fichiers = q.get("fichiers"), libre = !ancre || ancre === "dalles";
-    setAncienneRemarque(ancre === "remarques");
+    setAncienneRemarque(ancre === "messages" || ancre === "remarques");
     setSuiviDe(suivi && libre ? suivi : null);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);

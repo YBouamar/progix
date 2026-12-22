@@ -18,6 +18,7 @@ namespace Progix.Modules.Devis.Endpoints;
 public static partial class DevisImportEndpoints
 {
     private const int TailleMax = 5 * 1024 * 1024;
+    private const decimal SurfaceMax = 1_000_000;
 
     [GeneratedRegex(@"^S\s*(\d{1,2})\s*(ancrages?|gaines?)$", RegexOptions.IgnoreCase)]
     private static partial Regex Systeme();
@@ -114,11 +115,16 @@ public static partial class DevisImportEndpoints
             if (ko1) erreurs.Add("Ratio actif illisible."); else if (actif is null) erreurs.Add("Ratio actif manquant."); else if (actif < 0) erreurs.Add("Ratio actif négatif.");
             decimal? passif = null;
             if (colPassif > 0) { passif = Nombre(row.Cell(colPassif), out var ko2); if (ko2) erreurs.Add("Ratio passif illisible."); else if (passif < 0) erreurs.Add("Ratio passif négatif."); }
-            if (colSurface > 0 && l is not null)
+            // Surface du fichier : reprise comme une saisie dans la grille (les dalles créées par niveaux n'en ont pas encore).
+            // Vide ou 0 : celle de la dalle est gardée. L'enregistrement du brouillon la porte sur la dalle, avec ses contrôles.
+            var surface = l?.Surface;
+            if (colSurface > 0)
             {
-                var surface = Nombre(row.Cell(colSurface), out var ko3);
+                var saisie = Nombre(row.Cell(colSurface), out var ko3);
                 if (ko3) erreurs.Add("Surface illisible.");
-                else if (surface is decimal sf && Math.Abs(sf - l.Surface) > 0.005m) erreurs.Add($"Surface différente de celle de la dalle ({l.Surface.ToString("N2", CultureInfo.GetCultureInfo("fr-FR"))} m²) : elle se modifie sur la dalle, pas dans le devis.");
+                else if (saisie < 0) erreurs.Add("Surface négative.");
+                else if (saisie > SurfaceMax) erreurs.Add("Surface trop grande : au plus 1 000 000 m².");
+                else if (saisie is decimal sf && Math.Round(sf, 2) > 0) surface = Math.Round(sf, 2);
             }
             var systemes = new List<object>();
             foreach (var grp in colSystemes.GroupBy(x => x.Torons).OrderBy(x => x.Key))
@@ -139,7 +145,8 @@ public static partial class DevisImportEndpoints
             }
             lignes.Add(new
             {
-                ligne = row.RowNumber(), id = l?.Id, reference, niveau = l?.Emplacement ?? (colNiveau > 0 ? row.Cell(colNiveau).GetString() : ""), surface = l?.Surface,
+                ligne = row.RowNumber(), id = l?.Id, reference, niveau = l?.Emplacement ?? (colNiveau > 0 ? row.Cell(colNiveau).GetString() : ""), surface,
+                surfaceDalle = l?.Surface, surfaceModifiee = l is not null && surface != l.Surface,
                 ratioActif = actif, ratioPassif = passif, systemes, valide = erreurs.Count == 0, message = string.Join(" ", erreurs),
             });
         }
@@ -195,8 +202,8 @@ public static partial class DevisImportEndpoints
             ws.Cell(r, colPrix).FormulaA1 = $"IF(C{r}>0,INT(({string.Join("+", termes)})/C{r}+D{r}*12*1.05+{forfait})+1,0)";
             ws.Cell(r, colPrix + 1).FormulaA1 = $"ROUND({Col(colPrix)}{r}*C{r},2)";
         }
-        // Repères : surface, niveau et colonnes calculées en fond gris, à ne pas modifier.
-        ws.Range(2, 1, derniere, 3).Style.Fill.BackgroundColor = calcule;
+        // Repères : référence, niveau et colonnes calculées en fond gris, à ne pas modifier.
+        ws.Range(2, 1, derniere, 2).Style.Fill.BackgroundColor = calcule;
         ws.Range(2, colPrix, derniere, colPrix + 1).Style.Fill.BackgroundColor = calcule;
         ws.Range(2, colPrix + 1, derniere, colPrix + 1).Style.NumberFormat.Format = "#,##0.00";
         ws.Columns().AdjustToContents();
@@ -246,12 +253,12 @@ public static partial class DevisImportEndpoints
         string[] textes =
         [
             "Trame de calcul du devis, préremplie avec les dalles du projet. Remplissez l'onglet « Dalles », puis réimportez le fichier depuis la fiche du devis (Importer depuis Excel).",
-            "Une ligne par dalle. La colonne Référence identifie la dalle : ne la modifiez pas. Niveau et Surface viennent de la dalle et ne se changent pas ici.",
-            $"À remplir : Ratio actif et Ratio passif (kg/m²), puis pour chaque type d'ancrage ({SystemesAncrage.Liste}) le nombre d'ancrages et la longueur de gaine en mètres. Laissez vides les types non utilisés.",
+            "Une ligne par dalle. La colonne Référence identifie la dalle : ne la modifiez pas. Le niveau vient de la dalle et ne se change pas ici.",
+            $"À remplir : Surface en m² (laissée vide ou à 0, celle de la dalle est gardée), Ratio actif et Ratio passif (kg/m²), puis pour chaque type d'ancrage ({SystemesAncrage.Liste}) le nombre d'ancrages et la longueur de gaine en mètres. Laissez vides les types non utilisés.",
             "Le type d'ancrage S4 compte 4 torons, S12 en compte 12 : ce nombre entre dans le calcul du prix. Aucun autre type n'est accepté à l'import.",
             "Les colonnes sur fond gris sont calculées : prix au m² = ENT((Σ ancrages × 100 × torons + Σ gaines × 3 × torons) / surface + ratio actif × 12 × 1,05 + forfait) + 1.",
             "Le forfait vient de la grille de l'onglet « Forfaits » (Paramétrage de PROGIX), selon la surface totale du devis. L'onglet « Synthèse » donne les totaux du devis.",
-            "À l'import, PROGIX relit les ratios et les systèmes et recalcule lui-même les prix : les colonnes calculées ne sont pas importées.",
+            "À l'import, PROGIX relit les surfaces, les ratios et les systèmes et recalcule lui-même les prix : les colonnes calculées ne sont pas importées.",
         ];
         for (var i = 0; i < textes.Length; i++) aide.Cell(i + 1, 1).Value = textes[i];
         aide.Column(1).Width = 150;

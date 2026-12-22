@@ -136,7 +136,7 @@ export function Notifications({ userId }: { userId: string }) {
                 <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
               )}
             </div>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction,, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">

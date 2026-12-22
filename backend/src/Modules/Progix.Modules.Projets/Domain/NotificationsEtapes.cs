@@ -15,6 +15,9 @@ public static class NotificationsEtapes
     /// <summary>Avis d'affectation : la personne vient d'être affectée à une dalle (étude, exécution) ou à un projet.</summary>
     public const string Affecte = "affecte";
 
+    /// <summary>Plans refusés par le bureau de contrôle (décidé le 2026-12-22) : avis aux dessinateurs affectés à la dalle et à l'ingénieur d'exécution du projet.</summary>
+    public const string RefusBct = "refus_bct";
+
     /// <summary>Fonctions qui ne suivent que les projets ou les dalles où elles sont affectées ; les autres suivent tous les projets.</summary>
     public static readonly string[] RolesAffectes = [Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion];
 
@@ -55,6 +58,8 @@ public static class NotificationsEtapes
     /// <param name="debut">Moment où elle est devenue l'étape en cours (fin de la précédente, création de la dalle, ou déverrouillage) et son auteur.</param>
     public static IEnumerable<Avis> Pour(int numero, EtapeDalle? etape, (DateTime Le, string? Par) debut, bool rouverte, Func<string, bool> aRole)
     {
+        // L'étape 2 suit les envois au bureau de contrôle : voir PourBct.
+        if (numero == Etapes.ValidationBct) yield break;
         var def = Etapes.Get(numero);
         var realise = def.Roles.Any(aRole);
         var action = DerniereAction(etape);
@@ -76,4 +81,31 @@ public static class NotificationsEtapes
         }
         else yield return new(ATour, numero, debut.Le, debut.Par, rouverte ? $"{def.Label} a été rouverte : à vous de la reprendre." : $"{def.Label} : c'est à vous.");
     }
+
+    /// <summary>
+    /// Avis du circuit du bureau de contrôle (décidé le 2026-12-22) : établir le bordereau revient aux dessinateurs, enregistrer la réponse aux fonctions
+    /// de l'étape 2, et un refus prévient les personnes de la dalle.
+    /// </summary>
+    /// <param name="debut">Fin de l'étape 1, ou déverrouillage de l'étape 2, et son auteur.</param>
+    /// <param name="concerne">Dessinateur affecté à la dalle, ou ingénieur d'exécution du projet.</param>
+    public static IEnumerable<Avis> PourBct(int etapesFaites, IReadOnlyCollection<EnvoiBct> envois, (DateTime Le, string? Par) debut, bool rouverte, Func<string, bool> aRole, bool concerne)
+    {
+        var dernier = envois.Where(e => e.AnnuleLe is null).MaxBy(e => e.Numero);
+        if (dernier is { Reponse: EnvoiBct.NonValide, ReponseSaisieLe: { } refuse })
+        {
+            if (concerne) yield return new(RefusBct, Etapes.ValidationBct, refuse, dernier.ReponsePar, $"Plans non validés par le bureau de contrôle (envoi n° {dernier.Numero}) : {dernier.Motif}");
+        }
+        else if (etapesFaites >= Etapes.ValidationBct) yield break;
+        else if (dernier is { EnAttente: true })
+        {
+            if (Etapes.Get(Etapes.ValidationBct).Roles.Any(aRole))
+                yield return new(ATour, Etapes.ValidationBct, dernier.CreatedAt, dernier.DeclarePar, $"Plans envoyés au bureau de contrôle (envoi n° {dernier.Numero}) : enregistrez sa réponse dès sa réception.");
+        }
+        else if (etapesFaites == Etapes.ValidationBct - 1 && Etapes.Get(1).Roles.Any(aRole))
+            yield return new(ATour, Etapes.ValidationBct, debut.Le, debut.Par, rouverte ? "Validation BCT a été rouverte : préparez un nouvel envoi au bureau de contrôle."
+                : "Plans d'exécution terminés : établissez le bordereau pour le bureau de contrôle.");
+    }
+
+    /// <summary>L'étape 2 est-elle l'affaire de la fonction ? Réponse attendue : les fonctions de l'étape ; envoi à faire : les dessinateurs.</summary>
+    public static bool BctAFaire(bool enAttente, Func<string, bool> aRole) => Etapes.Get(enAttente ? Etapes.ValidationBct : 1).Roles.Any(aRole);
 }

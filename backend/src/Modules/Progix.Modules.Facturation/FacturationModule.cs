@@ -14,7 +14,7 @@ public class FacturationModule : IModule
     public string Name => "Facturation";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IEncoursProjet, Infrastructure.EncoursFacturation>().AddScoped<IContratsProjet, Infrastructure.ContratsProjet>()
+        services.AddScoped<IEncoursProjet, Infrastructure.EncoursFacturation>().AddScoped<IContratsProjet, Infrastructure.ContratsProjet>().AddScoped<IBordereauxBct, Infrastructure.BordereauxBct>()
             // États de synthèse (2026-12-17) : lectures et impression dans la charte des documents.
             .AddScoped<ISyntheseFacturation, Infrastructure.SyntheseFacturation>().AddScoped<IRenduPdfEtat, Infrastructure.RenduPdfEtatFacturation>()
             .AddScoped<IContexteFichiers, Infrastructure.FichiersContratSigne>().AddScoped<IContexteFichiers, Infrastructure.FichiersJustificatifPaiement>().AddScoped<IUsagesDalle, Infrastructure.UsagesDalleFacturation>().AddScoped<IUsagesProjet, Infrastructure.UsagesProjetFacturation>().AddScoped<IVerificationDocuments, Infrastructure.VerificationFacturation>().AddScoped<IReaffectationEntite, Infrastructure.NumerotationLivraisons>().AddScoped<IVerrouEntite, Infrastructure.VerrouEntiteFacturation>().AddScoped<IDeplacementDalle, Infrastructure.DeplacementDalleFacturation>().AddDbContext<FacturationDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(

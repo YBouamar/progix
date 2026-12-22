@@ -43,7 +43,7 @@ public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
 
     public string Contexte => VersionPlan.Contexte;
     public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY];
-    public bool PeutDeposer(ClaimsPrincipal user) => Roles.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => user.AUnRole(Roles);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -70,7 +70,7 @@ public abstract class FichiersEtape(ProjetsDbContext db) : IContexteFichiers
 
     public bool PeutDeposer(ClaimsPrincipal user) =>
         user.IsInRole(SharedKernel.Roles.Directeur) || user.IsInRole(SharedKernel.Roles.ChefProjet)
-        || EtapesConcernees.SelectMany(n => Etapes.Get(n).Roles).Any(user.IsInRole);
+        || user.AUnRole(EtapesConcernees.SelectMany(n => Etapes.Get(n).Roles));
 
     protected abstract int[] EtapesConcernees { get; }
 
@@ -109,7 +109,7 @@ public class FichiersRapport(ProjetsDbContext db) : IContexteFichiers
     public string Contexte => Nom;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) =>
-        user.IsInRole(SharedKernel.Roles.Directeur) || user.IsInRole(SharedKernel.Roles.ChefProjet) || Etapes.Get(NumeroEtape).Roles.Any(user.IsInRole);
+        user.IsInRole(SharedKernel.Roles.Directeur) || user.IsInRole(SharedKernel.Roles.ChefProjet) || user.AUnRole(Etapes.Get(NumeroEtape).Roles);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -130,7 +130,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
 {
     public string Contexte => EtudeDalle.Contexte;
     public IReadOnlyList<string> Categories => EtudeDalle.Pieces.Select(p => p.Code).ToArray();
-    public bool PeutDeposer(ClaimsPrincipal user) => EtudeDalle.RolesVue.Any(user.IsInRole);
+    public bool PeutDeposer(ClaimsPrincipal user) => user.AUnRole(EtudeDalle.RolesVue);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
@@ -147,7 +147,7 @@ public class FichiersEtude(ProjetsDbContext db) : IContexteFichiers
         if (await RefusAsync(cibleId, categorie, ct) is { } refus) return refus;
         var id = user.UserId();
         var affecte = await db.AffectationsEtude.AsNoTracking().AnyAsync(a => a.DalleId == cibleId && a.UserId == id && a.Fin == null, ct);
-        return EtudeDalle.RefusDeposer(EtudeDalle.RolesAffectation.Any(user.IsInRole), affecte);
+        return EtudeDalle.RefusDeposer(user.AUnRole(EtudeDalle.RolesAffectation), affecte);
     }
 }
 

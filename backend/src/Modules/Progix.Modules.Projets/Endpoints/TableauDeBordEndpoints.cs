@@ -102,6 +102,7 @@ public static class TableauDeBordEndpoints
             var enCours = dalles.Where(d => d.EtapesFaites < Etapes.Total).ToList();
             var ids2 = enCours.Select(d => d.Id).ToList();
             var etapes = await db.Etapes.AsNoTracking().Where(e => ids2.Contains(e.DalleId)).ToListAsync();
+            var auBct = (await db.EnvoisBct.AsNoTracking().Where(e => ids2.Contains(e.DalleId) && e.Reponse == null && e.AnnuleLe == null).Select(e => e.DalleId).ToListAsync()).ToHashSet();
             var noms = await partenaires.NomsAsync(projets.Select(p => p.ClientId));
             var parId = projets.ToDictionary(p => p.Id);
 
@@ -126,7 +127,7 @@ public static class TableauDeBordEndpoints
                     niveau = Dalle.NiveauLabel(d.Niveau),
                     emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x))),
                     etape = def.Numero, etapeLabel = def.Label, lien = LiensProjet.Dalle(p.Id, d.Id, def.Numero), faites = d.EtapesFaites, verrou,
-                    aFaire = verrou is null && def.Roles.Any(user.IsInRole),
+                    aFaire = verrou is null && (def.Numero == Etapes.ValidationBct ? NotificationsEtapes.BctAFaire(auBct.Contains(d.Id), user.IsInRole) : def.Roles.Any(user.IsInRole)),
                 };
             }).OrderByDescending(x => x.aFaire).ThenByDescending(x => x.faites).ToList();
 

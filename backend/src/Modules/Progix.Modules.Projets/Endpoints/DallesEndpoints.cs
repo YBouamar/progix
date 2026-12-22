@@ -71,7 +71,7 @@ public static class DallesEndpoints
                 niveaux = niveaux.Where(n => n.Actif || dalles.Any(d => d.Niveau == n.Valeur))
                     .Select(n => new { valeur = n.Valeur, label = n.Actif ? n.Libelle : $"{n.Libelle} (n'est plus proposé)", actif = n.Actif }),
                 dalles = dalles.Select(d => Dto(d, projet.Code)),
-                peutImporterAdapt = !projet.Supprime && RolesAdapt.Any(user.IsInRole),
+                peutImporterAdapt = !projet.Supprime && user.AUnRole(RolesAdapt),
             });
         });
 
@@ -114,7 +114,7 @@ public static class DallesEndpoints
         // Elle change les ancrages proposés ensuite (lecture ADAPT, plans de câblage, import de tendons), jamais un devis émis ni une commande enregistrée.
         g.MapPut("/{did:guid}/doubler-ancrages", async (Guid id, Guid did, DoublerAncragesInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            if (!Policies.RolesCommercial.Any(user.IsInRole) && !CommandeEndpoints.PeutSaisir(user)) return Results.Forbid();
+            if (!user.AUnRole(Policies.RolesCommercial) && !CommandeEndpoints.PeutSaisir(user)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
             if (projet is null || d is null) return Results.NotFound();
@@ -126,6 +126,7 @@ public static class DallesEndpoints
         });
 
         // Suppression d'une dalle créée par erreur : seulement si rien n'en dépend (chantier, étude, devis, facturation).
+        // Ses remarques ne la retiennent pas : elles partent avec elle (décidé le 2026-12-22).
         // La numérotation du projet ne revient pas en arrière : le numéro supprimé n'est pas réattribué.
         g.MapDelete("/{did:guid}", async (Guid id, Guid did, ProjetsDbContext db, IEnumerable<IUsagesDalle> usages, ILoggerFactory logs, ClaimsPrincipal user, CancellationToken ct) =>
         {
@@ -175,7 +176,7 @@ public static class DallesEndpoints
         // Import des deux exports ADAPT de la dalle (PTTotal et RebarTotal) : ratios, types d'ancrage, ancrages et gaines.
         g.MapPost("/{did:guid}/adapt", async (Guid id, Guid did, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesAdapt)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
             if (projet is null || d is null) return Results.NotFound();
@@ -226,7 +227,7 @@ public static class DallesEndpoints
         // « phase » = pre_execution : les exports vont dans la pré-exécution de la dalle, sans toucher à ceux du devis.
         g.MapPost("/adapt", async (Guid id, HttpRequest req, ProjetsDbContext db, IDevisLookup devis, IEtatPreExecution etatPre, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (!RolesAdapt.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesAdapt)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
@@ -375,6 +376,7 @@ public static class DallesEndpoints
     private static async Task<string?> MotifDependance(ProjetsDbContext db, Guid did, CancellationToken ct)
     {
         if (await db.VersionsPlans.AnyAsync(x => x.DalleId == did, ct)) return "des plans y sont déposés";
+        if (await db.EnvoisBct.AnyAsync(x => x.DalleId == did, ct)) return "ses plans ont été envoyés au bureau de contrôle";
         if (await db.RapportsEcrasement.AnyAsync(x => x.DalleId == did, ct)) return "un rapport d'écrasement y est rattaché";
         if (await db.CommandesUsine.AnyAsync(x => x.DalleId == did, ct)) return "une commande usine existe";
         if (await db.FichesInjection.AnyAsync(x => x.DalleId == did, ct)) return "une fiche d'injection existe";
@@ -382,7 +384,6 @@ public static class DallesEndpoints
         if (await db.FichesTension.AnyAsync(x => x.DalleId == did, ct) || await db.MesuresTension.AnyAsync(x => x.DalleId == did, ct)) return "des mesures de tension existent";
         if (await db.EtapeTraces.AnyAsync(x => x.DalleId == did, ct)) return "l'historique du chantier n'est pas vide";
         if (await db.AffectationsEtude.AnyAsync(x => x.DalleId == did, ct) || await db.AffectationsExecution.AnyAsync(x => x.DalleId == did, ct)) return "des intervenants lui sont affectés";
-        if (await db.RemarquesDalles.AnyAsync(x => x.DalleId == did, ct)) return "des remarques y sont attachées";
         return null;
     }
 

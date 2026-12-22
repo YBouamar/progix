@@ -142,6 +142,28 @@ public sealed class BaseDeTest : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Raccourci de mise en place, hors API : inscrit un fichier déposé sur une cible (plan, modèle, rapport du bureau de contrôle), sans son contenu :
+    /// le stockage S3 est absent des tests. Renvoie son identifiant.
+    /// </summary>
+    public async Task<Guid> FichierAsync(string contexte, Guid cibleId, string? categorie = null, string nom = "fichier.pdf")
+    {
+        var id = Guid.NewGuid();
+        await using var c = new NpgsqlConnection(Chaine(NomBase).ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO fichiers.fichiers (\"Id\", \"Contexte\", \"CibleId\", \"Categorie\", \"Nom\", \"Taille\", \"ContentType\", \"Cle\", \"Complet\", \"Supprime\", \"AjouteParId\", \"AjoutePar\", \"CreatedAt\") " +
+            "VALUES (@id, @ctx, @cible, @cat, @nom, 10, 'application/pdf', @cle, true, false, @id, 'Test', now())", c);
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("ctx", contexte);
+        cmd.Parameters.AddWithValue("cible", cibleId);
+        cmd.Parameters.AddWithValue("cat", (object?)categorie ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("nom", nom);
+        cmd.Parameters.AddWithValue("cle", $"test/{id:N}");
+        await cmd.ExecuteNonQueryAsync();
+        return id;
+    }
+
     private async Task ExecuterAsync(string sql)
     {
         await using var c = new NpgsqlConnection(Chaine("postgres").ConnectionString);

@@ -53,6 +53,7 @@ public static class FichiersEndpoints
             if (ctx.Categories.Count > 0 ? categorie is null || !ctx.Categories.Contains(categorie) : categorie is not null) return Conflit("Catégorie de fichier inconnue.");
             var nom = Path.GetFileName(input.Nom ?? "").Trim();
             if (nom.Length == 0) return Conflit("Le nom du fichier est obligatoire.");
+            if (ctx.RefusFichier(nom, input.ContentType) is { } nature) return Conflit(nature);
             if (input.Taille <= 0) return Conflit("Un fichier vide ne peut pas être déposé.");
             if (input.Taille > TailleMax) return Conflit("Le fichier dépasse la taille maximale de 1 Go.");
 

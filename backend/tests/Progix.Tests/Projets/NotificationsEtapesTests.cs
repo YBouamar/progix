@@ -19,7 +19,8 @@ public class NotificationsEtapesTests
         Assert.Equal(T, a.Le);
         Assert.Empty(Avis(Etapes.CommandeUsine, null, Roles.ChefChantier));
         Assert.Single(Avis(3, null, Roles.ChefChantier));
-        Assert.Single(Avis(2, null, Roles.Ingenieur));
+        // L'étape 2 suit les envois au bureau de contrôle (2026-12-22) : voir CircuitPlansBctTests.
+        Assert.Empty(Avis(2, null, Roles.Ingenieur));
         Assert.Single(Avis(1, null, Roles.Dessinateur));
     }
 

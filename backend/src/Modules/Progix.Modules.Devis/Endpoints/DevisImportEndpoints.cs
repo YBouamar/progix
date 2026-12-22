@@ -98,13 +98,18 @@ public static partial class DevisImportEndpoints
             invalide = true; return null;
         }
 
+        // Ligne sans référence dont aucune valeur n'est saisie (cases vides ou à 0) : reste de mise en forme ou de recopie, ignorée.
+        // Les colonnes calculées et inconnues ne comptent pas : une formule recopiée trop bas ne fait pas une dalle.
+        int[] colSaisie = [colNiveau, colSurface, colActif, colPassif, .. colSystemes.Select(x => x.Col)];
+        bool LigneVide(IXLRow row) => colSaisie.Where(c => c > 0).All(c => Nombre(row.Cell(c), out var ko) is null or 0 && !ko);
+
         var vues = new HashSet<Guid>();
         var dejaSaisis = cibles.SelectMany(x => x.Systemes.Select(s => s.Torons)).ToHashSet();
         var lignes = new List<object>();
         foreach (var row in ws.RowsUsed().Where(r => r.RowNumber() > 1))
         {
             var reference = row.Cell(colRef).GetString().Trim();
-            if (reference.Length == 0 && row.CellsUsed().All(c => string.IsNullOrWhiteSpace(c.GetString()))) continue;
+            if (reference.Length == 0 && LigneVide(row)) continue;
             var erreurs = new List<string>();
             var l = cibles.FirstOrDefault(x => string.Equals(x.Reference, reference, StringComparison.OrdinalIgnoreCase));
             if (l is null) erreurs.Add(reference.Length == 0 ? "Référence manquante." : "Aucune dalle du devis ne porte cette référence.");

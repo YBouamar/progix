@@ -6,6 +6,26 @@ namespace Progix.Tests.Projets;
 /// <summary>Les 11 étapes du suivi de chantier et leurs validations (Projets/Domain/Etape.cs).</summary>
 public class EtapesTests
 {
+    [Theory]
+    [InlineData(false, false, new[] { 0, 0 }, StatutsProjet.Cree)]
+    [InlineData(true, false, new[] { 0, 2 }, StatutsProjet.EnEtude)]
+    [InlineData(true, false, new[] { 0, 3 }, StatutsProjet.EnRealisation)] // Réception du coffrage.
+    [InlineData(true, true, new[] { 0, 0 }, StatutsProjet.EnRealisation)] // Contrat non annulé, chantier pas commencé.
+    [InlineData(true, true, new int[0], StatutsProjet.EnRealisation)]
+    [InlineData(true, true, new[] { 11, 11 }, StatutsProjet.Termine)]
+    [InlineData(true, true, new[] { 11, 10 }, StatutsProjet.EnRealisation)]
+    public void Statut_du_projet_selon_le_devis_le_contrat_et_les_etapes(bool demarre, bool contrat, int[] etapes, string attendu) =>
+        Assert.Equal(attendu, StatutsProjet.Calculer(demarre, contrat, etapes));
+
+    [Fact]
+    public void Un_projet_est_lance_par_son_chantier_pas_par_son_contrat()
+    {
+        ProjetResume P(string statut, bool chantier) => new(Guid.NewGuid(), "APT-2026-00001", "P", "APT", Guid.NewGuid(), "immeuble", false, [], Statut: statut, ChantierCommence: chantier);
+        Assert.False(P(StatutsProjet.EnRealisation, false).Lance);
+        Assert.True(P(StatutsProjet.EnRealisation, true).Lance);
+        Assert.True(P(StatutsProjet.Termine, false).Lance);
+    }
+
     [Fact]
     public void Onze_etapes_numerotees_dans_l_ordre()
     {

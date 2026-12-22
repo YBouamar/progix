@@ -16,6 +16,19 @@ public static class StatutsProjet
         [EnRealisation] = "En réalisation",
         [Termine] = "Terminé",
     };
+
+    /// <summary>
+    /// Statut d'un projet : terminé quand toutes ses dalles sont réalisées ; en réalisation avec un contrat non annulé (décidé le 2026-12-22)
+    /// ou dès la réception d'un coffrage ; sinon en étude s'il est démarré (devis validé ou démarrage forcé), créé à défaut.
+    /// </summary>
+    /// <param name="etapesFaites">Étapes faites de chaque dalle du projet.</param>
+    public static string Calculer(bool demarre, bool contratActif, IReadOnlyCollection<int> etapesFaites) =>
+        etapesFaites.Count > 0 && etapesFaites.All(f => f >= Etapes.Total) ? Termine
+        : contratActif || ChantierCommence(etapesFaites) ? EnRealisation
+        : demarre ? EnEtude : Cree;
+
+    /// <summary>Le chantier commence à la réception d'un coffrage : le statut ne le dit plus, un contrat suffit à passer « En réalisation ».</summary>
+    public static bool ChantierCommence(IEnumerable<int> etapesFaites) => etapesFaites.Any(f => f >= Etapes.ReceptionCoffrage);
 }
 
 /// <summary>

@@ -417,6 +417,18 @@ public interface IProjetsStatut
     Task RevenirCreeAsync(Guid projetId, CancellationToken ct = default);
 
     /// <summary>
+    /// Un contrat vient d'être établi ou annulé (décidé le 2026-12-22) : le projet est « En réalisation » tant qu'il a un contrat non annulé
+    /// ou un coffrage reçu ; sinon il retrouve « En étude » ou « Créé ». Un projet terminé ne bouge pas.
+    /// </summary>
+    Task ContratsModifiesAsync(Guid projetId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Reprise au démarrage, rejouable : les projets donnés, qui ont un contrat non annulé, passent « En réalisation » s'ils étaient « Créé » ou « En étude ».
+    /// Un projet terminé reste terminé.
+    /// </summary>
+    Task ReprendreContratsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+
+    /// <summary>
     /// Surface d'une dalle modifiée depuis un devis en brouillon : la dalle reste la seule source de la surface.
     /// Renvoie le motif de refus (projet supprimé, surface invalide, dalle chiffrée dans un autre devis émis), ou null si la surface est enregistrée.
     /// </summary>
@@ -463,16 +475,20 @@ public interface ISynchroIngenieurDevis
 }
 
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>
+/// <param name="ChantierCommence">Réception du coffrage faite sur au moins une dalle (post-tension ; toujours faux pour les autres activités, suivies par leurs propres étapes).</param>
 public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string TypeConstruction,
     bool Supprime, IReadOnlyList<DalleResume> Dalles, bool Bloque = false, string? Ville = null,
     Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null,
-    string Activite = "post_tension", string? ActiviteLibelle = null, bool Prestation = false)
+    string Activite = "post_tension", string? ActiviteLibelle = null, bool Prestation = false, bool ChantierCommence = false)
 {
     /// <summary>Projet d'une activité hors post-tension (lot 4 BECOMAR) : son devis a un prix au m² saisi par zone, sans données ADAPT.</summary>
     public bool HorsPostTension => Activite != "post_tension";
 
-    /// <summary>Projet lancé : en réalisation ou terminé. Un devis peut encore s'y ajouter, en variante, et être validé par le client.</summary>
-    public bool Lance => Statut is "realisation" or "termine";
+    /// <summary>
+    /// Projet lancé : son chantier a commencé, ou il est terminé. Un devis peut encore s'y ajouter, en variante, et être validé par le client.
+    /// Le statut « En réalisation » ne suffit pas : un contrat le donne avant tout chantier (2026-12-22).
+    /// </summary>
+    public bool Lance => ChantierCommence || Statut is "termine";
 
     /// <summary>Forfait imposé au devis (DH/m²) : celui du projet, sinon celui de son type de construction ; null si la grille par surface s'applique.</summary>
     public decimal? ForfaitImpose => ForfaitPropre is > 0 ? ForfaitPropre : ForfaitType is > 0 ? ForfaitType : null;
@@ -604,6 +620,13 @@ public interface IFichesChantier
 public record FicheChantier(string Type, string Titre, Guid DalleId, Guid ProjetId, string Reference, string Emplacement, int Etape, bool Figee, string? FaitPar, DateTime? FaitLe,
     string? Remarque, IReadOnlyList<KeyValuePair<string, string>> Entete, IReadOnlyList<string> Colonnes, IReadOnlyList<IReadOnlyList<string>> Lignes,
     IReadOnlyList<KeyValuePair<string, string>> Synthese, string? ClientNom, string? ClientSignature, string DroitSignature);
+
+/// <summary>Contrats d'un projet, tenus par le module Facturation : ils font passer le projet « En réalisation » (décidé le 2026-12-22).</summary>
+public interface IContratsProjet
+{
+    /// <summary>Vrai si le projet a au moins un contrat non annulé.</summary>
+    Task<bool> ActifAsync(Guid projetId, CancellationToken ct = default);
+}
 
 /// <summary>Factures non soldées d'un projet, pour le rappel de paiement avant l'injection.</summary>
 public interface IEncoursProjet

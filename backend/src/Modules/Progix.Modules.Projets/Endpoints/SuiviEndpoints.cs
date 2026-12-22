@@ -38,7 +38,7 @@ public static class SuiviEndpoints
             return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
-        g.MapPost("/{n:int}/realiser", async (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
+        g.MapPost("/{n:int}/realiser", async (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
         {
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -81,13 +81,13 @@ public static class SuiviEndpoints
             if (e.Terminee) dalle.EtapesFaites = n;
             if (n == 1) await ExecutionEndpoints.TerminerAvecEtapeAsync(db, dalle, user.UserName());
             await db.SaveChangesAsync();
-            await MajStatut(db, projet);
+            await MajStatut(db, contrats, projet);
             if (e.Terminee && n is 6 or Etapes.MiseEnTension or Etapes.Injection)
                 await PrevenirDirectionAsync(db, notifications, logs, projet, dalle, def, e);
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
-        g.MapPost("/{n:int}/valider", async (Guid id, Guid did, int n, ValidationInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/valider", async (Guid id, Guid did, int n, ValidationInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
         {
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -117,14 +117,14 @@ public static class SuiviEndpoints
             else return Results.NotFound();
             if (e.Terminee) dalle.EtapesFaites = n;
             await db.SaveChangesAsync();
-            await MajStatut(db, projet);
+            await MajStatut(db, contrats, projet);
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
         MapForcage(g, app);
 
         // Déverrouillage : le directeur ou le chef de projet rouvre la dernière étape réalisée, avec un motif.
-        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours, IStockPostTension stock) =>
+        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, IStockPostTension stock) =>
         {
             if (!Direction(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -148,7 +148,7 @@ public static class SuiviEndpoints
             db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = input.Motif.Trim(), Par = user.UserName(), Nature = EtapeTrace.Deverrouillage });
             dalle.EtapesFaites = n - 1;
             await db.SaveChangesAsync();
-            await MajStatut(db, projet);
+            await MajStatut(db, contrats, projet);
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
     }
@@ -160,7 +160,7 @@ public static class SuiviEndpoints
     /// </summary>
     private static void MapForcage(RouteGroupBuilder g, IEndpointRouteBuilder app)
     {
-        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
         {
             if (!PeutForcer(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -182,7 +182,7 @@ public static class SuiviEndpoints
                 Texte = $"Étape {n} « {Etapes.Get(n).Label} » forcée sur {projet.Code}-{dalle.Suffixe}. Motif : {motif}",
             });
             await db.SaveChangesAsync();
-            await MajStatut(db, projet);
+            await MajStatut(db, contrats, projet);
             return Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
@@ -223,14 +223,15 @@ public static class SuiviEndpoints
         : p.Statut == StatutsProjet.Cree ? "Le suivi de chantier commence après la validation d'un devis."
         : null;
 
-    /// <summary>Le projet est en réalisation dès la réception d'un coffrage, terminé quand toutes ses dalles sont réalisées.</summary>
-    private static async Task MajStatut(ProjetsDbContext db, Projet projet)
+    /// <summary>
+    /// Statut du projet après une étape : en réalisation avec un contrat non annulé ou dès la réception d'un coffrage, terminé quand toutes ses dalles
+    /// sont réalisées. Un projet « Créé » ne démarre pas par une étape : le suivi y est fermé.
+    /// </summary>
+    private static async Task MajStatut(ProjetsDbContext db, IContratsProjet contrats, Projet projet)
     {
         if (projet.Statut == StatutsProjet.Cree) return;
         var faites = await db.Dalles.Where(d => d.ProjetId == projet.Id).Select(d => d.EtapesFaites).ToListAsync();
-        var statut = faites.Count > 0 && faites.All(f => f >= Etapes.Total) ? StatutsProjet.Termine
-            : faites.Any(f => f >= Etapes.ReceptionCoffrage) ? StatutsProjet.EnRealisation
-            : StatutsProjet.EnEtude;
+        var statut = StatutsProjet.Calculer(demarre: true, await contrats.ActifAsync(projet.Id), faites);
         if (statut == projet.Statut) return;
         projet.Statut = statut;
         projet.UpdatedAt = DateTime.UtcNow;

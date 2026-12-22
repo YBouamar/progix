@@ -5,7 +5,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets;
 
-public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateursLookup utilisateurs, IPortefeuilleCommercial portefeuille) : IProjetsLookup, IProjetsStatut
+public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateursLookup utilisateurs, IPortefeuilleCommercial portefeuille, IContratsProjet contrats) : IProjetsLookup, IProjetsStatut
 {
     public async Task<string?> ModifierSurfaceDalleAsync(Guid projetId, Guid dalleId, decimal surface, CancellationToken ct = default)
     {
@@ -32,6 +32,23 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
         db.Projets.Where(p => p.Id == projetId && p.Statut == StatutsProjet.EnEtude && p.DemarrageForceLe == null)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.Statut, StatutsProjet.Cree).SetProperty(p => p.UpdatedAt, DateTime.UtcNow), ct);
 
+    public async Task ContratsModifiesAsync(Guid projetId, CancellationToken ct = default)
+    {
+        var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == projetId, ct);
+        if (p is null || p.Statut == StatutsProjet.Termine) return;
+        var faites = await db.Dalles.Where(d => d.ProjetId == projetId).Select(d => d.EtapesFaites).ToListAsync(ct);
+        var demarre = p.DemarrageForceLe != null || faites.Any(f => f > 0) || (await devis.ValidesAsync(projetId, ct)).Count > 0;
+        var statut = StatutsProjet.Calculer(demarre, await contrats.ActifAsync(projetId, ct), faites);
+        if (statut == p.Statut) return;
+        p.Statut = statut;
+        p.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public Task ReprendreContratsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default) =>
+        db.Projets.Where(p => projetIds.Contains(p.Id) && (p.Statut == StatutsProjet.Cree || p.Statut == StatutsProjet.EnEtude))
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Statut, StatutsProjet.EnRealisation).SetProperty(p => p.UpdatedAt, DateTime.UtcNow), ct);
+
     private Task Changer(Guid id, string de, string vers, CancellationToken ct) =>
         db.Projets.Where(p => p.Id == id && p.Statut == de)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.Statut, vers).SetProperty(p => p.UpdatedAt, DateTime.UtcNow), ct);
@@ -54,7 +71,7 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
                     ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon))).ToList()
             : [];
         var activite = p.Activite == Activites.PostTension ? null : await db.Activites.AsNoTracking().Where(a => a.Code == p.Activite).Select(a => new { a.Libelle, a.Prestation }).FirstOrDefaultAsync(ct);
-        return Resume(p, dalles, activite?.Libelle, activite?.Prestation == true);
+        return Resume(p, dalles, await db.Dalles.AnyAsync(d => d.ProjetId == id && d.EtapesFaites >= Etapes.ReceptionCoffrage, ct), activite?.Libelle, activite?.Prestation == true);
     }
 
     /// <summary>Données ADAPT reprises par les devis et la pré-exécution : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
@@ -94,7 +111,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
         var liste = ids.Distinct().ToList();
         if (liste.Count == 0) return new Dictionary<Guid, ProjetResume>();
         var rows = await db.Projets.AsNoTracking().Where(p => liste.Contains(p.Id)).ToListAsync(ct);
-        return rows.ToDictionary(p => p.Id, p => Resume(p, []));
+        var commences = (await db.Dalles.AsNoTracking().Where(d => liste.Contains(d.ProjetId) && d.EtapesFaites >= Etapes.ReceptionCoffrage).Select(d => d.ProjetId).Distinct().ToListAsync(ct)).ToHashSet();
+        return rows.ToDictionary(p => p.Id, p => Resume(p, [], commences.Contains(p.Id)));
     }
 
     public async Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default) =>
@@ -188,8 +206,8 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
     public Task<bool> IngenieurEnChargeAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
         db.Affectations.AnyAsync(a => a.ProjetId == projetId && a.UserId == userId && a.Fin == null && a.Fonction == Fonctions.Ingenieur, ct);
 
-    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, string? libelleActivite = null, bool prestation = false) =>
+    private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, bool chantierCommence, string? libelleActivite = null, bool prestation = false) =>
         new(p.Id, p.Code, p.Libelle, p.Entite, p.ClientId, p.TypeConstruction, p.Supprime, dalles, p.Bloque, p.Ville,
             p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut,
-            p.Activite, libelleActivite, prestation);
+            p.Activite, libelleActivite, prestation, chantierCommence);
 }

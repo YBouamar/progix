@@ -38,7 +38,7 @@ public static class ContratsEndpoints
             });
         });
 
-        g.MapPost("/projets/{id:guid}/contrats", async (Guid id, ContratInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IDevisLookup devis, ClaimsPrincipal user) =>
+        g.MapPost("/projets/{id:guid}/contrats", async (Guid id, ContratInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IDevisLookup devis, IProjetsStatut statut, ClaimsPrincipal user) =>
         {
             var p = await projets.ProjetAsync(id);
             if (p is null) return Results.NotFound();
@@ -56,6 +56,8 @@ public static class ContratsEndpoints
             };
             db.Contrats.Add(c);
             await db.SaveChangesAsync();
+            // Contrat établi : le projet passe « En réalisation ».
+            await statut.ContratsModifiesAsync(c.ProjetId);
             return Results.Ok(Dto(c, false));
         });
 
@@ -70,7 +72,7 @@ public static class ContratsEndpoints
             return Results.Ok(Dto(c, false));
         });
 
-        g.MapPost("/contrats/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/contrats/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, IProjetsStatut statut, ClaimsPrincipal user) =>
         {
             if (!user.Peut(Droits.ContratsAnnulation)) return Results.Forbid();
             var c = await db.Contrats.FirstOrDefaultAsync(x => x.Id == id);
@@ -79,6 +81,8 @@ public static class ContratsEndpoints
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
             c.Annule = true; c.MotifAnnulation = input.Motif.Trim(); c.AnnulePar = user.UserName(); c.AnnuleLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
+            // Dernier contrat annulé : le projet quitte « En réalisation », sauf si son chantier a commencé.
+            await statut.ContratsModifiesAsync(c.ProjetId);
             return Results.Ok(Dto(c, false));
         });
 

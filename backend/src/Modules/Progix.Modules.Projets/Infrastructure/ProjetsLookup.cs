@@ -144,7 +144,7 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IUtilisateur
         if (!await db.Projets.AnyAsync(p => p.Id == projetId && !p.Supprime, ct)) return;
         var actives = await db.Affectations.Where(a => a.ProjetId == projetId && a.Fonction == Fonctions.IngenieurDevis && a.Fin == null).ToListAsync(ct);
         var (aClore, ajouter) = Fonctions.ChoixIngenieurDevis(actives, userId);
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         foreach (var a in aClore) { a.Fin = jour; a.UpdatedAt = DateTime.UtcNow; }
         if (ajouter && userId is Guid id)
             db.Affectations.Add(new Affectation { ProjetId = projetId, Fonction = Fonctions.IngenieurDevis, UserId = id, UserNom = nom ?? "", Debut = jour, Lancement = jour });

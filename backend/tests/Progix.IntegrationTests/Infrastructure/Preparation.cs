@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 using System.Text.Json.Nodes;
 
 namespace Progix.IntegrationTests.Infrastructure;
@@ -8,7 +9,7 @@ namespace Progix.IntegrationTests.Infrastructure;
 /// </summary>
 public sealed class Preparation(BaseDeTest bd, Session dir)
 {
-    public static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    public static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     private static readonly Random Hasard = new();
 

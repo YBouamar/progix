@@ -21,7 +21,7 @@ public static class TableauDeBordEndpoints
     {
         app.MapGet("/api/negoce/tableau-de-bord", async (DateOnly? debut, DateOnly? fin, string? entite, NegoceDbContext db, GestionStock stock, DroitsNegoce droits, ClaimsPrincipal user) =>
         {
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             var du = debut ?? new DateOnly(jour.Year, jour.Month, 1);
             var au = fin ?? du.AddMonths(1).AddDays(-1);
             if (au < du) return Conflit("La fin de la période ne peut pas précéder son début.");

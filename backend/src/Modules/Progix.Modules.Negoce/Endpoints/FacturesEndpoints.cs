@@ -95,7 +95,7 @@ public static class FacturesEndpoints
             if (reprises.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité à facturer.");
             if (reprises.GroupBy(l => l.LigneId).Any(x => x.Count() > 1)) return Invalide("lignes", "Une ligne de la commande est répétée.");
             var enfants = await DevisEndpoints.Enfants(db, commande.Id);
-            var date = input.DateDocument ?? DateOnly.FromDateTime(DateTime.Today);
+            var date = input.DateDocument ?? HeureMaroc.Aujourdhui;
             var facture = new DocumentVente
             {
                 Type = TypesVente.Facture, Etat = EtatsVente.Emis, Entite = commande.Entite, ClientId = commande.ClientId, ClientNom = commande.ClientNom, ProjetId = commande.ProjetId,
@@ -164,7 +164,7 @@ public static class FacturesEndpoints
             if (reprises.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité à créditer.");
             if (reprises.GroupBy(l => l.LigneId).Any(x => x.Count() > 1)) return Invalide("lignes", "Une ligne de la facture est répétée.");
             var avoirs = await db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == TypesVente.Avoir && x.ParentId == facture.Id && x.Etat != EtatsVente.Annule).ToListAsync();
-            var date = input.DateDocument ?? DateOnly.FromDateTime(DateTime.Today);
+            var date = input.DateDocument ?? HeureMaroc.Aujourdhui;
             var avoir = new DocumentVente
             {
                 Type = TypesVente.Avoir, Etat = EtatsVente.Emis, Entite = facture.Entite, ClientId = facture.ClientId, ClientNom = facture.ClientNom, ProjetId = facture.ProjetId,
@@ -235,7 +235,7 @@ public static class FacturesEndpoints
             var avoirs = await db.Documents.AsNoTracking().Include(x => x.Lignes).Where(x => x.Type == TypesVente.Avoir && x.ParentId == facture.Id).ToListAsync();
             var reste = VentesSupport.ResteAPayer(facture, avoirs);
             if (input.Montant > reste + 0.005m) return Conflit($"L'encaissement dépasse le reste à payer ({FormatFr.DH(reste)}).");
-            var date = input.Date ?? DateOnly.FromDateTime(DateTime.Today);
+            var date = input.Date ?? HeureMaroc.Aujourdhui;
             // Plafond légal des espèces : par client et par mois civil, ventes directes et post-tension confondues.
             if (input.Mode == ModesPaiementNegoce.Especes)
             {
@@ -271,7 +271,7 @@ public static class FacturesEndpoints
         {
             var p = await db.PaiementsClient.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
-            if (RetourImpayeVente.Refus(p, input.Date, input.Motif, DateOnly.FromDateTime(DateTime.UtcNow)) is { } refus) return Conflit(refus);
+            if (RetourImpayeVente.Refus(p, input.Date, input.Motif, HeureMaroc.Aujourdhui) is { } refus) return Conflit(refus);
             RetourImpayeVente.Appliquer(p, input.Date!.Value, input.Motif!, user.UserName());
             await db.SaveChangesAsync();
             return Results.Ok(new { id = p.Id, factureId = p.FactureId, annule = true, retourneImpaye = true });

@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 using Progix.Modules.Facturation.Domain;
 using Progix.Modules.Facturation.Endpoints;
 using Progix.Modules.Facturation.Pdf;
@@ -7,7 +8,7 @@ namespace Progix.Tests.Facturation;
 /// <summary>Réglé, reste dû et statut d'une facture ; effets ; montants en lettres.</summary>
 public class FactureTests
 {
-    private static readonly DateOnly Jour = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly Jour = HeureMaroc.Aujourdhui;
 
     private static Facture Facture(decimal ttc = 1200, int echeanceDansJours = 30) =>
         new() { Id = Guid.NewGuid(), TotalTTC = ttc, DateFacture = Jour.AddDays(-10), Echeance = Jour.AddDays(echeanceDansJours) };

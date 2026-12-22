@@ -14,7 +14,7 @@ namespace Progix.Tests.Synthese;
 /// </summary>
 public class CentreInfosTests
 {
-    private static readonly DateOnly J = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly J = HeureMaroc.Aujourdhui;
     private static readonly Guid ClientA = Guid.NewGuid(), ClientB = Guid.NewGuid(), ComA = Guid.NewGuid(), ComB = Guid.NewGuid();
     private static readonly Guid P1 = Guid.NewGuid(), P2 = Guid.NewGuid();
     private static readonly Guid D1 = Guid.NewGuid(), D2 = Guid.NewGuid(), D3 = Guid.NewGuid(), E1 = Guid.NewGuid();

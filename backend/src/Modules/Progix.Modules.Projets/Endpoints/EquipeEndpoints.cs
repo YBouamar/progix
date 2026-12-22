@@ -83,13 +83,13 @@ public static class EquipeEndpoints
         // Un seul ingénieur par rôle à la fois : le nouveau remplace le précédent, dont l'affectation est close (l'historique reste).
         foreach (var ancien in Fonctions.AClore(actives, input.Fonction, personne.Id))
         {
-            ancien.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+            ancien.Fin = HeureMaroc.Aujourdhui;
             ancien.UpdatedAt = DateTime.UtcNow;
         }
         db.Affectations.Add(new Affectation
         {
-            ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow),
-            Lancement = input.Lancement ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = HeureMaroc.Aujourdhui,
+            Lancement = input.Lancement ?? HeureMaroc.Aujourdhui,
         });
         await db.SaveChangesAsync();
         // L'ingénieur du devis du projet est aussi celui de ses devis en brouillon (décidé le 2026-12-14).
@@ -105,7 +105,7 @@ public static class EquipeEndpoints
     {
         var actives = await db.Affectations.Where(a => a.ProjetId == projetId && a.Fin == null).ToListAsync();
         if (Fonctions.RefusAffecter(actives, fonction, personne.Id, personne.Nom) is not null) return;
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         foreach (var ancien in Fonctions.AClore(actives, fonction, personne.Id)) { ancien.Fin = jour; ancien.UpdatedAt = DateTime.UtcNow; }
         db.Affectations.Add(new Affectation { ProjetId = projetId, Fonction = fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = jour, Lancement = lancement });
         await db.SaveChangesAsync();
@@ -118,7 +118,7 @@ public static class EquipeEndpoints
         var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
         if (a is null || (permises is not null && !permises.Contains(a.Fonction))) return Results.NotFound();
         if (!PeutFonction(user, a.Fonction)) return Results.Forbid();
-        a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+        a.Fin = HeureMaroc.Aujourdhui;
         a.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         if (a.Fonction == Fonctions.IngenieurDevis) await devis.AppliquerAsync(id, null, null);

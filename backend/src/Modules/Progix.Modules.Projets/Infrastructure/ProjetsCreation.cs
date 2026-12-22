@@ -26,7 +26,7 @@ public class ProjetsCreation(ProjetsDbContext db, IPartenairesLookup partenaires
         var niveau = niveaux.Contains(0) ? 0 : niveaux.FirstOrDefault();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        var date = HeureMaroc.Aujourdhui;
         var p = new Projet
         {
             Code = $"{n.Entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{n.Entite}:{date.Year}", ct):00000}",

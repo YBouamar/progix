@@ -148,7 +148,7 @@ public static class ReclamationsEndpoints
         {
             if (!user.Peut(Droits.ComReclamations, Droits.Modification)) return RefusEntite.Refuser("Vous ne pouvez pas enregistrer une réclamation.");
             var maintenant = DateTime.UtcNow;
-            var aujourdhui = DateOnly.FromDateTime(maintenant);
+            var aujourdhui = HeureMaroc.Jour(maintenant);
 
             // Contrôle de la saisie.
             var erreurs = new Dictionary<string, string[]>();
@@ -243,7 +243,7 @@ public static class ReclamationsEndpoints
             if (!PeutTraiter(user, r, user.UserId())) return RefusEntite.Refuser("Seul le responsable désigné peut viser le traitement.");
             if (r.Etape != EtapesReclamation.Traitement) return Conflit("Cette réclamation n'est plus à l'étape de traitement.");
             var maintenant = DateTime.UtcNow;
-            if (input.VerificationPrevueLe is { } prevue && prevue < DateOnly.FromDateTime(maintenant)) return Conflit("La date de vérification prévue ne peut pas être passée.");
+            if (input.VerificationPrevueLe is { } prevue && prevue < HeureMaroc.Jour(maintenant)) return Conflit("La date de vérification prévue ne peut pas être passée.");
             if (CircuitReclamation.Traiter(r, user.UserId(), input.TypeTraitement, input.TypeTraitementAutre, input.ActionMenee, input.VerificationPrevueLe, maintenant, await Parametres(db)) is { } erreur)
                 return Conflit(erreur);
             Tracer(db, r, user, $"Réclamation {r.Numero} : traitement visé, vérification prévue le {r.VerificationPrevueLe:dd/MM/yyyy}.");

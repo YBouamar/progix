@@ -251,7 +251,7 @@ public static class SuiviEndpoints
             var lignes = new List<KeyValuePair<string, string>>
             {
                 new("Projet", $"{projet.Code} · {projet.Libelle}"), new("Dalle", reference), new("Étape", $"{def.Numero} · {def.Label}"),
-                new("Réalisée par", $"{e.FaitPar}, le {e.FaitLe!.Value.AddHours(1):dd/MM/yyyy à HH:mm}"),
+                new("Réalisée par", $"{e.FaitPar}, le {HeureMaroc.Locale(e.FaitLe!.Value):dd/MM/yyyy à HH:mm}"),
             };
             if (def.Numero == Etapes.MiseEnTension)
             {

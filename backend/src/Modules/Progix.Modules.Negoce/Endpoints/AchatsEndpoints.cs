@@ -136,7 +136,7 @@ public static class AchatsEndpoints
             var recues = (input.Lignes ?? []).Where(l => l.Quantite != 0).ToList();
             if (recues.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité reçue.");
             if (recues.GroupBy(l => l.LigneId).Any(x => x.Count() > 1)) return Invalide("lignes", "Une ligne de la commande est répétée.");
-            var date = input.Date ?? DateOnly.FromDateTime(DateTime.Today);
+            var date = input.Date ?? HeureMaroc.Aujourdhui;
             var reception = new ReceptionAchat { CommandeId = c.Id, DateReception = date, Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), Par = user.UserName() };
             foreach (var r in recues)
             {
@@ -164,7 +164,7 @@ public static class AchatsEndpoints
             if (input.MontantTtc <= 0) return Invalide("montantTtc", "Le montant doit être supérieur à zéro.");
             var numero = input.Numero.Trim();
             if (await db.FacturesFournisseur.AnyAsync(f => f.CommandeId == id && f.NumeroFournisseur == numero)) return Conflit("Cette facture est déjà enregistrée sur la commande.");
-            var f = new FactureFournisseur { CommandeId = id, NumeroFournisseur = numero, DateFacture = input.Date ?? DateOnly.FromDateTime(DateTime.Today), MontantTTC = input.MontantTtc, Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), Par = user.UserName() };
+            var f = new FactureFournisseur { CommandeId = id, NumeroFournisseur = numero, DateFacture = input.Date ?? HeureMaroc.Aujourdhui, MontantTTC = input.MontantTtc, Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), Par = user.UserName() };
             db.FacturesFournisseur.Add(f);
             await db.SaveChangesAsync();
             return Results.Ok(new { id = f.Id });
@@ -190,7 +190,7 @@ public static class AchatsEndpoints
             if (input.Montant > c.ResteAPayer) return Conflit($"Le paiement dépasse le reste à payer ({FormatFr.DH(c.ResteAPayer)}).");
             var p = new PaiementFournisseur
             {
-                CommandeId = id, DatePaiement = input.Date ?? DateOnly.FromDateTime(DateTime.Today), Montant = input.Montant, Mode = input.Mode,
+                CommandeId = id, DatePaiement = input.Date ?? HeureMaroc.Aujourdhui, Montant = input.Montant, Mode = input.Mode,
                 Reference = string.IsNullOrWhiteSpace(input.Reference) ? null : input.Reference.Trim(), Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), Par = user.UserName(),
             };
             db.PaiementsFournisseur.Add(p);
@@ -248,7 +248,7 @@ public static class AchatsEndpoints
         if (creation && entiteImposee is not null && entite != entiteImposee) return RefusEntite.Refuser(RefusEntite.MessagePiece(entite, entiteImposee));
         c.Entite = creation ? entite : c.Entite;
         c.FournisseurId = fournisseur.Id; c.FournisseurNom = fournisseur.Nom;
-        c.DateCommande = input.DateCommande ?? (creation ? DateOnly.FromDateTime(DateTime.Today) : c.DateCommande);
+        c.DateCommande = input.DateCommande ?? (creation ? HeureMaroc.Aujourdhui : c.DateCommande);
         c.Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
         if (!creation) db.LignesAchat.RemoveRange(c.Lignes);
         c.Lignes = lignes;

@@ -80,7 +80,7 @@ public static class DevisEndpoints
             var entrees = source.Lignes.OrderBy(l => l.CreatedAt).Select(l => new LigneVenteInput(l.ArticleId, l.Quantite, l.PrixUnitaire));
             var (lignes, erreurLignes) = await VentesSupport.LignesAsync(entrees, contexte!.Entite, contexte.Groupe, db, forcerPrixGroupe: input.RecalculerPrix);
             if (erreurLignes is not null) return erreurLignes;
-            var copie = new DocumentVente { Type = TypesVente.Devis, DateDocument = DateOnly.FromDateTime(DateTime.Today), Notes = source.Notes, CreePar = user.UserName(), Lignes = lignes! };
+            var copie = new DocumentVente { Type = TypesVente.Devis, DateDocument = HeureMaroc.Aujourdhui, Notes = source.Notes, CreePar = user.UserName(), Lignes = lignes! };
             VentesSupport.Appliquer(copie, contexte);
             copie.Numero = await numeros.DevisAsync(copie.Entite, copie.DateDocument.Year);
             db.Documents.Add(copie);
@@ -119,7 +119,7 @@ public static class DevisEndpoints
             var c = new DocumentVente
             {
                 Type = TypesVente.Commande, Entite = x.Entite, ClientId = x.ClientId, ClientNom = x.ClientNom, ProjetId = x.ProjetId, ProjetCode = x.ProjetCode, ProjetLibelle = x.ProjetLibelle,
-                GroupeId = x.GroupeId, GroupeNom = x.GroupeNom, ParentId = x.Id, ParentNumero = x.Numero, DateDocument = DateOnly.FromDateTime(DateTime.Today), TauxTva = x.TauxTva,
+                GroupeId = x.GroupeId, GroupeNom = x.GroupeNom, ParentId = x.Id, ParentNumero = x.Numero, DateDocument = HeureMaroc.Aujourdhui, TauxTva = x.TauxTva,
                 Notes = x.Notes, CreePar = user.UserName(), Etat = EtatsVente.Ouvert,
                 Lignes = x.Lignes.OrderBy(l => l.CreatedAt).Select(l => new LigneVente
                 {
@@ -254,7 +254,7 @@ public static class DevisEndpoints
         var (lignes, erreurLignes) = await VentesSupport.LignesAsync(input.Lignes, contexte!.Entite, contexte.Groupe, db);
         if (erreurLignes is not null) return erreurLignes;
         VentesSupport.Appliquer(x, contexte);
-        x.DateDocument = input.DateDocument ?? (x.DateDocument == default ? DateOnly.FromDateTime(DateTime.Today) : x.DateDocument);
+        x.DateDocument = input.DateDocument ?? (x.DateDocument == default ? HeureMaroc.Aujourdhui : x.DateDocument);
         x.Echeance = input.Echeance;
         x.Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
         x.Lignes = lignes!;

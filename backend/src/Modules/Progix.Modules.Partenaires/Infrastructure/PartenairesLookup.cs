@@ -101,7 +101,7 @@ public class PartenairesLookup(PartenairesDbContext db, IProjetsLookup projets) 
 
     /// <summary>Une attestation d'exonération expirée remet d'office le client à la TVA normale.</summary>
     private static bool Exonere(Domain.Partenaire p) =>
-        p.ExonereTva && (p.AttestationExpiration is null || p.AttestationExpiration >= DateOnly.FromDateTime(DateTime.UtcNow));
+        p.ExonereTva && (p.AttestationExpiration is null || p.AttestationExpiration >= HeureMaroc.Aujourdhui);
 
     public async Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default)
     {

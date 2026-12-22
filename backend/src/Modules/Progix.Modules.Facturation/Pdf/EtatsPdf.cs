@@ -47,7 +47,7 @@ public static class EtatsPdf
         r.Borders.Bottom.Width = 0.6; r.Borders.Bottom.Color = FilGris;
         var t = r.Cells[0].AddParagraph(etat.Titre.ToUpper(CultureInfo.GetCultureInfo("fr-FR")));
         t.Format.Font.Size = 12; t.Format.Font.Bold = true;
-        var le = r.Cells[1].AddParagraph($"Edition le : {DateTime.UtcNow.AddHours(1):dd/MM/yyyy}");
+        var le = r.Cells[1].AddParagraph($"Edition le : {HeureMaroc.Maintenant:dd/MM/yyyy}");
         le.Format.Alignment = ParagraphAlignment.Center; le.Format.Font.Bold = true; le.Format.Font.Size = 7.5;
         var page = r.Cells[2].AddParagraph();
         page.Format.Alignment = ParagraphAlignment.Right; page.Format.Font.Bold = true; page.Format.Font.Size = 7.5;

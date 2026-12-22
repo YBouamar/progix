@@ -110,7 +110,7 @@ public static class ProjetsEndpoints
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
 
             await using var tx = await db.Database.BeginTransactionAsync();
-            var date = input.DateCreation ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
             var annee = date.Year;
             if (user.RefusPiece(input.Entite) is { } interdit) return interdit;
             var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
@@ -120,7 +120,7 @@ public static class ProjetsEndpoints
             db.Projets.Add(p);
             await db.SaveChangesAsync();
             // Affectations lancées le jour de la création ; aucun devis n'existe encore, rien à reporter sur les brouillons.
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             if (input.IngenieurDevisId is Guid idDevis) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.IngenieurDevis, ingenieurs[idDevis], jour);
             if (input.IngenieurExecutionId is Guid idExe) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.Ingenieur, ingenieurs[idExe], jour);
             await tx.CommitAsync();
@@ -225,7 +225,7 @@ public static class ProjetsEndpoints
                 return Conflit($"La dalle {p.Code}-{commencee.Numero:00}{commencee.Version} a commencé son chantier (réception du coffrage) : elle reste dans ce projet.");
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var date = DateOnly.FromDateTime(DateTime.UtcNow);
+            var date = HeureMaroc.Aujourdhui;
             var n = new Projet
             {
                 Code = $"{entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{entite}:{date.Year}", ct):00000}",

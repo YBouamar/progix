@@ -28,7 +28,7 @@ public static class ExecutionEndpoints
     private static bool Responsable(ClaimsPrincipal u) => u.Peut(Droits.ExecutionAffectation);
 
     /// <summary>Jour au Maroc (UTC+1 toute l'année).</summary>
-    private static DateOnly Jour(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(1));
+    private static DateOnly Jour(DateTime utc) => HeureMaroc.Jour(utc);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -139,7 +139,7 @@ public static class ExecutionEndpoints
             if (debut > fin) (debut, fin) = (fin, debut);
             if (fin.DayNumber - debut.DayNumber > 92) debut = fin.AddDays(-92);
             // Bornes en temps universel du premier et du dernier jour demandés.
-            var (de, a) = (debut.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-1), fin.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-1));
+            var (de, a) = (HeureMaroc.DebutUtc(debut), HeureMaroc.DebutUtc(fin.AddDays(1)));
 
             var dossiers = await (from v in db.VersionsPlans.AsNoTracking()
                                   join d in db.Dalles.AsNoTracking() on v.DalleId equals d.Id

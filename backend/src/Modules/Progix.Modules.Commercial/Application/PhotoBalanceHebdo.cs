@@ -15,7 +15,7 @@ public class PhotoBalanceHebdo(CommercialDbContext db, IEnumerable<ICreancesClie
 {
     public async Task ExecuterAsync()
     {
-        var n = await PrendreAsync(DateOnly.FromDateTime(DateTime.UtcNow));
+        var n = await PrendreAsync(HeureMaroc.Aujourdhui);
         journal.LogInformation("Photo de la balance âgée : {Nombre} lignes enregistrées.", n);
     }
 

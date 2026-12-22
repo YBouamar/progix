@@ -46,7 +46,7 @@ public static class ChargeEndpoints
             if (!PeutVoir(user, type)) return Results.Forbid();
             var candidats = (await users.ParQualiteAsync(Qualite(type))).Select(u => (u.Id, u.Nom)).ToList();
             var (periodes, livrables) = await DonneesAsync(type, db, devis, user);
-            var charges = C.Trier(C.Calculer(candidats, periodes, livrables, DateOnly.FromDateTime(DateTime.UtcNow)));
+            var charges = C.Trier(C.Calculer(candidats, periodes, livrables, HeureMaroc.Aujourdhui));
             return Results.Ok(new
             {
                 type, remise = C.Remises[type], mois = C.MoisHistorique,
@@ -55,7 +55,7 @@ public static class ChargeEndpoints
         }).WithTags("Charge des collaborateurs").RequireAuthorization();
     }
 
-    private static DateOnly Jour(DateTime d) => DateOnly.FromDateTime(d);
+    private static DateOnly Jour(DateTime d) => HeureMaroc.Jour(d);
 
     /// <summary>Date à laquelle l'étape <paramref name="numero"/> a été faite, par dalle (dalles où elle est faite).</summary>
     private static async Task<Dictionary<Guid, DateTime>> EtapesFaitesAsync(ProjetsDbContext db, int numero, List<Guid> dalleIds) =>

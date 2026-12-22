@@ -46,7 +46,7 @@ public static class ChiffreAffairesEndpoints
     public const int LignesHistoriqueMax = 5000;
     private const string MessageDirection = "Cette vue par région et par société est réservée à la direction commerciale.";
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     public static void Map(IEndpointRouteBuilder app)
     {

@@ -130,7 +130,7 @@ public static class LogistiqueEndpoints
         // Synthèse annuelle : matière livrée par mois et par entité. Le tonnage de torons se calcule à 1,18 kg par mètre (toron T15,7).
         g.MapGet("/synthese", async (int? annee, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            var an = annee ?? DateTime.UtcNow.Year;
+            var an = annee ?? HeureMaroc.Maintenant.Year;
             var debut = new DateTime(an, 1, 1, 0, 0, 0, DateTimeKind.Utc); var fin = debut.AddYears(1);
             var rows = await (
                 from c in db.CommandesUsine.AsNoTracking()

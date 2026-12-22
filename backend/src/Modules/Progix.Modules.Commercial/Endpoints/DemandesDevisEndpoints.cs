@@ -159,7 +159,7 @@ public static class DemandesDevisEndpoints
             var surface = Math.Round(s.Surface!.Value, 2);
             var d = new DemandeDevis
             {
-                Code = await numeros.ProchainAsync(Domain.TypesNumero.DemandeDevis, entite, DateTime.UtcNow.Year), Entite = entite, FicheId = fiche!.Id, AffaireId = affaire?.Id,
+                Code = await numeros.ProchainAsync(Domain.TypesNumero.DemandeDevis, entite, HeureMaroc.Maintenant.Year), Entite = entite, FicheId = fiche!.Id, AffaireId = affaire?.Id,
                 CommercialId = commercial.Id, CommercialNom = commercial.Nom, CreeParId = moi, CreeParNom = user.UserName(),
                 Libelle = Net(s.Libelle) ?? affaire?.Projet ?? $"{fiche.RaisonSociale} · {types.First(t => t.Code == type).Libelle}",
                 Ville = Net(s.Ville) ?? affaire?.Ville ?? fiche.Ville, TypeConstruction = type!, Surface = surface, Activites = prestations, Note = Net(s.Note),
@@ -276,7 +276,7 @@ public static class DemandesDevisEndpoints
             var projetId = d.ProjetId!.Value;
 
             // 3. Ingénieurs, lancés le jour de la validation.
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             if (await creation.AffecterIngenieurAsync(projetId, "ingenieur_devis", ingDevis.Id, jour) is { } refusDevis) return Conflit(refusDevis);
             (d.IngenieurDevisId, d.IngenieurDevisNom) = (ingDevis.Id, ingDevis.Nom);
             if (ingExe is not null)

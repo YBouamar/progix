@@ -87,7 +87,7 @@ public class Projet : Entity
     public string? Ville { get; set; }
 
     /// <summary>Date de création du projet, saisie à la création : son année figure dans le code.</summary>
-    public DateOnly DateCreation { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public DateOnly DateCreation { get; set; } = HeureMaroc.Aujourdhui;
 
     public string TypeConstruction { get; set; } = "immeuble";
 

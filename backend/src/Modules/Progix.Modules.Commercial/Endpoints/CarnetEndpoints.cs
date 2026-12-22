@@ -35,7 +35,7 @@ public static class CarnetEndpoints
         public ChiffreAffaires Ca => new(Db, Sources, Projets, Ventes);
     }
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     public static void Map(IEndpointRouteBuilder app)
     {

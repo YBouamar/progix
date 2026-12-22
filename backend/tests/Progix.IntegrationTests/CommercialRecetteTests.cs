@@ -59,7 +59,7 @@ public class CommercialRecetteTests(BaseDeTest bd) : TestIntegration(bd)
     [FactIntegration]
     public async Task La_photo_du_jour_se_lit_des_qu_elle_existe()
     {
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         await Prep.FactureAsync(Entites.Bbr); // une créance au moins, pour que la photo porte une ligne
         using (var scope = Bd.Api.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<PhotoBalanceHebdo>().PrendreAsync(jour);

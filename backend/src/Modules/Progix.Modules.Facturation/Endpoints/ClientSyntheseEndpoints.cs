@@ -37,7 +37,7 @@ public static class ClientSyntheseEndpoints
         {
             var legal = await partenaires.LegalAsync(id, ct);
             if (legal is null) return Results.NotFound();
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             var projets = await projetsLookup.ParClientAsync(id, ct);
             // Un partenaire non client (bureau d'études, sous-traitant, laboratoire...) n'a pas de situation financière :
             // seule une fiche de type client final, ou un partenaire client d'au moins un projet, en affiche une.

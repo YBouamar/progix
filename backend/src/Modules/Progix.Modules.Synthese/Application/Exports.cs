@@ -69,7 +69,7 @@ public static class Exports
             ws.Cell(1, 1).Value = s.Titre is null || n == 0 ? e.Titre : $"{e.Titre} : {s.Titre}";
             ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
             ws.Cell(2, 1).Value = string.Join("   ", e.Filtres);
-            ws.Cell(3, 1).Value = $"Édité le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}";
+            ws.Cell(3, 1).Value = $"Édité le {HeureMaroc.Maintenant:dd/MM/yyyy 'à' HH:mm}";
             ws.Cell(3, 1).Style.Font.Italic = true;
             var ligne = 5;
             if (n == 0 && e.Indicateurs.Count > 0)
@@ -172,5 +172,5 @@ public static class Exports
     }
 
     /// <summary>Nom de fichier : « synthese-reglements-2026-12-17 ».</summary>
-    public static string NomFichier(EtatSynthese e) => $"synthese-{e.Code}-{DateTime.UtcNow.AddHours(1):yyyy-MM-dd}";
+    public static string NomFichier(EtatSynthese e) => $"synthese-{e.Code}-{HeureMaroc.Maintenant:yyyy-MM-dd}";
 }

@@ -34,7 +34,7 @@ public static class RecouvrementEndpoints
     }
 
     public const int LongueurCommentaire = 2000;
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     private static object Solde(SoldeBalance s) => new
     {

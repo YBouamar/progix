@@ -13,7 +13,7 @@ public sealed class RefusEtat(string message) : Exception(message);
 /// </summary>
 public partial class Constructeur(Sources src)
 {
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     private static readonly IReadOnlyDictionary<string, string> Modes = new Dictionary<string, string>
     {
@@ -442,7 +442,7 @@ public partial class Constructeur(Sources src)
         ["retourneLe"] = r.RetourneLe, ["date"] = r.DateReglement, ["client"] = ctx.Nom(r.ClientId), ["projet"] = ctx.CodeProjet(r.ProjetId, r.Source), ["entite"] = r.Entite,
         ["mode"] = Mode(r.Mode), ["reference"] = r.Reference, ["motif"] = r.Motif, ["regularise"] = r.Regularise ? "Oui" : "Non",
         ["relances"] = suivis.GetValueOrDefault(r.EncaissementId)?.Nombre ?? 0,
-        ["dernierSuivi"] = suivis.GetValueOrDefault(r.EncaissementId)?.Dernier is { } d ? DateOnly.FromDateTime(d) : null, ["montant"] = r.Montant,
+        ["dernierSuivi"] = suivis.GetValueOrDefault(r.EncaissementId)?.Dernier is { } d ? HeureMaroc.Jour(d) : null, ["montant"] = r.Montant,
     }, LienProjet(r.ProjetId), r.Entite)).ToList(), "Aucun chèque ni effet retourné.");
 
     private static SectionEtat SectionDevis(string? titre, Ctx ctx, IEnumerable<PieceAffaire> devis, bool avecClient = true) => new(titre,
@@ -459,7 +459,7 @@ public partial class Constructeur(Sources src)
         {
             ["numero"] = d.Version > 1 ? $"{d.Numero} v{d.Version}" : d.Numero, ["client"] = ctx.Nom(d.ClientId), ["projet"] = p?.Code, ["entite"] = d.Entite,
             ["activite"] = p?.ActiviteLibelle, ["commercial"] = p?.CommercialNom, ["etat"] = EtatsDevis.GetValueOrDefault(d.Etat, d.Etat),
-            ["envoye"] = d.EnvoyeLe is { } e ? DateOnly.FromDateTime(e) : null, ["valide"] = d.ValideLe is { } v ? DateOnly.FromDateTime(v) : null,
+            ["envoye"] = d.EnvoyeLe is { } e ? HeureMaroc.Jour(e) : null, ["valide"] = d.ValideLe is { } v ? HeureMaroc.Jour(v) : null,
             ["ht"] = d.MontantHT, ["ttc"] = d.MontantTTC,
         }, LienProjet(d.CibleId), d.Entite);
     }).ToList(), "Aucun devis.");
@@ -475,8 +475,8 @@ public partial class Constructeur(Sources src)
     {
         ["numero"] = r.Numero, ["date"] = r.DateReception, ["tiers"] = r.Tiers, ["projet"] = ctx.Projet(r.ProjetId)?.Code ?? r.Projet, ["entite"] = r.Entite,
         ["description"] = r.Description.Length > 120 ? r.Description[..117] + "..." : r.Description, ["etape"] = r.EtapeLibelle, ["responsable"] = r.ResponsableNom,
-        ["echeance"] = r.Echeance is { } e ? DateOnly.FromDateTime(e) : null, ["relances"] = r.Relances,
-        ["cloturee"] = r.ClotureeLe is { } c ? DateOnly.FromDateTime(c) : null,
+        ["echeance"] = r.Echeance is { } e ? HeureMaroc.Jour(e) : null, ["relances"] = r.Relances,
+        ["cloturee"] = r.ClotureeLe is { } c ? HeureMaroc.Jour(c) : null,
     }, $"/commercial/reclamations/{r.Id}", r.Entite)).ToList(), "Aucune réclamation.");
 
     private static SectionEtat SectionDemandes(string? titre, Ctx ctx, IEnumerable<DemandeDevisSynthese> demandes) => new(titre,
@@ -487,9 +487,9 @@ public partial class Constructeur(Sources src)
         Col("delai", "Délai", T.Jours, 0.8), Col("projet", "Projet", T.Texte, 1.5),
     ], demandes.Select(d => L(new Dictionary<string, object?>
     {
-        ["code"] = d.Code, ["date"] = DateOnly.FromDateTime(d.CreeLe), ["libelle"] = d.Libelle, ["tiers"] = d.Tiers, ["commercial"] = d.CommercialNom, ["entite"] = d.Entite,
+        ["code"] = d.Code, ["date"] = HeureMaroc.Jour(d.CreeLe), ["libelle"] = d.Libelle, ["tiers"] = d.Tiers, ["commercial"] = d.CommercialNom, ["entite"] = d.Entite,
         ["surface"] = d.Surface, ["estimation"] = d.EstimationHT, ["statut"] = d.StatutLibelle + (d.EnRetard ? " (en retard)" : ""),
-        ["decideLe"] = d.DecideLe is { } x ? DateOnly.FromDateTime(x) : null, ["delai"] = d.DelaiJours, ["projet"] = d.ProjetCode,
+        ["decideLe"] = d.DecideLe is { } x ? HeureMaroc.Jour(x) : null, ["delai"] = d.DelaiJours, ["projet"] = d.ProjetCode,
     }, d.ProjetId is { } p ? $"/projets/{p}" : "/demandes-devis", d.Entite)).ToList(), "Aucune demande de devis.");
 
     // ---------------------------------------------------------------- Facturation et règlements
@@ -623,7 +623,7 @@ public partial class Constructeur(Sources src)
         var dansPeriode = (await src.DevisProjetsAsync(projets.Select(p => p.Id).ToList(), ct))
             .Where(d => d.Etat != "remplace")
             // Un brouillon n'a pas encore de date de remise : il compte dans les devis en cours quelle que soit la période.
-            .Where(d => (d.EnvoyeLe ?? d.ValideLe) is not { } date || (DateOnly.FromDateTime(date) >= ctx.Du && DateOnly.FromDateTime(date) <= ctx.Au)).ToList();
+            .Where(d => (d.EnvoyeLe ?? d.ValideLe) is not { } date || (HeureMaroc.Jour(date) >= ctx.Du && HeureMaroc.Jour(date) <= ctx.Au)).ToList();
         var liste = dansPeriode.Where(d => (ctx.F.Choix ?? "en_cours") switch
         {
             "en_cours" => d.Etat is "brouillon" or "envoye" or "expire",

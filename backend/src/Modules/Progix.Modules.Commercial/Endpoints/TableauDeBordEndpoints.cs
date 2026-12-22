@@ -36,7 +36,7 @@ public static class TableauDeBordEndpoints
         {
             if (ChiffreAffairesEndpoints.Societe(user, entite, out var e) is { } refus) return refus;
             var maintenant = DateTime.UtcNow;
-            var aujourdhui = DateOnly.FromDateTime(maintenant);
+            var aujourdhui = HeureMaroc.Jour(maintenant);
             var annee = aujourdhui.Year;
             var limite = Perimetre.LimiteAuPortefeuille(user);
             var rapport = s.Rapport;

@@ -10,7 +10,7 @@ namespace Progix.Tests.Facturation;
 /// </summary>
 public class CommercialFacturationTests
 {
-    private static readonly DateOnly Jour = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly Jour = HeureMaroc.Aujourdhui;
     private static readonly DateOnly Janvier = new(2026, 1, 15), Mars = new(2026, 3, 10);
     private static readonly Guid Client = Guid.NewGuid(), Groupe = Guid.NewGuid(), Projet = Guid.NewGuid(), A = Guid.NewGuid(), B = Guid.NewGuid();
     private static readonly IReadOnlySet<Guid> AucunExclu = new HashSet<Guid>();

@@ -25,7 +25,7 @@ public static class FacturesEndpoints
     /// <summary>Délai légal de paiement : l'échéance tombe moins de 90 jours après la date de facture.</summary>
     public const int DelaiMaxJours = 90;
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
     internal static string Statut(Facture f) =>
         f.Annulee ? "annulee" : f.Reste <= 0 ? "payee" : f.Echeance < Aujourdhui ? "retard" : f.Regle > 0 ? "partielle" : "impayee";
     private static readonly Dictionary<string, string> Statuts = new()

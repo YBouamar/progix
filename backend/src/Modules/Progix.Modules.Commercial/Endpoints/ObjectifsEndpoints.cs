@@ -26,7 +26,7 @@ public static class ObjectifsEndpoints
     public record LigneObjectif(Guid CommercialId, decimal? Montant);
     public record SaisieObjectifs(int Annee, string? Entite, List<LigneObjectif>? Lignes);
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     public static void Map(IEndpointRouteBuilder app)
     {

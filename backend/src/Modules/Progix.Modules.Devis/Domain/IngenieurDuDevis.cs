@@ -23,7 +23,7 @@ public static class IngenieurDuDevis
         {
             var dernier = g.OrderByDescending(d => d.CreeLe).First();
             var debut = g.Where(d => d.IngenieurId == dernier.IngenieurId).Min(d => d.CreeLe);
-            return new Reprise(g.Key, dernier.IngenieurId, dernier.Nom, DateOnly.FromDateTime(debut));
+            return new Reprise(g.Key, dernier.IngenieurId, dernier.Nom, HeureMaroc.Jour(debut));
         }).ToList();
 
     /// <summary>Ingénieur d'un nouveau devis : celui du projet ; à défaut, celui proposé (le créateur s'il est ingénieur, ou celui du devis copié).</summary>

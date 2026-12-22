@@ -80,12 +80,12 @@ public static class DevisEndpoints
         g.MapGet("/tableau-de-bord", async (DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, string? entite, string? activite) =>
         {
             await db.ExpirerAsync();
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             var debutMois = new DateTime(jour.Year, jour.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             var parActivite = string.IsNullOrEmpty(activite) ? null : (await projets.ProjetsDeActiviteAsync(activite)).ToList();
             var tous = await db.Devis.AsNoTracking().Where(d => (string.IsNullOrEmpty(entite) || d.Entite == entite) && (parActivite == null || parActivite.Contains(d.ProjetId))).ToListAsync();
             var attente = tous.Where(d => d.Etat == EtatsDevis.Envoye).ToList();
-            var relancer = attente.Where(d => d.EnvoyeLe is { } e && jour.DayNumber - DateOnly.FromDateTime(e).DayNumber >= DevisEtatsEndpoints.JoursAvantRelance).OrderBy(d => d.EnvoyeLe).ToList();
+            var relancer = attente.Where(d => d.EnvoyeLe is { } e && jour.DayNumber - HeureMaroc.Jour(e).DayNumber >= DevisEtatsEndpoints.JoursAvantRelance).OrderBy(d => d.EnvoyeLe).ToList();
             var expirent = attente.Where(d => d.Echeance.DayNumber - jour.DayNumber <= 7).OrderBy(d => d.Echeance).ToList();
             var infos = await projets.ProjetsAsync(attente.Select(d => d.ProjetId));
             var noms = await partenaires.NomsAsync(infos.Values.Select(p => p.ClientId));
@@ -93,7 +93,7 @@ public static class DevisEndpoints
             {
                 id = d.Id, numero = d.Numero, version = d.Version, totalTTC = d.TotalTTC, echeance = d.Echeance, envoyeLe = d.EnvoyeLe,
                 client = infos.GetValueOrDefault(d.ProjetId) is { } p ? noms.GetValueOrDefault(p.ClientId, "") : "",
-                joursDepuisEnvoi = d.EnvoyeLe is { } e ? jour.DayNumber - DateOnly.FromDateTime(e).DayNumber : 0, joursAvantExpiration = d.Echeance.DayNumber - jour.DayNumber,
+                joursDepuisEnvoi = d.EnvoyeLe is { } e ? jour.DayNumber - HeureMaroc.Jour(e).DayNumber : 0, joursAvantExpiration = d.Echeance.DayNumber - jour.DayNumber,
             };
             return Results.Ok(new
             {
@@ -441,7 +441,7 @@ public static class DevisEndpoints
     internal static async Task<DevisEntete> NouveauAsync(DevisDbContext db, ProjetResume projet, IPartenairesLookup partenaires, SynchroIngenieurDevis synchro,
         string par, PersonneAffectee? createur)
     {
-        var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
+        var aujourdhui = HeureMaroc.Aujourdhui;
         await using var tx = await db.Database.BeginTransactionAsync();
         var prm = await db.ParametresAsync();
         var (ingenieur, aReporter) = await synchro.PourNouveauAsync(projet.Id, createur);

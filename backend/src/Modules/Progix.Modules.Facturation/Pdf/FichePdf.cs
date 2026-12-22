@@ -11,7 +11,7 @@ public static class FichePdf
 {
     public static byte[] Generer(FicheChantier f, ProjetResume p, string client, ParametresEntite e, SignatureFiche signature, string lienVerification)
     {
-        var ch = Charte.Ouvrir(e, "FICHE DE CHANTIER", f.Reference, f.FaitLe is null ? null : $"Le {f.FaitLe.Value.AddHours(1):dd/MM/yyyy}");
+        var ch = Charte.Ouvrir(e, "FICHE DE CHANTIER", f.Reference, f.FaitLe is null ? null : $"Le {HeureMaroc.Locale(f.FaitLe.Value):dd/MM/yyyy}");
         var s = ch.S;
         var trait = Charte.Filet;
         ch.TitreCorps(f.Titre, "0cm", "0.3cm");
@@ -20,7 +20,7 @@ public static class FichePdf
         var reperes = new List<KeyValuePair<string, string>>
         {
             new("Client", client), new("Chantier", p.Libelle), new("Projet", p.Code), new("Dalle", f.Reference),
-            new("Réalisée par", f.FaitPar ?? ""), new("Date", f.FaitLe is null ? "" : f.FaitLe.Value.AddHours(1).ToString("dd/MM/yyyy")),
+            new("Réalisée par", f.FaitPar ?? ""), new("Date", f.FaitLe is null ? "" : HeureMaroc.Locale(f.FaitLe.Value).ToString("dd/MM/yyyy")),
         };
         reperes.AddRange(f.Entete);
         var r = s.AddTable(); r.Borders.Width = 0.75; r.Borders.Color = trait; r.LeftPadding = 7; r.RightPadding = 7; r.Rows.LeftIndent = 0;

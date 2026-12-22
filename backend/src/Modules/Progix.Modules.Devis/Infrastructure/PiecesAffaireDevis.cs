@@ -25,7 +25,7 @@ public class PiecesAffaireDevis(DevisDbContext db, IProjetsLookup projets, IPart
         // Le client est celui du projet, lu à jour : un changement de client du projet se voit aussitôt.
         var resumes = await projets.ProjetsAsync(devis.Select(d => d.ProjetId), ct);
         var fiches = await partenaires.FichesAsync(resumes.Values.Select(p => p.ClientId), ct);
-        var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
+        var aujourdhui = HeureMaroc.Aujourdhui;
         return devis
             .Where(d => resumes.TryGetValue(d.ProjetId, out var p) && fiches.GetValueOrDefault(p.ClientId)?.EntiteGroupe is null)
             .Select(d => new PieceAffaire(Source, TypesPiece.Devis, d.Id, d.ProjetId, d.Numero, d.Version, SuiviCommercialDevis.EtatLu(d, aujourdhui), d.Entite,

@@ -14,7 +14,7 @@ public static class TableauDeBordEndpoints
         // Indicateurs financiers d'une période, comparés à la période précédente de même durée.
         app.MapGet("/api/tableau-de-bord/finances", async (FacturationDbContext db, IProjetsLookup projets, DateOnly? debut, DateOnly? fin, string? entite, string? activite) =>
         {
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             var du = debut ?? new DateOnly(jour.Year, jour.Month, 1);
             var au = fin ?? du.AddMonths(1).AddDays(-1);
             if (au < du) return Results.Conflict(new { message = "La fin de la période ne peut pas précéder son début." });

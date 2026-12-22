@@ -34,7 +34,7 @@ public class SituationsProjetsFacturation(FacturationDbContext db, IDevisLookup 
     {
         var ids = projetIds.Distinct().ToList();
         if (ids.Count == 0) return [];
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         var commandes = await devis.ValidesParProjetsAsync(ids, ct);
         var factures = await db.Factures.AsNoTracking().Include(f => f.Avoirs).Where(f => ids.Contains(f.ProjetId)).ToListAsync(ct);
         var encaissements = await db.Encaissements.AsNoTracking().Where(e => ids.Contains(e.ProjetId) && !e.Annule).ToListAsync(ct);

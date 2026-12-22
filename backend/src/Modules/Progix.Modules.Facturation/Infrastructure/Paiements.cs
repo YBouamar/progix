@@ -7,7 +7,7 @@ namespace Progix.Modules.Facturation.Infrastructure;
 /// <summary>Paiements par dalle : imputation sur les factures, montants dus, reprise des règlements d'avant le suivi par dalle.</summary>
 public static class Paiements
 {
-    private static DateOnly Jour => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Jour => HeureMaroc.Aujourdhui;
 
     /// <summary>Renseigne le réglé des factures chargées (avec leurs avoirs) à partir des paiements de leurs projets.</summary>
     public static async Task ImputerAsync(this FacturationDbContext db, IReadOnlyCollection<Facture> factures, CancellationToken ct = default)

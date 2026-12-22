@@ -236,8 +236,8 @@ public static class FichesEndpoints
             var entite = s.Entite ?? Perimetre.SocieteParDefaut(user);
             if (!Entites.Labels.ContainsKey(entite)) return Conflit("Société inconnue.");
             if (user.RefusPiece(entite) is { } refus) return refus;
-            var date = s.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
-            if (date > DateOnly.FromDateTime(DateTime.UtcNow)) return Conflit("La date d'affectation ne peut pas être dans le futur.");
+            var date = s.Date ?? HeureMaroc.Aujourdhui;
+            if (date > HeureMaroc.Aujourdhui) return Conflit("La date d'affectation ne peut pas être dans le futur.");
             string? nom = null;
             if (s.CommercialId is { } cid)
             {
@@ -358,7 +358,7 @@ public static class FichesEndpoints
                     return RefusEntite.Refuser($"{f.RaisonSociale} est suivi par {titulaire} chez {RefusEntite.Libelle(entite)} : demandez à la direction commerciale de vous l'affecter.");
                 var (moi, erreur) = await CommercialAsync(utilisateurs, user.UserId(), entite);
                 if (moi is null) return Conflit(erreur!);
-                await Portefeuille.AffecterAsync(db, f.Id, entite, moi.Id, moi.Nom, DateOnly.FromDateTime(DateTime.UtcNow));
+                await Portefeuille.AffecterAsync(db, f.Id, entite, moi.Id, moi.Nom, HeureMaroc.Aujourdhui);
                 Tracer(db, f.Id, user, $"Portefeuille {RefusEntite.Libelle(entite)} : {moi.Nom}.");
                 await db.SaveChangesAsync();
             }

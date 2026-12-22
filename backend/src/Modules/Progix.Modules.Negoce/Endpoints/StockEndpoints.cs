@@ -95,7 +95,7 @@ public static class StockEndpoints
             else return Invalide("quantite", "La quantité est obligatoire.");
             // Le coût d'une entrée ne se saisit qu'avec le droit sur les prix d'achat ; sinon l'entrée se fait au coût moyen en cours.
             var cout = await droits.ModifiePrixAchatAsync(user) ? input.CoutUnitaire : null;
-            var (m, refus) = await gestion.EnregistrerAsync(article, input.Entite!, input.Type, saisie, cout, input.Date ?? DateOnly.FromDateTime(DateTime.Today), input.Motif, user.UserName());
+            var (m, refus) = await gestion.EnregistrerAsync(article, input.Entite!, input.Type, saisie, cout, input.Date ?? HeureMaroc.Aujourdhui, input.Motif, user.UserName());
             if (m is null) return Conflit($"Stock {Entites.Labels[input.Entite!]} : {refus}");
             await db.SaveChangesAsync();
             return Results.Ok(new { id = m.Id, quantite = m.Quantite, stock = await gestion.StockAsync(article.Id, input.Entite!) });

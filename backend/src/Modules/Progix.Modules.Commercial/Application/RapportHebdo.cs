@@ -189,7 +189,7 @@ public class RapportHebdo(CommercialDbContext db, ChiffreAffaires ca, Carnet car
     /// <summary>Lit tout ce que le rapport présente et le construit.</summary>
     public async Task<ModeleRapport> LireRapportAsync(string? e, ClaimsPrincipal user, DateTime maintenant, CancellationToken ct = default)
     {
-        var aujourdhui = DateOnly.FromDateTime(maintenant);
+        var aujourdhui = HeureMaroc.Jour(maintenant);
         var annee = aujourdhui.Year;
         var lignes = await LignesAnneeAsync(annee, e, user, ct);
         var suivi = await SuiviAsync(annee, e, lignes, user, maintenant, ct);

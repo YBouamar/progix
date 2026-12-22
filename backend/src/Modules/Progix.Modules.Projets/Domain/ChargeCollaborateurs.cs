@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Domain;
 
 /// <summary>
@@ -80,7 +81,7 @@ public static class ChargeCollaborateurs
     /// </summary>
     public static DateOnly? RemiseZone(IReadOnlyCollection<Guid> etapesActives, IReadOnlyDictionary<Guid, DateTime> faites) =>
         etapesActives.Count > 0 && etapesActives.All(faites.ContainsKey)
-            ? DateOnly.FromDateTime(etapesActives.Max(e => faites[e])) : null;
+            ? HeureMaroc.Jour(etapesActives.Max(e => faites[e])) : null;
 
     /// <summary>
     /// Remise d'un projet suivi par un chef de chantier (décidé le 2026-12-14) : la date de la dernière remise de ses dalles ou zones,

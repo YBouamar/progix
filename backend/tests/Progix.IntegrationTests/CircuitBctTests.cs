@@ -9,7 +9,7 @@ namespace Progix.IntegrationTests;
 /// <summary>Circuit du bureau de contrôle (décidé le 2026-12-22) : bordereau, envoi déclaré, réponse avec rapport, autant de fois que nécessaire.</summary>
 public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
 {
-    private static DateOnly Jour => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+    private static DateOnly Jour => HeureMaroc.Aujourdhui;
 
     private async Task<(Session Session, Guid Id)> CompteAsync(string role)
     {

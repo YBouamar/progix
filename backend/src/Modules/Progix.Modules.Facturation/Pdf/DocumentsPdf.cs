@@ -310,7 +310,7 @@ public static class DocumentsPdf
     }
 
     /// <summary>Heure légale du Maroc : UTC+1 (le passage à UTC pendant le ramadan n'est pas géré).</summary>
-    internal static DateTime Maroc(DateTime utc) => utc.AddHours(1);
+    internal static DateTime Maroc(DateTime utc) => HeureMaroc.Locale(utc);
 
     /// <summary>RIB marocain groupé : banque, ville, compte, clé.</summary>
     private static string Rib(string rib) => rib.Length == 24 ? $"{rib[..3]} {rib[3..6]} {rib[6..22]} {rib[22..]}" : rib;

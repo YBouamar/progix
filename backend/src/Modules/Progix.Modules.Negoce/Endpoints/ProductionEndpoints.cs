@@ -135,8 +135,8 @@ public static class ProductionEndpoints
             if (!type.Actif) return Conflit($"Le type d'essai « {type.Nom} » est désactivé.");
             var categorie = await db.Articles.AsNoTracking().Where(a => a.Id == d.ArticleId).Select(a => a.CategorieId).FirstOrDefaultAsync();
             if (!Essais.SAppliqueA(type, categorie)) return Conflit($"« {type.Nom} » ne s'applique pas à « {d.Designation} ».");
-            var date = input.Date ?? DateOnly.FromDateTime(DateTime.Today);
-            if (date > DateOnly.FromDateTime(DateTime.Today)) return Conflit("La date de l'essai ne peut pas être dans le futur.");
+            var date = input.Date ?? HeureMaroc.Aujourdhui;
+            if (date > HeureMaroc.Aujourdhui) return Conflit("La date de l'essai ne peut pas être dans le futur.");
             if (date < d.DateProduction) return Conflit($"L'essai ne peut pas précéder la production du lot ({d.DateProduction:dd/MM/yyyy}).");
             var (conforme, refus) = Essais.Evaluer(type, input.Valeur, input.Conforme);
             if (refus is not null) return Conflit(refus);
@@ -187,8 +187,8 @@ public static class ProductionEndpoints
         g.MapPost("/declarations", async (DeclarationProductionInput input, NegoceDbContext db, GestionStock stock, ClaimsPrincipal user) =>
         {
             if (Production.Refus(input.QuantiteBonne, input.QuantiteRebut) is { } refus) return Conflit(refus);
-            var date = input.Date ?? DateOnly.FromDateTime(DateTime.Today);
-            if (date > DateOnly.FromDateTime(DateTime.Today)) return Conflit("La date de production ne peut pas être dans le futur.");
+            var date = input.Date ?? HeureMaroc.Aujourdhui;
+            if (date > HeureMaroc.Aujourdhui) return Conflit("La date de production ne peut pas être dans le futur.");
             var ligne = await db.LignesProduction.AsNoTracking().FirstOrDefaultAsync(l => l.Id == input.LigneId);
             if (ligne is null) return Invalide("ligneId", "Ligne de production introuvable.");
             if (!ligne.Actif) return Conflit($"La ligne « {ligne.Nom} » est désactivée.");
@@ -237,7 +237,7 @@ public static class ProductionEndpoints
             {
                 var article = await db.Articles.FirstAsync(a => a.Id == d.ArticleId);
                 var enStock = await stock.StockAsync(article.Id, d.Entite);
-                var (m, _) = await stock.EnregistrerAsync(article, d.Entite, TypesMouvement.Correction, -d.QuantiteBonne, null, DateOnly.FromDateTime(DateTime.Today),
+                var (m, _) = await stock.EnregistrerAsync(article, d.Entite, TypesMouvement.Correction, -d.QuantiteBonne, null, HeureMaroc.Aujourdhui,
                     $"Annulation de la production {d.Numero}", user.UserName(), "production", d.Id, d.Numero);
                 if (m is null)
                     return Conflit($"« {d.Designation} » : {d.QuantiteBonne:0.####} {d.Unite} à reprendre du stock de {Entites.Labels[d.Entite]}, qui n'en a plus que {enStock:0.####}. La déclaration ne peut pas être annulée.");
@@ -249,7 +249,7 @@ public static class ProductionEndpoints
 
         g.MapGet("/rebut", async (int? annee, NegoceDbContext db) =>
         {
-            var a = annee ?? DateTime.Today.Year;
+            var a = annee ?? HeureMaroc.Maintenant.Year;
             var liste = await db.DeclarationsProduction.AsNoTracking().Where(d => !d.Annule && d.DateProduction.Year == a).ToListAsync();
             var taux = Production.TauxParMois(liste);
             var bonne = liste.Sum(d => d.QuantiteBonne);

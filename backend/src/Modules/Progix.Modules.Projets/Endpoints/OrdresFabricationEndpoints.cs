@@ -21,7 +21,7 @@ public static class OrdresFabricationEndpoints
     private static string Qte(decimal v) => v.ToString("#,0.##", Fr);
     /// <summary>Longueurs et métrages : toujours deux décimales, au format français.</summary>
     private static string M(decimal v) => FormatFr.Nombre(v);
-    private static string Date(DateTime utc) => utc.AddHours(1).ToString("dd/MM/yyyy");
+    private static string Date(DateTime utc) => HeureMaroc.Locale(utc).ToString("dd/MM/yyyy");
 
     public static void Map(IEndpointRouteBuilder app)
     {

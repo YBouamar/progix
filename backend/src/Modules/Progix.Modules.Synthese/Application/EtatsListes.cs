@@ -424,7 +424,7 @@ public partial class Constructeur
                 ["numero"] = (d.Version > 1 ? $"{d.Numero} v{d.Version}" : d.Numero) + (string.IsNullOrWhiteSpace(d.Variante) ? "" : $" ({d.Variante})"),
                 ["date"] = d.DateDevis, ["client"] = x.Client == Guid.Empty ? null : ctx.Nom(x.Client), ["projet"] = Attache(ctx, d.ProjetId, null, d.Source),
                 ["commercial"] = d.CommercialNom ?? CommercialDe(ctx, d.ProjetId), ["entite"] = d.Entite, ["etat"] = d.EtatLibelle,
-                ["envoye"] = d.EnvoyeLe is { } e ? DateOnly.FromDateTime(e) : null, ["valide"] = d.ValideLe is { } v ? DateOnly.FromDateTime(v) : null,
+                ["envoye"] = d.EnvoyeLe is { } e ? HeureMaroc.Jour(e) : null, ["valide"] = d.ValideLe is { } v ? HeureMaroc.Jour(v) : null,
                 ["surface"] = d.Surface, ["ht"] = d.NetHT, ["ttc"] = d.TotalTTC,
             }, LienProjet(d.ProjetId), d.Entite);
         }).ToList();
@@ -489,7 +489,7 @@ public partial class Constructeur
             return (P: p, C: c, Bons: siens, Livre: livre, Facture: facture);
         })
         .Where(x => CalculsListes.CommandeNonSoldee(x.C.NetHT, x.Livre, x.Facture)
-            && (x.C.PremiereValidation is not { } d || CalculsListes.Dans(DateOnly.FromDateTime(d), ctx.F.Du, ctx.F.Au)))
+            && (x.C.PremiereValidation is not { } d || CalculsListes.Dans(HeureMaroc.Jour(d), ctx.F.Du, ctx.F.Au)))
         .OrderBy(x => ctx.Nom(x.P.ClientId), StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.P.Code).ToList();
 
         // Commandes de vente directe (sans commercial : elles disparaissent quand on filtre par commercial).
@@ -545,7 +545,7 @@ public partial class Constructeur
         var lignesProjets = retenus.Select(x => L(new Dictionary<string, object?>
         {
             ["client"] = ctx.Nom(x.P.ClientId), ["code"] = x.P.Code, ["libelle"] = x.P.Libelle, ["commercial"] = x.P.CommercialNom, ["entite"] = x.P.Entite,
-            ["date"] = x.C.PremiereValidation is { } d ? DateOnly.FromDateTime(d) : null, ["commande"] = x.C.NetHT, ["livre"] = x.Livre,
+            ["date"] = x.C.PremiereValidation is { } d ? HeureMaroc.Jour(d) : null, ["commande"] = x.C.NetHT, ["livre"] = x.Livre,
             ["resteLivrer"] = Math.Max(0, x.C.NetHT - x.Livre), ["facture"] = x.Facture, ["resteFacturer"] = Math.Max(0, x.C.NetHT - x.Facture),
         }, LienProjet(x.P.Id), x.P.Entite)).ToList();
         var lignesVentes = ventes.OrderBy(v => ctx.Nom(v.ClientId), StringComparer.CurrentCultureIgnoreCase).ThenBy(v => v.Numero).Select(v => L(new Dictionary<string, object?>

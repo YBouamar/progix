@@ -89,7 +89,7 @@ public static class ExportsTresorerie
     {
         const double largeur = 26.7;
         var c = Charte.Interne(theme ?? ThemesEntite.Modeles.First(m => m.Code == "graphite"), $"Journal de trésorerie, {Mois(j.Debut)}", true,
-            $"PROGIX · document interne, édité par {editePar} le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}");
+            $"PROGIX · document interne, édité par {editePar} le {HeureMaroc.Maintenant:dd/MM/yyyy 'à' HH:mm}");
         var s = c.S;
 
         var titre = s.AddParagraph($"Journal de trésorerie, {Mois(j.Debut)}"); titre.Format.Font.Size = 16; titre.Format.Font.Name = Polices.DemiGras; titre.Format.Font.Color = c.Fonce;

@@ -65,7 +65,7 @@ public class Rattachement(CommercialDbContext db, IPartenairesEcriture ecriture,
         var resultat = new Dictionary<Guid, (DateOnly, IReadOnlySet<string>)>();
         if (ids.Count == 0) return resultat;
         var lignes = new List<LigneChiffreAffaires>();
-        var au = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(1);
+        var au = HeureMaroc.Aujourdhui.AddYears(1);
         foreach (var source in chiffres) lignes.AddRange(await source.LignesAsync(new DateOnly(2000, 1, 1), au, null, ct));
         foreach (var g in lignes.Where(l => l.Type == TypesPiece.Facture && ids.Contains(l.ClientId)).GroupBy(l => l.ClientId))
             resultat[g.Key] = (g.Min(l => l.Date), g.Select(l => l.Entite).ToHashSet());

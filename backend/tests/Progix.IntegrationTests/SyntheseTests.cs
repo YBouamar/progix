@@ -11,7 +11,7 @@ namespace Progix.IntegrationTests;
 /// </summary>
 public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
 {
-    private static DateOnly J => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly J => HeureMaroc.Aujourdhui;
 
     private static JsonArray Lignes(JsonNode etat, int section = 0) => etat["sections"]![section]!["lignes"]!.AsArray();
     private static JsonNode V(JsonNode ligne) => ligne["valeurs"]!;

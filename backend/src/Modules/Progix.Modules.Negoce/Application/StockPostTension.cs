@@ -55,7 +55,7 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
             return $"Stock {Entites.Labels[entite]} insuffisant pour la commande usine {reference}. {string.Join(" ; ", manques)}.";
         }
 
-        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        var date = HeureMaroc.Aujourdhui;
         foreach (var e in ecarts)
         {
             var a = articles[e.ArticleId];
@@ -151,7 +151,7 @@ public class StockPostTension(NegoceDbContext db, GestionStock stock) : IStockPo
         var sansCout = entrees.Where(e => e.Value > 0 && !couts.ContainsKey(e.Key.Code)).Select(e => articles[e.Key.Code].Designation).Distinct().ToList();
         if (sansCout.Count > 0) return $"Saisissez le coût unitaire de : {string.Join(", ", sansCout)}.";
 
-        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        var date = HeureMaroc.Aujourdhui;
         foreach (var ((entite, code), quantite) in entrees.Where(e => e.Value > 0).OrderBy(e => e.Key.Entite))
         {
             var (m, refus) = await stock.EnregistrerAsync(articles[code], entite, TypesMouvement.Entree, quantite, couts[code], date,

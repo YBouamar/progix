@@ -57,7 +57,7 @@ public static class LivraisonsEndpoints
             if (reprises.Count == 0) return Invalide("lignes", "Indiquez au moins une quantité à livrer.");
             if (reprises.GroupBy(l => l.LigneId).Any(x => x.Count() > 1)) return Invalide("lignes", "Une ligne de la commande est répétée.");
             var enfants = await DevisEndpoints.Enfants(db, commande.Id);
-            var date = input.DateDocument ?? DateOnly.FromDateTime(DateTime.Today);
+            var date = input.DateDocument ?? HeureMaroc.Aujourdhui;
             var bl = new DocumentVente
             {
                 Type = TypesVente.Livraison, Etat = EtatsVente.Emis, Entite = commande.Entite, ClientId = commande.ClientId, ClientNom = commande.ClientNom, ProjetId = commande.ProjetId,
@@ -114,7 +114,7 @@ public static class LivraisonsEndpoints
             foreach (var l in bl.Lignes)
             {
                 var article = await db.Articles.FirstAsync(a => a.Id == l.ArticleId);
-                var (m, refus) = await stock.EnregistrerAsync(article, bl.Entite, TypesMouvement.Correction, l.Quantite, l.CoutUnitaire, DateOnly.FromDateTime(DateTime.Today),
+                var (m, refus) = await stock.EnregistrerAsync(article, bl.Entite, TypesMouvement.Correction, l.Quantite, l.CoutUnitaire, HeureMaroc.Aujourdhui,
                     $"Annulation du bon de livraison {bl.Numero}", user.UserName(), "bl", bl.Id, bl.Numero);
                 if (m is null) return Conflit(refus!);
             }

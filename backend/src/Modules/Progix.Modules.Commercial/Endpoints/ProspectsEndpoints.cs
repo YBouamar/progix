@@ -150,7 +150,7 @@ public static class ProspectsEndpoints
             var f = new FicheCommerciale { Statut = StatutsTiers.Prospect, StatutProspect = StatutsProspect.Nouveau };
             Appliquer(f, s with { Source = s.Source ?? "terrain" }, user, false);
             db.Fiches.Add(f);
-            if (commercial is not null) await Portefeuille.AffecterAsync(db, f.Id, entite, commercial.Id, commercial.Nom, DateOnly.FromDateTime(DateTime.UtcNow));
+            if (commercial is not null) await Portefeuille.AffecterAsync(db, f.Id, entite, commercial.Id, commercial.Nom, HeureMaroc.Aujourdhui);
             Tracer(db, f.Id, user, "Prospect créé.");
             await db.SaveChangesAsync();
             return Results.Ok(new { id = f.Id });
@@ -249,7 +249,7 @@ public static class ProspectsEndpoints
             commerciaux = commerciaux.Where(c => imposees.GetValueOrDefault(c.Id) is not { } e || e == societe).ToList();
 
             var enregistrer = confirmer == true;
-            var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
+            var aujourdhui = HeureMaroc.Aujourdhui;
             var resultats = new List<object>();
             int aCreer = 0, dejaFiches = 0, dejaPartenaires = 0, erreurs = 0, nonAffectes = 0;
             for (var i = 0; i < lecture.Lignes.Count; i++)

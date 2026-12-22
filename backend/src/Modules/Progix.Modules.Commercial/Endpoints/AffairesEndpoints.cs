@@ -44,7 +44,7 @@ public static class AffairesEndpoints
     /// <summary>Unités du devis à l'étude : mètre linéaire ou mètre carré.</summary>
     public static readonly string[] Unites = ["ml", "m2"];
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -212,7 +212,7 @@ public static class AffairesEndpoints
             var a = new Affaire
             {
                 Entite = entite, FicheId = fiche.Id, CommercialId = commercial.Id, CommercialNom = commercial.Nom,
-                Code = await numerotation.ProchainAsync(Domain.TypesNumero.Affaire, entite, DateTime.UtcNow.Year),
+                Code = await numerotation.ProchainAsync(Domain.TypesNumero.Affaire, entite, HeureMaroc.Maintenant.Year),
             };
             Ecrire(a, s, user);
             db.Affaires.Add(a);

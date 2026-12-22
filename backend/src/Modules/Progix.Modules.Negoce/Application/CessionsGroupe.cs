@@ -67,7 +67,7 @@ public class CessionsGroupe(NegoceDbContext db, GestionStock stock, Numeros nume
             var ligne = achat.Lignes.First(a => a.Id == l.LigneAchatId);
             var article = await db.Articles.FirstAsync(a => a.Id == l.ArticleId, ct);
             var enStock = await stock.StockAsync(article.Id, achat.Entite, ct);
-            var (m, _) = await stock.EnregistrerAsync(article, achat.Entite, TypesMouvement.Correction, -l.Quantite, null, DateOnly.FromDateTime(DateTime.Today),
+            var (m, _) = await stock.EnregistrerAsync(article, achat.Entite, TypesMouvement.Correction, -l.Quantite, null, HeureMaroc.Aujourdhui,
                 $"Annulation de la cession, BL {livraison.Numero}", par, "reception", reception.Id, achat.Numero, ct);
             if (m is null)
                 return $"« {ligne.Designation} » : {l.Quantite:0.####} {ligne.Unite} à reprendre du stock de {Entites.Labels[achat.Entite]}, qui n'en a plus que {enStock:0.####}. La livraison ne peut pas être annulée.";

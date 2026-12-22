@@ -22,7 +22,7 @@ public record AnnulationEnvoiInput(string? Motif);
 /// </summary>
 public static class EnvoisBctEndpoints
 {
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     private static IResult Interdit(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
 

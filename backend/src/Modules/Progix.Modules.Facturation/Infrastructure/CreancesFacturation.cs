@@ -13,7 +13,7 @@ public class CreancesFacturation(FacturationDbContext db, IProjetsLookup projets
 {
     public string Source => SourcesPieces.Projets;
 
-    private static DateOnly Jour => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Jour => HeureMaroc.Aujourdhui;
 
     public async Task<IReadOnlyList<PieceOuverte>> PiecesOuvertesAsync(string? entite, CancellationToken ct = default)
     {
@@ -61,7 +61,7 @@ public class CreancesFacturation(FacturationDbContext db, IProjetsLookup projets
         var encaissements = await db.Encaissements.AsNoTracking().Where(e => idsProjets.Contains(e.ProjetId)).ToListAsync(ct);
         Imputation.Imputer(factures, encaissements, Jour);
         return retours.Select(e => new RetourImpaye(SourcesPieces.Projets, e.Id, e.Entite, e.ClientId, e.ProjetId, e.Mode, e.Reference, e.Montant, e.DatePaiement,
-                e.RetourneLe ?? DateOnly.FromDateTime(e.AnnuleLe ?? e.CreatedAt), CalculCreances.Motif(e.MotifAnnulation),
+                e.RetourneLe ?? HeureMaroc.Jour(e.AnnuleLe ?? e.CreatedAt), CalculCreances.Motif(e.MotifAnnulation),
                 CalculCreances.Regularise(e, factures.Where(f => f.ProjetId == e.ProjetId).ToList(), encaissements.Where(x => x.ProjetId == e.ProjetId).ToList(), Jour)))
             .OrderByDescending(r => r.RetourneLe).ToList();
     }

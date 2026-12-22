@@ -45,7 +45,7 @@ public sealed class PiecesAffaires(CommercialDbContext db, IProjetsLookup projet
 
     public sealed record Lecture(Affaire Affaire, Guid? PartenaireId, IReadOnlyList<LienLu> Liens, Pipeline.EtatPieces Etat);
 
-    private static DateOnly Jour(DateTime? d) => DateOnly.FromDateTime(d ?? DateTime.UtcNow);
+    private static DateOnly Jour(DateTime? d) => HeureMaroc.Jour(d ?? DateTime.UtcNow);
 
     /// <summary>Lit les pièces liées des affaires données, en un appel par contrat.</summary>
     public async Task<IReadOnlyList<Lecture>> LireAsync(IReadOnlyList<Affaire> affaires, CancellationToken ct = default)
@@ -175,7 +175,7 @@ public sealed class PiecesAffaires(CommercialDbContext db, IProjetsLookup projet
             if (d.Statut is null) continue;
             var avant = a.Statut;
             var date = d.Statut == StatutsAffaire.DevisRemis ? l.Etat.RemisLe : l.Etat.AccrocheeLe;
-            Pipeline.Appliquer(a, d.Statut, date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+            Pipeline.Appliquer(a, d.Statut, date ?? HeureMaroc.Aujourdhui);
             var cause = Cause(l, pieceId, evenement);
             var motif = Motif(d, avant) + (cause is null ? "" : $" ; {cause}");
             db.Activites.Add(new ActiviteCommerciale

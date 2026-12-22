@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 namespace Progix.Modules.Commercial.Domain;
 
 /// <summary>
@@ -73,7 +74,7 @@ public static class CircuitReclamation
         r.TypeTraitement = type;
         r.TypeTraitementAutre = type == TypesTraitement.Autre ? typeAutre!.Trim() : null;
         r.ActionMenee = action!.Trim();
-        r.VerificationPrevueLe = verificationPrevue ?? DateOnly.FromDateTime(maintenant).AddDays(JoursVerification(parametres));
+        r.VerificationPrevueLe = verificationPrevue ?? HeureMaroc.Jour(maintenant).AddDays(JoursVerification(parametres));
         r.Etape = EtapesReclamation.Verification;
         r.TraitementViseLe = maintenant;
         r.TraitementViseParId = par;

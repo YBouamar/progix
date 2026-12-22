@@ -6,6 +6,14 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
+## Circuit du bureau de contrôle et droits du directeur (2026-12-22, branche `prod-bct`, non déployée)
+
+- Fait : bordereau, envoi déclaré, réponse avec rapport, autant de fois que nécessaire, étape 2 faite par la réponse ; bordereau réservé au dessinateur affecté et à quatre fonctions ; directeur admis partout par un point central ; dalle commentée supprimable ; ingénieur du devis sans nouvelle relecture. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 1, 4, 5, 8 et 9.
+- Migration : `EnvoisBureauControle` (Projets), avec reprise des dates d'envoi notées auparavant.
+- Vérifié : 547 tests unitaires et 40 tests d'intégration passés ; types, lint et build web ; parcours complet dans le navigateur (refus, second envoi, validation, deux dalles sur un bordereau) à 1440 et 390 px, avec un stockage de fichiers simulé.
+- Non vérifié : vrai stockage MinIO, données de production, vrais téléphones.
+- Constaté, sans lien avec ce lot : `scripts/donnees-demo.py` s'arrête à la mise en tension, parce que le CR se choisit parmi les chefs de région depuis le 2026-12-03 et que la démonstration n'en crée pas.
+
 ## Fiche projet réorganisée (2026-12-22, branche `prod-fiche-projet`, non déployée)
 
 - Fait : onglets par métier, messagerie flottante en direct, remarques de dalle à trois niveaux, proposition de contrat puis d'ingénieur d'exécution, bordereau BCT ouvert aux dessinateurs, surfaces ADAPT arrondies au m², fin de la comparaison devis / commande usine. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 4, 5, 8 et 9.

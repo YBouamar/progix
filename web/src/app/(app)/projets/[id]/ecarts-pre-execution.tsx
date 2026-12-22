@@ -7,6 +7,7 @@ import { cn, formatDateHeure, formatDH, formatNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { IconeRemarques, useRemarquesDalles } from "./remarques-dalles";
 
 type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number };
 type Motif = { le: string; par: string; texte: string; valeurDevis: number; valeurPreExecution: number };
@@ -46,6 +47,7 @@ export function EcartsPreExecution({ projetId, lectureSeule, cle }: { projetId: 
   const [envoi, setEnvoi] = useState(false);
   const base = `/devis/projet/${projetId}/comparaison`;
 
+  const remarques = useRemarquesDalles(projetId, "pre_execution");
   const charger = useCallback(() => { api<Comparaison>(base).then(setC).catch(() => setErreur("Comparaison avec le devis indisponible.")); }, [base]);
   useEffect(() => { charger(); }, [charger, cle]);
 
@@ -138,7 +140,7 @@ export function EcartsPreExecution({ projetId, lectureSeule, cle }: { projetId: 
               <tr key={d.dalleId} data-plus-chere={d.hausse || undefined} className={cn("border-t border-bordure", d.hausse && "bg-rouge-fond/50 shadow-[inset_4px_0_0_var(--color-rouge-vif)]")}>
                 <td className="whitespace-nowrap px-4 py-2.5 align-top">
                   <div>
-                    <div className="font-display font-bold text-marine">{d.reference}</div>
+                    <div className="flex items-center gap-2 font-display font-bold text-marine">{d.reference}<IconeRemarques dalleId={d.dalleId} reference={d.reference} emplacement={d.emplacement} niveau={remarques} /></div>
                     <div className="text-[12px] text-secondaire">{d.emplacement}</div>
                     {d.hausse && <Badge ton="rouge" className="mt-1">Plus chère que le devis</Badge>}
                     {!d.devis && <Badge ton="orange" className="mt-1">Hors devis</Badge>}

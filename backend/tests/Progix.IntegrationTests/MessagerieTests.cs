@@ -59,8 +59,22 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.False(Vu(await cp.GetOk(fil))["supprimable"]!.GetValue<bool>());
         await Session.Verifier(await Dir.PutAsync($"{fil}/{m.Id()}", new { texte = "x" }), HttpStatusCode.Forbidden, "directeur, modification");
         await Session.Verifier(await cp.DeleteAsync($"{fil}/{m.Id()}"), HttpStatusCode.Forbidden, "chef de projet, suppression");
+        await ing.PutOk($"{fil}/{m.Id()}", new { texte = "Message corrigé" });
+        Assert.Single(Vu(await cp.GetOk(fil))["historique"]!.AsArray());
         await Session.Verifier(await Dir.DeleteAsync($"{fil}/{m.Id()}"), HttpStatusCode.OK, "directeur, suppression");
-        Assert.True(Vu(await ing.GetOk(fil))["supprime"]!.GetValue<bool>());
+
+        // Supprimé : le texte et ses versions d'avant ne partent qu'au chef de projet et au directeur, pas à l'auteur.
+        var chef = await CompteAsync(Roles.IngenieurChef);
+        foreach (var autre in new[] { ing, chef })
+        {
+            var vu = Vu(await autre.GetOk(fil));
+            Assert.True(vu["supprime"]!.GetValue<bool>());
+            Assert.Null(vu["texte"]);
+            Assert.Empty(vu["historique"]!.AsArray());
+            Assert.DoesNotContain("Message corrigé", vu.ToJsonString());
+        }
+        foreach (var lecteur in new[] { Dir, cp })
+            Assert.Equal(["Message corrigé", "Message de l'ingénieur"], Vu(await lecteur.GetOk(fil))["historique"]!.AsArray().Select(t => t!.Texte("ancienTexte")));
     }
 
     [FactIntegration]

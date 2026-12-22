@@ -103,6 +103,12 @@ public static class RemarquesEndpoints
     /// <summary>Le directeur supprime le message de n'importe qui (décidé le 2026-12-22) ; le modifier reste réservé à son auteur.</summary>
     private static bool SupprimeTout(ClaimsPrincipal user) => user.IsInRole(Roles.Directeur);
 
+    /// <summary>
+    /// Un message supprimé ne reste lisible que pour le chef de projet et le directeur (décidé le 2026-12-22) : son texte n'est pas envoyé aux autres,
+    /// auteur compris, ni ses versions d'avant.
+    /// </summary>
+    private static bool LitSupprimes(ClaimsPrincipal user) => SupprimeTout(user) || user.IsInRole(Roles.ChefProjet);
+
     private const string TraceFigee = "Un message automatique est une trace : il ne se modifie ni ne se supprime.";
 
     /// <summary>Messages non lus : ceux des autres, non supprimés, arrivés après la dernière lecture (à défaut, la mise en service de la messagerie).</summary>
@@ -124,7 +130,7 @@ public static class RemarquesEndpoints
         modifiePar = r.ModifiePar, modifieLe = r.ModifieLe,
         mienne = r.AuteurId == user.UserId() && !r.Systeme, supprimable = !r.Systeme && (r.AuteurId == user.UserId() || SupprimeTout(user)),
         systeme = r.Systeme, deMoi = r.AuteurId == user.UserId(),
-        historique = r.Traces.OrderByDescending(t => t.CreatedAt)
+        historique = r.Traces.Where(_ => !r.Supprime || LitSupprimes(user)).OrderByDescending(t => t.CreatedAt)
             .Select(t => new { action = t.Action, ancienTexte = t.AncienTexte, par = t.Par, date = t.CreatedAt }),
     };
 }

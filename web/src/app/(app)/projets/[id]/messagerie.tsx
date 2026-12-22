@@ -205,7 +205,8 @@ export function MessagerieProjet({ projetId, titre, ecriture, ouvertAuDepart }: 
                       )}
                       <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-2 px-1 text-[11px] text-attenue", m.deMoi && "justify-end")}>
                         <span title={formatDateHeure(m.date)}>{heure(m.date)}</span>
-                        {(m.supprime || m.modifieLe) && (
+                        {/* Message supprimé : son texte n'est envoyé qu'au chef de projet et au directeur. */}
+                        {(m.supprime || m.modifieLe) && m.historique.length > 0 && (
                           <button type="button" aria-expanded={historique === m.id} onClick={() => setHistorique(historique === m.id ? null : m.id)} className="cursor-pointer underline">{m.supprime ? "supprimé" : "modifié"}</button>
                         )}
                         {m.supprimable && !m.supprime && ecriture && edition?.id !== m.id && (
@@ -215,7 +216,7 @@ export function MessagerieProjet({ projetId, titre, ecriture, ouvertAuDepart }: 
                           </>
                         )}
                       </div>
-                      {historique === m.id && (
+                      {historique === m.id && m.historique.length > 0 && (
                         <ul className="mt-1 space-y-1 rounded-lg bg-white px-3 py-2 text-[12px] text-secondaire">
                           {m.historique.map((t, k) => <li key={k}>{t.action === "suppression" ? "Supprimé" : "Modifié"} par {t.par} le {formatDateHeure(t.date)}. Texte d&apos;avant : {t.ancienTexte}</li>)}
                         </ul>

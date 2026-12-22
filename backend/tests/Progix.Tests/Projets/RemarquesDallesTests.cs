@@ -29,6 +29,14 @@ public class RemarquesDallesTests
     }
 
     [Fact]
+    public void La_version_15_donne_la_lecture_des_messages_supprimes_au_seul_chef_de_projet_en_plus_du_directeur()
+    {
+        Assert.Contains((Droits.MessagesSupprimes, Droits.Autorise), DroitsFonctions.Completements(Roles.ChefProjet, 14));
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.IngenieurChef, 14), x => x.Code == Droits.MessagesSupprimes);
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ChefProjet, 15), x => x.Code == Droits.MessagesSupprimes);
+    }
+
+    [Fact]
     public void Un_dessinateur_ne_lit_que_les_remarques_d_execution()
     {
         var des = Personne(Roles.Dessinateur);

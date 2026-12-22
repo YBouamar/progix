@@ -23,10 +23,9 @@ public static class RemarquesEndpoints
 
         g.MapGet("/", async (Guid id, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            var moi = user.UserId();
             var rows = await db.Remarques.AsNoTracking().Include(r => r.Traces)
                 .Where(r => r.ProjetId == id).OrderByDescending(r => r.CreatedAt).ToListAsync();
-            return Results.Ok(rows.Select(r => Dto(r, moi)));
+            return Results.Ok(rows.Select(r => Dto(r, user)));
         });
 
         // Suivi de lecture, par personne et par projet. Hors de /api/projets : marquer lu n'est pas écrire dans le projet,
@@ -63,7 +62,7 @@ public static class RemarquesEndpoints
             };
             db.Remarques.Add(r);
             await db.SaveChangesAsync();
-            return Results.Ok(Dto(r, r.AuteurId));
+            return Results.Ok(Dto(r, user));
         });
 
         g.MapPut("/{rid:guid}", async (Guid id, Guid rid, RemarqueInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
@@ -83,7 +82,7 @@ public static class RemarquesEndpoints
                 r.ModifieLe = DateTime.UtcNow;
                 await db.SaveChangesAsync();
             }
-            return Results.Ok(Dto(r, r.AuteurId));
+            return Results.Ok(Dto(r, user));
         });
 
         g.MapDelete("/{rid:guid}", async (Guid id, Guid rid, ProjetsDbContext db, ClaimsPrincipal user) =>
@@ -91,15 +90,18 @@ public static class RemarquesEndpoints
             var r = await db.Remarques.Include(x => x.Traces).FirstOrDefaultAsync(x => x.Id == rid && x.ProjetId == id);
             if (r is null || r.Supprime) return Results.NotFound();
             if (r.Systeme) return ProjetsEndpoints.Conflit(TraceFigee);
-            if (r.AuteurId != user.UserId()) return Results.Forbid();
+            if (r.AuteurId != user.UserId() && !SupprimeTout(user)) return Results.Forbid();
             db.RemarqueTraces.Add(new RemarqueTrace { RemarqueId = r.Id, Action = "suppression", AncienTexte = r.Texte, Par = user.UserName() });
             r.Supprime = true;
             r.SupprimePar = user.UserName();
             r.SupprimeLe = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return Results.Ok(Dto(r, r.AuteurId));
+            return Results.Ok(Dto(r, user));
         });
     }
+
+    /// <summary>Le directeur supprime le message de n'importe qui (décidé le 2026-12-22) ; le modifier reste réservé à son auteur.</summary>
+    private static bool SupprimeTout(ClaimsPrincipal user) => user.IsInRole(Roles.Directeur);
 
     private const string TraceFigee = "Un message automatique est une trace : il ne se modifie ni ne se supprime.";
 
@@ -114,13 +116,14 @@ public static class RemarquesEndpoints
     private static IResult TexteRequis() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["texte"] = ["Le texte est obligatoire."] });
 
-    private static object Dto(Remarque r, Guid moi) => new
+    private static object Dto(Remarque r, ClaimsPrincipal user) => new
     {
         id = r.Id, auteur = r.AuteurNom, role = r.AuteurRole, date = r.CreatedAt,
         texte = r.Supprime ? null : r.Texte,
         supprime = r.Supprime, supprimePar = r.SupprimePar, supprimeLe = r.SupprimeLe,
         modifiePar = r.ModifiePar, modifieLe = r.ModifieLe,
-        mienne = r.AuteurId == moi && !r.Systeme, systeme = r.Systeme, deMoi = r.AuteurId == moi,
+        mienne = r.AuteurId == user.UserId() && !r.Systeme, supprimable = !r.Systeme && (r.AuteurId == user.UserId() || SupprimeTout(user)),
+        systeme = r.Systeme, deMoi = r.AuteurId == user.UserId(),
         historique = r.Traces.OrderByDescending(t => t.CreatedAt)
             .Select(t => new { action = t.Action, ancienTexte = t.AncienTexte, par = t.Par, date = t.CreatedAt }),
     };

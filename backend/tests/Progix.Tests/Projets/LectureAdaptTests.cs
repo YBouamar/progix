@@ -165,6 +165,39 @@ public class LectureAdaptTests
     }
 
     [Fact]
+    public void Un_fichier_retrouve_une_dalle_arrondie_comme_une_ancienne_a_deux_decimales()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        Assert.Equal(b, RapprochementAdapt.Deviner(544.05m, [Dalle(a, 230m), Dalle(b, 544m)]));
+        Assert.Equal(b, RapprochementAdapt.Deviner(544.56m, [Dalle(a, 544m), Dalle(b, 545m)]));
+        Assert.Equal(b, RapprochementAdapt.Deviner(544.05m, [Dalle(a, 544m), Dalle(b, 544.05m)]));
+        // Deux dalles arrondies à la même surface : le PTTotal déjà lu départage, sinon on ne devine pas.
+        Assert.Equal(b, RapprochementAdapt.Deviner(544.05m, [Dalle(a, 544m, 543.90m, pt: true), Dalle(b, 544m, 544.05m, pt: true)]));
+        Assert.Null(RapprochementAdapt.Deviner(544.05m, [Dalle(a, 544m), Dalle(b, 544m)]));
+        // Une ancienne dalle à une autre surface décimale n'est pas confondue.
+        Assert.Null(RapprochementAdapt.Deviner(544.05m, [Dalle(a, 544.30m), Dalle(b, 230m)]));
+    }
+
+    [Theory]
+    [InlineData(544.05, 544)]
+    [InlineData(544.5, 545)]
+    [InlineData(544.56, 545)]
+    [InlineData(545.5, 546)]
+    public void Une_surface_reprise_est_arrondie_au_m2_moitie_vers_le_haut(double lue, double attendue) =>
+        Assert.Equal((decimal)attendue, LectureAdapt.SurfaceReprise((decimal)lue));
+
+    [Fact]
+    public void L_avertissement_de_surface_ignore_l_arrondi_et_signale_une_vraie_difference()
+    {
+        var pt = LectureAdapt.AnalyserUn(Pt()); // 1 409,58 m²
+        Assert.Empty(LectureAdapt.Avertissements(pt, null, 1410m));
+        Assert.Empty(LectureAdapt.Avertissements(pt, null, 1409.58m));
+        Assert.Single(LectureAdapt.Avertissements(pt, null, 1409m));
+        Assert.Contains("La pré-exécution prend celle du fichier", LectureAdapt.Avertissements(pt, null, 1500m, preExecution: true).Single());
+        Assert.Empty(LectureAdapt.Avertissements(Pt(), Rebar(), LectureAdapt.Analyser(Pt(), Rebar()).Donnees!, 1410m));
+    }
+
+    [Fact]
     public void Dans_le_doute_la_dalle_proposee_est_celle_a_qui_l_export_manque_puis_la_plus_proche()
     {
         Guid a = Guid.NewGuid(), b = Guid.NewGuid();

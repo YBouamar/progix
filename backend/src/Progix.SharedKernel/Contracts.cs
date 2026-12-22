@@ -512,7 +512,18 @@ public interface IControleEcarts
 /// <summary>Données ADAPT d'une dalle, telles qu'un devis les reprend.</summary>
 /// <param name="AvecPt">PTTotal lu : ratio actif et câbles connus. Les deux exports peuvent arriver séparément.</param>
 /// <param name="AvecRebar">RebarTotal lu : ratio passif connu.</param>
-public record AdaptResume(decimal RatioActif, decimal RatioPassif, IReadOnlyList<SystemeAdaptResume> Systemes, bool AvecPt = true, bool AvecRebar = true);
+/// <param name="SurfaceLue">Surface du plancher lue dans le PTTotal, telle que dans le fichier ; null sans PTTotal.</param>
+public record AdaptResume(decimal RatioActif, decimal RatioPassif, IReadOnlyList<SystemeAdaptResume> Systemes, bool AvecPt = true, bool AvecRebar = true, decimal? SurfaceLue = null);
+
+/// <summary>Surfaces lues dans les exports ADAPT (décidé le 2026-12-22) : toute surface reprise d'un fichier est arrondie au m² entier.</summary>
+public static class SurfaceAdapt
+{
+    /// <summary>Moitié vers le haut : 544,05 donne 544 ; 544,50 et 544,56 donnent 545.</summary>
+    public static decimal Reprise(decimal lue) => Math.Round(lue, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>Même surface : celle du fichier arrondie, ou celle du fichier à deux décimales pour une dalle d'avant l'arrondi.</summary>
+    public static bool Meme(decimal surface, decimal lue) => surface == Reprise(lue) || surface == Math.Round(lue, 2);
+}
 
 /// <param name="Ancrages">Nombre de câbles du type d'ancrage.</param>
 /// <param name="Gaine">Cumul de Tendon/Duct Length, en mètres.</param>

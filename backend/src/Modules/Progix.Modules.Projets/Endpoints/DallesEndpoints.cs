@@ -205,11 +205,11 @@ public static class DallesEndpoints
             // Une dalle sans surface prend celle du plancher ADAPT ; sinon sa surface est conservée et l'écart signalé.
             if (d.Surface == 0)
             {
-                var surface = Math.Round(a.SurfacePlancher, 2);
+                var surface = LectureAdapt.SurfaceReprise(a.SurfacePlancher);
                 if (await devis.DevisSurAutreSurfaceAsync(d.Id, surface) is { } engage)
                     return ProjetsEndpoints.Conflit($"La surface est chiffrée dans le devis {engage} : créez d'abord une nouvelle version de ce devis.");
                 d.Surface = surface;
-                avertissements.Add("La surface de la dalle est reprise du plancher ADAPT.");
+                avertissements.Add("La surface de la dalle est reprise du plancher ADAPT, arrondie au m².");
             }
             var pt = LectureAdapt.Lire(contenus[0]).Genre == LectureAdapt.Genre.Precontrainte ? 0 : 1;
             a.FichierPt = Nom(fichiers[pt].FileName);
@@ -271,15 +271,16 @@ public static class DallesEndpoints
             // Rattache un fichier lu à une dalle : surface, reprise des valeurs, dépôt du fichier. Refus : le message ; sinon les avertissements.
             async Task<(bool Ok, string? Refus, List<string> Avertissements)> Rattacher(Dalle d, byte[] octets, IFormFile f, LectureAdapt.Fichier lu)
             {
-                var avertissements = LectureAdapt.Avertissements(lu, Jeu(d), d.Surface);
+                var avertissements = LectureAdapt.Avertissements(lu, Jeu(d), d.Surface, preExecution);
                 // Une dalle sans surface prend celle du plancher ADAPT ; sinon sa surface est conservée et l'écart signalé.
-                if (d.Surface == 0)
+                // Un export de pré-exécution ne touche jamais la dalle : sa surface va dans la ligne de pré-exécution (2026-12-22).
+                if (d.Surface == 0 && !preExecution)
                 {
-                    var surface = Math.Round(lu.Surface, 2);
+                    var surface = LectureAdapt.SurfaceReprise(lu.Surface);
                     if (await devis.DevisSurAutreSurfaceAsync(d.Id, surface) is { } engage)
                         return (false, $"La surface est chiffrée dans le devis {engage} : créez d'abord une nouvelle version de ce devis.", []);
                     d.Surface = surface;
-                    avertissements.Add("La surface de la dalle est reprise du plancher ADAPT.");
+                    avertissements.Add("La surface de la dalle est reprise du plancher ADAPT, arrondie au m².");
                 }
                 var nom = Nom(f.FileName);
                 var a = LectureAdapt.Reporter(Jeu(d), lu, nom);
@@ -409,7 +410,7 @@ public static class DallesEndpoints
     /// <summary>Exports ADAPT lus ; les ancrages tiennent compte de la case « Doubler les ancrages » de la dalle (2026-12-17).</summary>
     private static object? AdaptDto(AdaptDalle? a, int parTendon) => a is null ? null : new
     {
-        ratioActif = a.RatioActif, ratioPassif = a.RatioPassif, surfacePlancher = a.SurfacePlancher, plancher = a.Plancher,
+        ratioActif = a.RatioActif, ratioPassif = a.RatioPassif, surfacePlancher = LectureAdapt.SurfaceReprise(a.SurfacePlancher), surfaceLue = Math.Round(a.SurfacePlancher, 2), plancher = a.Plancher,
         fichierPt = a.FichierPt, fichierRebar = a.FichierRebar, fichierPtId = a.FichierPtId, fichierRebarId = a.FichierRebarId, importeLe = a.ImporteLe, importePar = a.ImportePar,
         systemes = a.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages * parTendon, tendons = s.Cables, extremitesActives = s.ExtremitesActives, gaine = s.LongueurGaines, longueurTorons = s.LongueurTorons }),
     };

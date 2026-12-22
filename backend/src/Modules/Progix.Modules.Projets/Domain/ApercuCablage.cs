@@ -113,7 +113,7 @@ public class ApercuCablage
         var surfaces = plans.Where(p => p.SurfaceNette is > 0).Select(p => Math.Round(p.SurfaceNette!.Value, 2)).Distinct().ToList();
         if (surfaces.Count > 1) a.Avertissements.Add($"Les plans ne donnent pas la même surface ({string.Join(" et ", surfaces.Select(s => s.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))))} m²).");
         a.SurfaceDxf = surfaces.Count > 0 ? surfaces.Max() : null;
-        a.SurfaceDifferente = a.SurfaceDxf is { } sd && surfaceDalle > 0 && Math.Round(sd, 2) != Math.Round(surfaceDalle, 2);
+        a.SurfaceDifferente = a.SurfaceDxf is { } sd && surfaceDalle > 0 && !SurfaceAdapt.Meme(Math.Round(surfaceDalle, 2), sd);
         return a;
     }
 }

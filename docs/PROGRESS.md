@@ -1,8 +1,17 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
+**Dernière mise à jour** : 2026-12-22 (fiche projet, section suivante) ; 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
 
 Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
+
+## Fiche projet réorganisée, report sur la refonte (2026-12-22, branche `refonte-fiche-projet`, non poussée, non déployée)
+
+- Fait : report des commits de production 4391030 à 5a45280. Onglets par métier, messagerie flottante en direct, remarques de dalle à trois niveaux, proposition de contrat puis d'ingénieur d'exécution, bordereau BCT ouvert aux dessinateurs, surfaces ADAPT arrondies au m², fin de la comparaison devis / commande usine, « Mes dalles » avec projet et niveau. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 4, 5 et 8.
+- Propre à la refonte : droits par `Droits.*` (action `remarques_dalles`, version 13), refus d'un compte d'une autre société, autres activités (Zones, Exécution, Chantier selon leurs étapes, pas de pré-exécution).
+- Migrations : `20261222180216_FermetureEcartsCommandeUsine` (Devis), `20261222180706_MessagerieEtRemarquesDalles` (Projets). Au premier démarrage, les projets qui ont un contrat non annulé passent En réalisation.
+- Vérifié : 1026 tests unitaires et 180 tests d'intégration réussis, 0 échec ; types, lint et build web ; parcours dans le navigateur sur une base à part, à 1440 et 390 px, avec un stockage de fichiers simulé.
+- Non vérifié : vrai stockage MinIO, vraies données, passage derrière Nginx Proxy Manager, vrais téléphones ; contrat d'une autre activité et passage de ses zones jusqu'à la pose, vus par les tests et non à l'écran.
+- Constats antérieurs, non traités : les étapes des zones ne changent pas le statut du projet (jamais Terminé) ; les avis d'étapes de la cloche traitent encore les zones comme des dalles à 11 étapes ; une fonction créée à la main ne reçoit pas d'office le nouveau droit.
 
 ## Base de référence (vérifiée le 2026-12-14)
 

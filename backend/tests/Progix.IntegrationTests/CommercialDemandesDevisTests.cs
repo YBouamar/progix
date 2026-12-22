@@ -138,7 +138,7 @@ public class CommercialDemandesDevisTests(BaseDeTest bd) : TestIntegration(bd)
 
         // Avis au commercial et à l'ingénieur du devis ; une demande décidée ne se redécide pas.
         Assert.Contains((await tc.Session.GetOk("/api/notifications/commercial"))["items"]!.AsArray(), x => x!.Texte("titre").StartsWith("Demande de devis validée"));
-        Assert.Contains((await ingDevis.Session.GetOk("/api/notifications/commercial"))["items"]!.AsArray(), x => x!.Texte("lien") == $"/projets/{projetId}#devis");
+        Assert.Contains((await ingDevis.Session.GetOk("/api/notifications/commercial"))["items"]!.AsArray(), x => x!.Texte("lien") == $"/projets/{projetId}#commercial");
         await Session.Verifier(await chef.Session.PostAsync($"{Demandes}/{id}/annuler", new { motif = "Doublon" }), HttpStatusCode.Conflict, "annulation d'une demande validée");
     }
 

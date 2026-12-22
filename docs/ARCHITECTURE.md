@@ -63,7 +63,7 @@ Facture 1--n LigneFacture, Encaissement, Avoir ; BonLivraison n--1 Facture
 ## 5. Flux principaux
 
 1. **Commercial** : client (contrôle de doublon) puis projet (code `APT-2026-00018`) puis dalles puis devis brouillon, envoyé, signé, validé (le projet passe En étude) puis contrat puis facture d'acompte éventuelle.
-2. **Chantier** : pour chaque dalle, étapes 1 à 11 dans l'ordre ; le projet passe En réalisation dès qu'une dalle a terminé l'étape 3, Terminé quand toutes ses dalles ont terminé l'étape 11.
+2. **Chantier** : pour chaque dalle, étapes 1 à 11 dans l'ordre ; le projet passe En réalisation dès qu'un contrat non annulé existe ou qu'une dalle a terminé l'étape 3, Terminé quand toutes ses dalles ont terminé l'étape 11.
 3. **Logistique** : la commande usine (étape 4) est saisie ou importée, validée (technique puis administrative), puis suivie : validée, en fabrication, livrée (le stock est consommé), reçue.
 4. **Livraison et facturation** : BL sur des dalles dont la commande usine est faite ; facture de livraison au prix net du devis validé le plus récent, acompte déduit au prorata ; encaissements signés par mot de passe, reçus `REC-` ; avoirs pour toute correction.
 5. **Trésorerie** : journal mensuel des encaissements, remboursements et dépenses ; un effet compte à son échéance.

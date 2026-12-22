@@ -3,26 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError, type Paged } from "@/lib/api";
-import { cn, formatDate, formatSurface } from "@/lib/utils";
+import { formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/input";
-import { Sheet } from "@/components/ui/sheet";
-import { SignatureDoc } from "@/components/signature-doc";
+import { Input, Select } from "@/components/ui/input";
 import { useActualisation } from "@/lib/temps-reel";
+import { type Bon, CreationBon, FicheBon } from "./bon";
 
-type Bon = {
-  id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
-  surface: number; emisPar: string; emisLe: string; signePar: string | null; signeLe: string | null; facture: string | null; dalles: { reference: string; emplacement: string; surface: number }[];
-};
-/** « surfaceExecution » : surface des commandes usine non annulées (celle de la dalle à défaut), portée par le bon (2026-12-17). */
-type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; surfaceExecution: number; livrable: boolean; etat: string };
-type Preparation = { projetId: string; code: string; libelle: string; entite: string; client: string; refus: string | null; dalles: DalleLivrable[] };
-type ProjetOption = { id: string; code: string; libelle: string; client: string };
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
-const ENTITES: Record<string, string> = { APT: "Africa PT / MK4", BBR: "BECOMAR" };
 
 export default function LivraisonsPage() {
   const [saisie, setSaisie] = useState("");
@@ -107,155 +97,8 @@ export default function LivraisonsPage() {
         </div>
       )}
 
-      {creation && <Creation onClose={() => setCreation(false)} onEmis={(b) => { setCreation(false); charger(); setOuvert(b); }} />}
-      {ouvert && (
-        <Sheet open onOpenChange={(o) => !o && setOuvert(null)} title={ouvert.numero} description={`Émis le ${formatDate(ouvert.emisLe)} par ${ouvert.emisPar}${ouvert.ancienNumero ? ` · ancien numéro ${ouvert.ancienNumero}` : ""}`}>
-          <Apercu entite={ouvert.entite} numero={ouvert.numero} date={ouvert.dateLivraison} client={ouvert.client} projet={`${ouvert.projetCode} · ${ouvert.projet}`} dalles={ouvert.dalles} />
-          <SignatureDoc<{ signePar: string; signeLe: string }> signePar={ouvert.signePar} signeLe={ouvert.signeLe} quoi="le bon de livraison" url={`/livraisons/${ouvert.id}`}
-            onSigne={(r) => { setOuvert({ ...ouvert, signePar: r.signePar, signeLe: r.signeLe }); charger(); }} />
-        </Sheet>
-      )}
+      {creation && <CreationBon onClose={() => setCreation(false)} onEmis={(b) => { setCreation(false); charger(); setOuvert(b); }} />}
+      {ouvert && <FicheBon bon={ouvert} onClose={() => setOuvert(null)} onChange={(b) => { setOuvert(b); charger(); }} />}
     </div>
-  );
-}
-
-function Apercu({ entite, numero, date, client, projet, dalles }: {
-  entite: string; numero: string; date: string; client: string; projet: string; dalles: { reference: string; emplacement: string; surface: number }[];
-}) {
-  return (
-    <div className="rounded-lg border border-bordure p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="font-display text-lg font-bold text-marine">{ENTITES[entite] ?? entite}</div>
-        <div className="text-right">
-          <div className="font-display font-bold">Bon de livraison</div>
-          <div className="font-display text-[13px] text-secondaire">{numero} · {formatDate(date)}</div>
-        </div>
-      </div>
-      <dl className="mt-4 space-y-1 text-[13px]">
-        <div><dt className="inline text-secondaire">Client : </dt><dd className="inline font-semibold">{client}</dd></div>
-        <div><dt className="inline text-secondaire">Projet : </dt><dd className="inline font-semibold">{projet}</dd></div>
-      </dl>
-      <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
-        <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
-          <tr><th className="py-1.5 font-semibold">Dalle</th><th className="py-1.5 text-right font-semibold">Surface</th></tr>
-        </thead>
-        <tbody>
-          {dalles.map((d) => (
-            <tr key={d.reference} className="border-b border-bordure">
-              <td className="py-1.5"><span className="font-display font-bold">{d.reference}</span> · {d.emplacement}</td>
-              <td className="py-1.5 text-right font-display">{formatSurface(d.surface)}</td>
-            </tr>
-          ))}
-          <tr><td className="py-1.5 font-bold">Total</td><td className="py-1.5 text-right font-display font-bold">{formatSurface(dalles.reduce((s, d) => s + d.surface, 0))}</td></tr>
-        </tbody>
-      </table>
-      {dalles.length === 0 && <div className="mt-3 text-[13px] text-attenue">Sélectionnez au moins une dalle.</div>}
-    </div>
-  );
-}
-
-function Creation({ onClose, onEmis }: { onClose: () => void; onEmis: (b: Bon) => void }) {
-  const [recherche, setRecherche] = useState("");
-  const [options, setOptions] = useState<ProjetOption[]>([]);
-  const [prep, setPrep] = useState<Preparation | null>(null);
-  const [date, setDate] = useState(new Date().toLocaleDateString("fr-CA"));
-  const [choix, setChoix] = useState<string[]>([]);
-  const [erreur, setErreur] = useState("");
-  const [envoi, setEnvoi] = useState(false);
-
-  useEffect(() => {
-    if (prep) return;
-    const t = setTimeout(() => {
-      api<{ items: ProjetOption[] }>(`/projets?pageSize=8${recherche.trim() ? `&q=${encodeURIComponent(recherche.trim())}` : ""}`)
-        .then((r) => setOptions(r.items)).catch(() => setOptions([]));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [recherche, prep]);
-
-  const choisir = (p: ProjetOption) => {
-    api<Preparation>(`/livraisons/dalles?projetId=${p.id}`).then((r) => { setPrep(r); setChoix([]); setErreur(""); }).catch(() => setErreur("Chargement impossible."));
-  };
-
-  async function emettre() {
-    if (!prep) return;
-    setEnvoi(true); setErreur("");
-    try {
-      onEmis(await api<Bon>("/livraisons", { method: "POST", body: JSON.stringify({ projetId: prep.projetId, dateLivraison: date, dalleIds: choix }) }));
-    } catch (e) {
-      setErreur(e instanceof ApiError ? e.message : "Émission impossible."); setEnvoi(false);
-    }
-  }
-
-  // Le bon porte la surface d'exécution de chaque dalle.
-  const selection = prep?.dalles.filter((d) => choix.includes(d.id)).map((d) => ({ ...d, surface: d.surfaceExecution })) ?? [];
-
-  return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title="Nouveau bon de livraison" description="1. Projet · 2. Dalles · 3. Aperçu avant émission"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>Annuler</Button>
-          <Button disabled={envoi || selection.length === 0 || !date} onClick={emettre}>Émettre le bon de livraison</Button>
-        </>
-      }>
-      {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
-
-      {!prep ? (
-        <Field label="Projet">
-          <Input autoFocus placeholder="Rechercher par code, libellé ou client" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
-          <ul className="mt-2 divide-y divide-bordure rounded-lg border border-bordure">
-            {options.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => choisir(p)} className="flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-fond">
-                  <span className="font-display font-bold text-marine">{p.code}</span><span className="flex-1 truncate">{p.libelle}</span><span className="text-[12px] text-secondaire">{p.client}</span>
-                </button>
-              </li>
-            ))}
-            {options.length === 0 && <li className="px-3 py-2 text-[13px] text-attenue">Aucun projet.</li>}
-          </ul>
-        </Field>
-      ) : (
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-fond px-4 py-3">
-            <div><span className="font-display font-bold text-marine">{prep.code}</span> · {prep.libelle}<div className="text-[13px] text-secondaire">{prep.client}</div></div>
-            <Button variant="ghost" size="sm" onClick={() => setPrep(null)}>Changer</Button>
-          </div>
-          {prep.refus && <div role="alert" className="rounded-lg bg-orange-fond px-4 py-3 text-orange-texte">{prep.refus}</div>}
-          <Field label="Date de livraison" className="max-w-[200px]"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <div>
-            <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Dalles</div>
-            <ul className="divide-y divide-bordure rounded-lg border border-bordure">
-              {prep.dalles.map((d) => {
-                const coche = choix.includes(d.id), possible = d.livrable && !prep.refus;
-                return (
-                  <li key={d.id}>
-                    <label className={cn("flex items-center gap-3 px-3 py-2.5", possible ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
-                      <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!possible} checked={coche}
-                        onChange={(e) => setChoix(e.target.checked ? [...choix, d.id] : choix.filter((x) => x !== d.id))} />
-                      <span className="font-display font-bold">{d.reference}</span>
-                      <span className="flex-1 truncate text-[13px]">{d.emplacement}</span>
-                      <span className="text-right font-display text-[13px]">
-                        {formatSurface(d.surfaceExecution)}
-                        {d.surfaceExecution !== d.surface && <span className="block text-[11px] font-normal text-orange-texte">dalle {formatSurface(d.surface)}</span>}
-                      </span>
-                      <span className={cn("w-44 text-right text-[12px]", d.livrable ? "font-semibold text-vert-texte" : "text-secondaire")}>{d.etat}</span>
-                    </label>
-                  </li>
-                );
-              })}
-              {prep.dalles.length === 0 && <li className="px-3 py-2 text-[13px] text-attenue">Ce projet n&apos;a aucune dalle.</li>}
-            </ul>
-            <p className="mt-1.5 text-[12px] text-attenue">
-              Une dalle devient livrable dès que sa commande usine est préparée (étape 4). Une dalle déjà livrée ne peut pas figurer sur un second bon de livraison.
-              Le bon porte la surface d&apos;exécution (commandes usine non annulées, celle de la dalle à défaut) ; elle est facturée par défaut.
-            </p>
-          </div>
-          <div>
-            <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Aperçu avant émission</div>
-            <Apercu entite={prep.entite} numero="Numéro attribué à l'émission" date={date} client={prep.client} projet={`${prep.code} · ${prep.libelle}`} dalles={selection} />
-            <p className="mt-1.5 text-[12px] text-attenue">Une fois émis, le bon de livraison ne peut plus être modifié ni supprimé.</p>
-          </div>
-        </div>
-      )}
-    </Sheet>
   );
 }

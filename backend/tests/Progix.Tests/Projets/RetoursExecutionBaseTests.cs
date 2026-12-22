@@ -103,7 +103,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
     {
         var (projet, d1, _) = await PreparerAsync();
         await using var db = Projets();
-        var lookup = new ProjetsLookup(db, null!);
+        var lookup = new ProjetsLookup(db, null!, null!);
         var r = (await lookup.ProjetAsync(projet.Id, avecDalles: true))!;
         var l1 = r.Dalles.Single(d => d.Id == d1.Id);
         Assert.Equal(10, l1.Adapt!.Systemes.Single().Ancrages);
@@ -133,7 +133,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
 
         await using var pdb = Projets();
         await using var db = Devis();
-        var controle = new ControleEcarts(db, new ProjetsLookup(pdb, null!));
+        var controle = new ControleEcarts(db, new ProjetsLookup(pdb, null!, null!));
         // La commande usine de D1 (11 tendons, 104 m²) dépasse le devis : elle n'entre plus dans la comparaison.
         var r = (await controle.ComparerAsync(projet.Id))!;
         Assert.Null(r.Comparaison.TotalDevis);
@@ -182,7 +182,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
     {
         var (projet, _, _) = await PreparerAsync();
         await using var db = Projets();
-        var lookup = new ProjetsLookup(db, null!);
+        var lookup = new ProjetsLookup(db, null!, null!);
         await lookup.RevenirCreeAsync(projet.Id);
         Assert.Equal(StatutsProjet.Cree, (await db.Projets.AsNoTracking().SingleAsync(p => p.Id == projet.Id)).Statut);
 

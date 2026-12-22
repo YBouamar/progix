@@ -3,7 +3,7 @@ namespace Progix.Modules.Devis.Domain;
 /// <summary>
 /// Un projet n'a qu'un seul devis validé. À la validation d'un devis, les autres devis du projet encore ouverts (brouillon ou envoyé) sont annulés.
 /// Les devis expirés, remplacés ou déjà rejetés gardent leur état : ils n'étaient plus en jeu.
-/// Projet lancé (en réalisation ou terminé) : une variante peut être validée par le client alors qu'un devis l'est déjà ;
+/// Projet lancé (chantier commencé, ou terminé ; un contrat seul ne suffit pas) : une variante peut être validée par le client alors qu'un devis l'est déjà ;
 /// le devis validé jusque-là est alors remplacé (il n'est pas annulé : le chantier s'est fait sur lui).
 /// </summary>
 public static class ValidationDevis

@@ -14,7 +14,9 @@ type Message = {
   supprime: boolean; supprimePar: string | null; supprimeLe: string | null;
   modifiePar: string | null; modifieLe: string | null;
   /** Modifiable par la personne connectée : son message, qui n'est pas une trace automatique. */
-  mienne: boolean; deMoi: boolean; systeme: boolean; historique: Trace[];
+  mienne: boolean;
+  /** Supprimable : son message, ou celui de n'importe qui pour le directeur. */
+  supprimable: boolean; deMoi: boolean; systeme: boolean; historique: Trace[];
 };
 type Lecture = { nonLus: number; luLe: string };
 
@@ -206,9 +208,9 @@ export function MessagerieProjet({ projetId, titre, ecriture, ouvertAuDepart }: 
                         {(m.supprime || m.modifieLe) && (
                           <button type="button" aria-expanded={historique === m.id} onClick={() => setHistorique(historique === m.id ? null : m.id)} className="cursor-pointer underline">{m.supprime ? "supprimé" : "modifié"}</button>
                         )}
-                        {m.mienne && !m.supprime && ecriture && edition?.id !== m.id && (
+                        {m.supprimable && !m.supprime && ecriture && edition?.id !== m.id && (
                           <>
-                            <button type="button" onClick={() => setEdition({ id: m.id, texte: m.texte ?? "" })} className="cursor-pointer font-semibold text-secondaire hover:text-marine">Modifier</button>
+                            {m.mienne && <button type="button" onClick={() => setEdition({ id: m.id, texte: m.texte ?? "" })} className="cursor-pointer font-semibold text-secondaire hover:text-marine">Modifier</button>}
                             <button type="button" onClick={() => corriger(m.id, null)} className="cursor-pointer font-semibold text-secondaire hover:text-rouge-texte">Supprimer</button>
                           </>
                         )}

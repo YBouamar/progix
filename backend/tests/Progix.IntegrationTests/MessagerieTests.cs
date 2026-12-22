@@ -45,6 +45,25 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task Le_directeur_supprime_le_message_d_un_autre_sans_pouvoir_le_modifier()
+    {
+        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
+        var ing = await CompteAsync(Roles.Ingenieur);
+        var cp = await CompteAsync(Roles.ChefProjet);
+        string fil = $"/api/projets/{pid}/remarques";
+        var m = await ing.PostOk(fil, new { texte = "Message de l'ingénieur" });
+        JsonNode Vu(JsonNode liste) => liste.AsArray().Single(x => x!.Id() == m.Id())!;
+
+        var directeur = Vu(await Dir.GetOk(fil));
+        Assert.Equal((false, true), (directeur["mienne"]!.GetValue<bool>(), directeur["supprimable"]!.GetValue<bool>()));
+        Assert.False(Vu(await cp.GetOk(fil))["supprimable"]!.GetValue<bool>());
+        await Session.Verifier(await Dir.PutAsync($"{fil}/{m.Id()}", new { texte = "x" }), HttpStatusCode.Forbidden, "directeur, modification");
+        await Session.Verifier(await cp.DeleteAsync($"{fil}/{m.Id()}"), HttpStatusCode.Forbidden, "chef de projet, suppression");
+        await Session.Verifier(await Dir.DeleteAsync($"{fil}/{m.Id()}"), HttpStatusCode.OK, "directeur, suppression");
+        Assert.True(Vu(await ing.GetOk(fil))["supprime"]!.GetValue<bool>());
+    }
+
+    [FactIntegration]
     public async Task L_historique_d_avant_la_mise_en_service_est_lu_et_les_traces_deviennent_des_messages_systeme()
     {
         var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();

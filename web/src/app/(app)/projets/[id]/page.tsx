@@ -370,7 +370,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         <>
           <div className="mt-5"><PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf} /></div>
           <DallesDuNiveau key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
-            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques du chef de projet ou de l'ingénieur en chef sur la pré-exécution." dalles={simples} />
+            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur la pré-exécution." dalles={simples} />
         </>
       )}
       {onglet === "execution" && !zonesActivite && (
@@ -381,7 +381,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           <IngenieurProjet key={`ingenieur-${version}`} projetId={p.id} role="ingenieur" lectureSeule={lecture} />
           <ZonesActivite key={`execution-${version}`} vue="execution" projetId={p.id} ouverte={dalleOuverte} onOuvrir={setDalleOuverte} ecriture={false} lectureSeule={lecture} onChange={charger} />
           <DallesDuNiveau key={`fichiers-${version}`} projetId={p.id} niveau="execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
-            titre="Fichiers et remarques par zone" aide="Plans et pièces propres à chaque zone, et remarques du chef de projet ou de l'ingénieur en chef sur l'exécution." dalles={simples} />
+            titre="Fichiers et remarques par zone" aide="Plans et pièces propres à chaque zone, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur l'exécution." dalles={simples} />
         </>
       )}
       {onglet === "chantier" && (zonesActivite

@@ -71,4 +71,32 @@ public class ImportSurfaceTests
             Assert.Contains("Surface", l.GetProperty("message").GetString());
         }
     }
+
+    /// <summary>Import d'une trame d'une dalle, avec une deuxième ligne sans référence remplie par le test.</summary>
+    private static JsonElement ImporterAvecLigneEnPlus(Action<IXLRow> remplir)
+    {
+        var d = new DevisEntete { Numero = "DEV-00007-2026", Version = 1, Lignes = [new LigneDevis { Reference = Reference, Surface = 580, RatioActif = 4.6m }] };
+        using var wb = new XLWorkbook(new MemoryStream(DevisImportEndpoints.TrameCalcul(d, null, null, [])));
+        remplir(wb.Worksheet("Dalles").Row(3));
+        var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+        var r = DevisImportEndpoints.Analyser(new FormFile(ms, 0, ms.Length, "fichier", "trame.xlsx"), d.Lignes);
+        return JsonSerializer.SerializeToElement(Assert.IsAssignableFrom<IValueHttpResult>(r).Value).GetProperty("lignes");
+    }
+
+    [Fact]
+    public void Ligne_sans_reference_vide_a_zero_ou_avec_formules_seules_ignoree()
+    {
+        Assert.Equal(1, ImporterAvecLigneEnPlus(r => r.Cell(14).Value = 0).GetArrayLength());
+        Assert.Equal(1, ImporterAvecLigneEnPlus(r => { r.Cell(3).Value = "0"; r.Cell(22).Value = 85; r.Cell(23).FormulaA1 = "ROUND(V3*C3,2)"; }).GetArrayLength());
+    }
+
+    [Fact]
+    public void Ligne_sans_reference_avec_une_valeur_reste_signalee()
+    {
+        var lignes = ImporterAvecLigneEnPlus(r => r.Cell(3).Value = 120);
+        Assert.Equal(2, lignes.GetArrayLength());
+        Assert.Contains("Référence manquante", lignes[1].GetProperty("message").GetString());
+    }
 }

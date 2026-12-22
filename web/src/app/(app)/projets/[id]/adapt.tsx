@@ -8,9 +8,15 @@ import { Sheet } from "@/components/ui/sheet";
 
 export type SystemeAdapt = { torons: number; ancrages: number; gaine: number; longueurTorons: number };
 export type Adapt = {
-  ratioActif: number; ratioPassif: number; surfacePlancher: number; plancher: string | null;
+  ratioActif: number; ratioPassif: number; surfacePlancher: number; surfaceLue: number; plancher: string | null;
   fichierPt: string; fichierRebar: string; fichierPtId?: string | null; fichierRebarId?: string | null; importeLe: string; importePar: string; systemes: SystemeAdapt[];
 };
+/**
+ * Écart entre la surface du fichier, arrondie au m² (2026-12-22), et celle de la dalle ; 0 si c'est la même,
+ * au m² arrondi ou à deux décimales pour une dalle d'avant l'arrondi.
+ */
+export const ecartSurfaceAdapt = (a: Pick<Adapt, "surfacePlancher" | "surfaceLue">, surface: number) =>
+  surface === a.surfacePlancher || surface === a.surfaceLue ? 0 : Math.round((a.surfacePlancher - surface) * 100) / 100;
 type DalleAdapt = { id: string; reference: string; surface: number; adapt: Adapt | null };
 
 /** Import des deux exports ADAPT d'une dalle (PTTotal et RebarTotal) et affichage des données lues. */
@@ -100,7 +106,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
             <div className="rounded-lg bg-fond px-3 py-2"><dt className="text-secondaire">Ratio passif</dt><dd className="font-display font-bold">{formatNombre(a.ratioPassif)} kg/m²</dd></div>
             <div className="rounded-lg bg-fond px-3 py-2"><dt className="text-secondaire">Plancher ADAPT</dt><dd className="font-display font-bold">{formatSurface(a.surfacePlancher)}</dd></div>
           </dl>
-          {Math.round(a.surfacePlancher * 100) !== Math.round(dalle.surface * 100) && (
+          {ecartSurfaceAdapt(a, dalle.surface) !== 0 && (
             <p className="mt-2 text-[13px] text-orange-texte">La surface de la dalle ({formatSurface(dalle.surface)}) diffère de celle du plancher ADAPT.</p>
           )}
           <table className="tableau-cartes mt-4 w-full text-left text-[13px]">

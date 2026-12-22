@@ -142,6 +142,37 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.All(c["total"]!["ecarts"]!.AsArray(), e => Assert.Equal("mixte", e!.Texte("source")));
     }
 
+    [FactIntegration]
+    public async Task La_surface_du_PTTotal_de_pre_execution_est_arrondie_dans_la_ligne_sans_toucher_a_la_dalle_ni_aux_autres_lignes()
+    {
+        var p = await Prep.ProjetAsync(await Prep.ClientAsync(), "APT");
+        var pid = p.Id();
+        var a = await Prep.DalleAsync(pid, 500);
+        var b = await Prep.DalleAsync(pid, 200);
+        await Prep.DevisValideAsync(pid);
+        await Dir.PostOk(Base(pid));
+        await Dir.PutOk(Base(pid), new { lignes = new[] { new { id = b, surface = 210m, ratioActif = 9m, ratioPassif = 1m, systemes = Array.Empty<object>() } } });
+        foreach (var (d, lue) in new[] { (a, "544.56"), (b, "200") })
+            await Bd.SqlAsync($$"""
+                UPDATE projets.dalles SET "AdaptPreExecution" = '{"RatioActif":2.5,"RatioPassif":7,"SurfacePlancher":{{lue}},"Plancher":"PH","FichierPt":"pt.rtf","FichierRebar":"","FichierPtId":null,"FichierRebarId":null,
+                "ImporteLe":"2026-12-22T09:00:00Z","ImportePar":"ing","Systemes":[{"Torons":4,"Cables":5,"ExtremitesActives":5,"LongueurTorons":400,"LongueurGaines":100}]}'::jsonb WHERE "Id" = @id
+                """, d);
+
+        // Seule la dalle dont les fichiers viennent d'arriver est recalculée : la saisie à la main de l'autre demeure.
+        var pre = await Dir.PostOk($"{Base(pid)}/adapt", new { dalles = new[] { a } });
+        Assert.Equal((545m, 545m, 500m), (Ligne(pre, a).Nombre("surface"), Ligne(pre, a).Nombre("surfaceSaisie"), Ligne(pre, a).Nombre("surfaceDalle")));
+        Assert.Equal((210m, 9m), (Ligne(pre, b).Nombre("surface"), Ligne(pre, b).Nombre("ratioActif")));
+        // Reprise de toutes : la surface du fichier est celle de la dalle, la ligne la suit de nouveau.
+        pre = await Dir.PostOk($"{Base(pid)}/adapt");
+        Assert.Equal(200m, Ligne(pre, b).Nombre("surface"));
+        Assert.Null(Ligne(pre, b)["surfaceSaisie"]);
+
+        var dalles = (await Dir.GetOk($"/api/projets/{pid}/dalles"))["dalles"]!.AsArray();
+        var vue = dalles.Single(x => x!.Id() == a)!;
+        Assert.Equal(500m, vue.Nombre("surface"));
+        Assert.Equal((545m, 544.56m), (vue["adaptPreExecution"]!.Nombre("surfacePlancher"), vue["adaptPreExecution"]!.Nombre("surfaceLue")));
+    }
+
     /// <summary>Projet avec devis validé et pré-exécution saisie à la hausse, écarts déjà relevés par une lecture de la comparaison.</summary>
     private async Task<(Guid Projet, Guid Dalle)> ProjetAvecEcartsAsync()
     {

@@ -106,13 +106,16 @@ public static class PreExecutions
     /// <summary>
     /// Reprise des exports ADAPT de la pré-exécution, comme à la création d'un devis : PTTotal pour le ratio actif et les câbles
     /// (ancrages, gaines), RebarTotal pour le ratio passif. Sans export, la ligne reste telle quelle.
+    /// La surface du PTTotal, arrondie au m², devient la surface saisie de la ligne (décidé le 2026-12-22) ; si c'est celle de la dalle, la ligne suit la dalle.
     /// </summary>
-    public static bool ReprendreAdapt(LignePreExecution l, AdaptResume? a)
+    /// <param name="surfaceDalle">Surface de la dalle du projet, que la reprise ne modifie jamais.</param>
+    public static bool ReprendreAdapt(LignePreExecution l, AdaptResume? a, decimal surfaceDalle)
     {
         if (a is null) return false;
         if (a.AvecPt)
         {
             l.RatioActif = a.RatioActif;
+            if (a.SurfaceLue is > 0 and var lue) SaisirSurface(l, SurfaceAdapt.Meme(surfaceDalle, lue) ? 0 : SurfaceAdapt.Reprise(lue), surfaceDalle);
             l.Systemes = a.Systemes.OrderBy(s => s.Torons).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList();
         }
         if (a.AvecRebar) l.RatioPassif = a.RatioPassif;

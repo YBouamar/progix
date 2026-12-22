@@ -11,6 +11,9 @@ namespace Progix.Modules.Devis.Endpoints;
 
 public record PreExecutionInput(List<LigneInput>? Lignes);
 
+/// <param name="Dalles">Dalles dont les exports viennent d'être déposés ; absentes : toutes celles qui ont des exports. Les autres lignes gardent leur saisie.</param>
+public record RepriseAdaptInput(List<Guid>? Dalles);
+
 /// <summary>
 /// Pré-exécution d'un projet : chiffrage refait sur les plans d'étude après la validation du devis, comparé au devis validé.
 /// Sans impression, remise, modalités ni suivi d'envoi. Les fichiers d'étude joints servent ensuite aux dessinateurs.
@@ -101,14 +104,17 @@ public static class PreExecutionEndpoints
 
         // Reprise des exports ADAPT de la pré-exécution (PTTotal, RebarTotal), déposés à part de ceux du devis.
         // Les ancrages lus suivent la case « Doubler les ancrages » de chaque dalle (appliquée par IProjetsLookup).
-        g.MapPost("/adapt", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
+        g.MapPost("/adapt", async (Guid projetId, RepriseAdaptInput? input, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
         {
             if (!PeutModifier(user)) return Results.Forbid();
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour la modifier.");
             PreExecutions.Synchroniser(p, projet!.Dalles);
-            var reprises = p.Lignes.Count(l => PreExecutions.ReprendreAdapt(l, projet.Dalles.FirstOrDefault(d => d.Id == l.DalleId)?.AdaptPreExecution));
+            var visees = input?.Dalles is { Count: > 0 } choisies ? choisies.ToHashSet() : null;
+            var reprises = 0;
+            foreach (var l in p.Lignes.Where(l => visees is null || visees.Contains(l.DalleId)))
+                if (projet.Dalles.FirstOrDefault(d => d.Id == l.DalleId) is { } dalle && PreExecutions.ReprendreAdapt(l, dalle.AdaptPreExecution, dalle.Surface)) reprises++;
             if (reprises == 0) return DevisEndpoints.Conflit("Aucune dalle n'a de fichiers ADAPT de pré-exécution : déposez d'abord les fichiers PTTotal et RebarTotal.");
             PreExecutions.Recalculer(p);
             p.UpdatedAt = DateTime.UtcNow;

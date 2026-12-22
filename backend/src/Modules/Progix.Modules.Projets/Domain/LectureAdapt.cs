@@ -71,6 +71,18 @@ internal static class LectureAdapt
 {
     public const string PlanCourant = "Current plane";
 
+    /// <summary>
+    /// Surface reprise d'un export ADAPT (décidé le 2026-12-22) : arrondie au m² entier, moitié vers le haut (544,05 donne 544 ; 544,56 donne 545).
+    /// La surface lue reste gardée telle quelle avec l'export : elle sert à reconnaître la dalle.
+    /// </summary>
+    public static decimal SurfaceReprise(decimal lue) => SurfaceAdapt.Reprise(lue);
+
+    /// <summary>
+    /// Vrai si la surface d'une dalle est celle du fichier : arrondie au m² (dalle reprise d'un export) ou à deux décimales
+    /// (dalle d'avant l'arrondi, ou saisie à la main).
+    /// </summary>
+    public static bool MemeSurface(decimal surfaceDalle, decimal lue) => SurfaceAdapt.Meme(surfaceDalle, lue);
+
     public enum Genre { Inconnu, Precontrainte, Armatures }
 
     /// <summary>Contenu d'un export : en-tête (projet, plancher) et lignes des tableaux, cellule par cellule.</summary>
@@ -302,8 +314,8 @@ internal static class LectureAdapt
         if (surfaces.Count > 1) l.Add($"Les deux fichiers ne donnent pas la même surface de plancher ({string.Join(" et ", surfaces.Select(M2))}) : vérifiez qu'ils portent sur le même plancher.");
         var planchers = docs.Select(d => Champ(d.Entete, "Specific Data:")).Where(s => s is not null).Distinct().ToList();
         if (planchers.Count > 1) l.Add($"Les deux fichiers portent sur des planchers différents ({string.Join(" et ", planchers)}).");
-        if (surfaceDalle > 0 && Math.Round(a.SurfacePlancher, 2) != surfaceDalle)
-            l.Add($"Surface du plancher ADAPT : {M2(a.SurfacePlancher)}, surface de la dalle : {M2(surfaceDalle)}. La surface de la dalle est conservée.");
+        if (surfaceDalle > 0 && !MemeSurface(surfaceDalle, a.SurfacePlancher))
+            l.Add($"Surface du plancher ADAPT : {M2(SurfaceReprise(a.SurfacePlancher))}, surface de la dalle : {M2(surfaceDalle)}. La surface de la dalle est conservée.");
         return l;
     }
 
@@ -332,14 +344,17 @@ internal static class LectureAdapt
     }
 
     /// <summary>Écarts d'un export déposé seul : surface différente de celle de la dalle, ou de celle de l'autre export déjà lu.</summary>
-    public static List<string> Avertissements(Fichier f, AdaptDalle? avant, decimal surfaceDalle)
+    /// <param name="preExecution">Export de la pré-exécution : sa surface va dans la ligne de pré-exécution, jamais sur la dalle.</param>
+    public static List<string> Avertissements(Fichier f, AdaptDalle? avant, decimal surfaceDalle, bool preExecution = false)
     {
         var l = new List<string>();
         var autre = f.Genre == Genre.Precontrainte ? avant?.AvecRebar == true : avant?.AvecPt == true;
         if (autre && Math.Round(avant!.SurfacePlancher, 2) != Math.Round(f.Surface, 2))
             l.Add($"{f.Nom} donne {M2(f.Surface)} de plancher, l'autre export de la dalle {M2(avant.SurfacePlancher)} : vérifiez qu'ils portent sur le même plancher.");
-        if (surfaceDalle > 0 && Math.Round(f.Surface, 2) != surfaceDalle)
-            l.Add($"Surface du plancher ADAPT : {M2(f.Surface)}, surface de la dalle : {M2(surfaceDalle)}. La surface de la dalle est conservée.");
+        if (surfaceDalle > 0 && !MemeSurface(surfaceDalle, f.Surface))
+            l.Add($"Surface du plancher ADAPT : {M2(SurfaceReprise(f.Surface))}, surface de la dalle : {M2(surfaceDalle)}. "
+                  + (!preExecution ? "La surface de la dalle est conservée."
+                      : f.Genre == Genre.Precontrainte ? "La pré-exécution prend celle du fichier ; la dalle garde la sienne." : "La surface de la pré-exécution vient du PTTotal ; la dalle garde la sienne."));
         return l;
     }
 
@@ -358,12 +373,14 @@ internal static class RapprochementAdapt
 
     /// <summary>
     /// La dalle sûre, ou null. Sûre : la seule dalle possible, ou la seule dont la surface, ou celle de ses exports déjà lus, égale celle du fichier.
+    /// L'égalité se cherche d'abord à deux décimales (surface lue), puis au m² arrondi : une dalle reprise d'un export porte une surface entière.
     /// </summary>
     public static Guid? Deviner(decimal surfaceFichier, IReadOnlyList<Candidat> dalles)
     {
         if (dalles.Count == 1) return dalles[0].Id;
         var s = Math.Round(surfaceFichier, 2);
         var egales = dalles.Where(d => (d.Surface > 0 && d.Surface == s) || (d.SurfaceAdapt is decimal a && Math.Round(a, 2) == s)).ToList();
+        if (egales.Count == 0) egales = dalles.Where(d => d.Surface > 0 && d.Surface == LectureAdapt.SurfaceReprise(surfaceFichier)).ToList();
         return egales.Count == 1 ? egales[0].Id : null;
     }
 

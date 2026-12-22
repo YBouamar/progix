@@ -59,7 +59,7 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
 
     /// <summary>Données ADAPT reprises par les devis et la pré-exécution : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
     private static AdaptResume? ResumeAdapt(AdaptDalle? a, int parTendon) => a is null ? null
-        : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages * parTendon, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar);
+        : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages * parTendon, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar, a.AvecPt ? a.SurfacePlancher : null);
 
     /// <summary>Tendons des commandes d'une dalle regroupés par type d'ancrage, tels que l'usine les reçoit.</summary>
     internal static IReadOnlyList<SystemeCommandeResume>? ContenuCommandes(IEnumerable<CommandeUsine> commandes)

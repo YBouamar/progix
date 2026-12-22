@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { cn, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { Adapt } from "../../projets/[id]/adapt";
+import { type Adapt, ecartSurfaceAdapt } from "../../projets/[id]/adapt";
 import type { DevisDetail } from "../types";
 
 type Dalle = { id: string; reference: string; niveauLabel: string; surface: number; adapt: Adapt | null; adaptPreExecution: Adapt | null };
@@ -48,8 +48,8 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou
   /** Motif qui empêche de générer le chiffrage (brouillon non enregistré), ou null. */
   bloque: string | null;
   onGenerer: () => void; onSaisir: () => void;
-  /** Des fichiers viennent d'être rattachés : la fiche du devis se met à jour. */
-  onImporte: () => void;
+  /** Des fichiers viennent d'être rattachés à ces dalles : le devis se met à jour, la pré-exécution se recalcule. */
+  onImporte: (dalles: string[]) => void;
 }) {
   const [dalles, setDalles] = useState<Dalle[] | null>(null);
   const [peutImporter, setPeutImporter] = useState(false);
@@ -96,7 +96,7 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou
       setRefus(lus.filter((l) => l.etat === "refuse"));
       setNotes(lus.flatMap((l) => l.avertissements.map((m) => `${l.reference} : ${m}`)));
       const n = lus.filter((l) => l.etat === "rattache").length;
-      if (n > 0) onImporte();
+      if (n > 0) onImporte(maj.map((d) => d.id));
       setBilan(n === 0 ? "" : n === 1 ? "1 fichier lu et rattaché à sa dalle." : `${n} fichiers lus et rattachés à leur dalle.`);
       return lus;
     } catch (e) {
@@ -232,8 +232,9 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou
             {lignes.map(({ l, d }) => {
               const a = jeu(d);
               const pt = avecPt(a), rebar = avecRebar(a);
-              const surface = d?.surface ?? l.surface;
-              const ecart = a ? Math.round((a.surfacePlancher - surface) * 100) / 100 : 0;
+              // Pré-exécution : la surface de sa ligne, reprise du PTTotal ; la dalle garde la sienne.
+              const surface = phase ? l.surface : d?.surface ?? l.surface;
+              const ecart = a ? ecartSurfaceAdapt(a, surface) : 0;
               const fichier = (genre: "pt" | "rebar") => {
                 const present = genre === "pt" ? pt : rebar;
                 const nom = genre === "pt" ? a?.fichierPt : a?.fichierRebar;
@@ -292,7 +293,9 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou
       </section>
 
       <p className="max-w-[80ch] text-[13px] text-secondaire">
-        La surface reste celle de la dalle : un écart avec le fichier est signalé, jamais appliqué d&apos;office. Une dalle sans surface prend celle du fichier.
+        {phase
+          ? <>La surface du PTTotal, arrondie au m², devient celle de la pré-exécution ; la dalle du projet garde la sienne.</>
+          : <>La surface reste celle de la dalle : un écart avec le fichier est signalé, jamais appliqué d&apos;office. Une dalle sans surface prend celle du fichier, arrondie au m².</>}{" "}
         Un type d&apos;ancrage absent de la liste ({devis.typesAncrage.map((t) => `S${t}`).join(", ")}) refuse le fichier et dit pourquoi.
       </p>
 

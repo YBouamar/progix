@@ -89,12 +89,29 @@ public class PreExecutionTests
         var p = PreExecutions.Initialiser(DevisValide(), Guid.NewGuid(), Dalles((A, "D1", 100), (B, "D2", 50)), "ing");
         var a = p.Lignes.Single(l => l.DalleId == A);
         // PTTotal seul : ratio actif et câbles repris, ratio passif inchangé.
-        Assert.True(PreExecutions.ReprendreAdapt(a, new AdaptResume(3, 99, [new SystemeAdaptResume(4, 8, 150)], AvecPt: true, AvecRebar: false)));
+        Assert.True(PreExecutions.ReprendreAdapt(a, new AdaptResume(3, 99, [new SystemeAdaptResume(4, 8, 150)], AvecPt: true, AvecRebar: false), 100));
         Assert.Equal(3, a.RatioActif);
         Assert.Equal(0, a.RatioPassif);
         Assert.Equal((8m, 150m), (a.Systemes.Single().Ancrages, a.Systemes.Single().Gaine));
-        Assert.False(PreExecutions.ReprendreAdapt(p.Lignes.Single(l => l.DalleId == B), null));
+        Assert.False(PreExecutions.ReprendreAdapt(p.Lignes.Single(l => l.DalleId == B), null, 50));
         PreExecutions.Recalculer(p);
         Assert.True(PreExecutions.Ecarts(p, DevisValide().Lignes).Single(x => x.DalleId == A).Ecart > 0);
+    }
+
+    [Theory]
+    [InlineData(544.05, 500, 544, 544d)] // Arrondie au m², saisie dans la ligne.
+    [InlineData(544.56, 500, 545, 545d)]
+    [InlineData(544.50, 500, 545, 545d)]
+    [InlineData(544.05, 544, 544, null)] // Même surface que la dalle arrondie : la ligne suit la dalle.
+    [InlineData(544.05, 544.05, 544.05, null)] // Dalle d'avant l'arrondi, à deux décimales : même surface, rien à saisir.
+    [InlineData(544.05, 0, 544, 544d)] // Dalle sans surface : la ligne en a une, la dalle reste vide.
+    public void La_surface_du_PTTotal_alimente_la_ligne_arrondie_au_m2(double lue, double dalle, double attendue, double? saisie)
+    {
+        var l = new LignePreExecution { DalleId = A, Surface = (decimal)dalle, SurfaceSaisie = 12 };
+        PreExecutions.ReprendreAdapt(l, new AdaptResume(3, 0, [], AvecPt: true, AvecRebar: false, SurfaceLue: (decimal)lue), (decimal)dalle);
+        Assert.Equal(((decimal)attendue, (decimal?)saisie), (l.Surface, l.SurfaceSaisie));
+        // Un RebarTotal seul ne change pas la surface.
+        PreExecutions.ReprendreAdapt(l, new AdaptResume(0, 9, [], AvecPt: false, AvecRebar: true), (decimal)dalle);
+        Assert.Equal((decimal)attendue, l.Surface);
     }
 }

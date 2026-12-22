@@ -41,6 +41,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<AffectationExecution> AffectationsExecution => Set<AffectationExecution>();
     public DbSet<Remarque> Remarques => Set<Remarque>();
     public DbSet<RemarqueTrace> RemarqueTraces => Set<RemarqueTrace>();
+    public DbSet<LectureRemarques> LecturesRemarques => Set<LectureRemarques>();
+    public DbSet<RemarqueDalle> RemarquesDalles => Set<RemarqueDalle>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -376,6 +378,21 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasOne<Projet>().WithMany().HasForeignKey(x => x.ProjetId).OnDelete(DeleteBehavior.Cascade);
             b.HasMany(x => x.Traces).WithOne().HasForeignKey(t => t.RemarqueId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<LectureRemarques>(b =>
+        {
+            b.ToTable("lectures_remarques");
+            b.HasKey(x => new { x.ProjetId, x.UserId });
+        });
+        builder.Entity<RemarqueDalle>(b =>
+        {
+            b.ToTable("remarques_dalles");
+            b.Property(x => x.Niveau).HasMaxLength(20);
+            b.Property(x => x.Texte).HasMaxLength(RemarqueDalle.TexteMax);
+            b.Property(x => x.AuteurNom).HasMaxLength(200);
+            b.Property(x => x.AuteurRole).HasMaxLength(100);
+            b.HasIndex(x => new { x.DalleId, x.Niveau });
+            b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<RemarqueTrace>(b =>
         {
             b.ToTable("remarque_traces");
@@ -390,6 +407,13 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(c => c.Cle).HasMaxLength(40);
         });
     }
+
+    /// <summary>Marque la messagerie d'un projet lue jusqu'à une date, sans jamais reculer.</summary>
+    public Task MarquerLuAsync(Guid projetId, Guid userId, DateTime jusqua, CancellationToken ct = default) =>
+        Database.ExecuteSqlAsync($"""
+            INSERT INTO projets.lectures_remarques ("ProjetId", "UserId", "LuLe") VALUES ({projetId}, {userId}, {jusqua})
+            ON CONFLICT ("ProjetId", "UserId") DO UPDATE SET "LuLe" = GREATEST(projets.lectures_remarques."LuLe", EXCLUDED."LuLe")
+            """, ct);
 
     /// <summary>Numéro suivant, attribué de façon atomique même en cas de créations simultanées.</summary>
     public async Task<int> NumeroSuivantAsync(string cle, CancellationToken ct = default)

@@ -186,7 +186,7 @@ public static class SuiviActiviteEndpoints
             var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == dalleId);
             db.Remarques.Add(new Remarque
             {
-                ProjetId = id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Lot {lz.NumeroLot} ({lz.Quantite:0.####} {lz.Unite} de {lz.Designation}) retiré de la zone {c.Projet!.Code}-{dalle.Suffixe}.",
             });
             db.LotsZone.Remove(lz);
@@ -234,7 +234,7 @@ public static class SuiviActiviteEndpoints
             ez.ForceeLe = maintenant; ez.ForceePar = user.UserName(); ez.MotifForcage = motif; ez.UpdatedAt = maintenant;
             db.Remarques.Add(new Remarque
             {
-                ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Étape « {etape.Libelle} » forcée sur {p.Code}-{dalle.Suffixe}. Motif : {motif}",
             });
             await db.SaveChangesAsync();
@@ -256,7 +256,7 @@ public static class SuiviActiviteEndpoints
             var dalle = await db.Dalles.AsNoTracking().FirstAsync(d => d.Id == ez.DalleId);
             db.Remarques.Add(new Remarque
             {
-                ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Étape « {etape.Libelle} » défaite sur {p.Code}-{dalle.Suffixe} (faite le {ez.FaitLe:dd/MM/yyyy} par {ez.FaitPar}). Motif : {input.Motif.Trim()}",
             });
             ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; ez.ForceeLe = null; ez.ForceePar = null; ez.MotifForcage = null; ez.UpdatedAt = DateTime.UtcNow;

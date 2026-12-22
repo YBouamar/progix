@@ -25,8 +25,9 @@ public static class Droits
     /// 10 : demandes de devis (décidées le 2026-12-14) : création par le commercial, décision du chef de projet.
     /// 11 : forcer une étape sans ses préalables (décidé le 2026-12-17) : chef de projet et responsable administratif (le directeur a l'accès complet).
     /// 12 : Synthèse (décidée le 2026-12-17) : états de consultation et d'impression, pour le chef de projet et le responsable administratif.
+    /// 13 : remarques par dalle et par niveau (décidées le 2026-12-22) : ajout par le chef de projet et l'ingénieur en chef.
     /// </summary>
-    public const int VersionCatalogue = 12;
+    public const int VersionCatalogue = 13;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -94,7 +95,7 @@ public static class Droits
     // Codes des fonctionnalités, utilisés par les contrôles.
     public const string Projets = "projets", ProjetsFiche = "projets_fiche", ProjetsSuppression = "projets_suppression", ProjetsSuppressionEngage = "projets_suppression_engage",
         ProjetsBlocage = "projets_blocage", TableauDirection = "tableau_direction", ProjetsEntite = "projets_entite", ProjetsEntiteLibre = "projets_entite_libre", Dalles = "dalles", Adapt = "adapt",
-        EquipeProjet = "equipe_projet", Forfaits = "forfaits", TypesConstruction = "types_construction", Niveaux = "niveaux", Commerciaux = "commerciaux";
+        EquipeProjet = "equipe_projet", RemarquesDalles = "remarques_dalles", Forfaits = "forfaits", TypesConstruction = "types_construction", Niveaux = "niveaux", Commerciaux = "commerciaux";
     public const string Montants = "montants", Clients = "clients", Devis = "devis", DevisRelecture = "devis_relecture", DevisValidation = "devis_validation",
         DevisRejet = "devis_rejet", DevisParametres = "devis_parametres", PreExecution = "pre_execution", PreExecutionValidation = "pre_execution_validation";
     public const string Contrats = "contrats", ContratsSignes = "contrats_signes", ContratsAnnulation = "contrats_annulation", Courriers = "courriers", CourriersAnnulation = "courriers_annulation",
@@ -144,7 +145,7 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -182,6 +183,8 @@ public static class Droits
         A(ProjetsEntiteLibre, "Changer d'entité sans condition", GroupeProjets, Habilitations.GestionProjets, CP, RA),
         N(Dalles, "Dalles du projet", GroupeProjets, Suppression, Habilitations.Dalles, S(CP, RA, ADM, IC, ING)),
         A(Adapt, "Importer les fichiers ADAPT", GroupeProjets, Habilitations.Dalles, CP, RA, IC, ING),
+        // Version 13 : une remarque de dalle se lit avec l'onglet de son niveau ; cette action permet d'en ajouter.
+        A(RemarquesDalles, "Ajouter une remarque sur une dalle (devis, pré-exécution, exécution)", GroupeProjets, Habilitations.Projets, CP, IC),
         N(EquipeProjet, "Équipe et partenaires du projet", GroupeProjets, Modification, Habilitations.Projets, M(CP, RA, ADM)),
         N(Forfaits, "Prix forfaitaires (projet et grille)", GroupeProjets, Modification, Habilitations.Forfaits, M(CP, RA, IC, ING)),
         N(TypesConstruction, "Types de construction", GroupeProjets, Suppression, Habilitations.TypesConstruction, S(CP, IC, ING)),

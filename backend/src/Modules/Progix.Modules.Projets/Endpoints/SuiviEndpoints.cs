@@ -178,7 +178,7 @@ public static class SuiviEndpoints
             db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = motif, Par = user.UserName(), Nature = EtapeTrace.Forcage });
             db.Remarques.Add(new Remarque
             {
-                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Étape {n} « {Etapes.Get(n).Label} » forcée sur {projet.Code}-{dalle.Suffixe}. Motif : {motif}",
             });
             await db.SaveChangesAsync();
@@ -201,7 +201,7 @@ public static class SuiviEndpoints
             projet.UpdatedAt = DateTime.UtcNow;
             db.Remarques.Add(new Remarque
             {
-                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Démarrage du projet {projet.Code} forcé sans devis validé. Motif : {motif}",
             });
             await db.SaveChangesAsync();

@@ -125,4 +125,22 @@ public class CommercialProjetsConsultationTests(BaseDeTest bd) : TestIntegration
         // Son activité commerciale reste ouverte.
         Assert.Contains((await tc.GetOk("/api/commercial/clients"))["items"]!.AsArray(), c => c!["partenaireId"]!.GetValue<Guid>() == clientPortefeuille);
     }
+
+    [FactIntegration]
+    public async Task Un_commercial_lit_la_messagerie_de_ses_projets_sans_y_ecrire()
+    {
+        var tc = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(await FonctionCommercialeAvecProjetsAsync(), Entites.Bbr));
+        var sien = await ProjetAsync(await Prep.ClientAsync(), "post_tension", (await tc.GetOk("/api/auth/me")).Id());
+        var autre = await ProjetAsync(await Prep.ClientAsync(), "post_tension");
+        var dalle = await Prep.DalleAsync(sien);
+        foreach (var id in new[] { sien, autre }) await Dir.PostOk($"/api/projets/{id}/remarques", new { texte = "Bonjour" });
+
+        await Session.Verifier(await tc.GetAsync($"/api/messagerie/{autre}"), HttpStatusCode.Forbidden, "messagerie d'un projet qui ne le concerne pas");
+        await Session.Verifier(await tc.PostAsync($"/api/messagerie/{autre}/lu"), HttpStatusCode.Forbidden, "lecture d'un projet qui ne le concerne pas");
+        // Ouvrir le fil le marque lu : ce n'est pas écrire dans le projet.
+        Assert.Equal(1, (await tc.GetOk($"/api/messagerie/{sien}"))["nonLus"]!.GetValue<int>());
+        Assert.Equal(0, (await tc.PostOk($"/api/messagerie/{sien}/lu"))["nonLus"]!.GetValue<int>());
+        await Session.Verifier(await tc.PostAsync($"/api/projets/{sien}/remarques", new { texte = "x" }), HttpStatusCode.Forbidden, "message d'un commercial");
+        await Session.Verifier(await tc.PostAsync($"/api/projets/{sien}/dalles/{dalle}/remarques", new { niveau = "execution", texte = "x" }), HttpStatusCode.Forbidden, "remarque de dalle d'un commercial");
+    }
 }

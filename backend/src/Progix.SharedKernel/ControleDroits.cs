@@ -109,12 +109,12 @@ public static class ControleDroits
     /// <summary>Vrai si la production ouvre cette requête du projet (fabrication des zones) à qui n'a pas les projets.</summary>
     public static bool EstSuiviFabrication(string chemin) => SuiviFabrication.IsMatch(chemin);
 
-    private static readonly Regex DansUnProjet = new(@"^/api/projets/(?<projet>[0-9a-fA-F-]{36})(/|$)", RegexOptions.Compiled);
+    private static readonly Regex DansUnProjet = new(@"^/api/(projets|messagerie)/(?<projet>[0-9a-fA-F-]{36})(/|$)", RegexOptions.Compiled);
 
     /// <summary>Vrai si le suivi des chantiers ouvre cette requête du projet à qui n'a pas les projets.</summary>
     public static bool EstSuiviDeChantier(string chemin) => SuiviDeChantier.IsMatch(chemin);
 
-    /// <summary>Projet visé par une requête de l'API, s'il y en a un dans le chemin.</summary>
+    /// <summary>Projet visé par une requête de l'API, s'il y en a un dans le chemin (fiche du projet, ou lecture de sa messagerie).</summary>
     public static Guid? ProjetVise(string chemin) =>
         DansUnProjet.Match(chemin) is { Success: true } m && Guid.TryParse(m.Groups["projet"].Value, out var id) ? id : null;
 

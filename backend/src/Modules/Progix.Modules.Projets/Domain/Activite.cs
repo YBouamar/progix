@@ -141,6 +141,13 @@ public static class SuiviActivite
     public static EtapeActivite? Prochaine(IEnumerable<EtapeActivite> etapes, ISet<Guid> faites) =>
         etapes.Where(e => e.Actif).OrderBy(e => e.Ordre).FirstOrDefault(e => !faites.Contains(e.Id));
 
+    /// <summary>
+    /// Onglet de la fiche projet où se suit une étape (décidé le 2026-12-22) : Exécution pour les étapes qui précèdent la fabrication, la livraison ou la pose,
+    /// Chantier à partir de la première d'entre elles. Un service, piloté de bout en bout par l'ingénieur en charge, reste entièrement dans Exécution.
+    /// </summary>
+    public static bool DansChantier(bool prestation, IEnumerable<EtapeActivite> etapes, EtapeActivite etape) =>
+        !prestation && etapes.Where(e => e.Actif && e.Nature != NaturesEtape.Simple).OrderBy(e => e.Ordre).FirstOrDefault() is { } premiere && etape.Ordre >= premiere.Ordre;
+
     /// <summary>La fonction de la personne réalise l'étape si l'étape la nomme ; le chef de projet et l'accès complet (directeur) le peuvent toujours.</summary>
     public static bool PeutRealiser(EtapeActivite etape, string? fonction, bool accesComplet) =>
         accesComplet || fonction == Roles.ChefProjet || (fonction is not null && etape.Fonctions.Contains(fonction));

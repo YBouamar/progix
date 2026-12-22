@@ -109,15 +109,42 @@ public static class TableauDeBordEndpoints
             var pids = projets.Select(p => p.Id).ToList();
             var dalles = await db.Dalles.AsNoTracking().Where(d => pids.Contains(d.ProjetId)).OrderBy(d => d.Numero).ToListAsync();
             if (mesDalles is not null) dalles = dalles.Where(d => mesDalles.Contains(d.Id)).ToList();
-            var enCours = dalles.Where(d => d.EtapesFaites < Etapes.Total).ToList();
+            var parId = projets.ToDictionary(p => p.Id);
+            // Projets d'une autre activité : leurs zones avancent dans les étapes de l'activité, pas dans les 11 étapes de la post-tension.
+            var codes = projets.Where(p => p.Activite != Activites.PostTension).Select(p => p.Activite).Distinct().ToList();
+            var activites = codes.Count == 0 ? [] : (await db.Activites.AsNoTracking().Include(a => a.Etapes).Where(a => codes.Contains(a.Code)).ToListAsync()).ToDictionary(a => a.Code);
+            var idsZones = dalles.Where(d => activites.ContainsKey(parId[d.ProjetId].Activite)).Select(d => d.Id).ToList();
+            var faitesZones = (await db.EtapesZone.AsNoTracking().Where(z => idsZones.Contains(z.DalleId) && z.FaitLe != null).Select(z => new { z.DalleId, z.EtapeActiviteId }).ToListAsync())
+                .ToLookup(z => z.DalleId, z => z.EtapeActiviteId);
+            var enCharge = (await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && a.Fin == null && a.Fonction == Fonctions.Ingenieur).Select(a => a.ProjetId).ToListAsync()).ToHashSet();
+            bool Finie(Dalle d) => activites.TryGetValue(parId[d.ProjetId].Activite, out var a)
+                ? SuiviActivite.Prochaine(a.Etapes, faitesZones[d.Id].ToHashSet()) is null : d.EtapesFaites >= Etapes.Total;
+            var realisees = dalles.Where(Finie).Select(d => d.Id).ToHashSet();
+            var enCours = dalles.Where(d => !realisees.Contains(d.Id)).ToList();
             var ids2 = enCours.Select(d => d.Id).ToList();
             var etapes = await db.Etapes.AsNoTracking().Where(e => ids2.Contains(e.DalleId)).ToListAsync();
             var noms = await partenaires.NomsAsync(projets.Select(p => p.ClientId));
-            var parId = projets.ToDictionary(p => p.Id);
 
             var lignes = enCours.Select(d =>
             {
                 var p = parId[d.ProjetId];
+                var emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (activites.TryGetValue(p.Activite, out var activite))
+                {
+                    var actives = activite.Etapes.Where(x => x.Actif).OrderBy(x => x.Ordre).ToList();
+                    var faites = faitesZones[d.Id].ToHashSet();
+                    var prochaine = SuiviActivite.Prochaine(actives, faites)!;
+                    var fonction = user.FindFirstValue(ClaimTypes.Role);
+                    var realise = activite.Prestation ? SuiviActivite.PeutRealiserPrestation(fonction, false, enCharge.Contains(p.Id)) : SuiviActivite.PeutRealiser(prochaine, fonction, false);
+                    var nbFaites = actives.Count(x => faites.Contains(x.Id));
+                    return new
+                    {
+                        id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle, niveau = Dalle.NiveauLabel(d.Niveau), emplacement,
+                        etape = actives.IndexOf(prochaine) + 1, etapeLabel = prochaine.Libelle, total = actives.Count,
+                        lien = LiensProjet.Zone(p.Id, d.Id, SuiviActivite.DansChantier(activite.Prestation, actives, prochaine)), faites = nbFaites, verrou = p.Bloque ? "Projet bloqué" : null,
+                        aFaire = !p.Bloque && realise && !user.Peut(Droits.EtapeDeverrouillage),
+                    };
+                }
                 var def = Etapes.Get(d.EtapesFaites + 1);
                 var e = etapes.FirstOrDefault(x => x.DalleId == d.Id && x.Numero == def.Numero);
                 // Ce qui empêche d'avancer : projet bloqué, validations attendues avant la saisie, ou étape saisie en attente de validation.
@@ -133,8 +160,8 @@ public static class TableauDeBordEndpoints
                 return new
                 {
                     id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle,
-                    emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x))),
-                    etape = def.Numero, etapeLabel = def.Label, faites = d.EtapesFaites, verrou,
+                    niveau = Dalle.NiveauLabel(d.Niveau), emplacement,
+                    etape = def.Numero, etapeLabel = def.Label, total = Etapes.Total, lien = LiensProjet.Dalle(p.Id, d.Id, def.Numero), faites = d.EtapesFaites, verrou,
                     aFaire = verrou is null && user.Peut(Droits.Etape(def.Numero)) && !user.Peut(Droits.EtapeDeverrouillage),
                 };
             }).OrderByDescending(x => x.aFaire).ThenByDescending(x => x.faites).ToList();
@@ -142,13 +169,13 @@ public static class TableauDeBordEndpoints
             return Results.Ok(new
             {
                 perimetre,
-                nbProjets = projets.Count, nbDalles = dalles.Count, dallesRealisees = dalles.Count(d => d.EtapesFaites >= Etapes.Total),
+                nbProjets = projets.Count, nbDalles = dalles.Count, dallesRealisees = realisees.Count,
                 dallesEnCours = enCours.Count, enRealisation = projets.Count(p => p.Statut == StatutsProjet.EnRealisation), actions = lignes.Count(l => l.aFaire),
                 projets = projets.OrderByDescending(p => p.DateCreation).Select(p => new
                 {
                     id = p.Id, code = p.Code, libelle = p.Libelle, client = noms.GetValueOrDefault(p.ClientId, ""), statut = p.Statut,
                     statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque,
-                    dalles = dalles.Count(d => d.ProjetId == p.Id), realisees = dalles.Count(d => d.ProjetId == p.Id && d.EtapesFaites >= Etapes.Total),
+                    dalles = dalles.Count(d => d.ProjetId == p.Id), realisees = dalles.Count(d => d.ProjetId == p.Id && realisees.Contains(d.Id)),
                     roles = mesRoles?.GetValueOrDefault(p.Id),
                 }),
                 dalles = lignes.Take(60),

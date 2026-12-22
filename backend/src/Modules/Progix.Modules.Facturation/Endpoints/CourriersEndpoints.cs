@@ -21,6 +21,7 @@ public static class CourriersEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api").WithTags("Courriers").RequireAuthorization();
+        MapBordereauBct(g);
 
         g.MapGet("/projets/{id:guid}/courriers", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
         {
@@ -49,48 +50,7 @@ public static class CourriersEndpoints
             var p = await projets.ProjetAsync(id, true);
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
-            if (!TypesCourrier.Labels.ContainsKey(input.Type)) return Conflit("Type de courrier inconnu.");
-            var (bct, bet, client, bctId, betId) = await Acteurs(p, projets, partenaires);
-            var attestation = input.Type == TypesCourrier.Attestation;
-            if (attestation && !user.Peut(Droits.Attestations)) return Results.Forbid();
-            if (input.Type != TypesCourrier.BordereauBet && bct is null) return Conflit("Aucun bureau de contrôle n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
-            if (input.Type == TypesCourrier.BordereauBet && bet is null) return Conflit("Aucun bureau d'études n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
-            var lignes = input.Lignes ?? [];
-            if (lignes.Count == 0) return Conflit(attestation ? "Sélectionnez au moins une dalle à attester." : "Ajoutez au moins un plan au bordereau.");
-
-            var c = new Courrier
-            {
-                Entite = p.Entite, Type = input.Type, ProjetId = p.Id, DateCourrier = input.DateCourrier, Lieu = string.IsNullOrWhiteSpace(input.Lieu) ? "Casablanca" : input.Lieu.Trim(),
-                Objet = string.IsNullOrWhiteSpace(input.Objet) ? p.Libelle : input.Objet.Trim(), Entreprise = string.IsNullOrWhiteSpace(input.Entreprise) ? client : input.Entreprise.Trim(),
-                Bct = bct, Bet = bet, Ville = p.Ville, DestinataireId = input.Type == TypesCourrier.BordereauBct ? bctId : input.Type == TypesCourrier.BordereauBet ? betId : null, Modification = input.Modification && !attestation, EmisPar = user.UserName(),
-            };
-            foreach (var l in lignes)
-            {
-                var d = p.Dalles.FirstOrDefault(x => x.Id == l.DalleId);
-                if (l.DalleId is not null && d is null) return Conflit("Une dalle sélectionnée n'appartient pas à ce projet.");
-                if (attestation)
-                {
-                    if (d is null) return Conflit("Une attestation porte sur des dalles du projet.");
-                    // L'attestation affirme que pose, mise en tension et injection sont faites.
-                    if (d.EtapesFaites < 11) return Conflit($"La dalle {d.Reference} n'est pas encore réalisée : elle ne peut pas être attestée.");
-                    if (d.Conforme != true) return Conflit($"La dalle {d.Reference} n'est pas déclarée conforme : seule une dalle conforme figure sur une attestation.");
-                    c.Lignes.Add(new LigneCourrier { DalleId = d.Id, Reference = d.Reference, Designation = string.IsNullOrWhiteSpace(l.Designation) ? d.Emplacement : l.Designation.Trim(), Surface = d.Surface });
-                    continue;
-                }
-                // Le numéro de plan d'une dalle est sa référence : sans saisie, la référence de la dalle est reprise.
-                var numeroPlan = string.IsNullOrWhiteSpace(l.NumeroPlan) ? d?.Reference : l.NumeroPlan.Trim();
-                if (string.IsNullOrWhiteSpace(numeroPlan)) return Conflit("Le numéro de plan est obligatoire sur chaque ligne.");
-                if (l.Nombre <= 0) return Conflit("Le nombre d'exemplaires doit être supérieur à zéro.");
-                c.Lignes.Add(new LigneCourrier
-                {
-                    DalleId = d?.Id, Reference = d?.Reference, NumeroPlan = numeroPlan, Nombre = l.Nombre, Surface = d?.Surface,
-                    Designation = string.IsNullOrWhiteSpace(l.Designation) ? d?.Emplacement ?? "" : l.Designation.Trim(),
-                });
-            }
-            c.Numero = await NumerotationCourriers.SuivantAsync(db, c);
-            db.Courriers.Add(c);
-            await db.SaveChangesAsync();
-            return Results.Ok(Dto(c));
+            return await CreerAsync(p, input, db, projets, partenaires, user);
         });
 
         g.MapPost("/courriers/{id:guid}/signer", async (Guid id, SignatureInput input, FacturationDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -98,12 +58,8 @@ public static class CourriersEndpoints
             if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var c = await db.Courriers.FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
-            if (c.Annule) return Conflit("Ce courrier est annulé.");
             if (c.Type == TypesCourrier.Attestation && !user.Peut(Droits.Attestations)) return Results.Forbid();
-            if (c.Jeton is not null) return Conflit("Ce courrier est déjà signé.");
-            c.SignePar = user.UserName(); c.SigneLe = DateTime.UtcNow; c.Jeton = PdfEndpoints.NouveauJeton();
-            await db.SaveChangesAsync();
-            return Results.Ok(Dto(c));
+            return await SignerAsync(c, db, user);
         });
 
         g.MapPost("/courriers/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
@@ -123,12 +79,129 @@ public static class CourriersEndpoints
             if (!user.Peut(Droits.Courriers)) return Results.Forbid();
             var c = await db.Courriers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (c is null) return Results.NotFound();
-            if (c.Jeton is null) return Conflit("Ce document n'est pas encore signé : signez-le avant de l'imprimer ou de l'envoyer.");
-            var e = await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == c.Entite);
-            if (e is null) return Conflit("L'entité émettrice n'est pas paramétrée.");
-            return Results.File(CourrierPdf.Generer(c, e, PdfEndpoints.Lien(config, c.Jeton)), "application/pdf", $"{(c.Type == TypesCourrier.BordereauBet ? "bordereau-depot-" : c.Type == TypesCourrier.BordereauBct ? "bordereau-envoi-" : "")}{c.Numero.Replace('/', '-')}.pdf");
+            return await PdfAsync(c, db, config);
         });
     }
+
+    /// <summary>Crée un courrier : même contrôle et même numérotation, qu'il parte de l'onglet Courriers ou de l'onglet Exécution.</summary>
+    private static async Task<IResult> CreerAsync(ProjetResume p, CourrierInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user)
+    {
+        if (!TypesCourrier.Labels.ContainsKey(input.Type)) return Conflit("Type de courrier inconnu.");
+        var (bct, bet, client, bctId, betId) = await Acteurs(p, projets, partenaires);
+        var attestation = input.Type == TypesCourrier.Attestation;
+        if (attestation && !user.Peut(Droits.Attestations)) return Results.Forbid();
+        if (input.Type != TypesCourrier.BordereauBet && bct is null) return Conflit("Aucun bureau de contrôle n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
+        if (input.Type == TypesCourrier.BordereauBet && bet is null) return Conflit("Aucun bureau d'études n'est rattaché au projet : ajoutez-le dans les partenaires du projet.");
+        var lignes = input.Lignes ?? [];
+        if (lignes.Count == 0) return Conflit(attestation ? "Sélectionnez au moins une dalle à attester." : "Ajoutez au moins un plan au bordereau.");
+
+        var c = new Courrier
+        {
+            Entite = p.Entite, Type = input.Type, ProjetId = p.Id, DateCourrier = input.DateCourrier, Lieu = string.IsNullOrWhiteSpace(input.Lieu) ? "Casablanca" : input.Lieu.Trim(),
+            Objet = string.IsNullOrWhiteSpace(input.Objet) ? p.Libelle : input.Objet.Trim(), Entreprise = string.IsNullOrWhiteSpace(input.Entreprise) ? client : input.Entreprise.Trim(),
+            Bct = bct, Bet = bet, Ville = p.Ville, DestinataireId = input.Type == TypesCourrier.BordereauBct ? bctId : input.Type == TypesCourrier.BordereauBet ? betId : null, Modification = input.Modification && !attestation, EmisPar = user.UserName(),
+        };
+        foreach (var l in lignes)
+        {
+            var d = p.Dalles.FirstOrDefault(x => x.Id == l.DalleId);
+            if (l.DalleId is not null && d is null) return Conflit("Une dalle sélectionnée n'appartient pas à ce projet.");
+            if (attestation)
+            {
+                if (d is null) return Conflit("Une attestation porte sur des dalles du projet.");
+                // L'attestation affirme que pose, mise en tension et injection sont faites.
+                if (d.EtapesFaites < 11) return Conflit($"La dalle {d.Reference} n'est pas encore réalisée : elle ne peut pas être attestée.");
+                if (d.Conforme != true) return Conflit($"La dalle {d.Reference} n'est pas déclarée conforme : seule une dalle conforme figure sur une attestation.");
+                c.Lignes.Add(new LigneCourrier { DalleId = d.Id, Reference = d.Reference, Designation = string.IsNullOrWhiteSpace(l.Designation) ? d.Emplacement : l.Designation.Trim(), Surface = d.Surface });
+                continue;
+            }
+            // Le numéro de plan d'une dalle est sa référence : sans saisie, la référence de la dalle est reprise.
+            var numeroPlan = string.IsNullOrWhiteSpace(l.NumeroPlan) ? d?.Reference : l.NumeroPlan.Trim();
+            if (string.IsNullOrWhiteSpace(numeroPlan)) return Conflit("Le numéro de plan est obligatoire sur chaque ligne.");
+            if (l.Nombre <= 0) return Conflit("Le nombre d'exemplaires doit être supérieur à zéro.");
+            c.Lignes.Add(new LigneCourrier
+            {
+                DalleId = d?.Id, Reference = d?.Reference, NumeroPlan = numeroPlan, Nombre = l.Nombre, Surface = d?.Surface,
+                Designation = string.IsNullOrWhiteSpace(l.Designation) ? d?.Emplacement ?? "" : l.Designation.Trim(),
+            });
+        }
+        c.Numero = await NumerotationCourriers.SuivantAsync(db, c);
+        db.Courriers.Add(c);
+        await db.SaveChangesAsync();
+        return Results.Ok(Dto(c));
+    }
+
+    private static async Task<IResult> SignerAsync(Courrier c, FacturationDbContext db, ClaimsPrincipal user)
+    {
+        if (c.Annule) return Conflit("Ce courrier est annulé.");
+        if (c.Jeton is not null) return Conflit("Ce courrier est déjà signé.");
+        c.SignePar = user.UserName(); c.SigneLe = DateTime.UtcNow; c.Jeton = PdfEndpoints.NouveauJeton();
+        await db.SaveChangesAsync();
+        return Results.Ok(Dto(c));
+    }
+
+    private static async Task<IResult> PdfAsync(Courrier c, FacturationDbContext db, IConfiguration config)
+    {
+        if (c.Jeton is null) return Conflit("Ce document n'est pas encore signé : signez-le avant de l'imprimer ou de l'envoyer.");
+        var e = await db.Entites.AsNoTracking().FirstOrDefaultAsync(x => x.Code == c.Entite);
+        if (e is null) return Conflit("L'entité émettrice n'est pas paramétrée.");
+        return Results.File(CourrierPdf.Generer(c, e, PdfEndpoints.Lien(config, c.Jeton)), "application/pdf", $"{(c.Type == TypesCourrier.BordereauBet ? "bordereau-depot-" : c.Type == TypesCourrier.BordereauBct ? "bordereau-envoi-" : "")}{c.Numero.Replace('/', '-')}.pdf");
+    }
+
+    /// <summary>
+    /// Bordereau d'envoi des plans au bureau de contrôle, depuis l'onglet Exécution (décidé le 2026-12-22) : ouvert aux dessinateurs, pour ce courrier-là seulement.
+    /// Il garde sa place parmi les courriers du projet. Hors de la fonctionnalité « Courriers » : le droit se contrôle ici ; la société du projet, par le contrôle des droits.
+    /// </summary>
+    private static void MapBordereauBct(RouteGroupBuilder g)
+    {
+        g.MapGet("/projets/{id:guid}/bordereau-bct", async (Guid id, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
+        {
+            var peut = PeutBordereauBct(user);
+            if (!peut && !user.Peut(Droits.Courriers)) return Results.Forbid();
+            var p = await projets.ProjetAsync(id, true);
+            if (p is null) return Results.NotFound();
+            var (bct, bet, client, _, _) = await Acteurs(p, projets, partenaires);
+            var courriers = await db.Courriers.AsNoTracking().Where(c => c.ProjetId == id && c.Type == TypesCourrier.BordereauBct).OrderByDescending(c => c.CreatedAt).ToListAsync();
+            return Results.Ok(new
+            {
+                peutCreer = peut && !p.Supprime,
+                preparation = new
+                {
+                    objet = p.Libelle, entreprise = client, bct, bet, ville = p.Ville,
+                    dalles = p.Dalles.Select(d => new { id = d.Id, reference = d.Reference, emplacement = d.Emplacement, surface = d.Surface, realisee = d.EtapesFaites >= 11, conforme = d.Conforme }),
+                },
+                bordereaux = courriers.Select(c => new { courrier = Dto(c), dalles = c.Lignes.Where(l => l.DalleId != null).Select(l => l.DalleId) }),
+            });
+        });
+
+        g.MapPost("/projets/{id:guid}/bordereau-bct", async (Guid id, CourrierInput input, FacturationDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user) =>
+        {
+            if (!PeutBordereauBct(user)) return Results.Forbid();
+            var p = await projets.ProjetAsync(id, true);
+            if (p is null) return Results.NotFound();
+            if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
+            // Le type envoyé ne compte pas : cette route n'établit que le bordereau au bureau de contrôle.
+            return await CreerAsync(p, input with { Type = TypesCourrier.BordereauBct }, db, projets, partenaires, user);
+        });
+
+        g.MapPost("/projets/{id:guid}/bordereau-bct/{cid:guid}/signer", async (Guid id, Guid cid, FacturationDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!PeutBordereauBct(user)) return Results.Forbid();
+            var c = await db.Courriers.FirstOrDefaultAsync(x => x.Id == cid && x.ProjetId == id && x.Type == TypesCourrier.BordereauBct);
+            return c is null ? Results.NotFound() : await SignerAsync(c, db, user);
+        });
+
+        g.MapGet("/projets/{id:guid}/bordereau-bct/{cid:guid}/pdf", async (Guid id, Guid cid, FacturationDbContext db, IConfiguration config, ClaimsPrincipal user) =>
+        {
+            if (!PeutBordereauBct(user) && !user.Peut(Droits.Courriers)) return Results.Forbid();
+            var c = await db.Courriers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cid && x.ProjetId == id && x.Type == TypesCourrier.BordereauBct);
+            return c is null ? Results.NotFound() : await PdfAsync(c, db, config);
+        });
+    }
+
+    /// <summary>
+    /// Bordereau au bureau de contrôle : les fonctions qui écrivent les courriers, et celles qui écrivent les plans d'exécution (chef de projet et dessinateurs à l'origine).
+    /// </summary>
+    internal static bool PeutBordereauBct(ClaimsPrincipal user) => user.Peut(Droits.Courriers, Droits.Modification) || user.Peut(Droits.Execution, Droits.Modification);
 
     private static async Task<(string? Bct, string? Bet, string? Client, Guid? BctId, Guid? BetId)> Acteurs(ProjetResume p, IProjetsLookup projets, IPartenairesLookup partenaires)
     {

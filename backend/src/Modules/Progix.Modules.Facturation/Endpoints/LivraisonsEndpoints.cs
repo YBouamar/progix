@@ -169,6 +169,6 @@ public static class LivraisonsEndpoints
         id = b.Id, numero = b.Numero, ancienNumero = b.AncienNumero, dateLivraison = b.DateLivraison, projetId = b.ProjetId, projetCode = p?.Code, projet = p?.Libelle,
         entite = b.Entite, intervention = b.Intervention, client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""), surface = b.SurfaceAffichee, surfaceFacturable = b.Surface, emisPar = b.EmisPar, emisLe = b.CreatedAt, signePar = b.SignePar, signeLe = b.SigneLe,
         facture,
-        dalles = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { reference = l.Reference, emplacement = l.Emplacement, surface = l.SurfaceAffichee, surfaceFacturable = l.Surface }),
+        dalles = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { dalleId = l.DalleId, reference = l.Reference, emplacement = l.Emplacement, surface = l.SurfaceAffichee, surfaceFacturable = l.Surface }),
     };
 }

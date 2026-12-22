@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { LienPdf } from "@/components/lien-pdf";
-import { BordereauBct, type Bordereaux } from "./execution";
+import { BordereauBct, type Bordereaux } from "./bureau-controle";
 
 /** `onglet` : où se suit l'étape dans la fiche du projet (décidé le 2026-12-22), l'exécution avant la fabrication, la livraison ou la pose, le chantier ensuite. */
 type Onglet = "execution" | "chantier";

@@ -14,7 +14,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 import { useThemesEntite } from "@/lib/themes-entite";
-import { type Etat, type Execution as DalleExecution, FicheExecution, type Personne, TON } from "./fiche";
+import { type Etat, type Execution as DalleExecution, FicheExecution, type Personne, type SituationBct, TON, TON_BCT } from "./fiche";
 
 type Liste = {
   items: DalleExecution[]; total: number; page: number; pageSize: number;
@@ -24,7 +24,7 @@ type Ligne = {
   jour: string; dalleId: string; projetId: string; dossierId: string | null; reference: string; projet: string; ville: string | null;
   client: string | null; bct: string | null; bet: string | null; niveauLabel: string; surface: number;
   type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; dessinateurs: string; ingenieurs: string;
-  envoyeLe: string | null; arretMotif: string | null; enRetard: boolean;
+  circuitBct: SituationBct | null; arretMotif: string | null; enRetard: boolean;
 };
 type Jours = { du: string; au: string; aujourdhui: string; jours: { jour: string; lignes: Ligne[]; surfaceExe: number; surfaceModif: number }[] };
 
@@ -82,7 +82,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
   const barre = useFiltres(COLONNES_DALLES, allerPremierePage);
   const { versApi } = barre;
   const filtres: Record<string, string> = { ...Object.fromEntries(versApi(new URLSearchParams())), ...(q ? { q } : {}), ...(dessinateur ? { dessinateur } : {}) };
-  const tableau = useColonnesApi<DalleExecution>("/execution", ["a_affecter", "a_lancer", "en_cours", "attente_bct", "valide_bct"], filtres, `${rev}-${maj}`, enColonnes);
+  const tableau = useColonnesApi<DalleExecution>("/execution", ["a_affecter", "a_lancer", "en_cours", "a_envoyer", "attente_bct", "valide_bct"], filtres, `${rev}-${maj}`, enColonnes);
 
   useEffect(() => {
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
@@ -103,7 +103,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
     }
   }, [page, etat, q, dessinateur, onDessinateurs, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
+  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EnvoiBct", "type:Courrier", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); setRev((r) => r + 1); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger, maj]);
 
@@ -149,10 +149,11 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
               { cle: "a_affecter", titre: "À affecter", aide: "Dalles sans dessinateur", couleur: "#cfd4e2" },
               { cle: "a_lancer", titre: "À dessiner", aide: "Dessinateur affecté, dossier pas encore ouvert", couleur: "#f2913d" },
               { cle: "en_cours", titre: "En dessin", aide: "Dossier EXE ou MODIF ouvert", couleur: "#4c3aa8" },
-              { cle: "attente_bct", titre: "Chez le BCT", aide: "Dossier terminé, en attente du visa", couleur: "#1b2a6b" },
+              { cle: "a_envoyer", titre: "À envoyer au BCT", aide: "Dossier terminé : bordereau à établir, ou plans non validés à reprendre", couleur: "#c2410c" },
+              { cle: "attente_bct", titre: "Chez le BCT", aide: "Envoi déclaré, réponse attendue", couleur: "#1b2a6b" },
               { cle: "valide_bct", titre: "Validées BCT", aide: "Visa reçu, plans figés", couleur: "#136b3a" },
             ].map((c) => ({ ...c, items: tableau.donnees[c.cle]?.items ?? null, total: tableau.donnees[c.cle]?.total ?? 0 }))}
-            onVoirTout={(cle) => filtre(cle === "attente_bct" || cle === "valide_bct" ? "termine" : cle, setEtat)}
+            onVoirTout={(cle) => filtre(["a_envoyer", "attente_bct", "valide_bct"].includes(cle) ? "termine" : cle, setEtat)}
             carte={(e) => (
               <Carte key={e.dalleId} onClick={() => onOuvrir(e.dalleId)} alerte={e.enRetard} style={lisere(e.projetCode)}>
                 <span className="flex items-baseline justify-between gap-2">
@@ -162,7 +163,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                 <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
                 <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null].filter(Boolean).join(" · ")}</span>
                 <span className={cn("text-[12px]", e.enRetard ? "font-semibold text-rouge-texte" : "text-secondaire")}>
-                  {e.etat === "termine" && e.dossier?.envoyeLe ? `Envoyé au BCT le ${formatDate(e.dossier.envoyeLe)}`
+                  {e.etat === "termine" && e.bct ? e.bct.label
                     : e.etat === "termine" ? `Terminé${e.dossier?.termineLe ? ` le ${formatDate(e.dossier.termineLe)}` : ""}`
                     : e.prevue ? `Prévue le ${formatDate(e.prevue)}${e.enRetard ? ", en retard" : ""}` : "Non planifiée"}
                 </span>
@@ -184,7 +185,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
               <th className="px-4 py-3 font-semibold">Dessinateurs</th>
               <th className="px-4 py-3 font-semibold">Prévue le</th>
               <th className="px-4 py-3 font-semibold">Dossier</th>
-              <th className="px-4 py-3 font-semibold">État</th>
+              <th className="px-4 py-3 font-semibold">État, bureau de contrôle</th>
               <th className="px-4 py-3"><span className="sr-only">Affectation et dossiers</span></th>
             </tr>
           </thead>
@@ -209,7 +210,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                 <td className="whitespace-nowrap px-4 py-3">
                   {e.dossier ? <span className="font-semibold">{e.dossier.typeLabel} {e.dossier.lettre}</span> : <span className="text-secondaire">Aucun</span>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge></td>
+                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>{e.bct && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}</span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                   <Button variant="outline" size="sm" onClick={() => onOuvrir(e.dalleId)}>Affectation et dossiers</Button>
                 </td>
@@ -309,8 +310,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                   <th className="px-4 py-2 text-right font-semibold">Surface MODIF</th>
                   <th className="px-4 py-2 font-semibold">Dessinateurs</th>
                   <th className="px-4 py-2 font-semibold">Ingénieurs</th>
-                  <th className="px-4 py-2 font-semibold">État</th>
-                  <th className="px-4 py-2 font-semibold">Envoi</th>
+                  <th className="px-4 py-2 font-semibold">État, bureau de contrôle</th>
                   <th className="px-4 py-2"><span className="sr-only">Affectation et dossiers</span></th>
                 </tr>
               </thead>
@@ -330,11 +330,11 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "modif" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="px-4 py-2.5">{l.dessinateurs || <span className="text-secondaire">Aucun</span>}</td>
                     <td className="px-4 py-2.5">{l.ingenieurs || <span className="text-secondaire">Aucun</span>}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="whitespace-nowrap px-4 py-2.5"><span className="flex flex-col items-start gap-1">
                       {l.dossierId ? <Badge ton={TON[l.etat]}>{l.typeLabel} : {l.etatLabel.toLowerCase()}</Badge>
                         : <Badge ton={l.enRetard ? "rouge" : TON[l.etat]}>{l.enRetard ? "Planifiée, en retard" : `Planifiée, ${l.etatLabel.toLowerCase()}`}</Badge>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-secondaire">{l.envoyeLe ? formatDate(l.envoyeLe) : ""}</td>
+                      {l.circuitBct && <Badge ton={TON_BCT[l.circuitBct.code]}>{l.circuitBct.label}</Badge>}
+                    </span></td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                       <Button variant="outline" size="sm" onClick={() => onOuvrir(l.dalleId)}>Affectation et dossiers</Button>
                     </td>

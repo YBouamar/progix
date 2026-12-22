@@ -31,7 +31,7 @@ export function useRemarquesDalles(projetId: string | undefined, niveau: NiveauR
   return vue && { ...vue, code: niveau, ajouter };
 }
 
-/** Remarques d'une dalle à un niveau, et leur ajout par le chef de projet ou l'ingénieur en chef. Ni modification ni suppression. */
+/** Remarques d'une dalle à un niveau, et leur ajout par le directeur, le chef de projet ou l'ingénieur en chef. Ni modification ni suppression. */
 export function RemarquesDalle({ dalleId, reference, niveau }: { dalleId: string; reference: string; niveau: RemarquesDuNiveau }) {
   const cle = `${niveau.code}:${dalleId}`;
   const [texte, ecrire] = useState(() => brouillons.get(cle) ?? "");

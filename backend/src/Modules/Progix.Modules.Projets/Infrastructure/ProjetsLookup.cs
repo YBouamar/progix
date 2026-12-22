@@ -40,18 +40,17 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
     {
         var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (p is null) return null;
-        // Commandes usine non annulées : surface saisie et contenu par type d'ancrage (comparaison du devis à l'exécution, 2026-12-17).
+        // Commandes usine non annulées : surface saisie, portée par le bon de livraison.
         var cmds = avecDalles
             ? await (from c in db.CommandesUsine.AsNoTracking() join d in db.Dalles.AsNoTracking() on c.DalleId equals d.Id
                      where d.ProjetId == id && c.AnnuleeLe == null select c).ToListAsync(ct)
             : [];
         var commandes = cmds.Where(c => c.Surface != null).GroupBy(c => c.DalleId).ToDictionary(g => g.Key, g => (decimal?)g.Sum(c => c.Surface));
-        var contenus = cmds.GroupBy(c => c.DalleId).ToDictionary(g => g.Key, g => ContenuCommandes(g));
         var dalles = avecDalles
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
                 .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
                     string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
-                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages, contenus.GetValueOrDefault(d.Id),
+                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages,
                     ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon))).ToList()
             : [];
         return Resume(p, dalles);
@@ -60,14 +59,6 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis) : IProjetsLo
     /// <summary>Données ADAPT reprises par les devis et la pré-exécution : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
     private static AdaptResume? ResumeAdapt(AdaptDalle? a, int parTendon) => a is null ? null
         : new AdaptResume(a.RatioActif, a.RatioPassif, a.Systemes.Select(s => new SystemeAdaptResume(s.Torons, s.Ancrages * parTendon, s.LongueurGaines)).ToList(), a.AvecPt, a.AvecRebar, a.AvecPt ? a.SurfacePlancher : null);
-
-    /// <summary>Tendons des commandes d'une dalle regroupés par type d'ancrage, tels que l'usine les reçoit.</summary>
-    internal static IReadOnlyList<SystemeCommandeResume>? ContenuCommandes(IEnumerable<CommandeUsine> commandes)
-    {
-        var tendons = commandes.SelectMany(c => c.Tendons()).ToList();
-        return tendons.Count == 0 ? null
-            : tendons.GroupBy(t => t.Torons).OrderBy(g => g.Key).Select(g => new SystemeCommandeResume(g.Key, g.Count(), g.Sum(t => t.Ancrages), g.Sum(t => t.Longueur))).ToList();
-    }
 
     public async Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default)
     {

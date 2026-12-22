@@ -52,7 +52,7 @@ public static class CommandeEndpoints
             return Results.Ok(await Parametres(db, user));
         });
 
-        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commande").WithTags("Suivi de chantier").RequireAuthorization().AvecControleEcarts();
+        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commande").WithTags("Suivi de chantier").RequireAuthorization();
 
         g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>
         {

@@ -8,8 +8,8 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Infrastructure;
 
 /// <summary>
-/// Après toute écriture réussie sur une commande usine, le module Devis relève les écarts entre le devis validé et l'exécution
-/// (décidé le 2026-12-17). Un échec du relevé ne bloque jamais la commande : il se refait à la prochaine lecture.
+/// Après toute écriture réussie sur une dalle (surface, ancrages, exports ADAPT), le module Devis relève les écarts entre le devis validé
+/// et la pré-exécution (décidé le 2026-12-17). Un échec du relevé ne bloque jamais l'écriture : il se refait à la prochaine lecture.
 /// </summary>
 internal static class ControleEcartsFiltre
 {

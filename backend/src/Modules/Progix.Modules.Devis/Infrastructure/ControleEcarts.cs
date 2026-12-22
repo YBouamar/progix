@@ -5,8 +5,8 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Devis.Infrastructure;
 
 /// <summary>
-/// Comparaison du devis validé à l'exécution d'un projet (décidé le 2026-12-17) et relevé de ses écarts :
-/// appelée à la lecture de la comparaison, à chaque enregistrement de la pré-exécution, après chaque écriture sur une commande usine ou une dalle
+/// Comparaison du devis validé à la pré-exécution d'un projet (décidé le 2026-12-17) et relevé de ses écarts :
+/// appelée à la lecture de la comparaison, à chaque enregistrement de la pré-exécution, après chaque écriture sur une dalle
 /// (surface, ancrages, exports ADAPT, ajout, retrait) et après chaque validation, rejet ou nouvelle version d'un devis : elle tient tout au long du projet.
 /// </summary>
 public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IControleEcarts

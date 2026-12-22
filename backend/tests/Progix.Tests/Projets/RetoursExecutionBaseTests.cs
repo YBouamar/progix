@@ -99,7 +99,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
     }
 
     [FactBase]
-    public async Task Le_lookup_double_les_ancrages_ADAPT_et_donne_le_contenu_des_commandes()
+    public async Task Le_lookup_double_les_ancrages_ADAPT_et_donne_la_surface_commandee()
     {
         var (projet, d1, _) = await PreparerAsync();
         await using var db = Projets();
@@ -107,7 +107,6 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
         var r = (await lookup.ProjetAsync(projet.Id, avecDalles: true))!;
         var l1 = r.Dalles.Single(d => d.Id == d1.Id);
         Assert.Equal(10, l1.Adapt!.Systemes.Single().Ancrages);
-        Assert.Equal(new SystemeCommandeResume(4, 11, 11, 220), l1.Commande!.Single());
         Assert.Equal(104m, l1.SurfaceCommande);
 
         await db.Dalles.Where(d => d.Id == d1.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.DoublerAncrages, true));
@@ -117,7 +116,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
     }
 
     [FactBase]
-    public async Task Une_hausse_de_la_commande_est_relevee_puis_couverte_par_un_motif()
+    public async Task Une_hausse_de_la_pre_execution_est_relevee_puis_couverte_par_un_motif_sans_que_la_commande_usine_compte()
     {
         var (projet, d1, _) = await PreparerAsync();
         await using (var dv = Devis())
@@ -135,9 +134,21 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
         await using var pdb = Projets();
         await using var db = Devis();
         var controle = new ControleEcarts(db, new ProjetsLookup(pdb, null!));
+        // La commande usine de D1 (11 tendons, 104 m²) dépasse le devis : elle n'entre plus dans la comparaison.
         var r = (await controle.ComparerAsync(projet.Id))!;
+        Assert.Null(r.Comparaison.TotalDevis);
+        Assert.False(await db.EcartsExecution.AnyAsync(e => e.ProjetId == projet.Id));
+
+        await using (var dv = Devis())
+        {
+            var pre = new PreExecution { ProjetId = projet.Id, DevisId = r.Devis.Id, DevisNumero = r.Devis.Numero, DevisVersion = 1, Forfait = 100, CreePar = "ing",
+                Lignes = [new LignePreExecution { DalleId = d1.Id, SurfaceSaisie = 104, Surface = 104, RatioActif = 4, Systemes = [new SystemeLigne { Torons = 4, Ancrages = 11, Gaine = 220 }] }] };
+            dv.PreExecutions.Add(pre);
+            await dv.SaveChangesAsync();
+        }
+        r = (await controle.ComparerAsync(projet.Id))!;
         var d = r.Comparaison.Dalles.Single(x => x.DalleId == d1.Id);
-        Assert.Equal((SourcesExecution.Commande, 40, 44), (d.Source, d.Devis!.Torons, d.Execution!.Torons));
+        Assert.Equal((40, 44, -4), (d.Devis!.Torons, d.PreExecution!.Torons, d.Ecart!.Torons));
         Assert.True(d.Hausse);
         var prix = await db.EcartsExecution.SingleAsync(e => e.DalleId == d1.Id && e.Nature == NaturesEcart.Prix);
         Assert.True(prix.ASignaler);
@@ -155,10 +166,8 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
             Assert.Equal(6, await relu.EcartsExecution.CountAsync(x => x.ProjetId == projet.Id));
         }
 
-        // La commande grossit : le même écart est relevé de nouveau et le motif ne le couvre plus.
-        var cmd = await pdb.CommandesUsine.SingleAsync(c => c.DalleId == d1.Id);
-        cmd.Lignes.Add(new LigneCommande { Numero = "12", Torons = 4, Sens = "Y", Prefixe = "Y", Longueur = 20, AncragesSaisis = 1 });
-        await pdb.SaveChangesAsync();
+        // La pré-exécution grossit : le même écart est relevé de nouveau et le motif ne le couvre plus.
+        await db.PreExecutions.Where(p => p.ProjetId == projet.Id).SelectMany(p => p.Lignes).ExecuteUpdateAsync(s => s.SetProperty(l => l.RatioActif, 6m));
         await controle.SynchroniserAsync(projet.Id);
         await using (var relu = Devis())
         {

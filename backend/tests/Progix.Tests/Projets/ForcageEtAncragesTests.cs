@@ -85,23 +85,4 @@ public class ForcageEtAncragesTests
         // La colonne vide prend 2 sur une dalle qui double ; une valeur saisie reste telle quelle.
         Assert.Equal([2, 3], ImportTendons.Lire("tendons.csv", csv, ancragesParDefaut: 2).Tendons.Select(x => x.Ancrages));
     }
-
-    [Fact]
-    public void Contenu_des_commandes_par_type_d_ancrage_avec_les_anciennes_lignes_groupees_a_deux_ancrages()
-    {
-        var commande = new CommandeUsine
-        {
-            Lignes =
-            [
-                new LigneCommande { Numero = "01", Torons = 4, Sens = "X", Longueur = 10, AncragesSaisis = 1 },
-                new LigneCommande { Numero = "02", Torons = 4, Sens = "Y", Longueur = 12, AncragesSaisis = 1 },
-                // Ancienne ligne groupée (avant les tendons un par un) : 2 ancrages par câble, gardés.
-                new LigneCommande { Torons = 2, Sens = "X", Prefixe = "X", Nombre = 3, Longueur = 5 },
-            ],
-        };
-        var r = ProjetsLookup.ContenuCommandes([commande])!;
-        Assert.Equal(new SystemeCommandeResume(2, 3, 6, 15), r.Single(s => s.Torons == 2));
-        Assert.Equal(new SystemeCommandeResume(4, 2, 2, 22), r.Single(s => s.Torons == 4));
-        Assert.Null(ProjetsLookup.ContenuCommandes([]));
-    }
 }

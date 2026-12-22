@@ -226,14 +226,10 @@ public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, 
 /// <param name="Conforme">Avis de conformité d'une dalle réalisée : vrai, faux, ou null tant qu'il n'est pas donné.</param>
 /// <param name="SurfaceCommande">Surface totale saisie sur la commande usine : celle du bon de livraison et de la facture.</param>
 /// <param name="DoublerAncrages">Case « Doubler les ancrages » de la dalle (décidé le 2026-12-17) : les ancrages lus ou proposés valent 2 par tendon au lieu de 1.</param>
-/// <param name="Commande">Contenu des commandes usine non annulées de la dalle, par type d'ancrage ; null sans commande saisie.</param>
 /// <param name="AdaptPreExecution">Exports ADAPT de la pré-exécution, distincts de ceux du devis (ancrages selon la case « Doubler les ancrages »).</param>
 public record DalleResume(Guid Id, string Reference, string Emplacement, decimal Surface, int EtapesFaites = 0, bool? Conforme = null,
-    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, bool DoublerAncrages = false, IReadOnlyList<SystemeCommandeResume>? Commande = null,
+    AdaptResume? Adapt = null, decimal? SurfaceCommande = null, bool DoublerAncrages = false,
     AdaptResume? AdaptPreExecution = null);
-
-/// <summary>Tendons d'un type d'ancrage dans les commandes usine d'une dalle : nombre de tendons, ancrages et gaine (somme des longueurs, m).</summary>
-public record SystemeCommandeResume(int Torons, int Tendons, int Ancrages, decimal Gaine);
 
 /// <summary>
 /// Ancrages par tendon (décidé le 2026-12-17, retour de l'équipe) : 1 par défaut ; 2 sur une dalle dont la case « Doubler les ancrages » est cochée.
@@ -246,8 +242,8 @@ public static class AncragesDalle
 }
 
 /// <summary>
-/// Écarts entre le devis validé et l'exécution d'un projet (décidé le 2026-12-17), tenus par le module Devis.
-/// Le module Projets le prévient quand l'exécution change (commande usine) : les écarts sont relevés, les hausses de prix signalées.
+/// Écarts entre le devis validé et la pré-exécution d'un projet (décidé le 2026-12-17), tenus par le module Devis.
+/// Le module Projets le prévient quand une dalle change (surface, ancrages, exports ADAPT) : les écarts sont relevés, les hausses de prix signalées.
 /// </summary>
 public interface IControleEcarts
 {

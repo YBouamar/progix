@@ -16,7 +16,6 @@ import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
 import { DevisProjet } from "./devis";
-import { ComparaisonExecution } from "./comparaison-execution";
 import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
 import { ContratsProjet } from "./contrats";
@@ -232,10 +231,6 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           </dl>
         </div>
         </>
-      )}
-      {/* Devis face à l'exécution (2026-12-17) : hausses de prix signalées, pour qui voit les montants. */}
-      {onglet === "dalles" && voitMontants(user) && (
-        <div className="mb-5"><ComparaisonExecution key={`comparaison-${version}`} projetId={p.id} lectureSeule={p.supprime} /></div>
       )}
       {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onSuivi={charger}
         extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}

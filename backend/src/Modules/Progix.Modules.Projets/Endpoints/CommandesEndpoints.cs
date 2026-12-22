@@ -205,7 +205,7 @@ public static class CommandesEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commandes").WithTags("Suivi de chantier").RequireAuthorization().AvecControleEcarts();
+        var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/commandes").WithTags("Suivi de chantier").RequireAuthorization();
 
         // Liste des commandes de la dalle, avec le rapprochement des surfaces (dalle contre commandes).
         g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>

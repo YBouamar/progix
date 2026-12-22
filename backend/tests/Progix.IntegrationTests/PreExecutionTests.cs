@@ -7,7 +7,7 @@ namespace Progix.IntegrationTests;
 
 /// <summary>
 /// Pré-exécution portée en production (2026-12-17) : saisie comme un devis, validation, exports ADAPT gardés à part
-/// (case « Doubler les ancrages » respectée), et comparaison du devis à l'exécution (commande usine, sinon pré-exécution).
+/// (case « Doubler les ancrages » respectée), et comparaison du devis à la seule pré-exécution (2026-12-22).
 /// </summary>
 public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
 {
@@ -54,13 +54,16 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal((320m, 320m, 300m), (l.Nombre("surface"), l.Nombre("surfaceSaisie"), l.Nombre("surfaceDalle")));
         Assert.True(pre.Nombre("totalHT") > l["devis"]!.Nombre("montantHT"));
 
-        // Comparaison : sans commande usine, la pré-exécution fait l'exécution ; la hausse est signalée au chef de projet.
+        // Comparaison : écart = devis moins pré-exécution, négatif ici ; la hausse est signalée au chef de projet.
         var c = await Dir.GetOk(Comparaison(pid));
         Assert.Equal("en_cours", c["preExecution"]!.Texte("etat"));
         var d = Dalle(c, dalle);
-        Assert.Equal("pre_execution", d.Texte("source"));
         Assert.True(d["hausse"]!.GetValue<bool>());
-        Assert.Equal((48, 320m), (d["execution"]!["torons"]!.GetValue<int>(), d["execution"]!.Nombre("surface")));
+        Assert.Equal((48, 320m, 6m), (d["preExecution"]!["torons"]!.GetValue<int>(), d["preExecution"]!.Nombre("surface"), d["preExecution"]!.Nombre("ratioActif")));
+        Assert.Equal((-48, -20m), (d["ecart"]!["torons"]!.GetValue<int>(), d["ecart"]!.Nombre("surface")));
+        Assert.True(d["ecart"]!.Nombre("montantHT") < 0 && d["ecart"]!.Nombre("prixM2") < 0);
+        Assert.All(d["ecarts"]!.AsArray(), e => Assert.True(e!.Nombre("ecart") < 0));
+        await Session.Verifier(await des.GetAsync(Comparaison(pid)), HttpStatusCode.Forbidden, "comparaison lue par un dessinateur");
         var avis = (await Dir.GetOk("/api/notifications/ecarts"))["items"]!.AsArray();
         Assert.Contains(avis, a => a!.Texte("lien") == $"/projets/{pid}#preexecution");
 
@@ -117,12 +120,12 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
 
         // Comparaison : 5 tendons de 4 torons sur chaque dalle, qu'elle double ses ancrages ou non.
         var c = await Dir.GetOk(Comparaison(pid));
-        Assert.Equal(20, Dalle(c, simple)["execution"]!["torons"]!.GetValue<int>());
-        Assert.Equal(20, Dalle(c, double_)["execution"]!["torons"]!.GetValue<int>());
+        Assert.Equal(20, Dalle(c, simple)["preExecution"]!["torons"]!.GetValue<int>());
+        Assert.Equal(20, Dalle(c, double_)["preExecution"]!["torons"]!.GetValue<int>());
     }
 
     [FactIntegration]
-    public async Task La_commande_usine_fait_foi_sur_la_pre_execution()
+    public async Task La_commande_usine_n_entre_plus_dans_la_comparaison()
     {
         var (p, _, dalles) = await Prep.ProjetLivrableAsync("APT", dalles: 2);
         var pid = p.Id();
@@ -137,9 +140,9 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
             tendons = new[] { new { numero = "01", torons = 4, sens = "X", longueur = 10m, ancrages = 1 } }, accessoires = Array.Empty<object>(), surface = 300m,
         });
         var c = await Dir.GetOk(Comparaison(pid));
-        Assert.Equal(("commande_usine", 4), (Dalle(c, dalles[0]).Texte("source"), Dalle(c, dalles[0])["execution"]!["torons"]!.GetValue<int>()));
-        Assert.Equal(("pre_execution", 24), (Dalle(c, dalles[1]).Texte("source"), Dalle(c, dalles[1])["execution"]!["torons"]!.GetValue<int>()));
-        Assert.All(c["total"]!["ecarts"]!.AsArray(), e => Assert.Equal("mixte", e!.Texte("source")));
+        // La commande d'un seul tendon ne change rien : les deux dalles se lisent sur leur ligne de pré-exécution.
+        Assert.All(dalles, d => Assert.Equal(24, Dalle(c, d)["preExecution"]!["torons"]!.GetValue<int>()));
+        Assert.All(c["total"]!["ecarts"]!.AsArray(), e => Assert.Equal("pre_execution", e!.Texte("source")));
     }
 
     [FactIntegration]
@@ -198,6 +201,18 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task La_migration_ferme_les_ecarts_de_commande_usine_et_garde_leurs_motifs()
+    {
+        var (pid, dalle) = await ProjetAvecEcartsAsync();
+        await Dir.PostOk($"{Comparaison(pid)}/motifs", new { dalleId = dalle, nature = "torons", motif = "Tendons ajoutés par le BET" });
+        await Bd.SqlAsync("UPDATE devis.ecarts_execution SET \"Source\" = CASE WHEN \"Nature\" = 'torons' THEN 'commande_usine' WHEN \"Nature\" = 'surface' THEN 'mixte' ELSE \"Source\" END WHERE \"ProjetId\" = @id", pid);
+        await Bd.SqlAsync(Modules.Devis.Infrastructure.Migrations.FermetureEcartsCommandeUsine.Fermeture + " SELECT @id;", pid);
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"Actif\" AND \"Source\" <> 'pre_execution'", pid));
+        Assert.Equal(2, await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"Actif\"", pid));
+        Assert.Equal(1, await Bd.EntierAsync("SELECT count(*) FROM devis.ecarts_execution WHERE \"ProjetId\" = @id AND \"Nature\" = 'torons' AND \"DalleId\" <> '00000000-0000-0000-0000-000000000000' AND jsonb_array_length(\"Motifs\"::jsonb) = 1", pid));
+    }
+
+    [FactIntegration]
     public async Task Le_rejet_du_devis_valide_ferme_les_ecarts_releves_et_la_comparaison_s_arrete()
     {
         var (pid, _) = await ProjetAvecEcartsAsync();
@@ -217,7 +232,7 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
             await Bd.SqlAsync($"UPDATE projets.projets SET \"Statut\" = '{statut}' WHERE \"Id\" = @id", pid);
             var c = await Dir.GetOk(Comparaison(pid));
             Assert.True(c["disponible"]!.GetValue<bool>(), statut);
-            Assert.Equal("pre_execution", Dalle(c, dalle).Texte("source"));
+            Assert.NotNull(Dalle(c, dalle)["ecart"]);
         }
     }
 

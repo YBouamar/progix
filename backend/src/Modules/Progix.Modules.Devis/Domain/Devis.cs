@@ -39,7 +39,7 @@ public class DevisEntete : Entity
     public Guid? CommercialId { get; set; }
     public string? CommercialNom { get; set; }
 
-    /// <summary>Ingénieur qui établit le devis (chiffrage technique). L'ingénieur de réalisation est celui de l'équipe du projet.</summary>
+    /// <summary>Ingénieur qui établit le devis (chiffrage technique). L'ingénieur d'exécution est celui de l'équipe du projet.</summary>
     public Guid? IngenieurId { get; set; }
     public string? IngenieurNom { get; set; }
 

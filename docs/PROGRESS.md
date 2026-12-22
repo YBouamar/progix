@@ -1,10 +1,17 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-22 (fiche projet) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Fiche projet réorganisée (2026-12-22, branche `prod-fiche-projet`, non déployée)
+
+- Fait : onglets par métier, messagerie flottante en direct, remarques de dalle à trois niveaux, proposition de contrat puis d'ingénieur d'exécution, bordereau BCT ouvert aux dessinateurs, surfaces ADAPT arrondies au m², fin de la comparaison devis / commande usine. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 4, 5, 8 et 9.
+- Migrations : `FermetureEcartsCommandeUsine` (Devis), `MessagerieEtRemarquesDalles` (Projets). Au premier démarrage, les projets qui ont un contrat non annulé passent En réalisation.
+- Vérifié : 539 tests unitaires et 35 tests d'intégration passés ; types, lint et build web ; parcours dans le navigateur sur une base à part, à 1440 et 390 px, avec un stockage de fichiers simulé.
+- Non vérifié : vrai stockage MinIO, vraies données de production, passage derrière Nginx Proxy Manager, vrais téléphones.
 
 ## Base de référence (vérifiée le 2026-10-23)
 

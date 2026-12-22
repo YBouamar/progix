@@ -133,8 +133,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
               <th className="px-4 py-3 font-semibold">Dessinateurs</th>
               <th className="px-4 py-3 font-semibold">Prévue le</th>
               <th className="px-4 py-3 font-semibold">Dossier</th>
-              <th className="px-4 py-3 font-semibold">État</th>
-              <th className="px-4 py-3 font-semibold">Bureau de contrôle</th>
+              <th className="px-4 py-3 font-semibold">État, bureau de contrôle</th>
               <th className="px-4 py-3"><span className="sr-only">Affectation et dossiers</span></th>
             </tr>
           </thead>
@@ -159,8 +158,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                 <td className="whitespace-nowrap px-4 py-3">
                   {e.dossier ? <span className="font-semibold">{e.dossier.typeLabel} {e.dossier.lettre}</span> : <span className="text-secondaire">Aucun</span>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge></td>
-                <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge></td>
+                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge><Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge></span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                   <Button variant="outline" size="sm" onClick={() => onOuvrir(e.dalleId)}>Affectation et dossiers</Button>
                 </td>
@@ -258,8 +256,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                   <th className="px-4 py-2 text-right font-semibold">Surface MODIF</th>
                   <th className="px-4 py-2 font-semibold">Dessinateurs</th>
                   <th className="px-4 py-2 font-semibold">Ingénieurs</th>
-                  <th className="px-4 py-2 font-semibold">État</th>
-                  <th className="px-4 py-2 font-semibold">Bureau de contrôle</th>
+                  <th className="px-4 py-2 font-semibold">État, bureau de contrôle</th>
                   <th className="px-4 py-2"><span className="sr-only">Affectation et dossiers</span></th>
                 </tr>
               </thead>
@@ -279,11 +276,11 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "modif" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="px-4 py-2.5">{l.dessinateurs || <span className="text-secondaire">Aucun</span>}</td>
                     <td className="px-4 py-2.5">{l.ingenieurs || <span className="text-secondaire">Aucun</span>}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="whitespace-nowrap px-4 py-2.5"><span className="flex flex-col items-start gap-1">
                       {l.dossierId ? <Badge ton={TON[l.etat]}>{l.typeLabel} : {l.etatLabel.toLowerCase()}</Badge>
                         : <Badge ton={l.enRetard ? "rouge" : TON[l.etat]}>{l.enRetard ? "Planifiée, en retard" : `Planifiée, ${l.etatLabel.toLowerCase()}`}</Badge>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">{l.circuitBct && <Badge ton={TON_BCT[l.circuitBct.code]}>{l.circuitBct.label}</Badge>}</td>
+                      {l.circuitBct && <Badge ton={TON_BCT[l.circuitBct.code]}>{l.circuitBct.label}</Badge>}
+                    </span></td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                       <Button variant="outline" size="sm" onClick={() => onOuvrir(l.dalleId)}>Affectation et dossiers</Button>
                     </td>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
+import { FENETRE } from "@/lib/saisie";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Adapt, ecartSurfaceAdapt } from "../../projets/[id]/adapt";
@@ -85,7 +86,7 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou
     ids.forEach((i) => corps.append("candidates", i));
     if (phase) corps.append("phase", phase);
     try {
-      const res = await fetch(`/api/projets/${devis.projetId}/dalles/adapt`, { method: "POST", body: corps, credentials: "include" });
+      const res = await fetch(`/api/projets/${devis.projetId}/dalles/adapt`, { method: "POST", body: corps, credentials: "include", headers: { "X-Progix-Fenetre": FENETRE } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(res.status === 403 ? "Votre rôle ne permet pas d'importer les fichiers ADAPT." : data.message ?? "Lecture des fichiers impossible.");
       const lus = data.fichiers as Resultat[];

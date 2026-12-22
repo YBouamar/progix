@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
+import { FENETRE } from "@/lib/saisie";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 
@@ -36,7 +37,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
     const corps = new FormData();
     fichiers.forEach((f) => corps.append("fichiers", f));
     try {
-      const res = await fetch(`/api/projets/${projetId}/dalles/${dalle.id}/adapt`, { method: "POST", body: corps, credentials: "include" });
+      const res = await fetch(`/api/projets/${projetId}/dalles/${dalle.id}/adapt`, { method: "POST", body: corps, credentials: "include", headers: { "X-Progix-Fenetre": FENETRE } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(res.status === 403 ? "Votre rôle ne permet pas d'importer les fichiers ADAPT." : data.message ?? "Lecture des fichiers impossible.");
       setAvertissements(data.avertissements ?? []);

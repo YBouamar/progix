@@ -299,7 +299,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         <>
           <div className="mt-5"><PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime} /></div>
           <DallesDuNiveau key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
-            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques du chef de projet ou de l'ingénieur en chef sur la pré-exécution."
+            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur la pré-exécution."
             dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />
         </>
       )}

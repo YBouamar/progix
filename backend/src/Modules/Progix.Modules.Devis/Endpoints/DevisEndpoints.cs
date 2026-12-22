@@ -257,9 +257,8 @@ public static class DevisEndpoints
             var ing = input.IngenieurId is Guid iid ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == iid) : null;
             if (input.IngenieurId is not null && ing is null) return Conflit("Ingénieur introuvable ou inactif.");
             d.IngenieurId = ing?.Id; d.IngenieurNom = ing?.Nom;
-            // Même règle que dans l'éditeur : toute modification du brouillon remet la relecture à faire.
-            var relire = ValidationDevis.ReinitialiserRevue(d) ? " ; la relecture est à refaire" : "";
-            db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {ing?.Nom ?? "aucun"}{relire}", Qui = user.UserName() });
+            // L'ingénieur ne change rien à l'offre : la relecture déjà faite reste valable (décidé le 2026-12-22).
+            db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {ing?.Nom ?? "aucun"}", Qui = user.UserName() });
             d.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             // Il devient l'ingénieur du devis du projet et de ses autres brouillons, comme dans l'éditeur (décidé le 2026-12-14).
@@ -325,6 +324,7 @@ public static class DevisEndpoints
             if (refusSurface.Count > 0) return Conflit(string.Join(" ", refusSurface));
             projet = await projets.ProjetAsync(d.ProjetId, avecDalles: true) ?? projet;
 
+            var (avant, ingenieurAvant) = (ValidationDevis.Contenu(d), d.IngenieurId);
             d.DateDevis = input.DateDevis;
             d.DureeValidite = input.DureeValidite;
             d.Variante = string.IsNullOrWhiteSpace(input.Variante) ? null : input.Variante.Trim();
@@ -375,7 +375,10 @@ public static class DevisEndpoints
                 if (projet.Dalles.FirstOrDefault(x => x.Id == l.DalleId) is { } dalle) { l.Surface = dalle.Surface; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; }
             Calcul.Recalculer(d, (await db.ParametresAsync()).Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
             d.UpdatedAt = DateTime.UtcNow;
-            if (ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
+            // Changer seulement l'ingénieur laisse la relecture valable (décidé le 2026-12-22) ; toute autre modification la remet à faire.
+            if (d.IngenieurId != ingenieurAvant && ValidationDevis.Contenu(d) == avant)
+                db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {d.IngenieurNom ?? "aucun"}", Qui = user.UserName() });
+            else if (ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
             await db.SaveChangesAsync();
             if (d.IngenieurId != ingenieurAvant) await synchro.ChoisirAsync(d.ProjetId, d.IngenieurId, d.IngenieurNom);
             return Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));

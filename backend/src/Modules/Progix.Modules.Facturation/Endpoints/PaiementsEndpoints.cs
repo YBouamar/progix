@@ -97,7 +97,7 @@ public static class PaiementsEndpoints
                     new("Date du paiement", input.DatePaiement.ToString("dd/MM/yyyy")), new("Reçu", e.NumeroRecu), new("Saisi par", user.UserName()),
                 };
                 if (e.EcheanceEffet is { } ech) lignes.Add(new("Échéance de l'effet", ech.ToString("dd/MM/yyyy")));
-                await notifications.SignalerAsync($"Nouveau paiement · {DH(montant)} · {client.Nom}", $"Nouveau paiement de {DH(montant)}", lignes, $"/projets/{projet.Id}");
+                await notifications.SignalerAsync($"Nouveau paiement · {DH(montant)} · {client.Nom}", $"Nouveau paiement de {DH(montant)}", lignes, $"/projets/{projet.Id}#paiements");
             }
             catch (Exception ex) { logs.CreateLogger("Notifications").LogWarning(ex, "Courriel de paiement non préparé pour le reçu {Recu}", e.NumeroRecu); }
             return Results.Ok(new { recuId = e.Id, vue = await Vue(db, projet, devis, user) });

@@ -252,7 +252,7 @@ public static class SuiviEndpoints
                     : $"écart du groupe {s.Ecart:+0.0;-0.0} %, {(s.Conforme == true && s.HorsTolerance == 0 ? "conforme" : $"{s.HorsTolerance} tendon(s) hors tolérance")}"));
             }
             if (!string.IsNullOrWhiteSpace(e.Remarque)) lignes.Add(new("Remarque", e.Remarque));
-            await notifications.SignalerAsync($"{def.Label} réalisée · {reference}", $"{def.Label} réalisée sur la dalle {reference}", lignes, $"/projets/{projet.Id}#dalles");
+            await notifications.SignalerAsync($"{def.Label} réalisée · {reference}", $"{def.Label} réalisée sur la dalle {reference}", lignes, LiensProjet.Dalle(projet.Id, dalle.Id, def.Numero));
         }
         catch (Exception ex)
         {

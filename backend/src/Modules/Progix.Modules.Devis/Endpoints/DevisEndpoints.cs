@@ -16,6 +16,8 @@ public record EcheanceInput(string? Label, decimal Pourcentage, bool Retenue);
 public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances);
 public record TrancheInput(decimal APartirDe, decimal Prix);
 public record ForfaitsInput(List<TrancheInput>? Tranches);
+public record IngenieurDevisInput(Guid? IngenieurId);
+
 /// <param name="IngenieurId">Ingénieur qui établit le devis. Le commercial, lui, vient du projet.</param>
 public record DevisInput(DateOnly DateDevis, int DureeValidite, Guid? IngenieurId, decimal RemiseM2, string? RemiseMotif,
     List<EcheanceInput>? Echeances, string? ModalitesContrat, List<LigneInput>? Lignes, decimal? RatioPassifSaisi = null, string? Variante = null);
@@ -186,7 +188,7 @@ public static class DevisEndpoints
                     {
                         id = d.Id, numero = d.Numero, variante = d.Variante, entite = d.Entite, version = d.Version, projetId = d.ProjetId,
                         projet = p?.Libelle ?? "", projetCode = p?.Code ?? "", client = p is null ? "" : noms.GetValueOrDefault(p.ClientId, ""),
-                        commercial = d.CommercialNom, ingenieur = d.IngenieurNom, etat = d.Etat, etatLabel = EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat),
+                        commercial = d.CommercialNom, ingenieur = d.IngenieurNom, ingenieurId = d.IngenieurId, modifiable = d.Etat == EtatsDevis.Brouillon && DevisEtatsEndpoints.PeutEcrire(user), etat = d.Etat, etatLabel = EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat),
                         dateDevis = d.DateDevis, echeance = d.Echeance, totalTTC = d.TotalTTC,
             info = DevisEtatsEndpoints.Info(d), alerte = DevisEtatsEndpoints.Alerte(d),
                         avancement = Avancement(d, avecFichiers.GetValueOrDefault(d.ProjetId)),
@@ -242,6 +244,25 @@ public static class DevisEndpoints
         });
 
         g.MapPost("/{id:guid}/adapt", ReprendreAdapt);
+
+        // Ingénieur du devis choisi depuis la fiche du projet (décidé le 2026-12-22), sans ouvrir le devis : brouillon seulement.
+        g.MapPut("/{id:guid}/ingenieur", async (Guid id, IngenieurDevisInput input, DevisDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        {
+            if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
+            var d = await db.Devis.Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
+            if (d is null) return Results.NotFound();
+            if (d.Etat != EtatsDevis.Brouillon) return Conflit("L'ingénieur se choisit tant que le devis est en brouillon.");
+            if (input.IngenieurId == d.IngenieurId) return Results.Ok(new { id = d.Id, ingenieurId = d.IngenieurId, ingenieur = d.IngenieurNom });
+            var ing = input.IngenieurId is Guid iid ? (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == iid) : null;
+            if (input.IngenieurId is not null && ing is null) return Conflit("Ingénieur introuvable ou inactif.");
+            d.IngenieurId = ing?.Id; d.IngenieurNom = ing?.Nom;
+            // Même règle que dans l'éditeur : toute modification du brouillon remet la relecture à faire.
+            var relire = ValidationDevis.ReinitialiserRevue(d) ? " ; la relecture est à refaire" : "";
+            db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {ing?.Nom ?? "aucun"}{relire}", Qui = user.UserName() });
+            d.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Ok(new { id = d.Id, ingenieurId = d.IngenieurId, ingenieur = d.IngenieurNom });
+        });
 
         g.MapPut("/{id:guid}", async (Guid id, DevisInput input, DevisDbContext db, IProjetsLookup projets,
             IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IProjetsStatut statut, ClaimsPrincipal user) =>

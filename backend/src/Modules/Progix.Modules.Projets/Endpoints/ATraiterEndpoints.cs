@@ -67,7 +67,7 @@ public static class ATraiterEndpoints
                     items.Add((a.Le, new
                     {
                         id = $"{x.d.Id:N}-{a.Numero}-{a.Genre}-{a.Le.Ticks}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
-                        par = a.Par, lien = $"/projets/{x.p.Id}", projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
+                        par = a.Par, lien = LiensProjet.Dalle(x.p.Id, x.d.Id, a.Numero), projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
                     }));
                 }
             }

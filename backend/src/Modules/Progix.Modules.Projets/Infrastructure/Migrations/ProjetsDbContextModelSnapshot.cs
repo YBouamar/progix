@@ -482,6 +482,88 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("dalles", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EnvoiBct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AnnuleLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AnnuleMotif")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("AnnulePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("BordereauId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeclarePar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("EnvoyeLe")
+                        .HasColumnType("date");
+
+                    b.Property<char>("Lettre")
+                        .HasColumnType("character(1)");
+
+                    b.Property<string>("Motif")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Numero")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("RapportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reponse")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateOnly?>("ReponseLe")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReponsePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("ReponseSaisieLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Repris")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BordereauId");
+
+                    b.HasIndex("DalleId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_envois_bct_en_attente")
+                        .HasFilter("\"Reponse\" IS NULL AND \"AnnuleLe\" IS NULL");
+
+                    b.HasIndex("DalleId", "Numero")
+                        .IsUnique();
+
+                    b.ToTable("envois_bct", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeActivite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2034,6 +2116,15 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Navigation("Adapt");
 
                     b.Navigation("AdaptPreExecution");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EnvoiBct", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
+                        .WithMany()
+                        .HasForeignKey("DalleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EtapeActivite", b =>

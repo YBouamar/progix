@@ -49,6 +49,10 @@ public static class ATraiterEndpoints
             var etapes = await db.Etapes.AsNoTracking().Where(e => ids.Contains(e.DalleId)).ToListAsync();
             var traces = await db.EtapeTraces.AsNoTracking().Where(t => ids.Contains(t.DalleId) && t.CreatedAt > plancher).ToListAsync();
 
+            var envois = (await db.EnvoisBct.AsNoTracking().Where(e => ids.Contains(e.DalleId)).ToListAsync()).ToLookup(e => e.DalleId);
+            var mesDalles = (await db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.DalleId).ToListAsync()).ToHashSet();
+            var projetsIngenieur = (await db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi && a.Fonction == Fonctions.Ingenieur).Select(a => a.ProjetId).ToListAsync()).ToHashSet();
+
             var items = new List<(DateTime Le, object Vue)>();
             foreach (var x in liste)
             {
@@ -59,7 +63,8 @@ public static class ATraiterEndpoints
                 var trace = traces.Where(t => t.DalleId == x.d.Id && t.Numero == n).OrderByDescending(t => t.CreatedAt).FirstOrDefault();
                 var rouverte = trace is not null && trace.CreatedAt > debut.Item1;
                 if (rouverte) debut = (trace!.CreatedAt, trace.Par);
-                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, peut))
+                var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, peut, mesDalles.Contains(x.d.Id) || projetsIngenieur.Contains(x.p.Id));
+                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, peut).Concat(circuit))
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;

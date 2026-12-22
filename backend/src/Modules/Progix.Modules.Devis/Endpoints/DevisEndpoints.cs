@@ -329,7 +329,6 @@ public static class DevisEndpoints
             d.DureeValidite = input.DureeValidite;
             d.Variante = string.IsNullOrWhiteSpace(input.Variante) ? null : input.Variante.Trim();
             // L'ingénieur choisi sur le devis règle l'ingénieur du devis du projet (décidé le 2026-12-14), reporté plus bas une fois le devis enregistré.
-            var ingenieurAvant = d.IngenieurId;
             if (input.IngenieurId is Guid iid)
             {
                 if (iid != d.IngenieurId)

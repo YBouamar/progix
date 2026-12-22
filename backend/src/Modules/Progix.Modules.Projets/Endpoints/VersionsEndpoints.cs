@@ -45,6 +45,7 @@ public static class VersionsEndpoints
     public static async Task<string?> CreerAsync(ProjetsDbContext db, IFichiersLookup fichiers, Dalle dalle, string? commentaire, ClaimsPrincipal user)
     {
         if (dalle.EtapesFaites >= Etapes.ValidationBct) return VersionPlan.Fige;
+        if (await db.EnvoisBct.AsNoTracking().FirstOrDefaultAsync(e => e.DalleId == dalle.Id && e.Reponse == null && e.AnnuleLe == null) is { } parti) return CircuitPlansBct.PlansPartis(parti);
         var derniere = await db.VersionsPlans.Where(v => v.DalleId == dalle.Id).OrderByDescending(v => v.Lettre).FirstOrDefaultAsync();
         char lettre;
         if (derniere is null) lettre = dalle.Version; // la première version garde la lettre de départ de la dalle
@@ -85,7 +86,7 @@ public static class VersionsEndpoints
         return new
         {
             dalle = DallesEndpoints.Dto(dalle, projet.Code),
-            peutCreer = !projet.Supprime && dalle.EtapesFaites < Etapes.ValidationBct && FichiersPlans.PeutDeposerPlans(user),
+            peutCreer = !projet.Supprime && !await db.EnvoisBct.AnyAsync(e => e.DalleId == dalle.Id && e.Reponse == null && e.AnnuleLe == null) && dalle.EtapesFaites < Etapes.ValidationBct && FichiersPlans.PeutDeposerPlans(user),
             fige = dalle.EtapesFaites >= Etapes.ValidationBct,
             versions = versions.Select((v, i) => new
             {

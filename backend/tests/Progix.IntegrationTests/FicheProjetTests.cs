@@ -8,6 +8,12 @@ namespace Progix.IntegrationTests;
 /// <summary>Fiche projet du 2026-12-22 : ingénieur du devis, liens vers les onglets.</summary>
 public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
 {
+    private async Task BctAsync(Guid projet)
+    {
+        var bct = (await Dir.PostOk("/api/partenaires", new { type = "bct", exonereTva = false, nature = "autre", raisonSociale = $"Bureau de contrôle {Preparation.Lettres()}", contacts = Array.Empty<object>() })).Id();
+        await Dir.PutOk($"/api/projets/{projet}/partenaires/bct", new { partenaireId = bct });
+    }
+
     private async Task<Session> CompteAsync(string role) => await Bd.ConnecterAsync(await Prep.UtilisateurAsync(role));
 
     [FactIntegration]

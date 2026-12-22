@@ -70,7 +70,7 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
-    public async Task Une_remarque_de_dalle_s_ajoute_par_le_chef_de_projet_et_l_ingenieur_en_chef_et_se_lit_selon_le_niveau()
+    public async Task Une_remarque_de_dalle_s_ajoute_par_le_directeur_le_chef_de_projet_et_l_ingenieur_en_chef_et_se_lit_selon_le_niveau()
     {
         var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
         var dalle = await Prep.DalleAsync(pid);
@@ -86,21 +86,23 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
         {
             await cp.PostOk(ajout, R(n));
             await ic.PostOk(ajout, R(n));
-            foreach (var s in new[] { ing, des, Dir }) await Session.Verifier(await s.PostAsync(ajout, R(n)), HttpStatusCode.Forbidden, $"ajout {n} refusé");
+            await Dir.PostOk(ajout, R(n));
+            foreach (var s in new[] { ing, des }) await Session.Verifier(await s.PostAsync(ajout, R(n)), HttpStatusCode.Forbidden, $"ajout {n} refusé");
             var lues = await ing.GetOk(Lire(n));
-            Assert.Equal(2, lues["remarques"]!.AsArray().Count);
+            Assert.Equal(3, lues["remarques"]!.AsArray().Count);
             Assert.False(lues["peutAjouter"]!.GetValue<bool>());
             Assert.All(lues["remarques"]!.AsArray(), r => Assert.Equal($"Remarque {n}", r!.Texte("texte")));
         }
         Assert.True((await cp.GetOk(Lire("devis")))["peutAjouter"]!.GetValue<bool>());
         // Le dessinateur lit l'exécution, ni le devis ni la pré-exécution.
-        Assert.Equal(2, (await des.GetOk(Lire("execution")))["remarques"]!.AsArray().Count);
+        Assert.Equal(3, (await des.GetOk(Lire("execution")))["remarques"]!.AsArray().Count);
         await Session.Verifier(await des.GetAsync(Lire("devis")), HttpStatusCode.Forbidden, "devis lu par un dessinateur");
         await Session.Verifier(await des.GetAsync(Lire("pre_execution")), HttpStatusCode.Forbidden, "pré-exécution lue par un dessinateur");
         await Session.Verifier(await cp.PostAsync(ajout, new { niveau = "chantier", texte = "x" }), HttpStatusCode.Conflict, "niveau inconnu");
         await Session.Verifier(await cp.PostAsync(ajout, new { niveau = "devis", texte = " " }), HttpStatusCode.Conflict, "texte vide");
-        // La dalle commentée ne se supprime plus.
-        await Session.Verifier(await cp.DeleteAsync($"/api/projets/{pid}/dalles/{dalle}"), HttpStatusCode.Conflict, "dalle avec remarques");
+        // La dalle commentée se supprime normalement, ses remarques avec elle (décidé le 2026-12-22).
+        await Session.Verifier(await cp.DeleteAsync($"/api/projets/{pid}/dalles/{dalle}"), HttpStatusCode.NoContent, "dalle avec remarques");
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM projets.remarques_dalles WHERE \"DalleId\" = @id", dalle));
     }
 
     [FactIntegration]

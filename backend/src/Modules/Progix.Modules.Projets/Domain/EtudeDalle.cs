@@ -42,7 +42,7 @@ public static class EtudeDalle
     /// <summary>Motif de refus de la clôture, ou null : seul un ingénieur affecté à l'étude la déclare terminée.</summary>
     public static string? RefusTerminer(bool terminee, bool affecte) =>
         terminee ? "Cette étude est déjà terminée."
-        : !affecte ? "Seul un ingénieur affecté à cette étude peut la déclarer terminée."
+        : !affecte ? "Seul un ingénieur affecté à cette étude, ou le directeur, peut la déclarer terminée."
         : null;
 
     /// <summary>Motif de refus d'un changement d'ingénieurs, ou null.</summary>

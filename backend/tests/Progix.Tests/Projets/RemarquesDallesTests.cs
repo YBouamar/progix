@@ -12,10 +12,10 @@ public class RemarquesDallesTests
     private static ClaimsPrincipal Personne(string role) => new(new ClaimsIdentity(Droits.Revendications(Droits.Origine(role)).Append(new Claim(ClaimTypes.Role, role)), "test"));
 
     [Fact]
-    public void A_l_origine_seuls_le_chef_de_projet_et_l_ingenieur_en_chef_ajoutent_une_remarque()
+    public void A_l_origine_le_directeur_le_chef_de_projet_et_l_ingenieur_en_chef_ajoutent_une_remarque()
     {
         var ajoutent = Roles.All.Select(r => r.Code).Where(c => RemarquesDallesEndpoints.PeutAjouter(Personne(c))).OrderBy(c => c);
-        Assert.Equal(new[] { Roles.ChefProjet, Roles.IngenieurChef }.OrderBy(c => c), ajoutent);
+        Assert.Equal(new[] { Roles.Directeur, Roles.ChefProjet, Roles.IngenieurChef }.OrderBy(c => c), ajoutent);
     }
 
     [Fact]

@@ -27,7 +27,7 @@ public static class Droits
     /// 12 : Synthèse (décidée le 2026-12-17) : états de consultation et d'impression, pour le chef de projet et le responsable administratif.
     /// 13 : remarques par dalle et par niveau (décidées le 2026-12-22) : ajout par le chef de projet et l'ingénieur en chef.
     /// </summary>
-    public const int VersionCatalogue = 13;
+    public const int VersionCatalogue = 14;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -102,7 +102,7 @@ public static class Droits
         Attestations = "attestations", Livraisons = "livraisons", Factures = "factures", AvoirsAnnulation = "avoirs_annulation", Paiements = "paiements",
         EncaissementsAnnulation = "encaissements_annulation", Depenses = "depenses", DepensesAnnulation = "depenses_annulation", Tresorerie = "tresorerie", Entites = "entites";
     public const string Etudes = "etudes", EtudesAffectation = "etudes_affectation", ChargeIngenieurs = "charge_ingenieurs", Conformite = "conformite",
-        Execution = "execution", ExecutionAffectation = "execution_affectation", PerformanceDessinateurs = "performance_dessinateurs", PerformanceIngenieurs = "performance_ingenieurs";
+        Execution = "execution", ExecutionAffectation = "execution_affectation", BordereauBct = "bordereau_bct", PerformanceDessinateurs = "performance_dessinateurs", PerformanceIngenieurs = "performance_ingenieurs";
     public const string Chantier = "chantier", ChantierAffectation = "chantier_affectation", ValidationTechnique = "validation_technique",
         ValidationAdministrative = "validation_administrative", ValidationChantier = "validation_chantier", EtapeDeverrouillage = "etape_deverrouillage", EtapeForcage = "etape_forcage",
         ParametresTension = "parametres_tension", AutoControle = "auto_controle";
@@ -145,7 +145,7 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -226,6 +226,8 @@ public static class Droits
         A(Conformite, "Donner l'avis de conformité", GroupeTechnique, Habilitations.RepartitionIngenieurs, CP, RA),
         N(Execution, "Exécution des dalles (plans EXE et MODIF)", GroupeTechnique, Modification, Habilitations.Execution, M(CP, DC, DES)),
         A(ExecutionAffectation, "Affecter les dessinateurs", GroupeTechnique, Habilitations.Execution, CP, DC),
+        // Version 14 (décidé le 2026-12-22) : pour toute dalle ; le dessinateur affecté à une dalle le fait pour elle sans ce droit.
+        A(BordereauBct, "Établir et envoyer le bordereau au bureau de contrôle (toute dalle)", GroupeTechnique, Habilitations.Execution, CP, RA, DC),
         // La modification règle les paramètres de l'évaluation des dessinateurs.
         N(PerformanceDessinateurs, "Performance des dessinateurs", GroupeTechnique, Modification, Habilitations.PerformanceDessinateurs, M(CP), C(DC)),
         N(PerformanceIngenieurs, "Performance des ingénieurs", GroupeTechnique, Consultation, Habilitations.PerformanceIngenieurs, C(CP, IC)),

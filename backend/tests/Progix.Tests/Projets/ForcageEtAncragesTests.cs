@@ -26,7 +26,7 @@ public class ForcageEtAncragesTests
         Assert.False(Personne(Roles.ChefChantier).Peut(Droits.EtapeForcage));
         Assert.False(Personne(Roles.Ingenieur).Peut(Droits.EtapeForcage));
         // Une fonction d'origine réglée à la main reçoit le forçage en version 11, et seulement lui.
-        Assert.Equal([(Droits.EtapeForcage, Droits.Autorise)], DroitsFonctions.Completements(Roles.ResponsableAdministratif, 10).Where(x => x.Code != Droits.Synthese).Select(x => (x.Code, x.Niveau)));
+        Assert.Equal([(Droits.EtapeForcage, Droits.Autorise)], DroitsFonctions.Completements(Roles.ResponsableAdministratif, 10).Where(x => x.Code is not (Droits.Synthese or Droits.BordereauBct)).Select(x => (x.Code, x.Niveau)));
         Assert.Empty(DroitsFonctions.Completements(Roles.ResponsableChantier, 10));
     }
 

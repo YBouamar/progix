@@ -9,8 +9,8 @@ namespace Progix.Modules.Projets.Infrastructure;
 /// </summary>
 public class EntitesPiecesProjets(ProjetsDbContext db) : IEntitesPieces
 {
-    /// <summary>Cibles de fichiers déposés sans chemin propre : étape d'activité d'une zone, rapport d'écrasement.</summary>
-    public const string EtapeZone = "cible:etape-zone", RapportEcrasement = "cible:rapport-ecrasement";
+    /// <summary>Cibles de fichiers déposés sans chemin propre : étape d'activité d'une zone, rapport d'écrasement, rapport du bureau de contrôle.</summary>
+    public const string EtapeZone = "cible:etape-zone", RapportEcrasement = "cible:rapport-ecrasement", RapportBct = "cible:rapport-bct";
 
     public Task<string?> EntiteAsync(string famille, Guid id, CancellationToken ct = default) => famille switch
     {
@@ -29,6 +29,9 @@ public class EntitesPiecesProjets(ProjetsDbContext db) : IEntitesPieces
         RapportEcrasement => (
             from r in db.RapportsEcrasement.AsNoTracking() join d in db.Dalles.AsNoTracking() on r.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
             where r.Id == id select (string?)p.Entite).FirstOrDefaultAsync(ct),
+        RapportBct => (
+            from e in db.EnvoisBct.AsNoTracking() join d in db.Dalles.AsNoTracking() on e.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+            where e.Id == id select (string?)p.Entite).FirstOrDefaultAsync(ct),
         "chantier/projets" => db.Projets.AsNoTracking().Where(p => p.Id == id).Select(p => (string?)p.Entite).FirstOrDefaultAsync(ct),
         _ => Task.FromResult<string?>(null),
     };

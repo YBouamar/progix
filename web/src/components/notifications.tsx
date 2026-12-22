@@ -9,7 +9,7 @@ import { peutLire, useAuth } from "@/lib/auth";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "alerte"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */

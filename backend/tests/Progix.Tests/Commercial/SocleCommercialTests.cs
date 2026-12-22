@@ -60,11 +60,11 @@ public class SocleCommercialTests
     [Fact]
     public void Une_fonction_d_origine_reglee_a_la_main_recoit_seulement_les_fonctionnalites_commerciales()
     {
-        // Le forçage des étapes (version 11) et la synthèse (version 12) sont complétés à part : il n'est pas regardé ici.
-        var ajouts = DroitsFonctions.Completements(Roles.ResponsableAdministratif, 8).Where(x => x.Code is not (Droits.EtapeForcage or Droits.Synthese)).ToDictionary(x => x.Code, x => x.Niveau);
+        // Le forçage des étapes (version 11), la synthèse (version 12) et le bordereau BCT (version 14) sont complétés à part : ils ne sont pas regardés ici.
+        var ajouts = DroitsFonctions.Completements(Roles.ResponsableAdministratif, 8).Where(x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct)).ToDictionary(x => x.Code, x => x.Niveau);
         Assert.Contains(Droits.ComOuvertureRevue, ajouts.Keys);
         Assert.All(ajouts.Keys, code => Assert.StartsWith("com_", code));
-        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ResponsableAdministratif, 9), x => x.Code is not (Droits.EtapeForcage or Droits.Synthese));
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ResponsableAdministratif, 9), x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct));
         Assert.Empty(DroitsFonctions.Completements(Roles.Dessinateur, 8));
     }
 

@@ -43,6 +43,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<RemarqueTrace> RemarqueTraces => Set<RemarqueTrace>();
     public DbSet<LectureRemarques> LecturesRemarques => Set<LectureRemarques>();
     public DbSet<RemarqueDalle> RemarquesDalles => Set<RemarqueDalle>();
+    public DbSet<EnvoiBct> EnvoisBct => Set<EnvoiBct>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -393,6 +394,22 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasIndex(x => new { x.DalleId, x.Niveau });
             b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<EnvoiBct>(b =>
+        {
+            b.ToTable("envois_bct");
+            b.Ignore(x => x.EnAttente);
+            b.Property(x => x.DeclarePar).HasMaxLength(200);
+            b.Property(x => x.Reponse).HasMaxLength(20);
+            b.Property(x => x.Motif).HasMaxLength(EnvoiBct.MotifMax);
+            b.Property(x => x.ReponsePar).HasMaxLength(200);
+            b.Property(x => x.AnnulePar).HasMaxLength(200);
+            b.Property(x => x.AnnuleMotif).HasMaxLength(500);
+            b.HasIndex(x => new { x.DalleId, x.Numero }).IsUnique();
+            b.HasIndex(x => x.BordereauId);
+            // Un seul envoi en attente de réponse à la fois par dalle.
+            b.HasIndex(x => x.DalleId).IsUnique().HasFilter("\"Reponse\" IS NULL AND \"AnnuleLe\" IS NULL").HasDatabaseName("IX_envois_bct_en_attente");
+            b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<RemarqueTrace>(b =>
         {
             b.ToTable("remarque_traces");
@@ -414,6 +431,13 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             INSERT INTO projets.lectures_remarques ("ProjetId", "UserId", "LuLe") VALUES ({projetId}, {userId}, {jusqua})
             ON CONFLICT ("ProjetId", "UserId") DO UPDATE SET "LuLe" = GREATEST(projets.lectures_remarques."LuLe", EXCLUDED."LuLe")
             """, ct);
+
+    /// <summary>Verrouille des dalles jusqu'à la fin de la transaction : deux personnes ne déclarent pas le même envoi, ni deux réponses, en même temps.</summary>
+    public Task VerrouillerDallesAsync(IReadOnlyCollection<Guid> dalleIds, CancellationToken ct = default)
+    {
+        var ids = dalleIds.ToArray();
+        return Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.dalles WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE""", ct);
+    }
 
     /// <summary>Numéro suivant, attribué de façon atomique même en cas de créations simultanées.</summary>
     public async Task<int> NumeroSuivantAsync(string cle, CancellationToken ct = default)

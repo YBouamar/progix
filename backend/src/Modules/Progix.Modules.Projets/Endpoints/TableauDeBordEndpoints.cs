@@ -123,6 +123,7 @@ public static class TableauDeBordEndpoints
             var enCours = dalles.Where(d => !realisees.Contains(d.Id)).ToList();
             var ids2 = enCours.Select(d => d.Id).ToList();
             var etapes = await db.Etapes.AsNoTracking().Where(e => ids2.Contains(e.DalleId)).ToListAsync();
+            var auBct = (await db.EnvoisBct.AsNoTracking().Where(e => ids2.Contains(e.DalleId) && e.Reponse == null && e.AnnuleLe == null).Select(e => e.DalleId).ToListAsync()).ToHashSet();
             var noms = await partenaires.NomsAsync(projets.Select(p => p.ClientId));
 
             var lignes = enCours.Select(d =>
@@ -162,7 +163,7 @@ public static class TableauDeBordEndpoints
                     id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle,
                     niveau = Dalle.NiveauLabel(d.Niveau), emplacement,
                     etape = def.Numero, etapeLabel = def.Label, total = Etapes.Total, lien = LiensProjet.Dalle(p.Id, d.Id, def.Numero), faites = d.EtapesFaites, verrou,
-                    aFaire = verrou is null && user.Peut(Droits.Etape(def.Numero)) && !user.Peut(Droits.EtapeDeverrouillage), activite = (string?)null,
+                    aFaire = verrou is null && (def.Numero == Etapes.ValidationBct ? NotificationsEtapes.BctAFaire(auBct.Contains(d.Id), f => user.Peut(f)) : user.Peut(Droits.Etape(def.Numero))) && !user.Peut(Droits.EtapeDeverrouillage), activite = (string?)null,
                 };
             }).OrderByDescending(x => x.aFaire).ThenByDescending(x => x.faites).ToList();
 

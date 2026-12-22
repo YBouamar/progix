@@ -52,10 +52,10 @@ public static class RemarquesDallesEndpoints
     }
 
     /// <summary>
-    /// Ajout : fonctionnalité « Ajouter une remarque sur une dalle » (chef de projet et ingénieur en chef à l'origine). L'accès complet du directeur ne la donne pas :
-    /// il lit ces remarques sans en ajouter, comme en production (à confirmer).
+    /// Ajout : fonctionnalité « Ajouter une remarque sur une dalle » (chef de projet et ingénieur en chef à l'origine), et le directeur par son accès complet
+    /// (décidé le 2026-12-22).
     /// </summary>
-    internal static bool PeutAjouter(ClaimsPrincipal user) => user.Peut(Droits.RemarquesDalles) && !user.AAccesComplet();
+    internal static bool PeutAjouter(ClaimsPrincipal user) => user.Peut(Droits.RemarquesDalles);
 
     private static bool Voit(ClaimsPrincipal user, string niveau) => user.Peut(NiveauxRemarque.Fonctionnalite(niveau));
 

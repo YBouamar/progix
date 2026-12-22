@@ -351,6 +351,9 @@ public interface IContexteFichiers
     /// <summary>Vrai si seules les images sont acceptées (photos de chantier).</summary>
     bool ImagesSeulement => false;
 
+    /// <summary>Motif de refus d'après la nature du fichier, ou null : par défaut, tout fichier est accepté.</summary>
+    string? RefusFichier(string nom, string? contentType) => null;
+
     /// <summary>Motif de refus pour cette cible et cette catégorie, ou null si le dépôt et la suppression sont possibles.</summary>
     Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default);
 
@@ -626,6 +629,48 @@ public interface IContratsProjet
 {
     /// <summary>Vrai si le projet a au moins un contrat non annulé.</summary>
     Task<bool> ActifAsync(Guid projetId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Bordereaux d'envoi des plans au bureau de contrôle, tenus par le module Facturation (courriers BRD) :
+/// le module Projets en déclare l'envoi dalle par dalle (décidé le 2026-12-22).
+/// </summary>
+public interface IBordereauxBct
+{
+    /// <summary>Bordereaux des projets donnés, annulés compris, du plus ancien au plus récent.</summary>
+    Task<IReadOnlyList<BordereauBct>> ParProjetsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default);
+
+    Task<BordereauBct?> TrouverAsync(Guid id, CancellationToken ct = default);
+}
+
+public record BordereauBct(Guid Id, Guid ProjetId, string Numero, DateOnly Date, bool Signe, bool Annule, IReadOnlyList<PlanBordereau> Plans);
+
+/// <param name="Reference">Référence de la dalle à l'émission : sa dernière lettre est la version des plans annoncée.</param>
+public record PlanBordereau(Guid DalleId, string Reference)
+{
+    public char? Lettre => Reference.Length > 0 ? Reference[^1] : null;
+}
+
+/// <summary>
+/// Circuit du bureau de contrôle, tenu par le module Projets (décidé le 2026-12-22) : qui établit un bordereau pour quelles dalles,
+/// et ce que devient l'envoi d'un bordereau annulé.
+/// </summary>
+public interface ICircuitBct
+{
+    /// <summary>Dalles du projet pour lesquelles la personne peut établir un bordereau maintenant : droit sur la dalle, et dalle encore à envoyer.</summary>
+    Task<IReadOnlySet<Guid>> DallesPermisesAsync(ClaimsPrincipal user, Guid projetId, CancellationToken ct = default);
+
+    /// <summary>Droit d'établir ou de signer un bordereau pour ces dalles : motif du refus, ou null. Sans dalle, il faut une fonction qui les a toutes.</summary>
+    Task<string?> RefusDroitAsync(ClaimsPrincipal user, IReadOnlyCollection<Guid> dalleIds, CancellationToken ct = default);
+
+    /// <summary>Dalle déjà validée, ou en attente de réponse : motif du refus d'un nouveau bordereau, ou null.</summary>
+    Task<string?> RefusNouveauAsync(IReadOnlyCollection<Guid> dalleIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Bordereau sur le point d'être annulé : ses envois sans réponse sont annulés avec lui. Un bordereau qui a reçu une réponse ne s'annule plus :
+    /// motif du refus, ou null.
+    /// </summary>
+    Task<string?> AnnulerBordereauAsync(Guid bordereauId, string motif, string par, CancellationToken ct = default);
 }
 
 /// <summary>Factures non soldées d'un projet, pour le rappel de paiement avant l'injection.</summary>

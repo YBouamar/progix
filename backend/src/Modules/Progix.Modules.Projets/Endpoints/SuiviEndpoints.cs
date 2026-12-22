@@ -44,6 +44,8 @@ public static class SuiviEndpoints
             if (projet is null || dalle is null) return Results.NotFound();
             if (Refus(projet) is { } refus) return ProjetsEndpoints.Conflit(refus);
             if (n != dalle.EtapesFaites + 1) return ProjetsEndpoints.Conflit("Les étapes se réalisent dans l'ordre : terminez d'abord l'étape en cours.");
+            // Étape 2 (décidé le 2026-12-22) : elle se fait par la réponse du bureau de contrôle, jamais à la main.
+            if (n == Etapes.ValidationBct) return ProjetsEndpoints.Conflit(CircuitPlansBct.EtapeParReponse);
             var def = Etapes.Get(n);
             if (!PeutRealiser(user, def)) return Results.Forbid();
             if (n == 1 && await VersionsEndpoints.ManqueAsync(db, fichiers, did) is { } manque) return ProjetsEndpoints.Conflit(manque);
@@ -134,6 +136,8 @@ public static class SuiviEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
             var derniere = await db.Etapes.Where(x => x.DalleId == did).OrderByDescending(x => x.Numero).FirstOrDefaultAsync();
             if (derniere is null || derniere.Numero != n) return ProjetsEndpoints.Conflit("Seule la dernière étape réalisée peut être déverrouillée.");
+            if (n < Etapes.ValidationBct && await db.EnvoisBct.AsNoTracking().FirstOrDefaultAsync(x => x.DalleId == did && x.Reponse == null && x.AnnuleLe == null) is { } parti)
+                return ProjetsEndpoints.Conflit(CircuitPlansBct.PlansPartis(parti));
             // Déverrouiller la commande usine la ramène avant validation : son suivi logistique repart de zéro.
             if (n == Etapes.CommandeUsine && await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.Numero > 1 && c.AnnuleeLe == null))
                 return ProjetsEndpoints.Conflit("Des commandes complémentaires existent : annulez-les avant de déverrouiller la commande usine.");
@@ -217,7 +221,7 @@ public static class SuiviEndpoints
         return (projet, dalle);
     }
 
-    private static string? Refus(Projet p) =>
+    internal static string? Refus(Projet p) =>
         p.Supprime ? "Un projet supprimé est en lecture seule."
         : p.Bloque ? "Projet bloqué : les étapes de chantier sont suspendues."
         : p.Statut == StatutsProjet.Cree ? "Le suivi de chantier commence après la validation d'un devis."
@@ -227,7 +231,7 @@ public static class SuiviEndpoints
     /// Statut du projet après une étape : en réalisation avec un contrat non annulé ou dès la réception d'un coffrage, terminé quand toutes ses dalles
     /// sont réalisées. Un projet « Créé » ne démarre pas par une étape : le suivi y est fermé.
     /// </summary>
-    private static async Task MajStatut(ProjetsDbContext db, IContratsProjet contrats, Projet projet)
+    internal static async Task MajStatut(ProjetsDbContext db, IContratsProjet contrats, Projet projet)
     {
         if (projet.Statut == StatutsProjet.Cree) return;
         var faites = await db.Dalles.Where(d => d.ProjetId == projet.Id).Select(d => d.EtapesFaites).ToListAsync();
@@ -303,7 +307,7 @@ public static class SuiviEndpoints
                     faitPar = e?.FaitPar, faitLe = e?.FaitLe, remarque = e?.Remarque,
                     validationTechniquePar = e?.ValidationTechniquePar, validationTechniqueLe = e?.ValidationTechniqueLe,
                     validationAdministrativePar = e?.ValidationAdministrativePar, validationAdministrativeLe = e?.ValidationAdministrativeLe,
-                    peutRealiser = ouvert && pretASaisir && PeutRealiser(user, def),
+                    peutRealiser = ouvert && pretASaisir && def.Numero != Etapes.ValidationBct && PeutRealiser(user, def),
                     peutValiderTechnique = ouvert && attente && e?.ValidationTechniqueLe is null && PeutValiderTechnique(user),
                     peutValiderAdministratif = ouvert && attente && e?.ValidationAdministrativeLe is null && PeutValiderAdministratif(user),
                     peutDeverrouiller = !projet.Supprime && e is not null && def.Numero == derniere && Direction(user),

@@ -78,7 +78,7 @@ public static class EtudesEndpoints
             foreach (var r in rows)
             {
                 var pieces = await fichiers.CategoriesAsync(EtudeDalle.Contexte, r.d.Id);
-                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, Affecte(user), roles.Where(a => a.ProjetId == r.p.Id).ToList()));
+                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, user, roles.Where(a => a.ProjetId == r.p.Id).ToList()));
             }
 
             return Results.Ok(new
@@ -109,7 +109,7 @@ public static class EtudesEndpoints
             var moi = user.UserId();
             var etudes = new List<object>();
             foreach (var d in dalles)
-                etudes.Add(Vue(d, p, affectations.Where(a => a.DalleId == d.Id).ToList(), await fichiers.CategoriesAsync(EtudeDalle.Contexte, d.Id), moi, Affecte(user), roles));
+                etudes.Add(Vue(d, p, affectations.Where(a => a.DalleId == d.Id).ToList(), await fichiers.CategoriesAsync(EtudeDalle.Contexte, d.Id), moi, user, roles));
             var client = (await partenaires.NomsAsync([p.ClientId])).GetValueOrDefault(p.ClientId, "");
             return Results.Ok(new
             {
@@ -199,7 +199,8 @@ public static class EtudesEndpoints
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
             var moi = user.UserId();
-            var affecte = await db.AffectationsEtude.AnyAsync(a => a.DalleId == dalleId && a.UserId == moi && a.Fin == null);
+            // Le directeur (accès complet) fait ce que font les autres fonctions (décidé le 2026-12-22).
+            var affecte = user.AAccesComplet() || await db.AffectationsEtude.AnyAsync(a => a.DalleId == dalleId && a.UserId == moi && a.Fin == null);
             if (EtudeDalle.RefusTerminer(dalle.EtudeTermineeLe is not null, affecte) is { } motif) return ProjetsEndpoints.Conflit(motif);
             dalle.EtudeTermineeLe = DateTime.UtcNow; dalle.EtudeTermineePar = user.UserName(); dalle.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -238,13 +239,14 @@ public static class EtudesEndpoints
         var roles = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == p.Id && a.Fin == null && Fonctions.Ingenieurs.Contains(a.Fonction)).ToListAsync();
         return Results.Ok(new
         {
-            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), Affecte(user), roles),
+            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), user, roles),
             historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar, lancement = a.Lancement }),
         });
     }
 
-    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, bool responsable, List<Affectation>? roles = null)
+    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, ClaimsPrincipal user, List<Affectation>? roles = null)
     {
+        var responsable = Affecte(user);
         string? Role(string fonction) => roles?.Where(a => a.ProjetId == p.Id && a.Fonction == fonction).Select(a => a.UserNom).FirstOrDefault();
         var terminee = d.EtudeTermineeLe is not null;
         var affecte = actives.Any(a => a.UserId == moi);
@@ -258,7 +260,7 @@ public static class EtudesEndpoints
             ingenieurDevis = Role(Fonctions.IngenieurDevis), ingenieurExecution = Role(Fonctions.Ingenieur),
             pieces = pieces.Where(c => EtudeDalle.Pieces.Any(x => x.Code == c)),
             termineeLe = d.EtudeTermineeLe, termineePar = d.EtudeTermineePar,
-            peutTerminer = !p.Supprime && EtudeDalle.RefusTerminer(terminee, affecte) is null,
+            peutTerminer = !p.Supprime && EtudeDalle.RefusTerminer(terminee, affecte || user.AAccesComplet()) is null,
             peutRouvrir = !p.Supprime && responsable && terminee,
             peutModifierIngenieurs = !p.Supprime && responsable && !terminee,
             peutDeposer = !p.Supprime && !terminee && EtudeDalle.RefusDeposer(responsable, affecte) is null,

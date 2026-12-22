@@ -34,6 +34,6 @@ public class VersionPlan : Entity
     public string? DessinateursIds { get; set; }
     public string? DessinateursNoms { get; set; }
     public string? ArretMotif { get; set; }
-    /// <summary>Date d'envoi des plans.</summary>
+    /// <summary>Ancienne date d'envoi des plans, notée sur le dossier avant le 2026-12-22. Gardée telle quelle : les envois sont depuis dans <see cref="EnvoiBct"/>.</summary>
     public DateOnly? EnvoyeLe { get; set; }
 }

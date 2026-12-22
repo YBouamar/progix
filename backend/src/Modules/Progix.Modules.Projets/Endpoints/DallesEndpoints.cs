@@ -127,6 +127,8 @@ public static class DallesEndpoints
         });
 
         // Suppression d'une dalle créée par erreur : seulement si rien n'en dépend (chantier, étude, devis, facturation).
+        // Ses remarques ne la retiennent pas : elles partent avec elle (décidé le 2026-12-22).
+        // Ses remarques ne la retiennent pas : elles partent avec elle (décidé le 2026-12-22).
         // La numérotation du projet ne revient pas en arrière : le numéro supprimé n'est pas réattribué.
         g.MapDelete("/{did:guid}", async (Guid id, Guid did, ProjetsDbContext db, IEnumerable<IUsagesDalle> usages, ILoggerFactory logs, ClaimsPrincipal user, CancellationToken ct) =>
         {
@@ -378,6 +380,7 @@ public static class DallesEndpoints
     private static async Task<string?> MotifDependance(ProjetsDbContext db, Guid did, CancellationToken ct)
     {
         if (await db.VersionsPlans.AnyAsync(x => x.DalleId == did, ct)) return "des plans y sont déposés";
+        if (await db.EnvoisBct.AnyAsync(x => x.DalleId == did, ct)) return "ses plans ont été envoyés au bureau de contrôle";
         if (await db.RapportsEcrasement.AnyAsync(x => x.DalleId == did, ct)) return "un rapport d'écrasement y est rattaché";
         if (await db.CommandesUsine.AnyAsync(x => x.DalleId == did, ct)) return "une commande usine existe";
         if (await db.FichesInjection.AnyAsync(x => x.DalleId == did, ct)) return "une fiche d'injection existe";
@@ -385,7 +388,6 @@ public static class DallesEndpoints
         if (await db.FichesTension.AnyAsync(x => x.DalleId == did, ct) || await db.MesuresTension.AnyAsync(x => x.DalleId == did, ct)) return "des mesures de tension existent";
         if (await db.EtapeTraces.AnyAsync(x => x.DalleId == did, ct)) return "l'historique du chantier n'est pas vide";
         if (await db.AffectationsEtude.AnyAsync(x => x.DalleId == did, ct) || await db.AffectationsExecution.AnyAsync(x => x.DalleId == did, ct)) return "des intervenants lui sont affectés";
-        if (await db.RemarquesDalles.AnyAsync(x => x.DalleId == did, ct)) return "des remarques y sont attachées";
         return null;
     }
 

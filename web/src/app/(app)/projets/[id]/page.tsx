@@ -361,9 +361,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "commercial" && (
         <>
           {peut(user, "devis") && <DevisProjet key={`devis-${version}`} projetId={p.id} dalles={dalles} lectureSeule={lecture} />}
+          {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
           {/* Études des dalles (affectation, clôture), avec les droits de la page Études (décidé le 2026-12-14). */}
           {peut(user, "devis") && peut(user, "etudes") && !zonesActivite && <EtudesProjet key={`etudes-${version}`} projetId={p.id} />}
-          {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
         </>
       )}
       {onglet === "preexecution" && (

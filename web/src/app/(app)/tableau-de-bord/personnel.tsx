@@ -10,7 +10,7 @@ import { TON_STATUT } from "../projets/types";
 import { useRelecture } from "@/lib/temps-reel";
 
 type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number };
-type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; etape: number; etapeLabel: string; faites: number; verrou: string | null; aFaire: boolean };
+type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; niveau: string; lien: string; etape: number; etapeLabel: string; faites: number; verrou: string | null; aFaire: boolean };
 type Vue = { perimetre: string; nbProjets: number; nbDalles: number; dallesRealisees: number; dallesEnCours: number; enRealisation: number; actions: number; projets: Projet[]; dalles: Dalle[] };
 
 /** Onze segments : étapes faites en vert, étape courante en marine (rouge si elle est verrouillée). */
@@ -39,7 +39,8 @@ function useLiens() {
   const chantier = !peutLire(user, "projets") && peutLire(user, "chantier");
   return {
     projet: (p: { id: string; code: string }) => (chantier ? `/chantier?q=${encodeURIComponent(p.code)}` : `/projets/${p.id}`),
-    dalle: (d: { id: string; projetId: string }) => (chantier ? `/chantier?projet=${d.projetId}&dalle=${d.id}` : `/projets/${d.projetId}`),
+    // Le serveur donne l'onglet de l'étape en cours : Exécution pour les étapes 1 et 2, Chantier ensuite.
+    dalle: (d: { id: string; projetId: string; lien: string }) => (chantier ? `/chantier?projet=${d.projetId}&dalle=${d.id}` : d.lien),
   };
 }
 
@@ -154,12 +155,14 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
         {v.dalles.length === 0 ? <div className="px-5 py-8 text-center text-[13px] text-secondaire">Aucune dalle en cours.</div> : (
           <table className="tableau-cartes w-full text-left text-[13px]">
             <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
-              <tr><th className="px-5 py-2.5 font-semibold">Référence</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression sur 11 étapes</th></tr>
+              <tr><th className="px-5 py-2.5 font-semibold">Référence</th><th className="px-5 py-2.5 font-semibold">Projet</th><th className="px-5 py-2.5 font-semibold">Niveau</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression sur 11 étapes</th></tr>
             </thead>
             <tbody>
               {v.dalles.map((d) => (
                 <tr key={d.id} className="border-b border-bordure last:border-0">
                   <td className="whitespace-nowrap px-5 py-2.5"><Link href={liens.dalle(d)} className="font-display font-bold text-marine hover:underline">{d.reference}</Link></td>
+                  <td className="px-5 py-2.5 font-semibold">{d.projet}</td>
+                  <td className="px-5 py-2.5">{d.niveau}</td>
                   <td className="px-5 py-2.5">{d.etape} · {d.etapeLabel}{d.verrou && <span className="text-[12px] text-rouge-texte"> · {d.verrou}</span>}</td>
                   <td className="px-5 py-2.5"><Progression faites={d.faites} verrou={!!d.verrou} /></td>
                 </tr>

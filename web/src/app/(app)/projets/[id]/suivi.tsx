@@ -35,8 +35,15 @@ type Vue = { dalle: { id: string; reference: string; niveauLabel: string; etape:
 const DH = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " DH";
 const ZONE = "w-full rounded-lg border border-bordure-forte px-3 py-2 text-sm focus:border-marine focus:outline-none";
 
-export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
-  projetId: string; dalleId: string; onClose: () => void; onChange: (dalle: Vue["dalle"]) => void;
+/**
+ * Suivi d'une dalle, étape par étape. `etapes` limite les étapes montrées (onglet Exécution : 1 et 2 ; onglet Chantier : 3 à 11) ;
+ * l'ordre strict des onze étapes demeure. `enLigne` : dans la page, sans fenêtre. `sansVersions` : les plans de l'étape 1 sont montrés ailleurs dans l'onglet.
+ */
+export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [premiere, derniere] = [1, 11], enLigne, sansVersions, cle }: {
+  projetId: string; dalleId: string; onClose?: () => void; onChange: (dalle: Vue["dalle"]) => void;
+  etapes?: [number, number]; enLigne?: boolean; sansVersions?: boolean;
+  /** Change de valeur pour relire le suivi (un dossier de plans vient d'être modifié à côté). */
+  cle?: unknown;
 }) {
   const [vue, setVue] = useState<Vue | null>(null);
   const [remarque, setRemarque] = useState("");
@@ -50,7 +57,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   const [sel, setSel] = useState<number | null>(null);
   const base = `/projets/${projetId}/dalles/${dalleId}/etapes`;
 
-  useEffect(() => { api<Vue>(base).then(setVue).catch(() => setErreur("Chargement impossible.")); }, [base]);
+  useEffect(() => { api<Vue>(base).then(setVue).catch(() => setErreur("Chargement impossible.")); }, [base, cle]);
 
   async function agir(chemin: string, corps: object) {
     setEnvoi(true); setErreur(""); setErreurEtape(null);
@@ -80,7 +87,11 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   }
 
   // Une étape à la fois : la fenêtre s'ouvre sur l'étape en cours, et y revient après chaque action réussie.
-  const courante = (v: Vue) => v.etapes.find((x) => x.etat === "courante" || x.etat === "validation")?.numero ?? v.etapes.length;
+  // Avec une partie des étapes seulement : la plus proche de l'étape en cours.
+  const courante = (v: Vue) => Math.min(derniere, Math.max(premiere, v.etapes.find((x) => x.etat === "courante" || x.etat === "validation")?.numero ?? v.etapes.length));
+  const montrees = vue?.etapes.filter((x) => x.numero >= premiere && x.numero <= derniere);
+  // Étape qui retient celles de cet onglet, quand elle se fait dans un autre.
+  const avant = vue?.etapes.find((x) => x.numero < premiere && x.etat !== "terminee");
   const e = vue?.etapes.find((x) => x.numero === (sel ?? (vue ? courante(vue) : 0)));
   const resume = (x: Etape) => x.etat === "terminee" ? `Réalisée${x.faitLe ? ` le ${formatDateHeure(x.faitLe).split(" ")[0]}` : ""}`
     : x.etat === "validation" ? "En attente de validation" : x.etat === "courante" ? "En cours" : "À venir";
@@ -93,18 +104,16 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
   }, [numeroAffiche]);
   const aDesActions = !!e && (e.peutRealiser || e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier || e.peutDeverrouiller || e.peutForcer || (erreur && erreurEtape === e.numero));
 
-  return (
-    <Sheet large plein open onOpenChange={(o) => !o && onClose()} title={vue ? `Suivi · ${vue.dalle.reference}` : "Suivi de chantier"}
-      description={vue ? `${vue.dalle.niveauLabel} · ${faites} étape${faites > 1 ? "s" : ""} sur ${vue.etapes.length} · ${vue.dalle.etape}` : "Onze étapes, dans l'ordre strict."}>
-      <div className="flex h-full max-md:flex-col">
+  const contenu = (
+      <div className={cn("flex max-md:flex-col", enLigne ? "overflow-hidden rounded-lg border border-bordure" : "h-full")}>
         <nav ref={bande} aria-label="Étapes de la dalle" className="flex shrink-0 gap-0.5 border-bordure bg-fond p-2 max-md:overflow-x-auto max-md:border-b max-md:[scrollbar-width:none] md:w-72 md:flex-col md:overflow-y-auto md:border-r">
-          {vue?.etapes.map((x) => {
+          {montrees?.map((x) => {
             const choisie = x.numero === e?.numero, active = x.etat === "courante" || x.etat === "validation";
             return (
               <button key={x.numero} type="button" aria-current={choisie ? "step" : undefined} onClick={() => { setSel(x.numero); setDeverrou(null); setForcage(null); }}
                 className={cn("relative flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left max-md:max-w-[190px] max-md:shrink-0",
                   choisie ? "border-marine bg-white" : "border-transparent hover:bg-white/70")}>
-                {x.numero < (vue?.etapes.length ?? 0) && (
+                {x.numero < derniere && (
                   <span aria-hidden className={cn("absolute left-[23px] top-[calc(50%+14px)] h-[calc(100%-24px)] w-0.5 max-md:hidden", x.etat === "terminee" ? "bg-[#1e9e58]" : "bg-bordure-forte")} />
                 )}
                 <span className={cn("relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-display text-[12px] font-bold",
@@ -121,7 +130,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
         </nav>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+          <div className={cn("min-h-0 flex-1 px-4 py-4 md:px-6", !enLigne && "overflow-y-auto")}>
             {erreur && erreurEtape === null && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
             {vue?.suspendu && <div className="mb-4 rounded-lg bg-orange-fond px-4 py-3 text-orange-texte">{vue.suspendu}</div>}
             {vue?.peutForcerDemarrage && (demarrage === null ? (
@@ -138,6 +147,11 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
               </div>
             ))}
             {vue?.demarrageForce && <div className="mb-3 text-[12px] text-attenue">Démarrage du projet forcé par {vue.demarrageForce.par} le {formatDateHeure(vue.demarrageForce.le)}. Motif : {vue.demarrageForce.motif}</div>}
+            {avant && !vue?.suspendu && (
+              <div className="mb-4 rounded-lg bg-orange-fond px-4 py-3 text-[13px] text-orange-texte">
+                Étape en cours : {avant.numero} · {avant.label}, dans l&apos;onglet Exécution. Les étapes du chantier s&apos;ouvrent une fois les plans validés par le bureau de contrôle.
+              </div>
+            )}
             {vue && e && (
               <div key={e.numero}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -174,7 +188,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
               </div>
             ))}
 
-            {e.numero === 1 && <VersionsPlans key={vue.dalle.etape} projetId={projetId} dalleId={dalleId} onChange={(dalle) => { onChange(dalle); api<Vue>(base).then(setVue).catch(() => undefined); }} />}
+            {e.numero === 1 && !sansVersions && <VersionsPlans key={vue.dalle.etape} projetId={projetId} dalleId={dalleId} onChange={(dalle) => { onChange(dalle); api<Vue>(base).then(setVue).catch(() => undefined); }} />}
 
             {[3, 5, 6, 7].includes(e.numero) && e.etat !== "a_venir" && (
               <Documents compact key={`photo-${e.numero}-${e.etat}`} contexte="photo_etape" cibleId={dalleId} categorie={String(e.numero)} titre="Photos" />
@@ -268,6 +282,12 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange }: {
           )}
         </div>
       </div>
+  );
+  if (enLigne) return contenu;
+  return (
+    <Sheet large plein open onOpenChange={(o) => !o && onClose?.()} title={vue ? `Suivi · ${vue.dalle.reference}` : "Suivi de chantier"}
+      description={vue ? `${vue.dalle.niveauLabel} · ${faites} étape${faites > 1 ? "s" : ""} sur ${vue.etapes.length} · ${vue.dalle.etape}` : "Onze étapes, dans l'ordre strict."}>
+      {contenu}
     </Sheet>
   );
 }

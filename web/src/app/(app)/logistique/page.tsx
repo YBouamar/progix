@@ -121,7 +121,7 @@ function CommandesUsine() {
                 onKeyDown={(e) => { if (e.key === "Enter") ouvrir(c); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond focus:outline-none focus:bg-fond">
                 <td className="whitespace-nowrap px-5 py-3" onClick={(e) => e.stopPropagation()}>
-                  <Link href={`/projets/${c.projetId}`} className="font-display font-bold text-marine hover:underline">{c.reference}</Link>
+                  <Link href={`/projets/${c.projetId}?suivi=${c.dalleId}`} className="font-display font-bold text-marine hover:underline">{c.reference}</Link>
                 </td>
                 <td className="px-5 py-3">{c.projet}</td>
                 <td className="px-5 py-3 font-display">{c.entite}</td>

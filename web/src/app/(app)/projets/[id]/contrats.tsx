@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Documents } from "@/components/documents";
 import { SignatureDoc } from "@/components/signature-doc";
+import { PropositionIngenieur } from "./ingenieur-execution";
 
 type Contrat = { id: string; numero: string; ancienNumero: string | null; devisNumero: string; dateContrat: string; lieu: string; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null;
   statut: "en_attente" | "envoye" | "valide_client"; statutLabel: string; envoyeLe: string | null; envoyePar: string | null; valideClientLe: string | null; valideClientPar: string | null; pieceSignee: boolean | null };
@@ -24,6 +25,8 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
   const [date, setDate] = useState(iso(new Date()));
   const [lieu, setLieu] = useState("Casablanca");
   const [erreur, setErreur] = useState("");
+  // Contrat établi : on propose aussitôt d'affecter l'ingénieur d'exécution.
+  const [ingenieur, setIngenieur] = useState(false);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
   const [motif, setMotif] = useState("");
 
@@ -35,10 +38,11 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
     setErreur("");
     try { await f(); apres?.(); charger(); } catch (e) { setErreur(e instanceof ApiError ? e.message : "Opération impossible."); }
   };
-  const etablir = () => agir(() => api(`/projets/${projetId}/contrats`, { method: "POST", body: JSON.stringify({ devisId: devisId || v.devis[0]?.id || null, dateContrat: date, lieu }) }), () => setCreation(false));
+  const etablir = () => agir(() => api(`/projets/${projetId}/contrats`, { method: "POST", body: JSON.stringify({ devisId: devisId || v.devis[0]?.id || null, dateContrat: date, lieu }) }), () => { setCreation(false); setIngenieur(true); });
 
   return (
     <section className="mt-6 rounded-xl border border-bordure bg-white">
+      {ingenieur && <PropositionIngenieur projetId={projetId} onClose={() => setIngenieur(false)} />}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-6 py-4">
         <div>
           <h2 className="font-display text-[15px] font-bold">Contrats</h2>

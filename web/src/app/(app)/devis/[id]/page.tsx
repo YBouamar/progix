@@ -21,6 +21,8 @@ import { Documents } from "@/components/documents";
 import type { Adapt } from "../../projets/[id]/adapt";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
+import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
+import { DallesDuNiveau } from "../../projets/[id]/remarques-dalles";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }> };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -61,6 +63,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const [modifie, setModifie] = useState(false);
   const [annulation, setAnnulation] = useState<string | null>(null);
   const [validation, setValidation] = useState(false);
+  // Devis tout juste validé : la génération du contrat est proposée à qui peut l'établir.
+  const [contrat, setContrat] = useState(false);
   // Relecture interne : null, ou la décision en cours de saisie (validation, ou refus avec sa remarque).
   const [relecture, setRelecture] = useState<{ valide: boolean; remarque: string } | null>(null);
   const [suppression, setSuppression] = useState(false);
@@ -624,6 +628,10 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       </div>
       </>}
 
+      <DallesDuNiveau projetId={d.projetId} niveau="devis" titre="Remarques sur les dalles" aide="Niveau devis, écrites par le chef de projet ou l'ingénieur en chef."
+        dalles={d.lignes.map((l) => ({ id: l.dalleId, reference: l.reference, emplacement: l.emplacement, surface: l.surface }))} />
+      {contrat && <PropositionContrat projetId={d.projetId} devisId={d.id} onClose={() => setContrat(false)} />}
+
       <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
         <h3 className="mb-3 text-[15px] font-bold">Historique</h3>
         <ul className="space-y-1.5 text-[13px]">
@@ -638,7 +646,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         footer={
           <>
             <Button variant="outline" onClick={() => setValidation(false)}>Retour</Button>
-            <Button disabled={envoi} onClick={async () => { setValidation(false); await transition("valider"); }}>Valider le devis</Button>
+            <Button disabled={envoi} onClick={async () => { setValidation(false); if (await transition("valider") && peutEcrire(user, "contrats")) setContrat(true); }}>Valider le devis</Button>
           </>
         } />
 

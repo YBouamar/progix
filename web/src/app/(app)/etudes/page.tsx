@@ -117,8 +117,8 @@ export default function EtudesPage() {
           </thead>
           <tbody>
             {data?.items.map((e) => (
-              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`)}
-                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`); }}
+              <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#preexecution`)}
+                onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#preexecution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
                 <td className="min-w-[220px] px-4 py-3">
@@ -227,7 +227,7 @@ function FicheEtude({ dalleId, pieces, ingenieurs, onClose }: { dalleId: string;
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
             {e.termineeLe && <span className="text-[13px] text-secondaire">Terminée par {e.termineePar} le {formatDateHeure(e.termineeLe)}. Les pièces sont figées.</span>}
-            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?fichiers=${e.dalleId}#dalles`}>Documents de la dalle</Link></Button>
+            <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?fichiers=${e.dalleId}#preexecution`}>Documents de la dalle</Link></Button>
             <Link href={`/projets/${e.projetId}#dalles`} className="text-[13px] font-semibold text-marine hover:underline">Ouvrir le projet {e.projetCode}</Link>
           </div>
 

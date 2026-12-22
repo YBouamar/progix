@@ -16,6 +16,8 @@ type Vue = {
   lectureSeule: boolean; peutAnnuler: boolean; peutConformite: boolean; types: { code: string; label: string }[]; courriers: Courrier[];
   preparation: { objet: string; entreprise: string | null; bct: string | null; bet: string | null; ville: string | null; dalles: Dalle[] };
 };
+/** Ce qu'il faut pour préparer un courrier du projet. */
+export type PreparationCourrier = Vue["preparation"];
 type Ligne = { dalleId: string; numeroPlan: string; designation: string; nombre: string };
 const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 
@@ -77,15 +79,32 @@ export function CourriersProjet({ projetId }: { projetId: string }) {
   );
 }
 
-function Creation({ projetId, v, recharger, onClose, onFait }: { projetId: string; v: Vue; recharger: () => void; onClose: () => void; onFait: () => void }) {
+/**
+ * Bordereau d'envoi des plans d'une dalle au bureau de contrôle, depuis l'onglet Exécution : le même formulaire, prérempli avec la dalle,
+ * réduit à ce seul type de courrier. Ouvert aussi aux dessinateurs, par sa propre route.
+ */
+export function CreationBordereauBct({ projetId, preparation, dalleId, modification, onClose, onFait }: {
+  projetId: string; preparation: PreparationCourrier; dalleId: string; modification: boolean; onClose: () => void; onFait: () => void;
+}) {
+  return <Creation projetId={projetId} recharger={() => undefined} onClose={onClose} onFait={onFait} chemin={`/projets/${projetId}/bordereau-bct`} dalleInitiale={dalleId} modificationInitiale={modification}
+    v={{ peutConformite: false, types: [{ code: "bordereau_bct", label: "Bordereau d'envoi au bureau de contrôle" }], preparation }} />;
+}
+
+function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitiale, modificationInitiale = false }: {
+  projetId: string; v: Pick<Vue, "types" | "preparation" | "peutConformite">; recharger: () => void; onClose: () => void; onFait: () => void;
+  chemin?: string; dalleInitiale?: string; modificationInitiale?: boolean;
+}) {
   const p = v.preparation;
   const [type, setType] = useState("bordereau_bct");
   const [date, setDate] = useState(iso(new Date()));
   const [lieu, setLieu] = useState("Casablanca");
   const [objet, setObjet] = useState(p.objet);
   const [entreprise, setEntreprise] = useState(p.entreprise ?? "");
-  const [modification, setModification] = useState(false);
-  const [lignes, setLignes] = useState<Ligne[]>([]);
+  const [modification, setModification] = useState(modificationInitiale);
+  const [lignes, setLignes] = useState<Ligne[]>(() => {
+    const d = p.dalles.find((x) => x.id === dalleInitiale);
+    return d ? [{ dalleId: d.id, numeroPlan: d.reference, designation: d.emplacement, nombre: "" }] : [];
+  });
   const [exclues, setExclues] = useState<string[]>([]);
   const [remarque, setRemarque] = useState<{ id: string; texte: string } | null>(null);
   // Seules les dalles réalisées et déclarées conformes entrent dans l'attestation.
@@ -108,16 +127,16 @@ function Creation({ projetId, v, recharger, onClose, onFait }: { projetId: strin
       type, dateCourrier: date, lieu, objet, entreprise, modification,
       lignes: attestation ? attestees.map((id) => ({ dalleId: id, nombre: 0 })) : lignes.map((l) => ({ dalleId: l.dalleId || null, numeroPlan: l.numeroPlan, designation: l.designation, nombre: parseInt(l.nombre, 10) || 0 })),
     };
-    try { await api(`/projets/${projetId}/courriers`, { method: "POST", body: JSON.stringify(corps) }); onFait(); }
+    try { await api(chemin ?? `/projets/${projetId}/courriers`, { method: "POST", body: JSON.stringify(corps) }); onFait(); }
     catch (e) { setErreur(e instanceof ApiError ? e.message : "Enregistrement impossible."); setEnvoi(false); }
   };
   const pret = !manque && (attestation ? attestees.length > 0 : lignes.length > 0 && lignes.every((l) => l.numeroPlan.trim() && parseInt(l.nombre, 10) > 0));
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title="Nouveau courrier" description="Le numéro est attribué à l'enregistrement. Le courrier se signe ensuite avant impression.">
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={chemin ? "Bordereau d'envoi au bureau de contrôle" : "Nouveau courrier"} description="Le numéro est attribué à l'enregistrement. Le courrier se signe ensuite avant impression.">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Type" required className="col-span-2">
-          <Select value={type} onChange={(e) => setType(e.target.value)}>{v.types.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</Select>
+          <Select value={type} disabled={v.types.length === 1} onChange={(e) => setType(e.target.value)}>{v.types.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</Select>
         </Field>
         <Field label="Date" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="Fait à"><Input value={lieu} onChange={(e) => setLieu(e.target.value)} /></Field>

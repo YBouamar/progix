@@ -91,17 +91,18 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
       {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
         const fonction = nouvelle;
         setNouvelle(null);
-        // Un ingénieur créé devient l'ingénieur de réalisation si l'on a ce droit ; sinon il est seulement proposé.
-        if (fonction === "ingenieur" && equipe.droits.ingenieurs) await agir(base, { fonction: "ingenieur", userId: p.id });
-        else setEquipe(await api<Equipe>(base));
+        setEquipe(await api<Equipe>(base));
         setInfo(fonction === "ingenieur"
-          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur de réalisation" : " aux ingénieurs"}. Identifiant : ${p.login}.`
+          ? `${p.nom} est ajouté aux ingénieurs : il peut être choisi sur un devis ou affecté dans l'onglet Exécution. Identifiant : ${p.login}.`
           : `${p.nom} est ajouté aux dessinateurs : il se choisit dans le tableau des dalles. Identifiant : ${p.login}.`);
       }} />}
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
-          <Bloc titre="Ingénieur de réalisation" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={equipe.droits.ingenieurs} />
-          <p className="mt-2 text-[12px] text-attenue">Un seul à la fois : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique. L&apos;ingénieur qui établit un devis se choisit sur le devis.</p>
+          {/* Lecture seule : il s'affecte dans l'onglet Exécution (décidé le 2026-12-22). */}
+          <Bloc titre="Ingénieur d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={false} />
+          <p className="mt-2 text-[12px] text-attenue">
+            {equipe.droits.ingenieurs && !lectureSeule ? "Il s'affecte" : "Il est affecté"} dans l&apos;<a href="#execution" className="font-semibold text-marine hover:underline">onglet Exécution</a>, un seul à la fois ; les précédents restent dans l&apos;historique. L&apos;ingénieur du devis se choisit dans l&apos;onglet Devis et contrats.
+          </p>
         </div>
         <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} />
       </div>

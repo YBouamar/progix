@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { api } from "@/lib/api";
+import { peutLire, useAuth } from "@/lib/auth";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -36,6 +37,19 @@ async function afficher(a: Avis, ouvrir: (lien: string) => void) {
  */
 export function Notifications({ userId }: { userId: string }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const chantierSeul = !peutLire(user, "projets") && peutLire(user, "chantier");
+  /** Ouvre le lien d'un avis : sur l'onglet et la dalle voulus, y compris quand la fiche du projet est déjà à l'écran. */
+  const ouvrir = useCallback((lien: string) => {
+    const u = new URL(lien, window.location.origin);
+    const projet = /^\/projets\/([^/]+)$/.exec(u.pathname)?.[1], dalle = u.searchParams.get("suivi");
+    // Sans le menu Projets, la dalle s'ouvre dans le menu Chantier.
+    if (chantierSeul && projet && dalle) { router.push(`/chantier?projet=${projet}&dalle=${dalle}`); return; }
+    if (u.pathname === window.location.pathname) {
+      window.history.pushState(null, "", u.pathname + u.search + u.hash);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    } else router.push(lien);
+  }, [router, chantierSeul]);
   const [avis, setAvis] = useState<Avis[]>([]);
   const [vu, setVu] = useState<string | null>(null);
   const [permission, setPermission] = useState<NotificationPermission | "absente">("default");
@@ -60,8 +74,8 @@ export function Notifications({ userId }: { userId: string }) {
     const nouveaux = r.items.filter((a) => !dejaMontres.current!.has(a.id));
     nouveaux.forEach((a) => dejaMontres.current!.add(a.id));
     if (typeof Notification !== "undefined" && Notification.permission === "granted")
-      for (const a of nouveaux.slice(0, 5).reverse()) await afficher(a, (lien) => router.push(lien));
-  }, [router]);
+      for (const a of nouveaux.slice(0, 5).reverse()) await afficher(a, ouvrir);
+  }, [ouvrir]);
 
   useEffect(() => {
     dejaMontres.current = null;
@@ -107,7 +121,7 @@ export function Notifications({ userId }: { userId: string }) {
             {avis.map((a) => (
               <li key={a.id} className="border-b border-bordure last:border-0">
                 <Dialog.Close asChild>
-                  <button type="button" onClick={() => router.push(a.lien)} className={cn("block w-full cursor-pointer px-4 py-3 text-left hover:bg-fond", (!vu || a.le > vu) && "bg-orange-fond/40")}>
+                  <button type="button" onClick={() => ouvrir(a.lien)} className={cn("block w-full cursor-pointer px-4 py-3 text-left hover:bg-fond", (!vu || a.le > vu) && "bg-orange-fond/40")}>
                     <div className="text-[13px] font-bold text-marine">{a.titre}</div>
                     <div className="text-[13px]">{a.texte}</div>
                     <div className="mt-0.5 text-[12px] text-secondaire">{formatDateHeure(a.le)}{a.par ? ` · ${a.par}` : ""}</div>

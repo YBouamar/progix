@@ -71,7 +71,7 @@ export function TableauLogistique() {
             <tbody>
               {aTraiter.map((x) => (
                 <tr key={x.dalleId} className="border-b border-bordure last:border-0">
-                  <td className="whitespace-nowrap px-5 py-2.5"><Link href={`/projets/${x.projetId}`} className="font-display font-bold text-marine hover:underline">{x.reference}</Link></td>
+                  <td className="whitespace-nowrap px-5 py-2.5"><Link href={`/projets/${x.projetId}?suivi=${x.dalleId}`} className="font-display font-bold text-marine hover:underline">{x.reference}</Link></td>
                   <td className="px-5 py-2.5">{x.projet}</td><td className="whitespace-nowrap px-5 py-2.5 font-display text-secondaire">{formatDate(x.demandee)}</td>
                   <td className="px-5 py-2.5"><Badge ton={TON[x.etat] ?? "neutre"}>{x.etatLabel}</Badge></td>
                 </tr>

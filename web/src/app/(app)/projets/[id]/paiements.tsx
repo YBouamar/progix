@@ -47,7 +47,8 @@ export function TauxPaiement({ taux, className }: { taux: number | null; classNa
 /** Paiements du projet suivis par dalle : taux de paiement, saisie ventilée, reçus, annulation, remboursement d'un trop-perçu. */
 export function PaiementsProjet({ projetId, onChange }: { projetId: string; onChange?: () => void }) {
   const [vue, setVue] = useState<VuePaiements | null>(null);
-  const [saisie, setSaisie] = useState(false);
+  // Saisie ouverte ; `dalle` : la dalle d'où l'on part, sinon toutes sont proposées.
+  const [saisie, setSaisie] = useState<{ dalle?: string } | null>(null);
   const [rembourser, setRembourser] = useState<DallePaiement | null>(null);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
   // Règlement en cours de déclaration comme chèque ou effet retourné impayé.
@@ -59,7 +60,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
 
   const charger = () => api<VuePaiements>(`/projets/${projetId}/paiements`).then(setVue).catch(() => setVue(null));
   useEffect(() => { charger(); }, [projetId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fait = (v: VuePaiements) => { setVue(v); setSaisie(false); setRembourser(null); onChange?.(); };
+  const fait = (v: VuePaiements) => { setVue(v); setSaisie(null); setRembourser(null); onChange?.(); };
 
   async function annuler() {
     setErreur("");
@@ -89,7 +90,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
           <h2 className="font-display text-[15px] font-bold">Paiements par dalle</h2>
           <div className="text-[13px] text-secondaire">Taux de paiement = payé sur le montant TTC de la dalle au devis validé. Les factures sont réglées par imputation des paiements de leurs dalles.</div>
         </div>
-        {vue.peutSaisir && vue.dalles.length > 0 && <Button size="sm" onClick={() => setSaisie(true)}><Plus size={14} />Saisir un paiement</Button>}
+        {vue.peutSaisir && vue.dalles.length > 0 && <Button size="sm" onClick={() => setSaisie({})}><Plus size={14} />Saisir un paiement</Button>}
       </div>
 
       {vue.dalles.length === 0 ? (
@@ -123,6 +124,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
                   {d.tropPercu > 0 ? <span className="text-rouge-texte">Trop-perçu {formatDH(d.tropPercu)}</span> : formatDH(Math.max(0, d.reste))}
                 </td>
                 <td className="px-3 py-2 text-right">
+                  {vue.peutSaisir && d.aCouvrir > 0 && <Button variant="outline" size="sm" aria-label={`Saisir un paiement pour la dalle ${d.reference}`} onClick={() => setSaisie({ dalle: d.dalleId })}>Saisir un paiement</Button>}
                   {vue.peutSaisir && d.tropPercu > 0 && <Button variant="outline" size="sm" onClick={() => setRembourser(d)}>Rembourser</Button>}
                 </td>
               </tr>
@@ -201,7 +203,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
         )}
       </div>
 
-      {saisie && <SaisiePaiement projetId={projetId} vue={vue} onClose={() => setSaisie(false)} onFait={fait} />}
+      {saisie && <SaisiePaiement projetId={projetId} vue={vue} dalleInitiale={saisie.dalle} onClose={() => setSaisie(null)} onFait={fait} />}
       {rembourser && <Remboursement projetId={projetId} dalle={rembourser} onClose={() => setRembourser(null)} onFait={fait} />}
     </section>
   );
@@ -250,8 +252,10 @@ function Reglement({ projetId, remboursement, f, set, especesMontant }: {
 const nouveauReglement = () => ({ date: iso(new Date()), mode: "virement", reference: "", banque: "", echeanceEffet: "", motDePasse: "" });
 
 /** Saisie d'un paiement réparti entre les dalles du projet ; un seul reçu pour le paiement. */
-export function SaisiePaiement({ projetId, vue: initiale, titre, onClose, onFait }: {
-  projetId: string; vue?: VuePaiements; titre?: string; onClose: () => void; onFait: (v: VuePaiements) => void;
+export function SaisiePaiement({ projetId, vue: initiale, titre, dalleInitiale, onClose, onFait }: {
+  projetId: string; vue?: VuePaiements; titre?: string;
+  /** Dalle d'où l'on part : seule proposée, les autres restent à un clic. */
+  dalleInitiale?: string; onClose: () => void; onFait: (v: VuePaiements) => void;
 }) {
   const [vue, setVue] = useState<VuePaiements | null>(initiale ?? null);
   const [f, setF] = useState(nouveauReglement);
@@ -264,7 +268,9 @@ export function SaisiePaiement({ projetId, vue: initiale, titre, onClose, onFait
   const [enregistre, setEnregistre] = useState<VuePaiements | null>(null);
   useEffect(() => { if (!initiale) api<VuePaiements>(`/projets/${projetId}/paiements`).then(setVue).catch(() => setErreur("Chargement impossible.")); }, [projetId, initiale]);
 
-  const ouvertes = (vue?.dalles ?? []).filter((d) => d.aCouvrir > 0);
+  const [toutes, setToutes] = useState(!dalleInitiale);
+  const payables = (vue?.dalles ?? []).filter((d) => d.aCouvrir > 0);
+  const ouvertes = toutes ? payables : payables.filter((d) => d.dalleId === dalleInitiale);
   const total = ouvertes.reduce((s, d) => s + (lireNombre(montants[d.dalleId] ?? "") || 0), 0);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
 
@@ -328,6 +334,9 @@ export function SaisiePaiement({ projetId, vue: initiale, titre, onClose, onFait
               <tr><td colSpan={3} className="py-2 text-right font-semibold">Montant du paiement</td><td className="py-2 text-right font-display text-[15px] font-bold">{formatDH(total)}</td></tr>
             </tbody>
           </table>
+          {!toutes && payables.length > ouvertes.length && (
+            <button type="button" className="-mt-1 mb-4 cursor-pointer text-[13px] font-semibold text-marine hover:underline" onClick={() => setToutes(true)}>Répartir aussi sur les autres dalles du projet</button>
+          )}
           <Reglement projetId={projetId} remboursement={false} f={f} set={set} especesMontant={total} />
           {(f.mode === "cheque" || f.mode === "effet") && (
             <Field label={f.mode === "cheque" ? "Image du chèque" : "Image de l'effet"} className="mt-3">

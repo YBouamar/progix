@@ -10,8 +10,8 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SignatureDoc } from "@/components/signature-doc";
 
-type Courrier = { id: string; numero: string; ancienNumero: string | null; type: string; typeLabel: string; dateCourrier: string; objet: string; modification: boolean; nbLignes: number; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null };
-type Dalle = { id: string; reference: string; emplacement: string; surface: number; realisee: boolean; conforme: boolean | null };
+type Courrier = { id: string; numero: string; ancienNumero: string | null; type: string; typeLabel: string; dateCourrier: string; objet: string; modification: boolean; nbLignes: number; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null; peutSigner: boolean };
+type Dalle = { id: string; reference: string; emplacement: string; surface: number; realisee: boolean; conforme: boolean | null; bordereauBct: boolean };
 type Vue = {
   lectureSeule: boolean; peutAnnuler: boolean; peutConformite: boolean; types: { code: string; label: string }[]; courriers: Courrier[];
   preparation: { objet: string; entreprise: string | null; bct: string | null; bet: string | null; ville: string | null; dalles: Dalle[] };
@@ -59,7 +59,7 @@ export function CourriersProjet({ projetId }: { projetId: string }) {
                 {!c.annule && v.peutAnnuler && <button className="ml-auto cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => { setAAnnuler(c.id); setMotif(""); setErreur(""); }}>Annuler</button>}
               </div>
               <div className="text-[12px] text-attenue">{c.objet} · établi par {c.emisPar}{c.ancienNumero ? ` · ancien numéro ${c.ancienNumero}` : ""}{c.annule ? ` · annulé par ${c.annulePar} : ${c.motifAnnulation}` : ""}</div>
-              {(!c.annule || c.signePar) && <SignatureDoc<Courrier> signePar={c.signePar} signeLe={c.signeLe} quoi="le courrier" url={`/courriers/${c.id}`} onSigne={() => charger()} />}
+              {(!c.annule || c.signePar) && <SignatureDoc<Courrier> signePar={c.signePar} signeLe={c.signeLe} quoi="le courrier" url={`/courriers/${c.id}`} peutSigner={c.peutSigner} onSigne={() => charger()} />}
               {aAnnuler === c.id && (
                 <div className="mt-2">
                   <div className="flex items-end gap-2">
@@ -81,7 +81,7 @@ export function CourriersProjet({ projetId }: { projetId: string }) {
 
 /**
  * Bordereau d'envoi des plans d'une dalle au bureau de contrôle, depuis l'onglet Exécution : le même formulaire, prérempli avec la dalle,
- * réduit à ce seul type de courrier. Ouvert aussi aux dessinateurs, par sa propre route.
+ * réduit à ce seul type de courrier. Ouvert aussi au dessinateur affecté à la dalle, par sa propre route.
  */
 export function CreationBordereauBct({ projetId, preparation, dalleId, modification, onClose, onFait }: {
   projetId: string; preparation: PreparationCourrier; dalleId: string; modification: boolean; onClose: () => void; onFait: () => void;
@@ -95,7 +95,7 @@ function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitia
   chemin?: string; dalleInitiale?: string; modificationInitiale?: boolean;
 }) {
   const p = v.preparation;
-  const [type, setType] = useState("bordereau_bct");
+  const [type, setType] = useState(v.types[0]?.code ?? "");
   const [date, setDate] = useState(iso(new Date()));
   const [lieu, setLieu] = useState("Casablanca");
   const [objet, setObjet] = useState(p.objet);
@@ -206,7 +206,8 @@ function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitia
           </div>
           <Select className="mt-3" aria-label="Ajouter un plan" value="" onChange={(e) => { if (e.target.value) ajouter(e.target.value === "libre" ? "" : e.target.value); }}>
             <option value="">Ajouter le plan d&apos;une dalle...</option>
-            {p.dalles.map((d) => <option key={d.id} value={d.id}>{d.reference} · {d.emplacement}</option>)}
+            {/* Au bureau de contrôle : seulement les dalles que la personne peut lui envoyer maintenant. */}
+            {p.dalles.filter((d) => (type !== "bordereau_bct" || d.bordereauBct) && !(type === "bordereau_bct" && lignes.some((l) => l.dalleId === d.id))).map((d) => <option key={d.id} value={d.id}>{d.reference} · {d.emplacement}</option>)}
             <option value="libre">Plan sans dalle</option>
           </Select>
         </div>

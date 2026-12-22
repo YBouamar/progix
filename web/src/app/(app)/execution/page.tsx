@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
 import { useActualisation } from "@/lib/temps-reel";
-import { type Etat, type Execution, FicheExecution, type Personne, TON } from "./fiche";
+import { type Etat, type Execution, FicheExecution, type Personne, type SituationBct, TON, TON_BCT } from "./fiche";
 
 type Liste = {
   items: Execution[]; total: number; page: number; pageSize: number;
@@ -21,7 +21,7 @@ type Ligne = {
   jour: string; dalleId: string; projetId: string; dossierId: string | null; reference: string; projet: string; ville: string | null;
   client: string | null; bct: string | null; bet: string | null; niveauLabel: string; surface: number;
   type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; dessinateurs: string; ingenieurs: string;
-  envoyeLe: string | null; arretMotif: string | null; enRetard: boolean;
+  circuitBct: SituationBct | null; arretMotif: string | null; enRetard: boolean;
 };
 type Jours = { du: string; au: string; aujourdhui: string; jours: { jour: string; lignes: Ligne[]; surfaceExe: number; surfaceModif: number }[] };
 
@@ -85,7 +85,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
     }
   }, [page, etat, q, dessinateur, onDessinateurs]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); }, { forcer: true });
+  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EnvoiBct", "type:Courrier", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger, maj]);
 
@@ -134,6 +134,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
               <th className="px-4 py-3 font-semibold">Prévue le</th>
               <th className="px-4 py-3 font-semibold">Dossier</th>
               <th className="px-4 py-3 font-semibold">État</th>
+              <th className="px-4 py-3 font-semibold">Bureau de contrôle</th>
               <th className="px-4 py-3"><span className="sr-only">Affectation et dossiers</span></th>
             </tr>
           </thead>
@@ -159,6 +160,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                   {e.dossier ? <span className="font-semibold">{e.dossier.typeLabel} {e.dossier.lettre}</span> : <span className="text-secondaire">Aucun</span>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge></td>
+                <td className="whitespace-nowrap px-4 py-3"><Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                   <Button variant="outline" size="sm" onClick={() => onOuvrir(e.dalleId)}>Affectation et dossiers</Button>
                 </td>
@@ -257,7 +259,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                   <th className="px-4 py-2 font-semibold">Dessinateurs</th>
                   <th className="px-4 py-2 font-semibold">Ingénieurs</th>
                   <th className="px-4 py-2 font-semibold">État</th>
-                  <th className="px-4 py-2 font-semibold">Envoi</th>
+                  <th className="px-4 py-2 font-semibold">Bureau de contrôle</th>
                   <th className="px-4 py-2"><span className="sr-only">Affectation et dossiers</span></th>
                 </tr>
               </thead>
@@ -281,7 +283,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                       {l.dossierId ? <Badge ton={TON[l.etat]}>{l.typeLabel} : {l.etatLabel.toLowerCase()}</Badge>
                         : <Badge ton={l.enRetard ? "rouge" : TON[l.etat]}>{l.enRetard ? "Planifiée, en retard" : `Planifiée, ${l.etatLabel.toLowerCase()}`}</Badge>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-secondaire">{l.envoyeLe ? formatDate(l.envoyeLe) : ""}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">{l.circuitBct && <Badge ton={TON_BCT[l.circuitBct.code]}>{l.circuitBct.label}</Badge>}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                       <Button variant="outline" size="sm" onClick={() => onOuvrir(l.dalleId)}>Affectation et dossiers</Button>
                     </td>

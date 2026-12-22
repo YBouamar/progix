@@ -188,6 +188,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
               </div>
             ))}
 
+            {e.numero === 2 && e.etat === "courante" && <p className="mt-2 text-[13px] text-secondaire">Cette étape se fait d&apos;elle-même quand la réponse du bureau de contrôle est enregistrée comme validée.</p>}
             {e.numero === 1 && !sansVersions && <VersionsPlans key={vue.dalle.etape} projetId={projetId} dalleId={dalleId} onChange={(dalle) => { onChange(dalle); api<Vue>(base).then(setVue).catch(() => undefined); }} />}
 
             {[3, 5, 6, 7].includes(e.numero) && e.etat !== "a_venir" && (
@@ -243,7 +244,7 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
                 </Button>
               </div>
             )}
-            {e.etat === "courante" && !e.peutRealiser && !vue.suspendu && <div className="mt-1 text-[13px] text-secondaire">Étape en cours. Votre rôle ne permet pas de la valider.</div>}
+            {e.etat === "courante" && !e.peutRealiser && e.numero !== 2 && !vue.suspendu && <div className="mt-1 text-[13px] text-secondaire">Étape en cours. Votre rôle ne permet pas de la valider.</div>}
             {(e.peutValiderTechnique || e.peutValiderAdministratif || e.peutValiderChantier) && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {e.peutValiderTechnique && <Button size="sm" className="max-md:h-12 max-md:w-full max-md:text-[15px]" disabled={envoi} onClick={() => agir(`${e.numero}/valider`, { type: "technique" })}>Validation technique</Button>}

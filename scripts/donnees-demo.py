@@ -268,6 +268,22 @@ class Demo:
         if d["age"] > 60: ra.post(f"/contrats/{c['id']}/statut", {"statut": "valide_client"})
 
     # ----- suivi de chantier
+    def controler(self, d, did, ref, base, avis):
+        """Étape 2 : bordereau signé, envoi déclaré, puis réponse du bureau de contrôle avec son rapport. Sans bureau au projet, l'étape est forcée."""
+        cp, pid = self.de("chef.projet"), d["id"]
+        if d.get("bct") is None:
+            cp.post(f"{base}/etapes/2/forcer", {"motif": "Projet sans bureau de contrôle"}); return
+        # Un dossier envoyé est terminé, avec au moins un dessinateur affecté.
+        cp.post(f"/execution/{did}/dessinateurs", {"userId": self.users["dessinateur"]})
+        c = cp.post(f"/projets/{pid}/bordereau-bct", {"type": "bordereau_bct", "dateCourrier": jour(0), "lieu": "Casablanca", "objet": "Transmission des plans d'exécution de post-tension",
+            "entreprise": None, "modification": False, "lignes": [{"dalleId": did, "numeroPlan": None, "designation": "Plan de câblage et de ferraillage passif", "nombre": 3}]})
+        cp.post(f"/projets/{pid}/bordereau-bct/{c['id']}/signer")
+        cp.post(f"/projets/{pid}/envois-bct", {"bordereauId": c["id"], "date": jour(0)})
+        e = next(x for x in cp.get(f"/projets/{pid}/execution")["dalles"] if x["dalleId"] == did)["bct"]["attente"]["envoiId"]
+        cp.fichier("rapport_bct", e, f"rapport-bct-{ref}.pdf", pdf(f"Rapport du bureau de controle {ref}"), "application/pdf")
+        r = cp.get(f"/fichiers?contexte=rapport_bct&cibleId={e}")["fichiers"][0]["id"]
+        self.de("ingenieur").post(f"/projets/{pid}/envois-bct/reponse", {"rapportId": r, "date": jour(0), "resultats": [{"envoiId": e, "valide": True, "motif": avis}]})
+
     def avancer(self, d, j, cible):
         """Mène une dalle jusqu'à l'étape voulue, chaque geste étant fait par le rôle qui en a la charge."""
         pid, did = d["id"], d["dalleIds"][j]
@@ -302,7 +318,7 @@ class Demo:
                     des.fichier("plan_execution", vid, f"modele-calcul-{ref}-B.pdf", pdf(f"Modele de calcul {ref} indice B"), "application/pdf", "modele")
                 des.post(f"{base}/etapes/1/realiser", {"remarque": None})
             elif n == 2:
-                ing.post(f"{base}/etapes/2/realiser", {"remarque": "Avis favorable du bureau de contrôle, sans réserve." if j % 2 == 0 else "Avis favorable avec observation sur l'enrobage en rive."})
+                self.controler(d, did, ref, base, "Avis favorable, sans réserve." if j % 2 == 0 else "Avis favorable avec observation sur l'enrobage en rive.")
             elif n == 3:
                 photo(3, chantier); chantier.post(f"{base}/etapes/3/realiser", {"remarque": None})
             elif n == 4:
@@ -521,13 +537,14 @@ class Demo:
             faits = [(j, c) for j, c in enumerate(d["cibles"]) if c]
             if not faits: continue
             lignes = [{"dalleId": d["dalleIds"][j], "numeroPlan": f"PT-{j + 1:02d}{'B' if j % 3 == 0 else 'A'}", "designation": "Plan de câblage et de ferraillage passif", "nombre": 3} for j, _ in faits]
-            for type_, cle, age in (("bordereau_bet", "bet", 6), ("bordereau_bct", "bct", 8)):
+            # Les bordereaux au bureau de contrôle sont établis avec l'étape 2 (voir controler).
+            for type_, cle, age in (("bordereau_bet", "bet", 6),):
                 if d.get(cle) is None: continue
                 c = ing.post(f"/projets/{d['id']}/courriers", {"type": type_, "dateCourrier": jour(max(d["age"] - age, 0)), "lieu": "Casablanca",
                     "objet": "Transmission des plans d'exécution de post-tension", "entreprise": None, "modification": False, "lignes": lignes})
                 ing.post(f"/courriers/{c['id']}/signer", {"motDePasse": MDP}); n += 1
         d = next(x for x in PROJETS if x["cle"] == "marina")
-        c = ing.post(f"/projets/{d['id']}/courriers", {"type": "bordereau_bct", "dateCourrier": jour(30), "lieu": "Tanger", "objet": "Plans modifiés après remarques",
+        c = ing.post(f"/projets/{d['id']}/courriers", {"type": "bordereau_bet", "dateCourrier": jour(30), "lieu": "Tanger", "objet": "Plans modifiés après remarques",
             "entreprise": None, "modification": True, "lignes": [{"dalleId": d["dalleIds"][0], "numeroPlan": "PT-01C", "designation": "Plan de câblage modifié", "nombre": 2}]})
         self.de("chef.projet").post(f"/courriers/{c['id']}/annuler", {"motif": "Mauvais indice de plan joint au bordereau"})
         # Conformité des dalles réalisées, puis attestations.

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, Send, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -14,23 +14,26 @@ import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 
 export type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
+/** Où en est une dalle avec le bureau de contrôle ; le libellé vient du serveur. */
+export type SituationBct = { code: "a_generer" | "a_signer" | "pret" | "envoyee" | "non_validee" | "validee"; label: string };
 export type Execution = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
   reference: string; niveauLabel: string; surface: number; etat: Etat; etatLabel: string;
-  dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null; envoyeLe: string | null } | null;
+  dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null } | null;
   dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string }[];
-  prevue: string | null; enRetard: boolean; fige: boolean; peutAffecter: boolean; peutOuvrir: boolean;
+  prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; peutAffecter: boolean; peutOuvrir: boolean;
 };
 export type Dossier = {
   id: string; lettre: string; reference: string; type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; commentaire: string | null;
   ouvertLe: string; ouvertPar: string; termineLe: string | null; terminePar: string | null; surface: number | null; dessinateurs: string | null;
-  arretMotif: string | null; envoyeLe: string | null; pieces: string[]; dernier: boolean;
-  peutDeposer: boolean; peutTerminer: boolean; peutRouvrir: boolean; peutArreter: boolean; peutReprendre: boolean; peutNoterEnvoi: boolean;
+  arretMotif: string | null; bct: SituationBct | null; pieces: string[]; dernier: boolean;
+  peutDeposer: boolean; peutTerminer: boolean; peutRouvrir: boolean; peutArreter: boolean; peutReprendre: boolean;
 };
 export type Personne = { id: string; nom: string };
 export type DetailExecution = { execution: Execution; dossiers: Dossier[]; historique: { nom: string; par: string; debut: string; fin: string | null; retirePar: string | null }[] };
 
 export const TON = { a_affecter: "orange", a_lancer: "neutre", en_cours: "violet", termine: "vert", arrete: "rouge" } as const;
+export const TON_BCT = { a_generer: "neutre", a_signer: "orange", pret: "orange", envoyee: "violet", non_validee: "rouge", validee: "vert" } as const;
 const PIECES: [string, string][] = [["plan", "Plan d'exécution"], ["modele", "Modèle de calcul"], ["cablage_x", "Plan de câblage X (DXF)"], ["cablage_y", "Plan de câblage Y (DXF)"], ["autre", "Autres fichiers"]];
 
 /** Fiche d'exécution d'une dalle ouverte depuis le menu Exécution, dans un panneau latéral. */
@@ -44,10 +47,8 @@ export function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: st
   );
 }
 
-const aujourdhui = () => new Date().toLocaleDateString("fr-CA");
-
 /**
- * Exécution d'une dalle : ses dessinateurs, ses dossiers EXE et MODIF avec leurs plans, leur envoi au bureau de contrôle.
+ * Exécution d'une dalle : ses dessinateurs, ses dossiers EXE et MODIF avec leurs plans.
  * Montrée dans le menu Exécution et, dans la fiche du projet (`dansProjet`), dans l'onglet Exécution.
  */
 export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCharge, onChange, cle }: {
@@ -105,6 +106,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
         <div className="space-y-7">
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
+            {!dansProjet && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}
             {e.fige && <span className="text-[13px] text-secondaire">Plans figés depuis la validation du BCT.</span>}
             {!dansProjet && <>
               <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?suivi=${e.dalleId}#execution`}>Étapes et fichiers de la dalle</Link></Button>
@@ -171,6 +173,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-display text-[15px] font-bold">{v.typeLabel} {v.lettre}</span>
                     <Badge ton={TON[v.etat]}>{v.etatLabel}</Badge>
+                    {v.bct && <Badge ton={TON_BCT[v.bct.code]}>{v.bct.label}</Badge>}
                     <span className="text-[12px] text-secondaire">Ouvert par {v.ouvertPar} le {formatDateHeure(v.ouvertLe)}</span>
                   </div>
                   {v.commentaire && <p className="mt-1 text-[13px]">{v.commentaire}</p>}
@@ -187,21 +190,10 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
                     </div>
                   ))}
 
-                  {v.envoyeLe && <p className="mt-2 text-[13px] font-semibold text-vert-texte">Plans envoyés au bureau de contrôle le {formatDate(v.envoyeLe)}.</p>}
-                  {v.dernier && v.etat === "termine" && !v.envoyeLe && !v.peutNoterEnvoi && <p className="mt-2 text-[13px] text-secondaire">Plans pas encore envoyés au bureau de contrôle.</p>}
-                  {v.dernier && v.etat === "en_cours" && v.peutTerminer && <p className="mt-2 text-[12px] text-attenue">Terminez le dossier, ou validez l&apos;étape « Plans d&apos;exécution », avant de marquer les plans comme envoyés au bureau de contrôle.</p>}
+                  {v.dernier && v.etat === "en_cours" && v.peutTerminer && <p className="mt-2 text-[12px] text-attenue">Le dossier se termine aussi en déclarant l&apos;envoi de son bordereau au bureau de contrôle{dansProjet ? ", ci-dessous" : ", dans la fiche du projet"}.</p>}
 
-                  {(v.peutTerminer || v.peutRouvrir || v.peutArreter || v.peutReprendre || v.peutNoterEnvoi) && (
+                  {(v.peutTerminer || v.peutRouvrir || v.peutArreter || v.peutReprendre) && (
                     <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-bordure pt-3">
-                      {v.peutNoterEnvoi && !v.envoyeLe && (
-                        <Button size="sm" disabled={envoi} onClick={() => agir(`dossiers/${v.id}/envoi`, { date: aujourdhui() }, "PUT")}><Send size={15} />Marquer comme envoyés au bureau de contrôle</Button>
-                      )}
-                      {v.peutNoterEnvoi && v.envoyeLe && (
-                        <Field label="Date d'envoi au bureau de contrôle" className="w-auto">
-                          <Input type="date" className="w-auto" disabled={envoi} value={v.envoyeLe}
-                            onChange={(ev) => agir(`dossiers/${v.id}/envoi`, { date: ev.target.value || null }, "PUT")} />
-                        </Field>
-                      )}
                       {v.peutTerminer && <Button size="sm" disabled={envoi} onClick={() => setCloture(v)}><Check size={15} />Terminer le dossier</Button>}
                       {v.peutArreter && <Button size="sm" variant="outline" disabled={envoi} onClick={() => { setMotif(""); setArret(v); }}>Arrêter</Button>}
                       {v.peutReprendre && <Button size="sm" variant="outline" disabled={envoi} onClick={() => agir(`dossiers/${v.id}/reprendre`)}>Reprendre le dossier</Button>}

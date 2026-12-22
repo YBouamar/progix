@@ -12,7 +12,7 @@ public class EncoursFacturation(FacturationDbContext db) : IEncoursProjet
             .Where(f => f.ProjetId == projetId).ToListAsync(ct);
         await db.ImputerAsync(factures, ct);
         var dues = factures.Where(f => !f.Annulee && f.Reste > 0).ToList();
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+        var jour = HeureMaroc.Aujourdhui;
         var echues = dues.Where(f => f.Echeance < jour).ToList();
         return new EncoursProjet(dues.Count, echues.Count, dues.Sum(f => f.Reste), echues.Sum(f => f.Reste));
     }

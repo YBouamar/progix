@@ -19,7 +19,7 @@ public static class FichePdf
         var reperes = new List<KeyValuePair<string, string>>
         {
             new("Client", client), new("Chantier", p.Libelle), new("Projet", p.Code), new("Dalle", f.Reference),
-            new("Réalisée par", f.FaitPar ?? ""), new("Date", f.FaitLe is null ? "" : f.FaitLe.Value.AddHours(1).ToString("dd/MM/yyyy")),
+            new("Réalisée par", f.FaitPar ?? ""), new("Date", f.FaitLe is null ? "" : HeureMaroc.Locale(f.FaitLe.Value).ToString("dd/MM/yyyy")),
         };
         reperes.AddRange(f.Entete);
         var r = s.AddTable(); r.Borders.Width = 0.5; r.Borders.Color = trait; r.LeftPadding = 6; r.RightPadding = 6;

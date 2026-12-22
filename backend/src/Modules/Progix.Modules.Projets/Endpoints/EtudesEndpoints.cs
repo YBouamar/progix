@@ -100,7 +100,7 @@ public static class EtudesEndpoints
             {
                 db.AffectationsEtude.Add(new AffectationEtude
                 {
-                    DalleId = dalleId, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = DateOnly.FromDateTime(DateTime.UtcNow),
+                    DalleId = dalleId, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = HeureMaroc.Aujourdhui,
                 });
                 await db.SaveChangesAsync();
             }
@@ -117,7 +117,7 @@ public static class EtudesEndpoints
             var a = await db.AffectationsEtude.FirstOrDefaultAsync(x => x.DalleId == dalleId && x.UserId == userId && x.Fin == null);
             if (a is not null)
             {
-                a.Fin = DateOnly.FromDateTime(DateTime.UtcNow); a.RetirePar = user.UserName(); a.UpdatedAt = DateTime.UtcNow;
+                a.Fin = HeureMaroc.Aujourdhui; a.RetirePar = user.UserName(); a.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
             }
             return await DetailAsync(db, fichiers, dalleId, user);

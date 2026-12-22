@@ -130,7 +130,7 @@ public static class LogistiqueEndpoints
         // Synthèse annuelle : matière livrée par mois et par entité. Le tonnage de torons se calcule à 1,18 kg par mètre (toron T15,7).
         g.MapGet("/synthese", async (int? annee, ProjetsDbContext db) =>
         {
-            var an = annee ?? DateTime.UtcNow.Year;
+            var an = annee ?? HeureMaroc.Maintenant.Year;
             var debut = new DateTime(an, 1, 1, 0, 0, 0, DateTimeKind.Utc); var fin = debut.AddYears(1);
             var rows = await (
                 from c in db.CommandesUsine.AsNoTracking()
@@ -271,7 +271,7 @@ public static class LogistiqueEndpoints
             // Sans période demandée, les 30 derniers mouvements suffisent à l'écran. Avec une période, le total ci-dessus par article
             // reste calculé sur tout l'historique (il doit rester exact) : seule la liste affichée ici se limite à la période.
             mouvements = mouvements
-                .Where(m => (du is null || DateOnly.FromDateTime(m.CreatedAt) >= du) && (au is null || DateOnly.FromDateTime(m.CreatedAt) <= au))
+                .Where(m => (du is null || HeureMaroc.Jour(m.CreatedAt) >= du) && (au is null || HeureMaroc.Jour(m.CreatedAt) <= au))
                 .Take(du is null && au is null ? 30 : 300)
                 .Select(m => new { date = m.CreatedAt, article = Libelle(m.Code), sens = m.Sens, quantite = m.Quantite, motif = m.Motif, par = m.Par }),
         };

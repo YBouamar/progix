@@ -96,7 +96,7 @@ public static class ProjetsEndpoints
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
 
             await using var tx = await db.Database.BeginTransactionAsync();
-            var date = input.DateCreation ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
             var annee = date.Year;
             var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
             var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
@@ -191,7 +191,7 @@ public static class ProjetsEndpoints
                 return Conflit($"La dalle {p.Code}-{commencee.Numero:00}{commencee.Version} a commencé son chantier (réception du coffrage) : elle reste dans ce projet.");
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var date = DateOnly.FromDateTime(DateTime.UtcNow);
+            var date = HeureMaroc.Aujourdhui;
             var n = new Projet
             {
                 Code = $"{entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{entite}:{date.Year}", ct):00000}",

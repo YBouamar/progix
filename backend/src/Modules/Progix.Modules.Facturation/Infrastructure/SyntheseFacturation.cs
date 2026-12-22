@@ -31,7 +31,7 @@ public static class SituationFinanciere
 /// <summary>Lectures de la facturation pour les états de synthèse (décidés le 2026-12-17).</summary>
 public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, IPartenairesLookup partenaires, IProjetsLookup projetsLookup) : ISyntheseFacturation
 {
-    private static DateOnly Jour => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Jour => HeureMaroc.Aujourdhui;
 
     public async Task<IReadOnlyList<SituationProjet>> SituationsAsync(IReadOnlyCollection<Guid> projetIds, CancellationToken ct = default)
     {

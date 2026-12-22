@@ -306,7 +306,7 @@ public static class DocumentsPdf
     }
 
     /// <summary>Heure légale du Maroc : UTC+1 (le passage à UTC pendant le ramadan n'est pas géré).</summary>
-    private static DateTime Maroc(DateTime utc) => utc.AddHours(1);
+    private static DateTime Maroc(DateTime utc) => HeureMaroc.Locale(utc);
 
     /// <summary>Page A4, en-tête (identité de l'entité, logo s'il est paramétré) et pied de page (identifiants légaux).</summary>
     /// <param name="sobre">

@@ -29,7 +29,7 @@ public static class ClientSyntheseEndpoints
         {
             var legal = await partenaires.LegalAsync(id, ct);
             if (legal is null) return Results.NotFound();
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+            var jour = HeureMaroc.Aujourdhui;
             var projets = await projetsLookup.ParClientAsync(id, ct);
 
             var lignesProjets = new List<object>();

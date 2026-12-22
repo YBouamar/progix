@@ -398,7 +398,7 @@ public partial class Constructeur
                 ["numero"] = (d.Version > 1 ? $"{d.Numero} v{d.Version}" : d.Numero) + (string.IsNullOrWhiteSpace(d.Variante) ? "" : $" ({d.Variante})"),
                 ["date"] = d.DateDevis, ["client"] = p is null ? null : ctx.Nom(p.ClientId), ["projet"] = Attache(ctx, d.ProjetId),
                 ["commercial"] = d.CommercialNom ?? p?.CommercialNom, ["entite"] = d.Entite, ["etat"] = EtatsDevis.GetValueOrDefault(d.Etat, d.Etat),
-                ["envoye"] = d.EnvoyeLe is { } e ? DateOnly.FromDateTime(e) : null, ["valide"] = d.ValideLe is { } v ? DateOnly.FromDateTime(v) : null,
+                ["envoye"] = d.EnvoyeLe is { } e ? HeureMaroc.Jour(e) : null, ["valide"] = d.ValideLe is { } v ? HeureMaroc.Jour(v) : null,
                 ["surface"] = d.Surface, ["ht"] = d.NetHT, ["ttc"] = d.TotalTTC,
             }, LienProjet(d.ProjetId), d.Entite);
         }).ToList();
@@ -451,7 +451,7 @@ public partial class Constructeur
             var facture = (factures.GetValueOrDefault(p.Id) ?? []).Sum(f => f.NetHT - f.AvoirsHT);
             return (P: p, C: c, Bons: siens, Livre: livre, Facture: facture);
         })
-        .Where(x => CalculsListes.CommandeNonSoldee(x.C.NetHT, x.Livre, x.Facture) && CalculsListes.Dans(DateOnly.FromDateTime(x.C.PremiereValidation), ctx.F.Du, ctx.F.Au))
+        .Where(x => CalculsListes.CommandeNonSoldee(x.C.NetHT, x.Livre, x.Facture) && CalculsListes.Dans(HeureMaroc.Jour(x.C.PremiereValidation), ctx.F.Du, ctx.F.Au))
         .OrderBy(x => ctx.Nom(x.P.ClientId), StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.P.Code).ToList();
         IReadOnlyList<IndicateurEtat> indicateurs =
         [
@@ -495,7 +495,7 @@ public partial class Constructeur
             ], retenus.Select(x => L(new Dictionary<string, object?>
             {
                 ["client"] = ctx.Nom(x.P.ClientId), ["code"] = x.P.Code, ["libelle"] = x.P.Libelle, ["commercial"] = x.P.CommercialNom, ["entite"] = x.P.Entite,
-                ["date"] = DateOnly.FromDateTime(x.C.PremiereValidation), ["commande"] = x.C.NetHT, ["livre"] = x.Livre,
+                ["date"] = HeureMaroc.Jour(x.C.PremiereValidation), ["commande"] = x.C.NetHT, ["livre"] = x.Livre,
                 ["resteLivrer"] = Math.Max(0, x.C.NetHT - x.Livre), ["facture"] = x.Facture, ["resteFacturer"] = Math.Max(0, x.C.NetHT - x.Facture),
             }, LienProjet(x.P.Id), x.P.Entite)).ToList(), "Aucune commande non soldée pour ces critères."),
         ]);

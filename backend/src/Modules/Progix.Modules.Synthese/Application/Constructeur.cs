@@ -10,7 +10,7 @@ public sealed class RefusEtat(string message) : Exception(message);
 /// <summary>Calcul des états de synthèse (décidés le 2026-12-17) à partir des contrats des autres modules.</summary>
 public partial class Constructeur(Sources src)
 {
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     /// <summary>Date de début des fiches (tout l'historique).</summary>
     private static readonly DateOnly Origine = new(2000, 1, 1);
@@ -447,7 +447,7 @@ public partial class Constructeur(Sources src)
             ["numero"] = (d.Version > 1 ? $"{d.Numero} v{d.Version}" : d.Numero) + (string.IsNullOrWhiteSpace(d.Variante) ? "" : $" ({d.Variante})"),
             ["client"] = p is null ? null : ctx.Nom(p.ClientId), ["projet"] = p?.Code, ["entite"] = d.Entite, ["commercial"] = d.CommercialNom ?? p?.CommercialNom,
             ["etat"] = EtatsDevis.GetValueOrDefault(d.Etat, d.Etat), ["dateDevis"] = d.DateDevis,
-            ["envoye"] = d.EnvoyeLe is { } e ? DateOnly.FromDateTime(e) : null, ["valide"] = d.ValideLe is { } v ? DateOnly.FromDateTime(v) : null,
+            ["envoye"] = d.EnvoyeLe is { } e ? HeureMaroc.Jour(e) : null, ["valide"] = d.ValideLe is { } v ? HeureMaroc.Jour(v) : null,
             ["ht"] = d.NetHT, ["ttc"] = d.TotalTTC,
         }, LienProjet(d.ProjetId), d.Entite);
     }).ToList(), "Aucun devis.");
@@ -633,7 +633,7 @@ public partial class Constructeur(Sources src)
     {
         var projets = (await src.ProjetsAsync(ctx.F.Entite, ct)).Where(ctx.RetenuProjet).ToList();
         // Date d'un devis pour la période : sa remise au client, sinon sa validation, sinon sa date (brouillon).
-        static DateOnly DateDe(DevisSynthese d) => d.EnvoyeLe is { } e ? DateOnly.FromDateTime(e) : d.ValideLe is { } v ? DateOnly.FromDateTime(v) : d.DateDevis;
+        static DateOnly DateDe(DevisSynthese d) => d.EnvoyeLe is { } e ? HeureMaroc.Jour(e) : d.ValideLe is { } v ? HeureMaroc.Jour(v) : d.DateDevis;
         var dansPeriode = (await src.DevisAsync(projets.Select(p => p.Id).ToList(), ct))
             .Where(d => d.Etat != "remplace" && DateDe(d) >= ctx.Du && DateDe(d) <= ctx.Au).ToList();
         var liste = dansPeriode.Where(d => (ctx.F.Choix ?? "en_cours") switch

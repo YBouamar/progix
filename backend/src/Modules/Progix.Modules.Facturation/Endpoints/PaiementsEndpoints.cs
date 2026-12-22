@@ -151,7 +151,7 @@ public static class PaiementsEndpoints
     internal static async Task<object> Vue(FacturationDbContext db, ProjetResume projet, IDevisLookup devis, ClaimsPrincipal user)
     {
         var (dalles, encaissements, _) = await Paiements.SituationAsync(db, projet, devis);
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         var du = dalles.Sum(d => d.MontantTTC);
         var paye = dalles.Sum(d => d.Paye);
         return new

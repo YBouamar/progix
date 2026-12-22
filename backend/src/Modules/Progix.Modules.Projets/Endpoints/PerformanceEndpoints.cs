@@ -50,7 +50,7 @@ public static class PerformanceEndpoints
 
     private static async Task<object> EvaluationAsync(int? annee, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user)
     {
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+        var jour = HeureMaroc.Aujourdhui;
         var an = annee is >= 2000 and <= 2100 ? annee.Value : jour.Year;
         var p = await db.ParametresEvaluation.AsNoTracking().FirstOrDefaultAsync() ?? new ParametresEvaluation();
 
@@ -63,7 +63,7 @@ public static class PerformanceEndpoints
                               select new { v.TermineLe, v.Surface, v.DessinateursIds, v.DessinateursNoms, Premier = !db.VersionsPlans.Any(w => w.DalleId == v.DalleId && w.Lettre < v.Lettre) }).ToListAsync();
         var parts = new Dictionary<Guid, (decimal NbModif, decimal SurfaceModif, decimal NbExe, decimal SurfaceExe)>();
         var nomsReleves = new Dictionary<Guid, string>();
-        foreach (var x in dossiers.Where(x => x.TermineLe!.Value.AddHours(1).Year == an))
+        foreach (var x in dossiers.Where(x => HeureMaroc.Locale(x.TermineLe!.Value).Year == an))
         {
             var ids = ExecutionDalle.Ids(x.DessinateursIds);
             var noms = (x.DessinateursNoms ?? "").Split(" + ", StringSplitOptions.RemoveEmptyEntries);
@@ -123,7 +123,7 @@ public static class PerformanceEndpoints
             var voitDessinateurs = dessinateurs && (direction || user.IsInRole(Roles.DessinateurChef));
             if (!voitIngenieurs && !voitDessinateurs) return Results.Forbid();
 
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+            var jour = HeureMaroc.Aujourdhui;
             var an = annee is >= 2000 and <= 2100 ? annee.Value : jour.Year;
             var vivants = await db.Projets.AsNoTracking().Where(p => !p.Supprime).Select(p => p.Id).ToListAsync();
 
@@ -139,7 +139,7 @@ public static class PerformanceEndpoints
                                     join d in db.Dalles.AsNoTracking() on e.DalleId equals d.Id
                                     where e.Numero == 1 && e.FaitLe != null && d.DessinateurId != null && vivants.Contains(d.ProjetId)
                                     select new { d.DessinateurId, d.DessinateurNom, e.FaitLe, d.Surface }).ToListAsync();
-                var lignes = faites.Select(x => new { Id = x.DessinateurId!.Value, Nom = x.DessinateurNom ?? "", Le = x.FaitLe!.Value.AddHours(1), x.Surface }).ToList();
+                var lignes = faites.Select(x => new { Id = x.DessinateurId!.Value, Nom = x.DessinateurNom ?? "", Le = HeureMaroc.Locale(x.FaitLe!.Value), x.Surface }).ToList();
                 if (lignes.Count > 0) premiere = Math.Min(premiere, lignes.Min(x => x.Le.Year));
                 var noms = (await users.ParRolesAsync([Roles.Dessinateur, Roles.DessinateurChef])).ToDictionary(u => u.Id, u => u.Nom);
                 foreach (var l in lignes) noms.TryAdd(l.Id, l.Nom);

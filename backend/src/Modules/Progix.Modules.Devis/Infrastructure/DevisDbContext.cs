@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Progix.Modules.Devis.Domain;
@@ -131,7 +132,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
     /// <summary>Un devis envoyé dont l'échéance est passée devient expiré.</summary>
     public Task ExpirerAsync(CancellationToken ct = default)
     {
-        var aujourdhui = DateOnly.FromDateTime(DateTime.UtcNow);
+        var aujourdhui = HeureMaroc.Aujourdhui;
         return Database.ExecuteSqlAsync($"""
             UPDATE devis.devis SET "Etat" = 'expire' WHERE "Etat" = 'envoye' AND "DateDevis" + "DureeValidite" < {aujourdhui}
             """, ct);

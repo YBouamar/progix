@@ -1,3 +1,4 @@
+using Progix.SharedKernel;
 using Progix.Modules.Facturation.Domain;
 using Progix.Modules.Facturation.Endpoints;
 
@@ -6,7 +7,7 @@ namespace Progix.Tests.Facturation;
 /// <summary>Paiements suivis par dalle : ventilation, imputation sur les factures, taux de paiement, trop-perçu.</summary>
 public class PaiementsDallesTests
 {
-    private static readonly DateOnly Jour = DateOnly.FromDateTime(DateTime.UtcNow);
+    private static readonly DateOnly Jour = HeureMaroc.Aujourdhui;
     private static readonly Guid A = Guid.NewGuid(), B = Guid.NewGuid();
 
     private static Encaissement Paiement(params (Guid Dalle, decimal Montant)[] dalles) => new()

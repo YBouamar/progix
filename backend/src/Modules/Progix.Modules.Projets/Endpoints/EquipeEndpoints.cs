@@ -57,12 +57,12 @@ public static class EquipeEndpoints
             if (input.Fonction == Fonctions.Ingenieur)
                 foreach (var ancien in await db.Affectations.Where(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync())
                 {
-                    ancien.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+                    ancien.Fin = HeureMaroc.Aujourdhui;
                     ancien.UpdatedAt = DateTime.UtcNow;
                 }
             db.Affectations.Add(new Affectation
             {
-                ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = DateOnly.FromDateTime(DateTime.UtcNow),
+                ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = HeureMaroc.Aujourdhui,
             });
             await db.SaveChangesAsync();
             return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
@@ -74,7 +74,7 @@ public static class EquipeEndpoints
             var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
             if (a is null) return Results.NotFound();
             if (!(a.Fonction == Fonctions.Ingenieur ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
-            a.Fin = DateOnly.FromDateTime(DateTime.UtcNow);
+            a.Fin = HeureMaroc.Aujourdhui;
             a.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));

@@ -38,7 +38,7 @@ public static class DevisEtatsEndpoints
     /// </summary>
     public static bool PeutEcrire(ClaimsPrincipal user) => !user.IsInRole(Roles.Administrateur);
 
-    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly Aujourdhui => HeureMaroc.Aujourdhui;
 
     public static string Info(DevisEntete d) => d.Etat switch
     {
@@ -63,7 +63,7 @@ public static class DevisEtatsEndpoints
         var reste = d.Echeance.DayNumber - Aujourdhui.DayNumber;
         if (reste == 0) return "expire aujourd'hui";
         if (reste == 1) return "expire demain";
-        return Aujourdhui.DayNumber - DateOnly.FromDateTime(d.EnvoyeLe.Value).DayNumber >= JoursAvantRelance ? "à relancer" : null;
+        return Aujourdhui.DayNumber - HeureMaroc.Jour(d.EnvoyeLe.Value).DayNumber >= JoursAvantRelance ? "à relancer" : null;
     }
 
     public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion) => new

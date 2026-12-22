@@ -48,7 +48,7 @@ public static class EncaissementsEndpoints
             if (e.Annule) return Conflit(e.RetourneImpaye ? "Ce règlement est déjà marqué retourné impayé." : "Ce règlement est annulé.");
             if (e.Remboursement || e.Mode is not (ModesPaiement.Cheque or ModesPaiement.Effet)) return Conflit("Seul un chèque ou un effet reçu du client peut être retourné impayé.");
             if (input.Date is not { } date) return Conflit("La date du retour par la banque est obligatoire.");
-            if (date < e.DatePaiement || date > DateOnly.FromDateTime(DateTime.UtcNow)) return Conflit("La date du retour est comprise entre la date du règlement et aujourd'hui.");
+            if (date < e.DatePaiement || date > HeureMaroc.Aujourdhui) return Conflit("La date du retour est comprise entre la date du règlement et aujourd'hui.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif du retour est obligatoire (par exemple : provision insuffisante).");
             e.Annule = true; e.RetourneImpaye = true; e.RetourneLe = date;
             e.MotifAnnulation = $"{(e.Mode == ModesPaiement.Cheque ? "Chèque" : "Effet")} retourné impayé le {date:dd/MM/yyyy} : {input.Motif.Trim()}";

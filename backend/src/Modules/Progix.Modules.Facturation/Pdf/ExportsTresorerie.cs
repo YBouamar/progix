@@ -138,7 +138,7 @@ public static class ExportsTresorerie
 
         var pied = s.Footers.Primary.AddParagraph(); pied.Format.Font.Size = 7; pied.Format.Font.Color = gris;
         pied.Format.TabStops.AddTabStop($"{largeur.ToString(CultureInfo.InvariantCulture)}cm", TabAlignment.Right);
-        pied.AddText($"PROGIX · document interne, édité par {editePar} le {DateTime.UtcNow.AddHours(1):dd/MM/yyyy 'à' HH:mm}");
+        pied.AddText($"PROGIX · document interne, édité par {editePar} le {HeureMaroc.Maintenant:dd/MM/yyyy 'à' HH:mm}");
         pied.AddTab(); pied.AddText("Page "); pied.AddPageField(); pied.AddText(" sur "); pied.AddNumPagesField();
 
         var rendu = new PdfDocumentRenderer { Document = doc };

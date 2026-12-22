@@ -99,7 +99,7 @@ public static class TresorerieEndpoints
 
     private static async Task<Journal> Charger(FacturationDbContext db, string? mois, string? entite, string? type, string? mode, string? q)
     {
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         var debut = DateOnly.TryParseExact(mois + "-01", "yyyy-MM-dd", out var d) ? d : new DateOnly(jour.Year, jour.Month, 1);
         var fin = debut.AddMonths(1);
         var (tous, aEchoir) = await Mouvements(db, debut.AddMonths(-1), fin, entite);
@@ -115,7 +115,7 @@ public static class TresorerieEndpoints
     /// <summary>Mouvements de trésorerie entre deux dates (fin exclue). Un effet compte à sa date d'échéance ; les effets non échus sont rendus à part.</summary>
     internal static async Task<(List<Mouvement> Tous, List<EffetAEchoir> AEchoir)> Mouvements(FacturationDbContext db, DateOnly avant, DateOnly fin, string? entite)
     {
-        var jour = DateOnly.FromDateTime(DateTime.UtcNow);
+        var jour = HeureMaroc.Aujourdhui;
         var enc = (await db.Encaissements.AsNoTracking()
             .Where(e => !e.Annule && (string.IsNullOrEmpty(entite) || e.Entite == entite)
                 && ((e.Mode == ModesPaiement.Effet && !e.Remboursement) ? (e.EcheanceEffet >= avant) : (e.DatePaiement >= avant && e.DatePaiement < fin)))

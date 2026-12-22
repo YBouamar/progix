@@ -18,7 +18,7 @@ public static class StatistiquesPaiementsEndpoints
     {
         app.MapGet("/api/statistiques/paiements", async (int? annee, FacturationDbContext db) =>
         {
-            var jour = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+            var jour = HeureMaroc.Aujourdhui;
             var an = annee is >= 2000 and <= 2100 ? annee.Value : jour.Year;
             var tous = await db.Encaissements.AsNoTracking().ToListAsync();
             static DateOnly DateEffective(Encaissement e) => e.Mode == ModesPaiement.Effet && !e.Remboursement && e.EcheanceEffet is { } ech ? ech : e.DatePaiement;

@@ -8,7 +8,7 @@ namespace Progix.IntegrationTests;
 /// <summary>Synthèse (décidée le 2026-12-17) : états calculés depuis les contrats, recoupés avec la fiche projet, imprimés et exportés ; accès réservé.</summary>
 public class SyntheseTests(BaseDeTest bd) : TestIntegration(bd)
 {
-    private static DateOnly J => DateOnly.FromDateTime(DateTime.UtcNow);
+    private static DateOnly J => HeureMaroc.Aujourdhui;
 
     private static JsonArray Lignes(JsonNode etat, int section = 0) => etat["sections"]![section]!["lignes"]!.AsArray();
     private static JsonNode V(JsonNode ligne) => ligne["valeurs"]!;

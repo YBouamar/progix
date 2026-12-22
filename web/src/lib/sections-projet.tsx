@@ -42,8 +42,8 @@ const ALIAS: Record<string, string> = {
   devis: "commercial", contrat: "commercial", contrats: "commercial", equipes: "intervenants", equipe: "intervenants",
   depenses: "paiements", factures: "livraisons", ventes: "livraisons", remarques: "documents", messagerie: "documents",
 };
-/** Anciennes ancres de la messagerie, devenue la bulle de la fiche : elles l'ouvrent. */
-export const estAncreMessagerie = (ancre: string) => ancre === "remarques" || ancre === "messagerie";
+/** Ancre de la messagerie (« messages », lien de la cloche) et ses anciens noms : elles ouvrent la bulle de la fiche. */
+export const estAncreMessagerie = (ancre: string) => ["messages", "remarques", "messagerie"].includes(ancre);
 
 export const sectionDepuisAncre = (ancre: string) => ALIAS[ancre] ?? ancre;
 

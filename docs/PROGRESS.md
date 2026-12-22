@@ -7,7 +7,7 @@ Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEM
 ## Circuit du bureau de contrôle et droits du directeur, report sur la refonte (2026-12-22, branche `refonte-bct`, non poussée, non déployée)
 
 - Fait : mêmes règles qu'en production (voir BUSINESS_RULES.md), avec le droit `bordereau_bct`, le contrôle de société et la colonne « À envoyer au BCT ». Les autres activités gardent leur étape de contrôle propre. Répartition Exécution / Chantier des autres activités confirmée par Yassine.
-- Migration : `EnvoisBureauControle` (Projets), avec reprise des dates d'envoi des projets de post-tension. Catalogue des droits en version 15 (bordereau au bureau de contrôle, lecture des messages supprimés).
+- Migration : `EnvoisBureauControle` (Projets), avec reprise des dates d'envoi des projets de post-tension. Catalogue des droits en version 16 (bordereau au bureau de contrôle, messages supprimés, avis des messages).
 - Vérifié : 1035 tests unitaires et 187 tests d'intégration passés ; types, lint et build web ; données de démonstration chargées jusqu'au bout ; parcours complet dans le navigateur (refus, second envoi, validation, deux dalles sur un bordereau, projet de dalles alvéolées) à 1440 et 390 px, avec un stockage de fichiers simulé.
 - Non vérifié : vrai stockage MinIO, données de progixx, vrais téléphones.
 - À savoir : une fonction créée à la main qui établissait des bordereaux BCT doit recevoir le nouveau droit dans « Fonctions et droits ».

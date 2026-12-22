@@ -45,6 +45,43 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task Un_message_previent_la_direction_et_les_personnes_affectees_jusqu_a_sa_lecture()
+    {
+        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
+        var dalle = await Prep.DalleAsync(pid);
+        var cp = await CompteAsync(Roles.ChefProjet);
+        var ing = await CompteAsync(Roles.Ingenieur);
+        var affecte = await CompteAsync(Roles.Dessinateur);
+        var moi = (await affecte.GetOk("/api/auth/me")).Id();
+        await Dir.PutOk($"/api/projets/{pid}/dalles/{dalle}/dessinateur", new { userId = moi });
+        string fil = $"/api/projets/{pid}/remarques";
+        async Task<List<JsonNode>> Avis(Session s) => (await s.GetOk("/api/notifications/messages"))["items"]!.AsArray().Where(a => a!.Texte("lien").Contains(pid.ToString())).Select(a => a!).ToList();
+
+        await cp.PostOk(fil, new { texte = "Premier message" });
+        await cp.PostOk(fil, new { texte = "Second   message\nsur deux lignes" });
+        // Un seul avis par projet, sur le dernier message ; rien pour l'auteur ni pour qui n'est pas du projet.
+        foreach (var s in new[] { Dir, affecte })
+        {
+            var a = Assert.Single(await Avis(s));
+            Assert.Equal("2 messages non lus. « Second message sur deux lignes »", a.Texte("texte"));
+            Assert.Equal($"/projets/{pid}#messages", a.Texte("lien"));
+        }
+        Assert.Empty(await Avis(cp));
+        Assert.Empty(await Avis(ing));
+
+        // L'ingénieur du devis est prévenu ; lu, l'avis disparaît, et un nouveau message en redonne un.
+        var devis = await Dir.PostOk("/api/devis", new { projetId = pid });
+        await Dir.PutOk($"/api/devis/{devis.Id()}", new { dateDevis = devis.Texte("dateDevis"), dureeValidite = 30, remiseM2 = 0, ingenieurId = (await ing.GetOk("/api/auth/me")).Id() });
+        Assert.Single(await Avis(ing));
+        await Dir.PostOk($"/api/messagerie/{pid}/lu", new { });
+        Assert.Empty(await Avis(Dir));
+        var m = await ing.PostOk(fil, new { texte = "Réponse" });
+        Assert.Equal("Message : « Réponse »", Assert.Single(await Avis(Dir)).Texte("texte"));
+        await ing.DeleteAsync($"{fil}/{m.Id()}");
+        Assert.Empty(await Avis(Dir));
+    }
+
+    [FactIntegration]
     public async Task Le_directeur_supprime_le_message_d_un_autre_sans_pouvoir_le_modifier()
     {
         var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();

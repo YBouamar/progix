@@ -6,14 +6,17 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { api } from "@/lib/api";
 import { peutLire, useAuth } from "@/lib/auth";
+import { OUVRIR_MESSAGERIE, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
 const PERIODE = 60_000;
+/** Sources des avis : /api/notifications/<nom>. */
+const SOURCES = ["etapes", "commercial", "ecarts", "messages"];
 const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
@@ -45,6 +48,8 @@ export function Notifications({ userId }: { userId: string }) {
     const projet = /^\/projets\/([^/]+)$/.exec(u.pathname)?.[1], dalle = u.searchParams.get("suivi");
     // Sans le menu Projets, la dalle s'ouvre dans le menu Chantier.
     if (chantierSeul && projet && dalle) { router.push(`/chantier?projet=${projet}&dalle=${dalle}`); return; }
+    // Fiche déjà à l'écran : la messagerie s'ouvre sans changer d'onglet.
+    if (projet && u.hash === "#messages" && u.pathname === window.location.pathname) { window.dispatchEvent(new Event(OUVRIR_MESSAGERIE)); return; }
     if (u.pathname === window.location.pathname) {
       window.history.pushState(null, "", u.pathname + u.search + u.hash);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -60,19 +65,20 @@ export function Notifications({ userId }: { userId: string }) {
     setVu(lire(cleVu(userId)));
   }, [userId]);
 
-  const relire = useCallback(async () => {
-    // Trois sources : les étapes des projets, l'activité commerciale et les hausses de prix de l'exécution sur le devis (2026-12-17).
-    // Une panne de l'une ne masque pas les autres.
-    const [etapes, commercial, ecarts] = await Promise.all([
-      api<Reponse>("/notifications/etapes").catch(() => null),
-      api<Reponse>("/notifications/commercial").catch(() => null),
-      api<Reponse>("/notifications/ecarts").catch(() => null),
-    ]);
-    if (!etapes && !commercial && !ecarts) return;
-    const items = [...(etapes?.items ?? []), ...(commercial?.items ?? []).map((a) => ({ ...a, commercial: true })), ...(ecarts?.items ?? [])].sort((a, b) => (a.le < b.le ? 1 : -1));
+  // Dernière réponse de chaque source : une panne de l'une ne masque pas les autres, et un message ne fait relire que la messagerie.
+  const sources = useRef<Record<string, Avis[]>>({});
+  const relire = useCallback(async (seule?: string) => {
+    // Étapes des projets, activité commerciale, hausses de prix de la pré-exécution (2026-12-17) et messages non lus des projets (2026-12-22).
+    const lues = await Promise.all((seule ? [seule] : SOURCES).map(async (nom) => {
+      const r = await api<Reponse>(`/notifications/${nom}`).catch(() => null);
+      if (r) sources.current[nom] = nom === "commercial" ? r.items.map((a) => ({ ...a, commercial: true })) : r.items;
+      return r !== null;
+    }));
+    if (!lues.some(Boolean)) return;
+    const items = Object.values(sources.current).flat().sort((a, b) => (a.le < b.le ? 1 : -1));
     setAvis(items);
     // Première lecture de la session : ce qui existe déjà ne sonne pas, seuls les avis apparus ensuite déclenchent une notification.
-    if (dejaMontres.current === null) { dejaMontres.current = new Set(items.map((a) => a.id)); return; }
+    if (dejaMontres.current === null) { if (!seule) dejaMontres.current = new Set(items.map((a) => a.id)); return; }
     const nouveaux = items.filter((a) => !dejaMontres.current!.has(a.id));
     nouveaux.forEach((a) => dejaMontres.current!.add(a.id));
     if (typeof Notification !== "undefined" && Notification.permission === "granted")
@@ -81,10 +87,13 @@ export function Notifications({ userId }: { userId: string }) {
 
   useEffect(() => {
     dejaMontres.current = null;
+    sources.current = {};
     void relire();
     const t = setInterval(() => void relire(), PERIODE);
     return () => clearInterval(t);
   }, [relire, userId]);
+  // Un message arrive, ou le fil est lu ici ou ailleurs : la cloche suit aussitôt. Le délai laisse un fil ouvert à l'écran se marquer lu d'abord.
+  useActualisation((s) => s.includes("type:Remarque") || s.some((x) => x.startsWith(`lecture:${userId}:`)), () => void relire("messages"), { delai: 1200, forcer: true });
 
   // Un avis commercial lu (ouvert ou « tout lu ») ne compte plus, même s'il est plus récent que la dernière ouverture de la cloche.
   const nonLu = (a: Avis) => (!vu || a.le > vu) && !a.lu;
@@ -127,13 +136,13 @@ export function Notifications({ userId }: { userId: string }) {
                 <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
               )}
             </div>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, et vos nouvelles affectations, depuis sept jours.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction,, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
               {permission === "default" && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-[180px] flex-1">Recevez un avis du navigateur à chaque étape qui vous revient, tant que PROGIX est ouvert.</span>
+                  <span className="min-w-[180px] flex-1">Recevez un avis du navigateur à chaque étape qui vous revient et à chaque message de vos projets, tant que PROGIX est ouvert.</span>
                   <Button size="sm" onClick={activer}>Activer</Button>
                 </div>
               )}
@@ -154,7 +163,7 @@ export function Notifications({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape ni affectation nouvelle depuis sept jours.</p>}
+          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours.</p>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -82,6 +82,7 @@ public class CentreInfosTests
         public Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ProjetsDeLIngenieurAsync(Guid userId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<string?> DevisSurAutreSurfaceAsync(Guid dalleId, decimal surface, CancellationToken ct = default) => throw new NotSupportedException();
     }

@@ -13,6 +13,9 @@ import { estChampDeRecherche, FENETRE, saisieEnCours, saisieEnregistree, signale
 type Abonne = { filtre: (sujets: string[]) => boolean; rappel: (deCetteFenetre: boolean) => void };
 const abonnes = new Set<Abonne>();
 
+/** Événement de fenêtre : la cloche demande à la fiche affichée d'ouvrir sa messagerie. */
+export const OUVRIR_MESSAGERIE = "progix:ouvrir-messagerie";
+
 const TYPES_MESSAGERIE = ["type:Remarque", "type:RemarqueTrace", "type:RemarqueDalle"];
 
 /**

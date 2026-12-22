@@ -22,7 +22,7 @@ import type { Adapt } from "../../projets/[id]/adapt";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
-import { DallesDuNiveau } from "../../projets/[id]/remarques-dalles";
+import { IconeRemarques, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }>; px: string; un: string; qt: string };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -69,6 +69,9 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const [validation, setValidation] = useState(false);
   // Devis tout juste validé : la génération du contrat est proposée à qui peut l'établir.
   const [contrat, setContrat] = useState(false);
+  // Remarques du niveau devis : une icône et leur nombre à côté de chaque dalle, à l'étape du chiffrage.
+  const remarques = useRemarquesDalles(d?.projetId, "devis");
+  const dalleDe = (ligneId: string) => d?.lignes.find((x) => x.id === ligneId)?.dalleId;
   // Relecture interne : null, ou la décision en cours de saisie (validation, ou refus avec sa remarque).
   const [relecture, setRelecture] = useState<{ valide: boolean; remarque: string } | null>(null);
   const [suppression, setSuppression] = useState(false);
@@ -471,7 +474,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                 {f.lignes.map((l, i) => (
                   <tr key={l.id} className="border-t border-bordure">
                     <td className="whitespace-nowrap px-4 py-2">
-                      <div className="font-display font-bold text-marine">{l.reference}</div>
+                      <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
                       <div className="text-[12px] text-secondaire">{l.emplacement}</div>
                     </td>
                     <td className="w-44 px-1 py-2">
@@ -561,7 +564,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                   <Fragment key={l.id}>
                     <tr className="border-t border-bordure">
                       <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
-                        <div className="font-display font-bold text-marine">{l.reference}</div>
+                        <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
                         <div className="text-[12px] text-secondaire">{l.emplacement}</div>
                       </td>
                       <td className="w-24 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
@@ -713,8 +716,6 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       </div>
       </>}
 
-      <DallesDuNiveau projetId={d.projetId} niveau="devis" titre="Remarques sur les dalles" aide="Niveau devis, écrites par le chef de projet ou l'ingénieur en chef."
-        dalles={d.lignes.map((l) => ({ id: l.dalleId, reference: l.reference, emplacement: l.emplacement, surface: l.surface }))} />
       {contrat && <PropositionContrat projetId={d.projetId} devisId={d.id} onClose={() => setContrat(false)} />}
 
       <div className="mt-5 rounded-xl border border-bordure bg-white p-6">

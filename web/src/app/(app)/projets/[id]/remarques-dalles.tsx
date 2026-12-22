@@ -7,6 +7,7 @@ import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure, formatSurface } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Documents } from "@/components/documents";
+import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 
 /** Niveau d'une remarque de dalle : l'onglet où elle s'écrit et se lit. */
@@ -71,6 +72,33 @@ export function RemarquesDalle({ dalleId, reference, niveau }: { dalleId: string
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Icône des remarques d'une dalle avec leur nombre, dans une ligne de tableau (décidé le 2026-12-22) : un clic les ouvre et permet d'en ajouter.
+ * Absente pour qui ne peut pas écrire quand la dalle n'en a aucune.
+ */
+export function IconeRemarques({ dalleId, reference, emplacement, niveau }: { dalleId: string | undefined; reference: string; emplacement?: string; niveau: RemarquesDuNiveau | null }) {
+  const [ouvert, setOuvert] = useState(false);
+  if (!dalleId || !niveau) return null;
+  const nb = niveau.remarques.filter((r) => r.dalleId === dalleId).length;
+  if (nb === 0 && !niveau.peutAjouter) return null;
+  const titre = nb === 0 ? "Ajouter une remarque" : `${nb} remarque${nb > 1 ? "s" : ""}`;
+  return (
+    <>
+      <button type="button" onClick={() => setOuvert(true)} title={titre} aria-label={`${titre}, dalle ${reference}`} data-remarques={nb}
+        className={cn("inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 font-display text-[12px] font-bold leading-none max-md:h-9 max-md:px-3",
+          nb > 0 ? "bg-gaine text-marine hover:brightness-95" : "bg-neutre-fond text-secondaire hover:text-marine")}>
+        <MessageSquareText size={14} aria-hidden />{nb}
+      </button>
+      {ouvert && (
+        <Modal open onOpenChange={(o) => !o && setOuvert(false)} title={`Remarques · ${reference}`} description={emplacement}
+          footer={<Button variant="outline" onClick={() => setOuvert(false)}>Fermer</Button>}>
+          <div className="max-h-[60vh] overflow-y-auto whitespace-normal text-left font-sans"><RemarquesDalle dalleId={dalleId} reference={reference} niveau={niveau} /></div>
+        </Modal>
+      )}
+    </>
   );
 }
 

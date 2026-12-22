@@ -79,6 +79,15 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal("Message : « Réponse »", Assert.Single(await Avis(Dir)).Texte("texte"));
         await ing.DeleteAsync($"{fil}/{m.Id()}");
         Assert.Empty(await Avis(Dir));
+
+        // Qui écrit dans le fil sans être affecté au projet suit les réponses, à partir de son message.
+        var ra = await CompteAsync(Roles.ResponsableAdministratif);
+        Assert.Empty(await Avis(ra));
+        await ra.PostOk(fil, new { texte = "Question" });
+        await ra.PostOk($"/api/messagerie/{pid}/lu", new { });
+        Assert.Empty(await Avis(ra));
+        await cp.PostOk(fil, new { texte = "Voici la réponse" });
+        Assert.Equal("Message : « Voici la réponse »", Assert.Single(await Avis(ra)).Texte("texte"));
     }
 
     [FactIntegration]

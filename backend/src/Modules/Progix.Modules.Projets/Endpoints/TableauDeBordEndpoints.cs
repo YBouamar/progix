@@ -88,7 +88,7 @@ public static class TableauDeBordEndpoints
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
                 if (user.AQualite(Droits.QualiteIngenieur))
                     mesRoles = miennes.GroupBy(a => a.ProjetId).ToDictionary(g => g.Key,
-                        g => Fonctions.Ingenieurs.Where(f => g.Any(a => a.Fonction == f)).Select(f => f == Fonctions.IngenieurDevis ? "Devis" : "Pré-exécution et exécution").ToList());
+                        g => Fonctions.Ingenieurs.Where(f => g.Any(a => a.Fonction == f)).Select(f => f == Fonctions.IngenieurDevis ? "Devis" : "Exécution").ToList());
                 perimetre = "Projets auxquels vous êtes affecté";
             }
             else if (limite && user.AQualite(Droits.QualiteDessinateur))
@@ -142,7 +142,7 @@ public static class TableauDeBordEndpoints
                         id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle, niveau = Dalle.NiveauLabel(d.Niveau), emplacement,
                         etape = actives.IndexOf(prochaine) + 1, etapeLabel = prochaine.Libelle, total = actives.Count,
                         lien = LiensProjet.Zone(p.Id, d.Id, SuiviActivite.DansChantier(activite.Prestation, actives, prochaine)), faites = nbFaites, verrou = p.Bloque ? "Projet bloqué" : null,
-                        aFaire = !p.Bloque && realise && !user.Peut(Droits.EtapeDeverrouillage),
+                        aFaire = !p.Bloque && realise && !user.Peut(Droits.EtapeDeverrouillage), activite = (string?)p.Activite,
                     };
                 }
                 var def = Etapes.Get(d.EtapesFaites + 1);
@@ -162,7 +162,7 @@ public static class TableauDeBordEndpoints
                     id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle,
                     niveau = Dalle.NiveauLabel(d.Niveau), emplacement,
                     etape = def.Numero, etapeLabel = def.Label, total = Etapes.Total, lien = LiensProjet.Dalle(p.Id, d.Id, def.Numero), faites = d.EtapesFaites, verrou,
-                    aFaire = verrou is null && user.Peut(Droits.Etape(def.Numero)) && !user.Peut(Droits.EtapeDeverrouillage),
+                    aFaire = verrou is null && user.Peut(Droits.Etape(def.Numero)) && !user.Peut(Droits.EtapeDeverrouillage), activite = (string?)null,
                 };
             }).OrderByDescending(x => x.aFaire).ThenByDescending(x => x.faites).ToList();
 

@@ -228,13 +228,13 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
                     <option value="">Plus tard</option>{optionsIngenieurs(chargeDevis)}
                   </Select>
                 </Field>
-                <Field label="Ingénieur de l'exécution" error={err("ingenieurExecutionId")}>
+                <Field label="Ingénieur d'exécution" error={err("ingenieurExecutionId")}>
                   <Select value={ingenieurExecutionId} aria-invalid={!!err("ingenieurExecutionId")} onChange={(e) => setIngenieurExecutionId(e.target.value)}>
                     <option value="">Plus tard</option>{optionsIngenieurs(chargeExe)}
                   </Select>
                 </Field>
               </div>
-              <p className="-mt-3 text-[12px] text-attenue">Pré-exécution et exécution pour le second rôle ; le même ingénieur peut tenir les deux. {AIDE_CHARGE}.</p>
+              <p className="-mt-3 text-[12px] text-attenue">L&apos;ingénieur d&apos;exécution suit aussi la pré-exécution ; le même ingénieur peut tenir les deux. {AIDE_CHARGE}.</p>
             </>
           )}
 

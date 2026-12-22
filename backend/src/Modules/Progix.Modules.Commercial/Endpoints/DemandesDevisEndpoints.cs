@@ -325,7 +325,7 @@ public static class DemandesDevisEndpoints
                 $"/demandes-devis/{d.Id}", d.Entite, user.UserName());
             await avis.AvertirAsync([ingDevis.Id], GenresAvis.Affecte, $"Devis à établir : {d.ProjetCode}",
                 $"{client} · {d.Libelle} · {FormatFr.Nombre(d.Surface)} m² : vous êtes l'ingénieur du devis {d.DevisNumero} (demande {d.Code}).",
-                $"/projets/{projetId}#devis", d.Entite, user.UserName());
+                $"/projets/{projetId}#commercial", d.Entite, user.UserName());
             return Results.Ok(new { projetId, projetCode = d.ProjetCode, devisId = d.DevisId, devisNumero = d.DevisNumero });
         });
 

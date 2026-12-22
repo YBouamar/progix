@@ -11,7 +11,7 @@ import { useAuth, type User } from "@/lib/auth";
 import type { ActiviteResume } from "@/lib/activites";
 import { accesPage, espaceCourant, espacesPour, itemPour, pagesEspace, raccourcisPour, REGLAGES, titrePour, type Espace, type NavItem } from "@/lib/nav";
 import { useDeroulant } from "@/lib/deroulant";
-import { ProjetCourantProvider, sectionsProjet, useProjetCourant, useSectionOuverte } from "@/lib/sections-projet";
+import { ProjetCourantProvider, sectionsProjet, useProjetCourant } from "@/lib/sections-projet";
 import { cn } from "@/lib/utils";
 import { MenuCompte, MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
@@ -320,19 +320,20 @@ function PagesEspace({ espace, estCourante, aTraiter }: { espace: Espace; estCou
   );
 }
 
-/** Sommaire de la fiche projet dans la barre blanche (ordinateur) : retour aux projets, puis ses sections en liens directs (code et libellé sont en tête de la fiche). */
+/** Onglets de la fiche projet dans la barre blanche (ordinateur) : retour aux projets, puis les onglets (code et libellé sont en tête de la fiche). */
 function SommaireProjet({ user }: { user: User }) {
   const { projet } = useProjetCourant();
-  const sections = sectionsProjet(user, projet?.masquees);
-  const [courante] = useSectionOuverte(sections);
+  const sections = projet ? sectionsProjet(user, projet) : [];
   return (
-    <nav aria-label="Sections du projet" className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
+    <nav aria-label="Onglets du projet" className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
       <Link href="/projets" className="flex h-9 items-center gap-1 rounded-lg pr-2 text-[14px] font-semibold text-marine hover:underline">
         <ChevronLeft size={15} aria-hidden />Projets
       </Link>
       <span aria-hidden className="mx-1 h-5 border-l border-bordure" />
       {sections.map((s) => (
-        <a key={s.code} href={`#${s.code}`} aria-current={courante === s.code ? "location" : undefined} className={cn(classeEntree(courante === s.code), "px-2.5")}>
+        <a key={s.code} href={`/projets/${projet!.id}#${s.code}`} aria-current={projet!.courante === s.code ? "location" : undefined}
+          onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); projet!.ouvrir(s.code); } }}
+          className={cn(classeEntree(projet!.courante === s.code), "px-2.5 max-2xl:px-2 max-2xl:text-[13.5px]")}>
           {s.label}
           {projet?.alertes[s.code] && <span role="img" aria-label={projet.alertes[s.code]} title={projet.alertes[s.code]} className="h-2 w-2 rounded-full bg-orange-texte" />}
           {projet?.compteurs[s.code] && <span className="font-display text-[12px] font-semibold text-attenue">{projet.compteurs[s.code]}</span>}

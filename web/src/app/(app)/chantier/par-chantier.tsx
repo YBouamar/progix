@@ -85,7 +85,7 @@ export function ParChantier({ q, chef, rev, onSuivi, filtres = "" }: { q: string
             <section key={c.projetId} className="flex flex-col gap-3 rounded-xl border border-bordure bg-white p-4" style={lisere(c.code)}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <Link href={`/projets/${c.projetId}#execution`} className="font-display text-[17px] font-bold leading-snug hover:text-marine">{c.libelle}</Link>
+                  <Link href={`/projets/${c.projetId}#chantier`} className="font-display text-[17px] font-bold leading-snug hover:text-marine">{c.libelle}</Link>
                   <div className="text-[13px] text-secondaire">{[c.code, c.ville, c.chefs.join(", ") || "Aucun chef de chantier"].filter(Boolean).join(" · ")}</div>
                 </div>
                 <span className="shrink-0 font-display font-semibold text-secondaire">{coulees} / {c.dalles.length} coulées</span>

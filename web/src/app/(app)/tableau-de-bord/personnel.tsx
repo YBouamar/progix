@@ -11,14 +11,16 @@ import { useRelecture } from "@/lib/temps-reel";
 
 /** `roles` : rôles de l'ingénieur sur le projet (devis, pré-exécution et exécution), absent pour les autres fonctions. */
 type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number; roles?: string[] | null };
-type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; etape: number; etapeLabel: string; faites: number; verrou: string | null; aFaire: boolean };
+type Dalle = { id: string; projetId: string; reference: string; projet: string; emplacement: string; niveau: string; lien: string; etape: number; etapeLabel: string; total: number; faites: number; verrou: string | null; aFaire: boolean;
+  /** Activité d'une zone hors post-tension : elle a sa page de chantier. */
+  activite: string | null };
 type Vue = { perimetre: string; nbProjets: number; nbDalles: number; dallesRealisees: number; dallesEnCours: number; enRealisation: number; actions: number; projets: Projet[]; dalles: Dalle[] };
 
-/** Onze segments : étapes faites en vert, étape courante en marine (rouge si elle est verrouillée). */
-function Progression({ faites, verrou }: { faites: number; verrou?: boolean }) {
+/** Un segment par étape (onze en post-tension, celles de l'activité ailleurs) : étapes faites en vert, étape courante en marine (rouge si elle est verrouillée). */
+function Progression({ faites, total, verrou }: { faites: number; total: number; verrou?: boolean }) {
   return (
-    <span className="flex gap-0.5" role="img" aria-label={`${faites} étapes faites sur 11`}>
-      {Array.from({ length: 11 }, (_, i) => <span key={i} className={cn("h-2 w-4 rounded-sm", i < faites ? "bg-vert-texte" : i === faites ? (verrou ? "bg-rouge-texte" : "bg-marine") : "bg-bordure")} />)}
+    <span className="flex gap-0.5" role="img" aria-label={`${faites} étapes faites sur ${total}`}>
+      {Array.from({ length: total }, (_, i) => <span key={i} className={cn("h-2 w-4 rounded-sm", i < faites ? "bg-vert-texte" : i === faites ? (verrou ? "bg-rouge-texte" : "bg-marine") : "bg-bordure")} />)}
     </span>
   );
 }
@@ -40,7 +42,8 @@ function useLiens() {
   const chantier = !peutLire(user, "projets") && peutLire(user, "chantier");
   return {
     projet: (p: { id: string; code: string }) => (chantier ? `/chantier?q=${encodeURIComponent(p.code)}` : `/projets/${p.id}`),
-    dalle: (d: { id: string; projetId: string }) => (chantier ? `/chantier?projet=${d.projetId}&dalle=${d.id}` : `/projets/${d.projetId}`),
+    // Le serveur donne l'onglet de l'étape en cours : Exécution pour les étapes 1 et 2, Chantier ensuite.
+    dalle: (d: Dalle) => (!chantier ? d.lien : d.activite ? `/chantier/${d.activite}` : `/chantier?projet=${d.projetId}&dalle=${d.id}`),
   };
 }
 
@@ -114,7 +117,7 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
                   <div className="min-w-0 flex-1">
                     <div className="font-display font-bold text-marine">{d.reference}</div>
                     <div className="text-[13px] text-secondaire">{d.projet}{d.emplacement ? ` · ${d.emplacement}` : ""}</div>
-                    <div className="mt-2 flex items-center gap-3"><Progression faites={d.faites} verrou={!!d.verrou} /><span className="text-[12px] text-secondaire">Étape {d.etape} sur 11</span></div>
+                    <div className="mt-2 flex items-center gap-3"><Progression faites={d.faites} total={d.total} verrou={!!d.verrou} /><span className="text-[12px] text-secondaire">Étape {d.etape} sur {d.total}</span></div>
                   </div>
                   <div className="w-56">
                     <div className="font-semibold">{d.etapeLabel}</div>
@@ -155,14 +158,16 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
         {v.dalles.length === 0 ? <div className="px-5 py-8 text-center text-[13px] text-secondaire">Aucune dalle en cours.</div> : (
           <table className="tableau-cartes w-full text-left text-[13px]">
             <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
-              <tr><th className="px-5 py-2.5 font-semibold">Référence</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression sur 11 étapes</th></tr>
+              <tr><th className="px-5 py-2.5 font-semibold">Référence</th><th className="px-5 py-2.5 font-semibold">Projet</th><th className="px-5 py-2.5 font-semibold">Niveau</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression</th></tr>
             </thead>
             <tbody>
               {v.dalles.map((d) => (
                 <tr key={d.id} className="border-b border-bordure last:border-0">
                   <td className="whitespace-nowrap px-5 py-2.5"><Link href={liens.dalle(d)} className="font-display font-bold text-marine hover:underline">{d.reference}</Link></td>
+                  <td className="px-5 py-2.5 font-semibold">{d.projet}</td>
+                  <td className="px-5 py-2.5">{d.niveau}</td>
                   <td className="px-5 py-2.5">{d.etape} · {d.etapeLabel}{d.verrou && <span className="text-[12px] text-rouge-texte"> · {d.verrou}</span>}</td>
-                  <td className="px-5 py-2.5"><Progression faites={d.faites} verrou={!!d.verrou} /></td>
+                  <td className="px-5 py-2.5"><Progression faites={d.faites} total={d.total} verrou={!!d.verrou} /></td>
                 </tr>
               ))}
             </tbody>

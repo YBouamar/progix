@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { ArrowRightLeft, Layers, Paperclip, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Layers, Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
 import { formatNombre, formatSurface } from "@/lib/utils";
@@ -10,10 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
-import { Documents } from "@/components/documents";
 import { libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { GererNiveaux, BoutonGerer } from "../gestion-listes";
-import { SuiviDalle } from "./suivi";
 import { type Adapt, AdaptDalle } from "./adapt";
 import { TauxPaiement, type VuePaiements } from "./paiements";
 import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
@@ -34,13 +32,12 @@ type FormNiveaux = { bloc: string; immeuble: string; niveaux: number[] };
 const somme = (l: Dalle[]) => l.reduce((s, d) => s + d.surface, 0);
 const pluriel = (n: number) => `${n} dalle${n > 1 ? "s" : ""}`;
 
-export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extraction }: {
-  projetId: string; ecriture: boolean; lectureSeule: boolean; onSuivi: () => void;
+export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extraction }: {
+  projetId: string; ecriture: boolean; lectureSeule: boolean; onChange: () => void;
   /** Extraction de dalles vers un nouveau projet : fiche du projet et entités proposées. */
   extraction?: { projet: { id: string; code: string; libelle: string; entite: string }; entites: Ref[] };
 }) {
   const [extraire, setExtraire] = useState(false);
-  const [suivi, setSuivi] = useState<string | null>(null);
   const [dessinateurs, setDessinateurs] = useState<Personne[]>([]);
   const [peutDessin, setPeutDessin] = useState(false);
   const [dalles, setDalles] = useState<Dalle[]>([]);
@@ -51,18 +48,11 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
   const [envoi, setEnvoi] = useState(false);
   const [peutAdapt, setPeutAdapt] = useState(false);
   const [adapt, setAdapt] = useState<string | null>(null);
-  const [fichiers, setFichiers] = useState<string | null>(null);
   const [parNiveaux, setParNiveaux] = useState<FormNiveaux | null>(null);
   const [gestionNiveaux, setGestionNiveaux] = useState(false);
   const [suppression, setSuppression] = useState<{ id: string; reference: string } | null>(null);
   const [erreurSuppression, setErreurSuppression] = useState("");
 
-  // Liens venus des menus Étude et Exécution : ?suivi=<dalle> ouvre le suivi, ?fichiers=<dalle> les fichiers de la dalle.
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const s = q.get("suivi"), f = q.get("fichiers");
-    if (s) setSuivi(s); else if (f) setFichiers(f);
-  }, []);
   const base = `/projets/${projetId}/dalles`;
   // Taux de paiement par dalle : seulement pour les rôles qui voient les chiffres financiers.
   const { user } = useAuth();
@@ -74,7 +64,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
     if (!montants) return;
     api<VuePaiements>(`/projets/${projetId}/paiements`).then((v) => setTaux(Object.fromEntries(v.dalles.map((d) => [d.dalleId, d.taux])))).catch(() => setTaux(null));
   }, [projetId, montants]);
-  const colonnes = 9 + (ecriture ? 1 : 0) + (montants ? 1 : 0);
+  const colonnes = 8 + (ecriture ? 1 : 0) + (montants ? 1 : 0);
 
   useEffect(() => {
     api<{ dalles: Dalle[]; niveaux: Niveau[]; peutImporterAdapt: boolean }>(base)
@@ -126,7 +116,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
       await api(`${base}/${suppression.id}`, { method: "DELETE" });
       setDalles((l) => l.filter((x) => x.id !== suppression.id));
       setSuppression(null); setForm(null);
-      onSuivi();
+      onChange();
     } catch (e) {
       setErreurSuppression(e instanceof ApiError ? e.message : "Suppression impossible.");
     } finally {
@@ -190,7 +180,6 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
       <td />
       <td className="px-5 py-2.5 text-[13px] text-secondaire">{liste.filter((d) => d.etapesFaites >= 11).length} réalisée(s) sur {liste.length}</td>
       {montants && <td />}
-      <td />
       {ecriture && <td />}
     </tr>
   );
@@ -236,11 +225,11 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                 {i.dalles.map((d) => (
                   <li key={d.id} className="px-4 py-3">
                     <div className="flex items-baseline gap-2">
-                      <button type="button" onClick={() => setSuivi(d.id)} className="min-w-0 flex-1 cursor-pointer truncate text-left font-display font-bold text-marine">{d.reference}</button>
+                      <span className="min-w-0 flex-1 truncate font-display font-bold text-marine">{d.reference}</span>
                       <span className="shrink-0 font-display text-[13px]">{d.surface > 0 ? formatSurface(d.surface) : <span className="font-sans text-orange-texte">Surface à renseigner</span>}</span>
                     </div>
                     <div className="text-[13px] text-secondaire">{[d.niveauLabel, d.detail, d.produit].filter(Boolean).join(" · ")}</div>
-                    <button type="button" onClick={() => setSuivi(d.id)} className="mt-2 block w-full cursor-pointer text-left" aria-label={`Suivi de la dalle ${d.reference}`}>
+                    <div className="mt-2">
                       <span className="flex items-center gap-[3px]" aria-hidden>
                         {Array.from({ length: 11 }, (_, k) => (
                           <span key={k} className={`h-2 flex-1 rounded-sm ${k < d.etapesFaites ? "bg-[#1e9e58]" : k === d.etapesFaites && d.etapesFaites > 0 ? "bg-marine" : "bg-bordure"}`} />
@@ -248,7 +237,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                         <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{Math.min(d.etapesFaites, 11)}/11</span>
                       </span>
                       <span className={`mt-1 block text-[13px] ${d.etapesFaites >= 11 ? "font-semibold text-vert-texte" : "font-semibold"}`}>{d.etape}</span>
-                    </button>
+                    </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <button type="button" className="min-h-9" onClick={() => setAdapt(d.id)}>
                         {d.adapt
@@ -265,11 +254,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                         {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                       </Select>
                     ) : <div className="mt-1 text-[13px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</div>}
-                    <div className="mt-2 flex gap-2">
-                      <Button variant="outline" className="h-11 flex-1" onClick={() => setSuivi(d.id)}>Suivi</Button>
-                      <Button variant="outline" className="h-11 w-11 px-0" aria-label={`Fichiers de la dalle ${d.reference}`} onClick={() => setFichiers(d.id)}><Paperclip size={16} /></Button>
-                      {ecriture && <Button variant="outline" className="h-11" onClick={() => ouvrir(d)}>Modifier</Button>}
-                    </div>
+                    {ecriture && <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => ouvrir(d)}>Modifier</Button>}
                   </li>
                 ))}
               </ul>
@@ -292,7 +277,6 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
               <th className="px-5 py-3 font-semibold">Dessinateur</th>
               <th className="px-5 py-3 font-semibold">Progression</th>
               {montants && <th className="px-5 py-3 font-semibold">Paiement</th>}
-              <th />
               {ecriture && <th />}
             </tr>
           </thead>
@@ -346,10 +330,6 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
                           <div className={`mt-1 whitespace-nowrap text-[12px] ${d.etapesFaites >= 11 ? "font-semibold text-vert-texte" : "text-secondaire"}`}>{d.etape}</div>
                         </td>
                         {montants && <td className="whitespace-nowrap px-5 py-3">{taux ? <TauxPaiement taux={taux[d.id] ?? null} /> : null}</td>}
-                        <td className="whitespace-nowrap px-2 py-3">
-                          <Button variant="outline" size="sm" onClick={() => setSuivi(d.id)}>Suivi</Button>
-                          <Button variant="ghost" size="icon" className="ml-1" aria-label={`Fichiers de la dalle ${d.reference}`} title="Fichiers de la dalle (plans et autres)" onClick={() => setFichiers(d.id)}><Paperclip size={15} /></Button>
-                        </td>
                         {ecriture && (
                           <td className="px-3 py-3 text-right"><Button variant="ghost" size="sm" onClick={() => ouvrir(d)}>Modifier</Button></td>
                         )}
@@ -369,18 +349,6 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onSuivi, extrac
           </tbody>
         </table></div>
         </>
-      )}
-
-      {suivi && (
-        <SuiviDalle projetId={projetId} dalleId={suivi} onClose={() => setSuivi(null)}
-          onChange={(n) => { setDalles((l) => l.map((x) => (x.id === n.id ? (n as Dalle) : x))); onSuivi(); }} />
-      )}
-
-      {fichiers && dalles.find((d) => d.id === fichiers) && (
-        <Sheet open onOpenChange={(o) => !o && setFichiers(null)} title={`Fichiers de la dalle ${dalles.find((d) => d.id === fichiers)!.reference}`}
-          description="Plans et autres pièces propres à cette dalle. Tous les rôles peuvent en déposer ; le dépositaire, le chef de projet et le directeur peuvent les supprimer.">
-          <Documents compact contexte="dalle" cibleId={fichiers} titre="Fichiers" lectureSeule={lectureSeule} />
-        </Sheet>
       )}
 
       {adapt && dalles.find((d) => d.id === adapt) && (

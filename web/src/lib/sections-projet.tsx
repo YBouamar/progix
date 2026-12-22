@@ -1,62 +1,60 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { peut, peutEcrire, peutLire, voitMontants, type User } from "@/lib/auth";
 
-/** Une section de la fiche projet. `groupe` range les sections dans le sommaire. */
-export type SectionProjet = { code: string; label: string; groupe: "Projet" | "Phases" | "Gestion" | "Partage" };
+/** Un onglet de la fiche projet. `groupe` range les onglets dans la liste du téléphone. */
+export type SectionProjet = { code: string; label: string; groupe: "Projet" | "Étapes" | "Gestion" | "Partage" };
 
+/** Ce que le projet ouvert change à ses onglets : ceux qui n'ont pas d'objet pour son activité, et ses dalles appelées zones hors post-tension. */
+export type ContexteSections = { masquees?: string[]; zones?: boolean };
 
 /**
- * Sections de la fiche projet que la fonction peut consulter, dans l'ordre du sommaire.
- * `masquees` retire celles qui n'ont pas de sens pour le projet ouvert (pré-exécution hors post-tension).
+ * Onglets de la fiche projet que la fonction peut consulter (décidés le 2026-12-22), dans l'ordre du travail ; mêmes noms et même ordre qu'en production.
+ * Les droits de chacun sont ceux d'avant le regroupement.
  */
-export function sectionsProjet(user: User | null, masquees: string[] = []): SectionProjet[] {
-  const montants = voitMontants(user);
-  const depenses = peutEcrire(user, "depenses");
+export function sectionsProjet(user: User | null, { masquees = [], zones = false }: ContexteSections = {}): SectionProjet[] {
+  const devis = peut(user, "devis"), contrats = peutLire(user, "contrats");
+  const paiements = peut(user, "paiements"), depenses = voitDepenses(user);
   return ([
-    ["informations", "Informations du projet", "Projet", true],
-    ["equipes", "Équipes et partenaires", "Projet", true],
-    ["devis", "Devis", "Phases", peut(user, "devis")],
-    ["preexecution", "Pré-exécution", "Phases", peut(user, "pre_execution")],
-    ["execution", "Exécution", "Phases", true],
-    ["contrat", "Contrat et courriers", "Gestion", peutLire(user, "contrats") || peutLire(user, "courriers")],
-    ["livraisons", "Livraisons et factures", "Gestion", peutLire(user, "livraisons") || (montants && peutLire(user, "facturation"))],
-    ["paiements", "Paiements et dépenses", "Gestion", peut(user, "paiements") || depenses],
-    ["ventes", "Ventes directes", "Gestion", ["negoce_devis", "negoce_livraisons", "negoce_factures"].some((c) => peut(user, c))],
+    ["informations", "Informations", "Projet", true],
+    ["dalles", zones ? "Zones" : "Dalles", "Projet", true],
+    ["commercial", devis && contrats ? "Devis et contrats" : devis ? "Devis" : "Contrats", "Étapes", devis || contrats],
+    ["preexecution", "Pré-exécution", "Étapes", peut(user, "pre_execution")],
+    ["execution", "Exécution", "Étapes", true],
+    ["chantier", "Chantier", "Étapes", true],
+    ["livraisons", "Livraisons et factures", "Gestion", peutLire(user, "livraisons") || voitFactures(user) || voitVentesDirectes(user)],
+    ["paiements", paiements && depenses ? "Paiements et dépenses" : paiements ? "Paiements" : "Dépenses", "Gestion", paiements || depenses],
+    ["courriers", "Courriers", "Gestion", peutLire(user, "courriers")],
+    ["intervenants", "Équipe et partenaires", "Partage", true],
     ["documents", "Documents", "Partage", true],
-    ["messagerie", "Messagerie", "Partage", true],
   ] as [string, string, SectionProjet["groupe"], boolean][])
     .filter((s) => s[3] && !masquees.includes(s[0])).map(([code, label, groupe]) => ({ code, label, groupe }));
 }
 
-/** Anciens codes d'onglets, encore présents dans des liens : ils ouvrent la section qui les remplace. */
-const ALIAS: Record<string, string> = { dalles: "execution", commercial: "devis", intervenants: "equipes", courriers: "contrat", depenses: "paiements" };
+export const voitFactures = (user: User | null) => voitMontants(user) && peutLire(user, "facturation");
+export const voitDepenses = (user: User | null) => peutEcrire(user, "depenses") || peut(user, "factures");
+/** Ventes directes rattachées au projet : montrées dans l'onglet Livraisons et factures. */
+export const voitVentesDirectes = (user: User | null) => ["negoce_devis", "negoce_livraisons", "negoce_factures"].some((c) => peut(user, c));
+
+/** Anciens codes d'onglets et de sections, encore présents dans des courriels, des avis et des favoris : ils ouvrent l'onglet qui les remplace. */
+const ALIAS: Record<string, string> = {
+  devis: "commercial", contrat: "commercial", contrats: "commercial", equipes: "intervenants", equipe: "intervenants",
+  depenses: "paiements", factures: "livraisons", ventes: "livraisons", remarques: "documents", messagerie: "documents",
+};
+/** Anciennes ancres de la messagerie, devenue la bulle de la fiche : elles l'ouvrent. */
+export const estAncreMessagerie = (ancre: string) => ancre === "remarques" || ancre === "messagerie";
 
 export const sectionDepuisAncre = (ancre: string) => ALIAS[ancre] ?? ancre;
 
-/** Section ouverte, lue dans l'ancre de l'adresse et suivie à chaque changement d'ancre. */
-export function useSectionOuverte(sections: SectionProjet[]): [string, (code: string) => void] {
-  const [ancre, setAncre] = useState("");
-  useEffect(() => {
-    const lire = () => setAncre(sectionDepuisAncre(window.location.hash.slice(1)));
-    lire();
-    window.addEventListener("hashchange", lire);
-    return () => window.removeEventListener("hashchange", lire);
-  }, []);
-  const courante = sections.some((s) => s.code === ancre) ? ancre : "informations";
-  const ouvrir = (code: string) => {
-    if (window.location.hash !== `#${code}`) window.location.hash = code;
-    setAncre(code);
-  };
-  return [courante, ouvrir];
-}
+/** Onglet d'arrivée sans ancre : l'exécution pour un dessinateur (décidé le 2026-12-22), les informations pour les autres. */
+export const sectionParDefaut = (user: User | null) => (user?.qualites?.includes("dessinateur") ? "execution" : "informations");
 
-/** Projet ouvert, partagé entre la fiche et le sommaire de la barre de navigation. */
-export type ProjetCourant = { id: string; code: string; libelle: string; alertes: Record<string, string>; compteurs: Record<string, string>; masquees?: string[] };
-
-/** Sections sans objet pour une activité hors post-tension : la pré-exécution chiffre les données ADAPT de la post-tension. */
-export const sectionsMasquees = (activite: string | undefined) => (activite && activite !== "post_tension" ? ["preexecution"] : []);
+/** Projet ouvert, partagé entre la fiche et les onglets de la barre de navigation ; la fiche dit quel onglet est ouvert et comment en ouvrir un autre. */
+export type ProjetCourant = ContexteSections & {
+  id: string; code: string; libelle: string; alertes: Record<string, string>; compteurs: Record<string, string>;
+  courante: string; ouvrir: (code: string) => void;
+};
 
 const Contexte = createContext<{ projet: ProjetCourant | null; definir: (p: ProjetCourant | null) => void }>({ projet: null, definir: () => undefined });
 

@@ -21,7 +21,7 @@ public static class Fonctions
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
         [IngenieurDevis] = "Ingénieur du devis",
-        [Ingenieur] = "Ingénieur de pré-exécution et d'exécution",
+        [Ingenieur] = "Ingénieur d'exécution",
         [ChefChantier] = "Chef de chantier",
         [Technicien] = "Technicien",
     };

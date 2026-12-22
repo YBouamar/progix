@@ -11,8 +11,11 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { LienPdf } from "@/components/lien-pdf";
+import { BordereauBct, type Bordereaux } from "./execution";
 
-type EtapeDef = { id: string; libelle: string; nature: string; documentExige: string | null; fonctions: string[] };
+/** `onglet` : où se suit l'étape dans la fiche du projet (décidé le 2026-12-22), l'exécution avant la fabrication, la livraison ou la pose, le chantier ensuite. */
+type Onglet = "execution" | "chantier";
+type EtapeDef = { id: string; libelle: string; nature: string; onglet: Onglet; documentExige: string | null; fonctions: string[] };
 type EtapeZone = {
   etapeZoneId: string; etapeId: string; fait: boolean; faitPar: string | null; faitLe: string | null; remarque: string | null;
   documents: number; courante: boolean; peutRealiser: boolean;
@@ -37,58 +40,79 @@ const NATURE: Record<string, string> = {
   pose: "Close par le chef de chantier du projet (menu Chantier), après le dépôt du procès-verbal de fin de pose.",
 };
 
-/** Zones d'un projet hors post-tension et leur avancement dans les étapes de l'activité (lot 4 BECOMAR). */
-export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: string; ecriture: boolean; lectureSeule: boolean }) {
+const TEXTES = {
+  zones: { titre: "Zones du projet", aide: "Niveaux, blocs ou parties du projet. Chacune avance dans les étapes de l'activité, dans l'onglet Exécution puis Chantier." },
+  execution: { titre: "Exécution par zone", aide: "" },
+  chantier: { titre: "Suivi du chantier", aide: "" },
+};
+
+/**
+ * Zones d'un projet hors post-tension (lot 4 BECOMAR), dans trois onglets de la fiche (décidé le 2026-12-22) : `zones` les crée et les supprime,
+ * `execution` et `chantier` suivent chacun leurs étapes de l'activité. Une prestation suit toutes ses étapes dans l'exécution.
+ */
+export function ZonesActivite({ projetId, vue, ecriture, lectureSeule, ouverte = null, onOuvrir, onChange }: {
+  projetId: string; vue: "zones" | Onglet; ecriture: boolean; lectureSeule: boolean;
+  /** Zone dont le suivi est ouvert, gardée par la fiche (lien direct). */
+  ouverte?: string | null; onOuvrir?: (dalleId: string | null) => void; onChange?: () => void;
+}) {
   const [suivi, setSuivi] = useState<Suivi | null>(null);
   const [niveaux, setNiveaux] = useState<Niveau[]>([]);
   const [erreur, setErreur] = useState("");
-  const [ouverte, setOuverte] = useState<string | null>(null);
+  const setOuverte = (d: string | null) => onOuvrir?.(d);
+  const [bordereaux, setBordereaux] = useState<Bordereaux | null>(null);
   const [ajout, setAjout] = useState(false);
   const [bon, setBon] = useState(false);
   const charger = useCallback(() => {
     api<Suivi>(`/projets/${projetId}/suivi-activite`).then((r) => { setSuivi(r); setErreur(""); }).catch((e) => setErreur(message(e, "Chargement impossible.")));
     api<{ niveaux: Niveau[] }>(`/projets/${projetId}/dalles`).then((r) => setNiveaux(r.niveaux)).catch(() => undefined);
-  }, [projetId]);
+    // Refusé aux fonctions qui n'établissent ni ne lisent les courriers : la partie ne s'affiche pas.
+    if (vue === "execution") api<Bordereaux>(`/projets/${projetId}/bordereau-bct`).then(setBordereaux).catch(() => setBordereaux(null));
+  }, [projetId, vue]);
   useEffect(() => { charger(); }, [charger]);
+  // Après une action d'ici : cette liste, et l'en-tête de la fiche.
+  const maj = () => { charger(); onChange?.(); };
   const supprimer = async (z: Zone) => {
     setErreur("");
-    try { await api(`/projets/${projetId}/dalles/${z.dalleId}`, { method: "DELETE" }); charger(); } catch (e) { setErreur(message(e)); }
+    try { await api(`/projets/${projetId}/dalles/${z.dalleId}`, { method: "DELETE" }); maj(); } catch (e) { setErreur(message(e)); }
   };
   if (!suivi) return erreur ? <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div> : null;
   const zone = suivi.zones.find((z) => z.dalleId === ouverte) ?? null;
   const total = suivi.zones.reduce((s, z) => s + z.surface, 0);
+  // Étapes de l'onglet : toutes dans la liste des zones.
+  const defs = vue === "zones" ? suivi.etapes : suivi.etapes.filter((e) => e.onglet === vue);
+  const siennes = (z: Zone) => z.etapes.filter((e) => defs.some((x) => x.id === e.etapeId));
   return (
-    <section className="rounded-xl border border-bordure bg-white">
+    <section className="mt-5 rounded-xl border border-bordure bg-white">
       <div className="flex flex-wrap items-center gap-3 border-b border-bordure px-5 py-4">
         <div className="mr-auto">
-          <h2 className="font-display text-[16px] font-bold">Zones et suivi</h2>
-          <p className="text-[13px] text-secondaire">{suivi.activite.libelle} : {suivi.etapes.map((e) => e.libelle).join(", ")}.</p>
+          <h3 className="text-[15px] font-bold">{TEXTES[vue].titre}</h3>
+          <p className="text-[13px] text-secondaire">{TEXTES[vue].aide || `${suivi.activite.libelle} : ${defs.map((e) => e.libelle).join(", ")}.`}</p>
         </div>
-        {suivi && suivi.activite.prestation && suivi.peutEmettreBon && !lectureSeule && aFacturer(suivi).length > 0 && (
+        {vue === "execution" && suivi.activite.prestation && suivi.peutEmettreBon && !lectureSeule && aFacturer(suivi).length > 0 && (
           <Button onClick={() => setBon(true)}>Émettre un bon d&apos;intervention</Button>
         )}
         {ecriture && <Button variant="outline" onClick={() => setAjout(true)}><Plus size={15} />Ajouter une zone</Button>}
       </div>
       {erreur && <div role="alert" className="mx-5 mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {suivi.zones.length === 0 ? (
-        <p className="px-5 py-10 text-center text-secondaire">Aucune zone. Ajoutez les zones ou niveaux du projet : chacune avancera dans les étapes de l&apos;activité.</p>
+        <p className="px-5 py-10 text-center text-secondaire">Aucune zone. {vue === "zones" ? "Ajoutez les zones ou niveaux du projet" : "Les zones ou niveaux du projet s'ajoutent dans l'onglet Zones"} : chacune avancera dans les étapes de l&apos;activité.</p>
       ) : (
         <ul className="divide-y divide-bordure">
           {suivi.zones.map((z) => (
             <li key={z.dalleId} className="flex flex-wrap items-center gap-4 px-5 py-3">
-              <button type="button" onClick={() => setOuverte(z.dalleId)} className="min-w-0 flex-1 cursor-pointer text-left">
+              <button type="button" disabled={vue === "zones"} onClick={() => setOuverte(z.dalleId)} className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default">
                 <div className="font-display font-bold text-marine">{z.reference}</div>
                 <div className="text-[13px] text-secondaire">{[z.emplacement, `${z.surface.toLocaleString("fr-FR")} m²`, suivi.activite.prestation ? (z.datePrevue ? `intervention prévue le ${formatDate(z.datePrevue)}` : "date d'intervention à prévoir") : ""].filter(Boolean).join(" · ")}</div>
               </button>
-              <button type="button" onClick={() => setOuverte(z.dalleId)} className="w-64 cursor-pointer text-left" aria-label={`Suivi de la zone ${z.reference}`}>
+              <button type="button" disabled={vue === "zones"} onClick={() => setOuverte(z.dalleId)} className="w-64 cursor-pointer text-left disabled:cursor-default max-md:w-full" aria-label={`Suivi de la zone ${z.reference}`}>
                 <span className="flex items-center gap-0.5">
-                  {z.etapes.map((e) => <span key={e.etapeId} className={cn("h-2 flex-1 rounded-sm", e.fait ? "bg-[#1e9e58]" : e.courante && z.faites > 0 ? "bg-marine" : "bg-bordure")} />)}
-                  <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{z.faites}/{z.total}</span>
+                  {siennes(z).map((e) => <span key={e.etapeId} className={cn("h-2 flex-1 rounded-sm", e.fait ? "bg-[#1e9e58]" : e.courante && z.faites > 0 ? "bg-marine" : "bg-bordure")} />)}
+                  <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{siennes(z).filter((e) => e.fait).length}/{defs.length}</span>
                 </span>
                 <span className={cn("mt-1 block text-[13px] font-semibold", z.courante ? "" : "text-vert-texte")}>{z.courante ?? "Toutes les étapes sont faites"}</span>
               </button>
               <span className="flex gap-1">
-                <Button variant="outline" size="sm" onClick={() => setOuverte(z.dalleId)}>Suivi</Button>
+                {vue !== "zones" && <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => setOuverte(z.dalleId)}>Suivi</Button>}
                 {ecriture && z.faites === 0 && <Button variant="ghost" size="icon" aria-label={`Supprimer la zone ${z.reference}`} onClick={() => supprimer(z)}><Trash2 size={15} /></Button>}
               </span>
             </li>
@@ -98,9 +122,9 @@ export function ZonesActivite({ projetId, ecriture, lectureSeule }: { projetId: 
           </li>
         </ul>
       )}
-      {zone && <SuiviZone projetId={projetId} suivi={suivi} zone={zone} lectureSeule={lectureSeule} onFermer={() => setOuverte(null)} onChange={charger} />}
-      {bon && <BonIntervention projetId={projetId} zones={aFacturer(suivi)} onFermer={() => setBon(false)} onFait={() => { setBon(false); charger(); }} />}
-      {ajout && <NouvelleZone projetId={projetId} niveaux={niveaux.filter((n) => n.actif)} onFermer={() => setAjout(false)} onFait={() => { setAjout(false); charger(); }} />}
+      {zone && vue !== "zones" && <SuiviZone projetId={projetId} suivi={suivi} zone={zone} onglet={vue} bordereaux={bordereaux} lectureSeule={lectureSeule} onFermer={() => setOuverte(null)} onChange={maj} />}
+      {bon && <BonIntervention projetId={projetId} zones={aFacturer(suivi)} onFermer={() => setBon(false)} onFait={() => { setBon(false); maj(); }} />}
+      {ajout && <NouvelleZone projetId={projetId} niveaux={niveaux.filter((n) => n.actif)} onFermer={() => setAjout(false)} onFait={() => { setAjout(false); maj(); }} />}
     </section>
   );
 }
@@ -132,13 +156,16 @@ function NouvelleZone({ projetId, niveaux, onFermer, onFait }: { projetId: strin
 }
 
 /** Suivi d'une zone : ses étapes dans l'ordre, le document exigé de chacune, et les boutons pour la faire ou la défaire. */
-function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: {
-  projetId: string; suivi: Suivi; zone: Zone; lectureSeule: boolean; onFermer: () => void; onChange: () => void;
+function SuiviZone({ projetId, suivi, zone, onglet, bordereaux, lectureSeule, onFermer, onChange }: {
+  projetId: string; suivi: Suivi; zone: Zone; onglet: Onglet; bordereaux: Bordereaux | null; lectureSeule: boolean; onFermer: () => void; onChange: () => void;
 }) {
   const [erreur, setErreur] = useState("");
   const [remarque, setRemarque] = useState("");
   const [defaire, setDefaire] = useState<{ ez: EtapeZone; libelle: string } | null>(null);
   const [forcer, setForcer] = useState<{ ez: EtapeZone; libelle: string } | null>(null);
+  // Les étapes de l'autre onglet restent dans l'ordre : on dit où elles en sont.
+  const autres = suivi.etapes.filter((e) => e.onglet !== onglet);
+  const enCours = suivi.etapes.find((e) => zone.etapes.find((x) => x.etapeId === e.id)?.courante);
   const derniere = [...zone.etapes].reverse().find((e) => e.fait);
   const faire = async (ez: EtapeZone) => {
     setErreur("");
@@ -151,8 +178,12 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
       footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {suivi.activite.prestation && <DatePrevue projetId={projetId} zone={zone} modifiable={!!suivi.peutPlanifier && !lectureSeule} onErreur={setErreur} onChange={onChange} />}
+      {autres.length > 0 && enCours && enCours.onglet !== onglet && (
+        <p className="mb-4 rounded-lg bg-fond px-4 py-3 text-[13px] text-secondaire">Étape en cours : « {enCours.libelle} », dans l&apos;onglet {onglet === "execution" ? "Chantier" : "Exécution"}.</p>
+      )}
       <ol className="space-y-3">
         {suivi.etapes.map((def, i) => {
+          if (def.onglet !== onglet) return null;
           const ez = zone.etapes.find((x) => x.etapeId === def.id)!;
           return (
             <li key={def.id} className={cn("rounded-lg border p-4", ez.courante ? "border-marine" : "border-bordure", !ez.fait && !ez.courante && "opacity-70")}>
@@ -202,6 +233,9 @@ function SuiviZone({ projetId, suivi, zone, lectureSeule, onFermer, onChange }: 
           );
         })}
       </ol>
+      {onglet === "execution" && !suivi.activite.prestation && bordereaux && (
+        <div className="mt-7"><BordereauBct projetId={projetId} dalleId={zone.dalleId} donnees={bordereaux} modification={false} onChange={onChange} /></div>
+      )}
       {defaire && <Defaire projetId={projetId} ez={defaire.ez} libelle={defaire.libelle} onFermer={() => setDefaire(null)} onFait={() => { setDefaire(null); onChange(); }} />}
       {forcer && <Defaire forcer projetId={projetId} ez={forcer.ez} libelle={forcer.libelle} onFermer={() => setForcer(null)} onFait={() => { setForcer(null); onChange(); }} />}
     </Sheet>

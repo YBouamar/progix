@@ -92,7 +92,7 @@ function Decision({ d, recharger }: { d: Detail; recharger: () => Promise<void> 
             <Field label="Ingénieur du devis" required>
               <Select value={ingDevis} onChange={(e) => setIngDevis(e.target.value)}><option value="">Choisir</option>{options(chargeDevis)}</Select>
             </Field>
-            <Field label="Ingénieur de l'exécution (pré-exécution et exécution)">
+            <Field label="Ingénieur d'exécution">
               <Select value={ingExe} onChange={(e) => setIngExe(e.target.value)}><option value="">Plus tard</option>{options(chargeExe)}</Select>
             </Field>
             {d.demande.activites.length > 1 && (
@@ -182,7 +182,7 @@ function Fiche() {
                   <Ligne label="Projet">{d.decision.projetId ? <Link className="text-marine hover:underline" href={`/projets/${d.decision.projetId}`}>{d.decision.projetCode}</Link> : "-"}</Ligne>
                   <Ligne label="Devis brouillon">{d.decision.devisId ? <Link className="text-marine hover:underline" href={`/devis/${d.decision.devisId}`}>{d.decision.devisNumero}</Link> : "-"}</Ligne>
                   <Ligne label="Ingénieur du devis">{d.decision.ingenieurDevis ?? "-"}</Ligne>
-                  <Ligne label="Ingénieur de l'exécution">{d.decision.ingenieurExecution ?? "À affecter"}</Ligne>
+                  <Ligne label="Ingénieur d'exécution">{d.decision.ingenieurExecution ?? "À affecter"}</Ligne>
                 </div>
               )}
             </section>

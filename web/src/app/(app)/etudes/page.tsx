@@ -22,13 +22,13 @@ type Liste = {
 };
 
 /** Fiche du projet ouverte sur sa section Devis, où se règlent les études de ses dalles (décidé le 2026-12-14). */
-const dossier = (e: Etude) => `/projets/${e.projetId}#devis`;
+const dossier = (e: Etude) => `/projets/${e.projetId}#commercial`;
 
 /** Ingénieurs du projet dans ses deux rôles, sous le libellé du projet. */
 function RolesProjet({ e }: { e: Etude }) {
   return (
     <div className="text-[12px] text-secondaire">
-      Devis : {e.ingenieurDevis ?? "non affecté"} · Pré-exécution et exécution : {e.ingenieurExecution ?? "non affecté"}
+      Devis : {e.ingenieurDevis ?? "non affecté"} · Exécution : {e.ingenieurExecution ?? "non affecté"}
     </div>
   );
 }
@@ -119,7 +119,7 @@ function Etudes() {
             <option value="">Dans tous ses rôles</option>
             <option value="etude">Étude de la dalle</option>
             <option value="ingenieur_devis">Ingénieur du devis</option>
-            <option value="ingenieur">Ingénieur de pré-exécution et d&apos;exécution</option>
+            <option value="ingenieur">Ingénieur d&apos;exécution</option>
           </Select>
         )}
         <span className="ml-auto"><ChoixVue vue={vue} onChange={setVue} /></span>

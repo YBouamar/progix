@@ -83,6 +83,21 @@ public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task L_onglet_execution_montre_les_plans_a_tous_et_les_dossiers_aux_fonctions_du_menu()
+    {
+        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
+        var dalle = await Prep.DalleAsync(pid);
+        var r = await (await CompteAsync(Roles.Dessinateur)).GetOk($"/api/projets/{pid}/execution");
+        Assert.True(r["dossiers"]!.GetValue<bool>());
+        var l = r["dalles"]!.AsArray().Single()!;
+        Assert.Equal((dalle, "a_affecter"), (l["dalleId"]!.GetValue<Guid>(), l.Texte("etat")));
+        Assert.Null(l["dossier"]);
+        // Responsable administratif : le suivi des étapes 1 et 2, sans les dossiers du menu Exécution.
+        Assert.False((await (await CompteAsync(Roles.ResponsableAdministratif)).GetOk($"/api/projets/{pid}/execution"))["dossiers"]!.GetValue<bool>());
+        await Session.Verifier(await Dir.GetAsync($"/api/projets/{Guid.NewGuid()}/execution"), HttpStatusCode.NotFound, "projet inconnu");
+    }
+
+    [FactIntegration]
     public async Task Mes_dalles_portent_le_projet_le_niveau_et_le_lien_vers_le_bon_onglet()
     {
         var p = await Prep.ProjetAsync(await Prep.ClientAsync(), "APT");
@@ -142,6 +157,7 @@ public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
         await Session.Verifier(await des.PostAsync($"/api/projets/{pid}/bordereau-bct", corps), HttpStatusCode.Forbidden, "création d'un bordereau APT");
         await Session.Verifier(await des.PostAsync($"/api/projets/{pid}/bordereau-bct/{c.Id()}/signer"), HttpStatusCode.Forbidden, "signature d'un bordereau APT");
         await Session.Verifier(await ing.PutAsync($"/api/devis/{devis}/ingenieur", new { ingenieurId = (Guid?)null }), HttpStatusCode.NotFound, "ingénieur d'un devis APT");
+        await Session.Verifier(await des.GetAsync($"/api/projets/{pid}/execution"), HttpStatusCode.Forbidden, "plans des dalles APT");
     }
 
     [FactIntegration]

@@ -20,7 +20,7 @@ type Projet = {
 type Role = "devis" | "execution";
 const ROLES: { code: Role; label: string; fonction: "ingenieur_devis" | "ingenieur"; cle: "ingenieursDevis" | "ingenieurs" }[] = [
   { code: "devis", label: "Devis", fonction: "ingenieur_devis", cle: "ingenieursDevis" },
-  { code: "execution", label: "Pré-exécution et exécution", fonction: "ingenieur", cle: "ingenieurs" },
+  { code: "execution", label: "Exécution", fonction: "ingenieur", cle: "ingenieurs" },
 ];
 type Vue = { personnes: Personne[]; projets: Projet[] };
 
@@ -81,7 +81,7 @@ export default function RepartitionIngenieurs() {
           <button key={r.code} aria-pressed={roleCode === r.code} onClick={() => setRoleCode(r.code)}
             className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-semibold",
               roleCode === r.code ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
-            Ingénieur {r.code === "devis" ? "du devis" : "de pré-exécution et d'exécution"}
+            Ingénieur {r.code === "devis" ? "du devis" : "d'exécution"}
           </button>
         ))}
       </div>

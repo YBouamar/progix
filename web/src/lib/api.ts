@@ -6,7 +6,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * Appel de l'API. `garderSaisie` : l'envoi ne solde pas la saisie en cours de l'écran (message ou remarque publiés à côté d'un formulaire
+ * non enregistré : ce formulaire reste protégé d'un rechargement).
+ */
+export async function api<T>(path: string, init?: RequestInit, { garderSaisie = false }: { garderSaisie?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -18,7 +22,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0, "Connexion au serveur impossible. Vérifiez le réseau puis réessayez.");
   }
   if (res.status === 204) {
-    if ((init?.method ?? "GET").toUpperCase() !== "GET") saisieEnregistree();
+    if (!garderSaisie && (init?.method ?? "GET").toUpperCase() !== "GET") saisieEnregistree();
     return undefined as T;
   }
   const text = await res.text();
@@ -31,7 +35,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(res.status, message, d.errors, data);
   }
   // Un enregistrement réussi solde la saisie en cours : l'écran peut de nouveau s'actualiser seul.
-  if ((init?.method ?? "GET").toUpperCase() !== "GET") saisieEnregistree();
+  if (!garderSaisie && (init?.method ?? "GET").toUpperCase() !== "GET") saisieEnregistree();
   return data as T;
 }
 

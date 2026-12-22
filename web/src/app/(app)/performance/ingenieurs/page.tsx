@@ -11,7 +11,7 @@ import { Carte, ChoixAnnee, entier, MOIS, MOIS_LONGS, parAn, parMois, sommeSurfa
 const ROLES = [
   { code: "", label: "Les deux rôles" },
   { code: "ingenieur_devis", label: "Ingénieur du devis" },
-  { code: "ingenieur", label: "Pré-exécution et exécution" },
+  { code: "ingenieur", label: "Exécution" },
 ];
 
 /** Performance des ingénieurs : projets et surface suivis, par personne, par mois et par an, pour un rôle ou les deux. */
@@ -32,7 +32,7 @@ export default function PerformanceIngenieurs() {
       </div>
       <p className="mt-2 text-[12px] text-secondaire">
         {role ? `Projets où l'ingénieur tient le rôle « ${ROLES.find((r) => r.code === role)?.label.toLowerCase()} ».`
-          : "Projets où l'ingénieur tient l'un des deux rôles (devis, pré-exécution et exécution) : un projet tenu dans les deux rôles compte une fois."}
+          : "Projets où l'ingénieur tient l'un des deux rôles (devis ou exécution) : un projet tenu dans les deux rôles compte une fois."}
       </p>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <Carte titre={`Surface suivie par ingénieur, ${v.annee}`} aide="Surface des dalles des projets suivis dans l'année ; le nombre de projets est dans l'infobulle.">

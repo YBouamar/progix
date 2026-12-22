@@ -6,5 +6,5 @@ import { redirect } from "next/navigation";
  */
 export default async function DossierEtude({ params }: { params: Promise<{ projetId: string }> }) {
   const { projetId } = await params;
-  redirect(`/projets/${projetId}#devis`);
+  redirect(`/projets/${projetId}#commercial`);
 }

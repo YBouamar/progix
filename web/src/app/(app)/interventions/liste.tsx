@@ -141,7 +141,7 @@ export function ListeInterventions({ activite }: { activite?: string }) {
               <li key={z.dalleId}>
                 {/* Sans le droit Projets (responsable des chantiers), la ligne se lit sans ouvrir la fiche du projet. */}
                 {ficheOuverte
-                  ? <Link href={`/projets/${z.projetId}#execution`} style={lisere(z.reference)} className={cn(classe, "hover:bg-fond")}>{contenu}</Link>
+                  ? <Link href={`/projets/${z.projetId}?suivi=${z.dalleId}#execution`} style={lisere(z.reference)} className={cn(classe, "hover:bg-fond")}>{contenu}</Link>
                   : <div style={lisere(z.reference)} className={classe}>{contenu}</div>}
               </li>
             );

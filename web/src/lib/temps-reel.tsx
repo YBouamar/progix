@@ -13,6 +13,17 @@ import { estChampDeRecherche, FENETRE, saisieEnCours, saisieEnregistree, signale
 type Abonne = { filtre: (sujets: string[]) => boolean; rappel: (deCetteFenetre: boolean) => void };
 const abonnes = new Set<Abonne>();
 
+const TYPES_MESSAGERIE = ["type:Remarque", "type:RemarqueTrace", "type:RemarqueDalle"];
+
+/**
+ * Vrai si l'avis ne concerne que la messagerie, les remarques de dalle ou leur lecture (2026-12-22) : leurs composants les suivent eux-mêmes,
+ * le reste de l'écran n'a pas à se recharger pour un message.
+ */
+export function messagerieSeule(sujets: string[]) {
+  const types = sujets.filter((s) => s.startsWith("type:"));
+  return types.length > 0 ? types.every((t) => TYPES_MESSAGERIE.includes(t)) : sujets.every((s) => s.startsWith("lecture:"));
+}
+
 /** Après une coupure du flux, des avis ont pu être perdus : tous les écrans se rechargent une fois. */
 function toutRecharger() { for (const a of abonnes) a.rappel(false); }
 
@@ -65,10 +76,10 @@ export function useActualisation(sujets: string[] | ((s: string[]) => boolean) |
 }
 
 /**
- * Compteur qui avance à chaque modification correspondant au filtre (par défaut : toutes), après un délai : à mettre dans les
+ * Compteur qui avance à chaque modification correspondant au filtre (par défaut : toutes, sauf les messages), après un délai : à mettre dans les
  * dépendances d'un chargement pour qu'il se refasse, sans vider l'écran (tableaux de bord, synthèses en lecture seule).
  */
-export function useRelecture(filtre: ((s: string[]) => boolean) | null = () => true, delai = 3000) {
+export function useRelecture(filtre: ((s: string[]) => boolean) | null = (s) => !messagerieSeule(s), delai = 3000) {
   const [n, setN] = useState(0);
   useActualisation(filtre, () => setN((x) => x + 1), { delai, forcer: true });
   return n;

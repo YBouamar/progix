@@ -28,7 +28,7 @@ public class AffectationsIngenieursTests
     {
         // Le code « ingenieur » des affectations existantes désigne désormais le rôle de pré-exécution et d'exécution.
         Assert.Equal("ingenieur", Fonctions.Ingenieur);
-        Assert.Equal("Ingénieur de pré-exécution et d'exécution", Fonctions.Labels[Fonctions.Ingenieur]);
+        Assert.Equal("Ingénieur d'exécution", Fonctions.Labels[Fonctions.Ingenieur]);
         Assert.True(Fonctions.IngenieurDevis.Length <= 20, "La colonne fonction est limitée à 20 caractères.");
     }
 
@@ -53,7 +53,7 @@ public class AffectationsIngenieursTests
     public void Deja_dans_le_role_refuse()
     {
         var actives = new[] { A(Fonctions.Ingenieur, Amine) };
-        Assert.Equal("Amine est déjà ingénieur de pré-exécution et d'exécution.", Fonctions.RefusAffecter(actives, Fonctions.Ingenieur, Amine, "Amine"));
+        Assert.Equal("Amine est déjà ingénieur d'exécution.", Fonctions.RefusAffecter(actives, Fonctions.Ingenieur, Amine, "Amine"));
         // Une affectation close ne compte plus.
         Assert.Null(Fonctions.RefusAffecter([A(Fonctions.Ingenieur, Amine, new DateOnly(2026, 12, 5))], Fonctions.Ingenieur, Amine, "Amine"));
     }

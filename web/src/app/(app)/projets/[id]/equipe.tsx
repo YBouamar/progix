@@ -14,19 +14,17 @@ import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null; lancement: string };
 type Personne = { id: string; nom: string };
 type Equipe = {
-  /** Deux rôles d'ingénieur (décidé le 2026-12-14) : le devis, puis la pré-exécution et l'exécution (`ingenieurs`, ancien ingénieur de réalisation). */
+  /** Deux rôles d'ingénieur (décidé le 2026-12-14) : le devis, puis l'exécution, pré-exécution comprise (`ingenieurs`). */
   ingenieursDevis: Membre[]; ingenieurs: Membre[]; chefsChantier: Membre[]; techniciens: Membre[];
   candidats: { ingenieurs: Personne[]; chefsChantier: Personne[]; techniciens: Personne[] };
   droits: { ingenieurs: boolean; chefsChantier: boolean };
 };
 
 /**
- * Équipe du projet. `ingenieursSeulement` : les deux rôles d'ingénieur seuls, lus et réglés par le dossier d'étude
- * (`/etudes/projet/...`), accessible avec les droits de la page Études.
+ * Équipe du projet. Les deux rôles d'ingénieur s'y lisent, avec leur historique ; ils s'affectent dans leur onglet (décidé le 2026-12-22) :
+ * l'ingénieur du devis dans Devis et contrats, l'ingénieur d'exécution dans Exécution.
  */
-export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingenieursSeulement = false }: {
-  projetId: string; lectureSeule: boolean; prestation?: boolean; ingenieursSeulement?: boolean;
-}) {
+export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { projetId: string; lectureSeule: boolean; prestation?: boolean }) {
   const [equipe, setEquipe] = useState<Equipe | null>(null);
   const [erreur, setErreur] = useState("");
   const [info, setInfo] = useState("");
@@ -34,14 +32,12 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   // Date de lancement proposée à l'affectation, par fonction : aujourd'hui par défaut.
   const [lancements, setLancements] = useState<Record<string, string>>({});
   const { user } = useAuth();
-  const base = ingenieursSeulement ? `/etudes/projet/${projetId}/equipe` : `/projets/${projetId}/equipe`;
+  const base = `/projets/${projetId}/equipe`;
   // Charge de chaque personne proposée (décidé le 2026-12-14), lue seulement quand on peut affecter.
   const ing = !!equipe?.droits.ingenieurs && !lectureSeule;
-  const chefs = !!equipe?.droits.chefsChantier && !lectureSeule && !ingenieursSeulement;
-  const [chargeDevis, rechargerDevis] = useCharge(ing ? "ingenieur_devis" : null);
-  const [chargeExe, rechargerExe] = useCharge(ing ? "ingenieur" : null);
+  const chefs = !!equipe?.droits.chefsChantier && !lectureSeule;
   const [chargeChefs, rechargerChefs] = useCharge(chefs ? "chef_chantier" : null);
-  const [chargeTech, rechargerTech] = useCharge(ing && !ingenieursSeulement ? "technicien" : null);
+  const [chargeTech, rechargerTech] = useCharge(ing ? "technicien" : null);
 
   useEffect(() => { api<Equipe>(base).then(setEquipe).catch(() => undefined); }, [base]);
 
@@ -49,7 +45,7 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
     setErreur("");
     try {
       setEquipe(await api<Equipe>(chemin, { method, body: JSON.stringify(corps ?? {}) }));
-      rechargerDevis(); rechargerExe(); rechargerChefs(); rechargerTech();
+      rechargerChefs(); rechargerTech();
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Action impossible.");
     }
@@ -104,22 +100,14 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
   const ingenieurs = (
     <>
       <div>
-        {bloc({ titre: "Ingénieur du devis", fonction: "ingenieur_devis", membres: equipe.ingenieursDevis, candidats: equipe.candidats.ingenieurs, droit: equipe.droits.ingenieurs, charges: chargeDevis })}
-        <p className="mt-2 text-[12px] text-attenue">Affecté au devis du projet, et repris sur ses devis : le choisir sur un devis en brouillon le change ici aussi. Le même ingénieur peut aussi tenir la pré-exécution et l&apos;exécution.</p>
+        {bloc({ titre: "Ingénieur du devis", fonction: "ingenieur_devis", membres: equipe.ingenieursDevis, candidats: equipe.candidats.ingenieurs, droit: false, charges: null })}
+        <p className="mt-2 text-[12px] text-attenue">Il se choisit dans l&apos;onglet <a href="#commercial" className="font-semibold text-marine hover:underline">Devis et contrats</a>, et se reporte sur les devis en brouillon.</p>
       </div>
       <div>
-        {bloc({ titre: "Ingénieur de pré-exécution et d'exécution", fonction: "ingenieur", membres: equipe.ingenieurs, candidats: equipe.candidats.ingenieurs, droit: equipe.droits.ingenieurs, charges: chargeExe })}
-        <p className="mt-2 text-[12px] text-attenue">Un seul ingénieur par rôle : en affecter un autre clôt l&apos;affectation du précédent, gardée dans l&apos;historique.</p>
+        {bloc({ titre: "Ingénieur d'exécution", fonction: "ingenieur", membres: equipe.ingenieurs, candidats: equipe.candidats.ingenieurs, droit: false, charges: null })}
+        <p className="mt-2 text-[12px] text-attenue">Il tient la pré-exécution et l&apos;exécution, et s&apos;affecte dans l&apos;onglet <a href="#execution" className="font-semibold text-marine hover:underline">Exécution</a>. Un seul ingénieur par rôle : le précédent reste dans l&apos;historique.</p>
       </div>
     </>
-  );
-
-  if (ingenieursSeulement) return (
-    <div className="rounded-xl border border-bordure bg-white p-4 md:p-6">
-      <h3 className="mb-4 text-[15px] font-bold">Ingénieurs du projet</h3>
-      {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
-      <div className="grid gap-6 sm:grid-cols-2">{ingenieurs}</div>
-    </div>
   );
 
   return (
@@ -139,11 +127,11 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
       {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
         const fonction = nouvelle;
         setNouvelle(null);
-        // Un ingénieur créé devient l'ingénieur de pré-exécution et d'exécution si l'on a ce droit ; sinon il est seulement proposé.
+        // Un ingénieur créé devient l'ingénieur d'exécution si l'on a ce droit ; sinon il est seulement proposé.
         if (fonction === "ingenieur" && equipe.droits.ingenieurs) await agir(base, { fonction: "ingenieur", userId: p.id });
         else setEquipe(await api<Equipe>(base));
         setInfo(fonction === "ingenieur"
-          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur de pré-exécution et d'exécution" : " aux ingénieurs"}. Identifiant : ${p.login}.`
+          ? `${p.nom} est ajouté${equipe.droits.ingenieurs ? " et affecté comme ingénieur d'exécution" : " aux ingénieurs"}. Identifiant : ${p.login}.`
           : `${p.nom} est ajouté aux dessinateurs : il se choisit dans le tableau des dalles. Identifiant : ${p.login}.`);
       }} />}
       <div className="grid gap-6 sm:grid-cols-2">
@@ -153,7 +141,7 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false, ingen
         {(prestation || equipe.techniciens.some((m) => !m.fin)) && (
           <div>
             {bloc({ titre: "Techniciens", fonction: "technicien", membres: equipe.techniciens, candidats: equipe.candidats.techniciens, droit: equipe.droits.ingenieurs, charges: chargeTech })}
-            <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur de pré-exécution et d&apos;exécution (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
+            <p className="mt-2 text-[12px] text-attenue">Projet de service : l&apos;ingénieur d&apos;exécution (ingénieur en charge) pilote l&apos;opération et réalise ses étapes ; les techniciens interviennent avec lui.</p>
           </div>
         )}
       </div>

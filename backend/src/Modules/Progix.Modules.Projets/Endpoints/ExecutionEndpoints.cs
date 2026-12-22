@@ -34,6 +34,30 @@ public static class ExecutionEndpoints
     {
         var g = app.MapGroup("/api/execution").WithTags("Exécution").RequireAuthorization();
 
+        // Onglet Exécution de la fiche projet (2026-12-22) : où en sont les plans de chaque dalle, pour tous ceux qui lisent le projet.
+        // Les dossiers eux-mêmes (affectation, clôture, envoi) restent aux fonctions du menu Exécution ; les autres consultent les versions des plans.
+        app.MapGet("/api/projets/{id:guid}/execution", async (Guid id, ProjetsDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!await db.Projets.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var dalles = await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync();
+            var ids = dalles.Select(d => d.Id).ToList();
+            var versions = (await db.VersionsPlans.AsNoTracking().Where(v => ids.Contains(v.DalleId)).ToListAsync()).ToLookup(v => v.DalleId);
+            return Results.Ok(new
+            {
+                dossiers = Voit(user),
+                dalles = dalles.Select(d =>
+                {
+                    var dernier = versions[d.Id].OrderByDescending(v => v.Lettre).FirstOrDefault();
+                    var etat = ExecutionDalle.Etat(dernier?.Etat, d.DessinateurId is null ? 0 : 1);
+                    return new
+                    {
+                        dalleId = d.Id, etat, etatLabel = ExecutionDalle.Labels[etat], dossier = dernier is null ? null : $"{ExecutionDalle.Types[ExecutionDalle.Type(versions[d.Id].Count() == 1)]} {dernier.Lettre}",
+                        envoyeLe = dernier?.EnvoyeLe,
+                    };
+                }),
+            });
+        }).WithTags("Exécution").RequireAuthorization();
+
         // Liste : toutes les dalles des projets non supprimés, filtrées par état, texte ou dessinateur.
         g.MapGet("/", async (string? etat, string? q, Guid? dessinateur, int? page, [AsParameters] FiltresDalles filtres, ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {

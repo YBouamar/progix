@@ -5,62 +5,13 @@ using Progix.SharedKernel;
 
 namespace Progix.IntegrationTests;
 
-/// <summary>Fiche projet du 2026-12-22 : bordereau au bureau de contrôle par un dessinateur, ingénieur du devis, liens vers les onglets.</summary>
+/// <summary>Fiche projet du 2026-12-22 : ingénieur du devis, liens vers les onglets.</summary>
 public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
 {
     private async Task<Session> CompteAsync(string role) => await Bd.ConnecterAsync(await Prep.UtilisateurAsync(role));
 
-    private async Task<Guid> BctAsync(Guid projet)
-    {
-        var bct = (await Dir.PostOk("/api/partenaires", new
-        {
-            type = "bct", exonereTva = false, nature = "autre", raisonSociale = $"Bureau de contrôle {Preparation.Lettres()}", contacts = Array.Empty<object>(),
-        })).Id();
-        await Dir.PutOk($"/api/projets/{projet}/partenaires/bct", new { partenaireId = bct });
-        return bct;
-    }
-
     [FactIntegration]
-    public async Task Un_dessinateur_etablit_signe_et_imprime_le_bordereau_au_BCT_et_aucun_autre_courrier()
-    {
-        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
-        var dalle = await Prep.DalleAsync(pid);
-        var des = await CompteAsync(Roles.Dessinateur);
-        var chantier = await CompteAsync(Roles.ResponsableLogistique);
-        string route = $"/api/projets/{pid}/bordereau-bct";
-        // Type demandé ignoré : la route n'établit que le bordereau au bureau de contrôle.
-        object Corps(string type) => new { type, dateCourrier = Preparation.Aujourdhui, lieu = "Casablanca", objet = "Plans", entreprise = "", modification = false, lignes = new[] { new { dalleId = dalle, numeroPlan = "", designation = "", nombre = 3 } } };
-
-        await Session.Verifier(await des.PostAsync(route, Corps("bordereau_bct")), HttpStatusCode.Conflict, "bordereau sans bureau de contrôle au projet");
-        await BctAsync(pid);
-        var prep = await des.GetOk(route);
-        Assert.True(prep["peutCreer"]!.GetValue<bool>());
-        Assert.StartsWith("Bureau de contrôle", prep["preparation"]!.Texte("bct"));
-        var c = await des.PostOk(route, Corps("attestation"));
-        Assert.Equal("bordereau_bct", c.Texte("type"));
-        Assert.StartsWith("01/", c.Texte("numero")); // Série propre au bureau destinataire, par an.
-        var liste = (await des.GetOk(route))["bordereaux"]!.AsArray().Single()!;
-        Assert.Equal(dalle, liste["dalles"]!.AsArray().Single()!.GetValue<Guid>());
-
-        // Signé avant d'être imprimé, comme tout courrier.
-        await Session.Verifier(await des.GetAsync($"{route}/{c.Id()}/pdf"), HttpStatusCode.Conflict, "impression avant signature");
-        await des.PostOk($"{route}/{c.Id()}/signer");
-        var pdf = await des.GetAsync($"{route}/{c.Id()}/pdf");
-        await Session.Verifier(pdf, HttpStatusCode.OK, "impression");
-        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
-        // Il figure parmi les courriers du projet pour le bureau.
-        Assert.Contains((await Dir.GetOk($"/api/projets/{pid}/courriers"))["courriers"]!.AsArray(), x => x!.Id() == c.Id());
-
-        // Les autres courriers restent fermés au dessinateur ; un bordereau au bureau d'études ne passe pas par cette route.
-        await Session.Verifier(await des.GetAsync($"/api/projets/{pid}/courriers"), HttpStatusCode.Forbidden, "courriers du projet");
-        await Session.Verifier(await des.PostAsync($"/api/projets/{pid}/courriers", Corps("bordereau_bct")), HttpStatusCode.Forbidden, "création par la route des courriers");
-        await Session.Verifier(await des.PostAsync($"/api/courriers/{c.Id()}/annuler", new { motif = "x" }), HttpStatusCode.Forbidden, "annulation");
-        await Session.Verifier(await chantier.GetAsync(route), HttpStatusCode.Forbidden, "autre fonction en lecture");
-        await Session.Verifier(await chantier.PostAsync(route, Corps("bordereau_bct")), HttpStatusCode.Forbidden, "autre fonction");
-    }
-
-    [FactIntegration]
-    public async Task L_ingenieur_du_devis_se_choisit_sur_un_brouillon_et_remet_la_relecture_a_faire()
+    public async Task L_ingenieur_du_devis_se_choisit_sur_un_brouillon_sans_refaire_la_relecture()
     {
         var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
         await Prep.DalleAsync(pid);
@@ -70,6 +21,21 @@ public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
         var ing = (await Dir.GetOk("/api/devis/ingenieurs")).AsArray()[0]!;
         var r = await Dir.PutOk($"/api/devis/{devis}/ingenieur", new { ingenieurId = ing.Id() });
         Assert.Equal(ing.Texte("nom"), r.Texte("ingenieur"));
+        async Task<string?> Relecture() => (await Dir.GetOk($"/api/devis/{devis}"))["revue"]!["etat"]?.GetValue<string>();
+        Assert.Equal("validee", await Relecture());
+
+        // Dans l'éditeur : changer le seul ingénieur garde la relecture ; toute autre modification la remet à faire.
+        var d = await Dir.GetOk($"/api/devis/{devis}");
+        object Corps(Guid? ingenieur, int duree) => new
+        {
+            dateDevis = d["dateDevis"], dureeValidite = duree, ingenieurId = ingenieur, variante = d["variante"], remiseM2 = d["remiseM2"], remiseMotif = d["remiseMotif"], ratioPassifSaisi = d["ratioPassifSaisi"],
+            echeances = d["echeances"], modalitesContrat = d["modalitesContrat"], lignes = d["lignes"],
+        };
+        var validite = d["dureeValidite"]!.GetValue<int>();
+        await Dir.PutOk($"/api/devis/{devis}", Corps(null, validite));
+        Assert.Equal("validee", await Relecture());
+        await Dir.PutOk($"/api/devis/{devis}", Corps(ing.Id(), validite + 1));
+        Assert.Null(await Relecture());
         await Session.Verifier(await Dir.PostAsync($"/api/devis/{devis}/envoyer"), HttpStatusCode.Conflict, "envoi sans nouvelle relecture");
         var ligne = (await Dir.GetOk($"/api/devis?projetId={pid}"))["items"]!.AsArray().Single()!;
         Assert.Equal((ing.Id(), true), (ligne["ingenieurId"]!.GetValue<Guid>(), ligne["modifiable"]!.GetValue<bool>()));

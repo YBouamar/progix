@@ -84,7 +84,7 @@ public class DevisEntete : Entity
 
     /// <summary>
     /// Relecture interne du brouillon par le chef de projet ou le directeur : « validee » ou « refusee » (null : pas encore relu).
-    /// Un brouillon ne peut être marqué envoyé qu'une fois validé ; toute modification du brouillon remet la relecture à zéro.
+    /// Un brouillon ne peut être marqué envoyé qu'une fois validé ; toute modification du brouillon remet la relecture à zéro, sauf le seul changement d'ingénieur.
     /// </summary>
     public string? RevueEtat { get; set; }
     public DateTime? RevueLe { get; set; }

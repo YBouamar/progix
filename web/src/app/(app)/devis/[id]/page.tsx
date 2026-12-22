@@ -340,7 +340,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         {brouillon && d.revue?.etat === "refusee" && (
           <div role="alert" className="mt-3 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
             <span className="font-semibold">Refusé à la relecture</span> par {d.revue.par}{d.revue.le ? ` le ${formatDate(d.revue.le)}` : ""}. Remarque : {d.revue.remarque}
-            <div className="mt-0.5 text-secondaire">Corrigez le brouillon : une fois modifié, il repart en relecture.</div>
+            <div className="mt-0.5 text-secondaire">Corrigez le brouillon : une fois modifié, il repart en relecture (changer seulement son ingénieur ne suffit pas).</div>
           </div>
         )}
         {importOuvert && <ImportDevis devisId={d.id} onClose={() => setImportOuvert(false)} onImporter={importer} />}
@@ -653,7 +653,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       <Modal open={relecture !== null} onOpenChange={(o) => !o && setRelecture(null)}
         title={relecture?.valide ? "Valider le brouillon" : "Refuser le brouillon"}
         description={relecture?.valide
-          ? "Une fois validé, le brouillon peut être marqué envoyé. S'il est modifié ensuite, la validation tombe et la relecture est à refaire."
+          ? "Une fois validé, le brouillon peut être marqué envoyé. S'il est modifié ensuite, la validation tombe et la relecture est à refaire, sauf si seul son ingénieur change."
           : "Le brouillon reste modifiable : la remarque dit à l'ingénieur ce qu'il doit corriger avant une nouvelle relecture."}
         footer={
           <>

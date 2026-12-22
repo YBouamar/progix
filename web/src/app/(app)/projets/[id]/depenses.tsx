@@ -61,13 +61,13 @@ export function DepensesProjet({ projetId }: { projetId: string }) {
             const ouvert = ouvertes.includes(d.id);
             return (
               <li key={d.id}>
-                <button className="flex w-full cursor-pointer items-center gap-3 px-6 py-3 text-left hover:bg-fond" aria-expanded={ouvert}
+                <button className="flex w-full cursor-pointer items-center gap-3 px-6 py-3 text-left hover:bg-fond max-md:flex-wrap max-md:gap-y-1 max-md:px-4" aria-expanded={ouvert}
                   onClick={() => setOuvertes(ouvert ? ouvertes.filter((x) => x !== d.id) : [...ouvertes, d.id])}>
                   {ouvert ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className="font-display font-bold text-marine">{d.reference}</span>
-                  <span className="text-[13px] text-secondaire">{d.emplacement}</span>
-                  <span className="ml-auto text-[13px] text-secondaire">{d.depenses.filter((x) => !x.annule).length} dépense(s)</span>
-                  <span className="w-36 text-right font-display font-bold">{formatDH(d.total)}</span>
+                  <span className="whitespace-nowrap font-display font-bold text-marine">{d.reference}</span>
+                  <span className="text-[13px] text-secondaire max-md:w-full max-md:pl-7">{d.emplacement}</span>
+                  <span className="text-[13px] text-secondaire max-md:mr-auto max-md:pl-7 md:ml-auto">{d.depenses.filter((x) => !x.annule).length} dépense(s)</span>
+                  <span className="whitespace-nowrap text-right font-display font-bold md:w-36">{formatDH(d.total)}</span>
                 </button>
                 {ouvert && (
                   <div className="bg-fond px-6 pb-4 pt-1">

@@ -24,7 +24,7 @@ public static class RepartitionEndpoints
         // Avis de conformité d'une dalle réalisée. Non conforme : la remarque est obligatoire.
         app.MapPut("/api/projets/{id:guid}/dalles/{did:guid}/conformite", async (Guid id, Guid did, ConformiteInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
         {
-            if (!RolesConformite.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesConformite)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var d = await db.Dalles.FirstOrDefaultAsync(x => x.Id == did && x.ProjetId == id);
             if (projet is null || d is null) return Results.NotFound();

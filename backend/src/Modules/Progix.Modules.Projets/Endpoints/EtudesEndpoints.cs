@@ -19,8 +19,8 @@ public static class EtudesEndpoints
 
     public record AffecterInput(Guid UserId);
 
-    private static bool Voit(ClaimsPrincipal u) => EtudeDalle.RolesVue.Any(u.IsInRole);
-    private static bool Affecte(ClaimsPrincipal u) => EtudeDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Voit(ClaimsPrincipal u) => u.AUnRole(EtudeDalle.RolesVue);
+    private static bool Affecte(ClaimsPrincipal u) => u.AUnRole(EtudeDalle.RolesAffectation);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -65,7 +65,7 @@ public static class EtudesEndpoints
             foreach (var r in rows)
             {
                 var pieces = await fichiers.CategoriesAsync(EtudeDalle.Contexte, r.d.Id);
-                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, Affecte(user)));
+                items.Add(Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), pieces, moi, user));
             }
 
             return Results.Ok(new
@@ -123,14 +123,14 @@ public static class EtudesEndpoints
             return await DetailAsync(db, fichiers, dalleId, user);
         });
 
-        // Clôture de l'étude par un ingénieur qui y est affecté. Les pièces sont figées ensuite.
+        // Clôture de l'étude par un ingénieur qui y est affecté, ou par le directeur (2026-12-22). Les pièces sont figées ensuite.
         g.MapPost("/{dalleId:guid}/terminer", async (Guid dalleId, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
             var moi = user.UserId();
-            var affecte = await db.AffectationsEtude.AnyAsync(a => a.DalleId == dalleId && a.UserId == moi && a.Fin == null);
+            var affecte = user.IsInRole(Roles.Directeur) || await db.AffectationsEtude.AnyAsync(a => a.DalleId == dalleId && a.UserId == moi && a.Fin == null);
             if (EtudeDalle.RefusTerminer(dalle.EtudeTermineeLe is not null, affecte) is { } motif) return ProjetsEndpoints.Conflit(motif);
             dalle.EtudeTermineeLe = DateTime.UtcNow; dalle.EtudeTermineePar = user.UserName(); dalle.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -168,13 +168,14 @@ public static class EtudesEndpoints
         var pieces = await fichiers.CategoriesAsync(EtudeDalle.Contexte, dalleId);
         return Results.Ok(new
         {
-            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), Affecte(user)),
+            etude = Vue(d, p, toutes.Where(a => a.Fin == null).OrderBy(a => a.UserNom).ToList(), pieces, user.UserId(), user),
             historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar }),
         });
     }
 
-    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, bool responsable)
+    private static object Vue(Dalle d, Projet p, List<AffectationEtude> actives, IReadOnlyList<string> pieces, Guid moi, ClaimsPrincipal user)
     {
+        var responsable = Affecte(user);
         var terminee = d.EtudeTermineeLe is not null;
         var affecte = actives.Any(a => a.UserId == moi);
         var etat = EtudeDalle.Etat(terminee, actives.Count);
@@ -186,7 +187,7 @@ public static class EtudesEndpoints
             ingenieurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
             pieces = pieces.Where(c => EtudeDalle.Pieces.Any(x => x.Code == c)),
             termineeLe = d.EtudeTermineeLe, termineePar = d.EtudeTermineePar,
-            peutTerminer = !p.Supprime && EtudeDalle.RefusTerminer(terminee, affecte) is null,
+            peutTerminer = !p.Supprime && EtudeDalle.RefusTerminer(terminee, affecte || user.IsInRole(Roles.Directeur)) is null,
             peutRouvrir = !p.Supprime && responsable && terminee,
             peutModifierIngenieurs = !p.Supprime && responsable && !terminee,
             peutDeposer = !p.Supprime && !terminee && EtudeDalle.RefusDeposer(responsable, affecte) is null,

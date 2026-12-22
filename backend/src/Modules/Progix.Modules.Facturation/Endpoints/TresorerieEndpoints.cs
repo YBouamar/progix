@@ -70,7 +70,7 @@ public static class TresorerieEndpoints
 
         g.MapPost("/depenses/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(EncaissementsEndpoints.RolesAnnulation)) return Results.Forbid();
             var x = await db.Depenses.FirstOrDefaultAsync(v => v.Id == id);
             if (x is null) return Results.NotFound();
             if (x.Annule) return Conflit("Cette dépense est déjà annulée.");

@@ -156,8 +156,8 @@ public static class PaiementsEndpoints
         var paye = dalles.Sum(d => d.Paye);
         return new
         {
-            peutSaisir = !projet.Supprime && Policies.RolesCommercial.Any(user.IsInRole),
-            peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole),
+            peutSaisir = !projet.Supprime && user.AUnRole(Policies.RolesCommercial),
+            peutAnnuler = user.AUnRole(EncaissementsEndpoints.RolesAnnulation),
             plafondEspeces = EncaissementsEndpoints.PlafondEspeces,
             totaux = new { montantTTC = du, avoirs = dalles.Sum(d => d.Avoirs), paye, effetsEnAttente = dalles.Sum(d => d.EffetsEnAttente), reste = dalles.Sum(d => d.Reste), taux = du > 0 ? Math.Round(paye / du * 100m, 1) : (decimal?)null },
             dalles = dalles.Select(d => new

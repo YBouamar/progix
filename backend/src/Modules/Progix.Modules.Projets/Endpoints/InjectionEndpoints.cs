@@ -98,7 +98,7 @@ public static partial class InjectionEndpoints
     };
 
     private static bool PeutSaisir(ClaimsPrincipal u) =>
-        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || Etapes.Get(Etapes.Injection).Roles.Any(u.IsInRole);
+        u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.AUnRole(Etapes.Get(Etapes.Injection).Roles);
 
     private static async Task<(Projet?, Dalle?)> Charger(ProjetsDbContext db, Guid id, Guid did) =>
         (await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id),

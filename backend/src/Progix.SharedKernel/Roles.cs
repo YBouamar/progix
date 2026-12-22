@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 namespace Progix.SharedKernel;
 
 /// <summary>Les rôles de PROGIX et leurs droits transverses.</summary>
@@ -39,6 +41,13 @@ public static class Roles
     ];
 
     public static Definition? Find(string code) => All.FirstOrDefault(r => r.Code == code);
+
+    /// <summary>
+    /// La personne a-t-elle l'une de ces fonctions ? Seul contrôle à employer pour ouvrir une action : tout ce qu'une fonction peut faire,
+    /// le directeur le peut aussi (décidé le 2026-12-22), même absent de la liste. Les règles d'état (projet supprimé, document émis,
+    /// ordre des étapes) se contrôlent à part et s'appliquent à lui comme aux autres.
+    /// </summary>
+    public static bool AUnRole(this ClaimsPrincipal user, IEnumerable<string> roles) => user.IsInRole(Directeur) || roles.Any(user.IsInRole);
 }
 
 /// <summary>Noms des politiques d'autorisation partagées entre modules.</summary>
@@ -76,6 +85,12 @@ public static class Policies
 
     /// <summary>Suppression d'un projet : la direction sans condition, les ingénieurs tant que rien n'est engagé.</summary>
     public static readonly string[] RolesSuppressionProjet = [.. RolesDirection, Roles.IngenieurChef, Roles.Ingenieur];
+
+    /// <summary>
+    /// Bordereau et envoi des plans au bureau de contrôle (décidé le 2026-12-22) : ces fonctions pour toute dalle, et le dessinateur affecté à la dalle.
+    /// Les autres fonctions n'établissent plus ce bordereau, même depuis l'écran Courriers.
+    /// </summary>
+    public static readonly string[] RolesBordereauBct = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.DessinateurChef];
 
     public static readonly string[] RolesCommercial =
         [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.Administrateur];

@@ -45,10 +45,11 @@ public static class EtudeDalle
 
     public static string Etat(bool terminee, int ingenieurs) => terminee ? Terminee : ingenieurs > 0 ? EnCours : AAffecter;
 
-    /// <summary>Motif de refus de la clôture, ou null : seul un ingénieur affecté à l'étude la déclare terminée.</summary>
+    /// <summary>Motif de refus de la clôture, ou null : un ingénieur affecté à l'étude la déclare terminée, ou le directeur (2026-12-22).</summary>
+    /// <param name="affecte">Ingénieur affecté à l'étude, ou directeur.</param>
     public static string? RefusTerminer(bool terminee, bool affecte) =>
         terminee ? "Cette étude est déjà terminée."
-        : !affecte ? "Seul un ingénieur affecté à cette étude peut la déclarer terminée."
+        : !affecte ? "Seul un ingénieur affecté à cette étude, ou le directeur, peut la déclarer terminée."
         : null;
 
     /// <summary>Motif de refus d'un changement d'ingénieurs, ou null.</summary>

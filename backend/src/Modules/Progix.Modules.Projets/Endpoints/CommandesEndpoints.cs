@@ -32,9 +32,9 @@ public static class CommandesEndpoints
     private static readonly string[] RolesReception = [Roles.GestionnaireStock, Roles.ResponsableLogistique, Roles.ChefChantier, Roles.ChefRegion, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
     private static readonly string[] RolesAnnulation = [Roles.ResponsableLogistique, Roles.ResponsableChantier, Roles.ChefProjet, Roles.Directeur];
 
-    public static bool PeutPreparer(ClaimsPrincipal u) => RolesPreparation.Any(u.IsInRole);
-    public static bool PeutRecevoir(ClaimsPrincipal u) => RolesReception.Any(u.IsInRole);
-    public static bool PeutAnnuler(ClaimsPrincipal u) => RolesAnnulation.Any(u.IsInRole);
+    public static bool PeutPreparer(ClaimsPrincipal u) => u.AUnRole(RolesPreparation);
+    public static bool PeutRecevoir(ClaimsPrincipal u) => u.AUnRole(RolesReception);
+    public static bool PeutAnnuler(ClaimsPrincipal u) => u.AUnRole(RolesAnnulation);
 
     private static string Libelle(int torons, string sens, decimal longueur, int ancrages) =>
         $"S{torons} · {sens} · {longueur.ToString("0.00", Fr)} m · {ancrages} ancrage{(ancrages > 1 ? "s" : "")}";

@@ -26,8 +26,8 @@ public static class NiveauxRemarque
 
     public static readonly IReadOnlyList<string> Tous = [Devis, PreExecution, Execution];
 
-    /// <summary>Qui ajoute une remarque sur une dalle : le chef de projet et l'ingénieur en chef.</summary>
-    public static readonly string[] RolesAjout = [Roles.ChefProjet, Roles.IngenieurChef];
+    /// <summary>Qui ajoute une remarque sur une dalle : le directeur, le chef de projet et l'ingénieur en chef.</summary>
+    public static readonly string[] RolesAjout = [Roles.Directeur, Roles.ChefProjet, Roles.IngenieurChef];
 
     /// <summary>Module à lire pour voir les remarques d'un niveau : celles du devis et de la pré-exécution suivent l'accès aux devis, comme leurs onglets.</summary>
     public static string Module(string niveau) => niveau == Execution ? Habilitations.Projets : Habilitations.Devis;

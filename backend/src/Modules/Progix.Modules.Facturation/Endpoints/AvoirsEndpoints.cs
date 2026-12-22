@@ -97,7 +97,7 @@ public static class AvoirsEndpoints
 
         g.MapPost("/avoirs/{id:guid}/annuler", async (Guid id, AnnulationInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesAnnulation)) return Results.Forbid();
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var a = await db.Avoirs.FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();

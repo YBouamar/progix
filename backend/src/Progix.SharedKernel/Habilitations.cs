@@ -231,7 +231,7 @@ public static class Habilitations
     /// </summary>
     public static async Task<bool> AccordeAsync(ClaimsPrincipal user, object? ressource, string[] rolesDorigine)
     {
-        if (rolesDorigine.Any(user.IsInRole)) return true;
+        if (user.AUnRole(rolesDorigine)) return true;
         if (ressource is not HttpContext http || Resoudre(http.Request.Method, http.Request.Path) is not { } r || Trouver(r.Module) is not { Accordable: true }) return false;
         return await http.RequestServices.GetRequiredService<IHabilitations>().NiveauAsync(user, r.Module, http.RequestAborted) >= r.Requis;
     }

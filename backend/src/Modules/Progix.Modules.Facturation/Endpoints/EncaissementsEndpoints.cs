@@ -31,7 +31,7 @@ public static class EncaissementsEndpoints
         {
             var e = await db.Encaissements.FirstOrDefaultAsync(x => x.Id == id);
             if (e is null) return Results.NotFound();
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesAnnulation)) return Results.Forbid();
             if (e.Annule) return Conflit("Cet encaissement est déjà annulé.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return Conflit("Le motif de l'annulation est obligatoire.");
             e.Annule = true; e.MotifAnnulation = input.Motif.Trim(); e.AnnulePar = user.UserName(); e.AnnuleLe = DateTime.UtcNow;
@@ -44,7 +44,7 @@ public static class EncaissementsEndpoints
         {
             var e = await db.Encaissements.FirstOrDefaultAsync(x => x.Id == id);
             if (e is null) return Results.NotFound();
-            if (!RolesAnnulation.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(RolesAnnulation)) return Results.Forbid();
             if (e.Annule) return Conflit(e.RetourneImpaye ? "Ce règlement est déjà marqué retourné impayé." : "Ce règlement est annulé.");
             if (e.Remboursement || e.Mode is not (ModesPaiement.Cheque or ModesPaiement.Effet)) return Conflit("Seul un chèque ou un effet reçu du client peut être retourné impayé.");
             if (input.Date is not { } date) return Conflit("La date du retour par la banque est obligatoire.");

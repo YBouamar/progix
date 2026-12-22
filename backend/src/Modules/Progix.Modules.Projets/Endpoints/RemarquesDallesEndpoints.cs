@@ -12,7 +12,7 @@ namespace Progix.Modules.Projets.Endpoints;
 public record RemarqueDalleInput(string? Niveau, string? Texte);
 
 /// <summary>
-/// Remarques par dalle et par niveau (devis, pré-exécution, exécution), décidées le 2026-12-22 : ajoutées par le chef de projet et l'ingénieur en chef,
+/// Remarques par dalle et par niveau (devis, pré-exécution, exécution), décidées le 2026-12-22 : ajoutées par le directeur, le chef de projet et l'ingénieur en chef,
 /// lues par tous ceux qui voient l'onglet du niveau. Ni modification ni suppression.
 /// </summary>
 public static class RemarquesDallesEndpoints
@@ -51,7 +51,7 @@ public static class RemarquesDallesEndpoints
         });
     }
 
-    private static bool PeutAjouter(ClaimsPrincipal user) => NiveauxRemarque.RolesAjout.Any(user.IsInRole);
+    private static bool PeutAjouter(ClaimsPrincipal user) => user.AUnRole(NiveauxRemarque.RolesAjout);
 
     private static async Task<bool> VoitAsync(IHabilitations habilitations, ClaimsPrincipal user, string niveau) =>
         await habilitations.NiveauAsync(user, NiveauxRemarque.Module(niveau)) >= Habilitations.Lecture;

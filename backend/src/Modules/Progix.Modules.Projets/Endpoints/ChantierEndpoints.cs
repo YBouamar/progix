@@ -20,8 +20,8 @@ public static class ChantierEndpoints
 
     public record AffecterInput(Guid UserId);
 
-    private static bool Voit(ClaimsPrincipal u) => ChantierDalle.RolesVue.Any(u.IsInRole);
-    private static bool Responsable(ClaimsPrincipal u) => ChantierDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Voit(ClaimsPrincipal u) => u.AUnRole(ChantierDalle.RolesVue);
+    private static bool Responsable(ClaimsPrincipal u) => u.AUnRole(ChantierDalle.RolesAffectation);
 
     public static void Map(IEndpointRouteBuilder app)
     {

@@ -25,7 +25,7 @@ public static class DepensesDalleEndpoints
         param.MapGet("/", async (FacturationDbContext db, ClaimsPrincipal user) => Results.Ok(await Parametres(db, user)));
         param.MapPut("/", async (CategoriesInput input, FacturationDbContext db, ClaimsPrincipal user) =>
         {
-            if (!Policies.RolesCommercial.Any(user.IsInRole)) return Results.Forbid();
+            if (!user.AUnRole(Policies.RolesCommercial)) return Results.Forbid();
             var liste = (input.Categories ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Libelle)).ToList();
             if (liste.GroupBy(c => c.Libelle!.Trim().ToUpperInvariant()).Any(x => x.Count() > 1)) return Conflit("Une catégorie figure deux fois dans la liste.");
             var existantes = await db.CategoriesDepense.ToListAsync();
@@ -45,7 +45,7 @@ public static class DepensesDalleEndpoints
 
         g.MapGet("/", async (Guid id, FacturationDbContext db, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
-            var commercial = Policies.RolesCommercial.Any(user.IsInRole);
+            var commercial = user.AUnRole(Policies.RolesCommercial);
             var saisie = await PeutSaisir(user, id, projets);
             if (!commercial && !saisie) return Results.Forbid();
             var projet = await projets.ProjetAsync(id, true);
@@ -65,7 +65,7 @@ public static class DepensesDalleEndpoints
             }
             return Results.Ok(new
             {
-                peutSaisir = saisie && !projet.Supprime, peutAnnuler = EncaissementsEndpoints.RolesAnnulation.Any(user.IsInRole), total, synthese,
+                peutSaisir = saisie && !projet.Supprime, peutAnnuler = user.AUnRole(EncaissementsEndpoints.RolesAnnulation), total, synthese,
                 categories = await db.CategoriesDepense.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Ordre).Select(c => c.Libelle).ToListAsync(),
                 dalles = projet.Dalles.Select(d => new
                 {
@@ -107,11 +107,11 @@ public static class DepensesDalleEndpoints
 
     /// <summary>Un chef de chantier ne saisit que sur les projets auxquels il est affecté ; un chef de région, sur ceux des chefs de chantier de sa région.</summary>
     private static async Task<bool> PeutSaisir(ClaimsPrincipal user, Guid projetId, IProjetsLookup projets) =>
-        RolesSaisie.Any(user.IsInRole) && (!(user.IsInRole(Roles.ChefChantier) || user.IsInRole(Roles.ChefRegion)) || await projets.AccesChantierAsync(projetId, user.UserId()));
+        user.AUnRole(RolesSaisie) && (!(user.IsInRole(Roles.ChefChantier) || user.IsInRole(Roles.ChefRegion)) || await projets.AccesChantierAsync(projetId, user.UserId()));
 
     private static async Task<object> Parametres(FacturationDbContext db, ClaimsPrincipal user) => new
     {
-        modifiable = Policies.RolesCommercial.Any(user.IsInRole),
+        modifiable = user.AUnRole(Policies.RolesCommercial),
         categories = await db.CategoriesDepense.AsNoTracking().OrderBy(c => c.Ordre).Select(c => new { id = c.Id, libelle = c.Libelle, actif = c.Actif }).ToListAsync(),
     };
 

@@ -28,9 +28,9 @@ public static class DevisEtatsEndpoints
     /// <summary>Relecture interne d'un brouillon, avant l'envoi : validation ou refus motivé par le chef de projet ou le directeur.</summary>
     private static readonly string[] RolesRevue = [Roles.Directeur, Roles.ChefProjet];
 
-    public static bool PeutRevoir(ClaimsPrincipal user) => RolesRevue.Any(user.IsInRole);
+    public static bool PeutRevoir(ClaimsPrincipal user) => user.AUnRole(RolesRevue);
 
-    public static bool PeutSigner(ClaimsPrincipal user) => RolesValidation.Any(user.IsInRole);
+    public static bool PeutSigner(ClaimsPrincipal user) => user.AUnRole(RolesValidation);
 
     /// <summary>
     /// Création et modification d'un devis (contenu, envoi, nouvelle version, import Excel) : tous les rôles du devis sauf l'administrateur,
@@ -78,9 +78,9 @@ public static class DevisEtatsEndpoints
         supprimer = SuppressionDevis.Supprimable(d) && PeutEcrire(user),
         // Dépôt du devis signé et cacheté par le client : après la validation.
         deposerSigne = d.Etat == EtatsDevis.Valide && PeutSigner(user),
-        valider = d.Etat == EtatsDevis.Envoye && RolesValidation.Any(user.IsInRole),
+        valider = d.Etat == EtatsDevis.Envoye && user.AUnRole(RolesValidation),
         dupliquer = PeutEcrire(user),
-        rejeter = d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && RolesRejet.Any(user.IsInRole),
+        rejeter = d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && user.AUnRole(RolesRejet),
         nouvelleVersion = derniereVersion && d.Etat is EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && PeutEcrire(user),
     };
 
@@ -136,7 +136,7 @@ public static class DevisEtatsEndpoints
             var lance = projetId is Guid pid && (await projets.ProjetAsync(pid))?.Lance == true;
             return await Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
-                if (!RolesValidation.Any(user.IsInRole)) return "Vous n'avez pas le droit de valider un devis.";
+                if (!user.AUnRole(RolesValidation)) return "Vous n'avez pas le droit de valider un devis.";
                 if (d.Etat == EtatsDevis.Expire) return "Ce devis est expiré : créez une nouvelle version.";
                 if (d.Etat != EtatsDevis.Envoye) return "Seul un devis envoyé peut être validé.";
                 // Un seul devis validé par projet ; les autres devis ouverts du projet sont annulés avec lui.
@@ -164,7 +164,7 @@ public static class DevisEtatsEndpoints
         g.MapPost("/annuler", (Guid id, MotifInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IProjetsStatut statut, ControleEcarts ecarts, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
-                if (!RolesRejet.Any(user.IsInRole)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
+                if (!user.AUnRole(RolesRejet)) return "Un devis ne peut être rejeté que par le responsable administratif, le chef de projet ou le directeur.";
                 if (d.Etat is not (EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide)) return "Ce devis ne peut plus être rejeté.";
                 if (string.IsNullOrWhiteSpace(input.Motif)) return "Le motif est obligatoire.";
                 d.Etat = EtatsDevis.Annule;

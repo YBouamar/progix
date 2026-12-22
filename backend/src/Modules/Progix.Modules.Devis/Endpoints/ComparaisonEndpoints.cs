@@ -24,8 +24,8 @@ public static class ComparaisonEndpoints
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
     /// <summary>Avis au chef de projet : la validation technique est la sienne (le directeur l'a aussi).</summary>
-    internal static bool RecoitAvis(ClaimsPrincipal user) => Policies.RolesDirection.Any(user.IsInRole);
-    internal static bool PeutMotiver(ClaimsPrincipal user) => Policies.RolesMotifEcart.Any(user.IsInRole);
+    internal static bool RecoitAvis(ClaimsPrincipal user) => user.AUnRole(Policies.RolesDirection);
+    internal static bool PeutMotiver(ClaimsPrincipal user) => user.AUnRole(Policies.RolesMotifEcart);
 
     public static void Map(IEndpointRouteBuilder app)
     {

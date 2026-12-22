@@ -259,7 +259,7 @@ public static class ProjetsEndpoints
             if (p.Supprime) return Conflit("Ce projet est déjà supprimé.");
             if (string.IsNullOrWhiteSpace(input.Motif)) return MotifRequis();
             // Un ingénieur ne supprime qu'un projet pas encore avancé ; la direction supprime sans condition.
-            if (!Policies.RolesDirection.Any(user.IsInRole))
+            if (!user.AUnRole(Policies.RolesDirection))
             {
                 if (await EngagementAsync(id, db, usages, ct) is { } motif)
                     return Conflit($"Ce projet ne peut pas être supprimé par un ingénieur : {motif}. Demandez au directeur ou au chef de projet.");

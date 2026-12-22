@@ -22,7 +22,7 @@ public record RepriseAdaptInput(List<Guid>? Dalles);
 public static class PreExecutionEndpoints
 {
     /// <summary>Saisie de la pré-exécution : les rôles qui modifient les devis (pas l'administrateur, en consultation).</summary>
-    internal static bool PeutModifier(ClaimsPrincipal user) => Policies.RolesDevis.Any(user.IsInRole) && DevisEtatsEndpoints.PeutEcrire(user);
+    internal static bool PeutModifier(ClaimsPrincipal user) => user.AUnRole(Policies.RolesDevis) && DevisEtatsEndpoints.PeutEcrire(user);
 
     /// <summary>Validation et réouverture : les mêmes rôles (décidé le 2026-12-11, « validation par ceux qui modifient les devis »).</summary>
     internal static bool PeutValider(ClaimsPrincipal user) => PeutModifier(user);

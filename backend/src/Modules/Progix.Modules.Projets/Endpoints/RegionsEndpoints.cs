@@ -18,7 +18,7 @@ public static class RegionsEndpoints
     public record RegionInput(string? Nom, bool? Actif, Guid? ChefRegionId);
     public record MembresInput(List<Guid>? UserIds);
 
-    private static bool Gere(ClaimsPrincipal u) => ChantierDalle.RolesAffectation.Any(u.IsInRole);
+    private static bool Gere(ClaimsPrincipal u) => u.AUnRole(ChantierDalle.RolesAffectation);
 
     /// <summary>Contrôle du nom d'une région, ou null s'il convient.</summary>
     internal static string? RefusNom(string? nom) =>

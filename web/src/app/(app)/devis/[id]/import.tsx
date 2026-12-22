@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 
 export type LigneImport = {
-  ligne: number; id: string | null; reference: string; niveau: string; surface: number | null; ratioActif: number | null; ratioPassif: number | null;
+  ligne: number; id: string | null; reference: string; niveau: string; surface: number | null; surfaceDalle: number | null; surfaceModifiee: boolean; ratioActif: number | null; ratioPassif: number | null;
   systemes: { torons: number; ancrages: number; gaine: number }[]; valide: boolean; message: string;
 };
 type Resultat = { fichier: string; colonnesIgnorees: string[]; lignes: LigneImport[] };
@@ -46,7 +46,7 @@ export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: 
         <input ref={champ} type="file" accept=".xlsx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) lire(f); e.target.value = ""; }} />
         <Button variant="outline" disabled={envoi} onClick={() => champ.current?.click()}><Upload size={15} />{r ? "Changer de fichier" : "Choisir un fichier"}</Button>
       </div>
-      <p className="mt-2 text-[12px] text-attenue">Le modèle est prérempli avec les dalles de ce chiffrage. La surface vient de la dalle et ne se modifie pas par l&apos;import.</p>
+      <p className="mt-2 text-[12px] text-attenue">Le modèle est prérempli avec les dalles de ce chiffrage. La surface du fichier est reprise ; laissée vide ou à 0, celle de la dalle est gardée.</p>
       {erreur && <div role="alert" className="mt-3 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>}
       {r && (
         <>
@@ -62,7 +62,7 @@ export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: 
                   <tr key={l.ligne} className={cn("border-b border-bordure last:border-0", !l.valide && "bg-rouge-fond/40")}>
                     <td className="px-3 py-2 font-display">{l.ligne}</td>
                     <td className="px-3 py-2"><div className="font-display font-bold">{l.reference || "?"}</div><div className="text-[12px] text-secondaire">{l.niveau}</div></td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-display">{l.surface === null ? "" : formatSurface(l.surface)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-display">{l.surface === null ? "" : formatSurface(l.surface)}{l.surfaceModifiee && (l.surfaceDalle ?? 0) > 0 && <div className="text-[11px] font-normal text-orange-texte">au lieu de {formatSurface(l.surfaceDalle!)}</div>}</td>
                     <td className="px-3 py-2">{l.systemes.map((s) => `S${s.torons}`).join(", ")}</td>
                     <td className="px-3 py-2 text-right font-display">{nb(l.ratioActif)}</td>
                     <td className="px-3 py-2"><Badge ton={l.valide ? "vert" : "rouge"}>{l.valide ? "Valide" : "Erreur"}</Badge>{l.message && <div className="mt-1 text-[12px] text-rouge-texte">{l.message}</div>}</td>

@@ -150,7 +150,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const lecture = d.etat !== "brouillon" || !d.actions.modifier;
   const lectureTechnique = lecture;
   const maj = (patch: Partial<Form>) => { setF({ ...f, ...patch }); setModifie(true); setMessage(null); };
-  // Report des lignes importées dans le brouillon : ratios et systèmes de chaque dalle reconnue, les autres dalles restent telles quelles.
+  // Report des lignes importées dans le brouillon : surface, ratios et systèmes de chaque dalle reconnue, les autres dalles restent telles quelles.
   const importer = (lignes: LigneImport[]) => {
     const systemes = [...new Set([...f.systemes, ...lignes.flatMap((l) => l.systemes.map((x) => x.torons))])].sort((a, b) => a - b);
     maj({
@@ -158,7 +158,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       lignes: f.lignes.map((l) => {
         const x = lignes.find((i) => i.id === l.id);
         if (!x) return l;
-        return { ...l, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
+        return { ...l, surface: x.surface ? fr(x.surface) : l.surface, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
       }),
     });
     setImportOuvert(false);

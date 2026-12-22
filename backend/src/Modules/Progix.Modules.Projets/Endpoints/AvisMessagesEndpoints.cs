@@ -12,7 +12,7 @@ namespace Progix.Modules.Projets.Endpoints;
 /// <summary>
 /// Avis de la cloche pour les messages non lus de la messagerie des projets (décidé le 2026-12-22), au format de /api/notifications/etapes :
 /// un avis par projet, sur son dernier message. Reçus par qui a le droit « Être prévenu des messages de tous les projets » (chef de projet à l'origine, directeur par son accès complet) pour tous les projets, et par les personnes affectées
-/// au projet : équipe, études et plans des dalles, commercial, ingénieur du devis. Rien n'est stocké : l'avis disparaît quand le fil est lu.
+/// au projet : équipe, études et plans des dalles, commercial, ingénieur du devis, ainsi que par qui a déjà écrit dans le fil. Rien n'est stocké : l'avis disparaît quand le fil est lu.
 /// </summary>
 public static class AvisMessagesEndpoints
 {
@@ -33,7 +33,9 @@ public static class AvisMessagesEndpoints
                 var dalles = db.Dalles.AsNoTracking().Where(d => db.AffectationsEtude.Any(a => a.DalleId == d.Id && a.Fin == null && a.UserId == moi)
                     || db.AffectationsExecution.Any(a => a.DalleId == d.Id && a.Fin == null && a.UserId == moi)).Select(d => d.ProjetId);
                 var chiffres = await devis.ProjetsDeLIngenieurAsync(moi);
-                projets = projets.Where(p => p.CommercialId == moi || equipe.Contains(p.Id) || region.Contains(p.Id) || dalles.Contains(p.Id) || chiffres.Contains(p.Id));
+                // Qui a écrit dans le fil suit les réponses, même sans être affecté au projet.
+                var ecrits = db.Remarques.AsNoTracking().Where(r => r.AuteurId == moi && !r.Systeme).Select(r => r.ProjetId);
+                projets = projets.Where(p => p.CommercialId == moi || ecrits.Contains(p.Id) || equipe.Contains(p.Id) || region.Contains(p.Id) || dalles.Contains(p.Id) || chiffres.Contains(p.Id));
             }
             // Ni ses propres messages, ni les traces automatiques, ni les messages supprimés.
             var messages = await (from r in db.Remarques.AsNoTracking()

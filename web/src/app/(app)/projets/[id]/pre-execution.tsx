@@ -12,7 +12,7 @@ import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
 import { FichiersAdapt } from "../../devis/[id]/fichiers-adapt";
-import { ComparaisonExecution } from "./comparaison-execution";
+import { EcartsPreExecution, signeEcart } from "./ecarts-pre-execution";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
 type Ligne = {
@@ -27,6 +27,8 @@ type PreExec = {
   existe: true; id: string; etat: "en_cours" | "validee"; forfait: number; surfaceTotale: number; totalHT: number; ecartHT: number; ecartPct: number | null;
   creePar: string; creeLe: string; valideeLe: string | null; valideePar: string | null; peutModifier: boolean; peutValider: boolean; typesAncrage: number[];
   devis: DevisRef | null; lignes: Ligne[];
+  /** Au moins un export ADAPT de pré-exécution est lu. */
+  fichiersLus: boolean;
 };
 type LigneForm = { dalleId: string; s: string; ra: string; rp: string; sys: Record<number, { a: string; g: string }> };
 
@@ -35,9 +37,9 @@ const ent = (n: number, d = 0) => n.toLocaleString("fr-FR", { minimumFractionDig
 const CELL = "h-8 w-full min-w-0 rounded-md border border-bordure-forte bg-white px-2 text-right font-display text-[13px] focus:border-marine focus:outline-none disabled:border-transparent disabled:bg-transparent";
 // Saisie qui s'écarte de la valeur du devis validé.
 const CELL_ECART = "border-orange-texte bg-orange-fond/40";
-const signe = (n: number) => (n > 0 ? "+ " : n < 0 ? "− " : "") + formatDH(Math.abs(n));
-// Un écart se signale sans jugement : plus cher ou moins cher que le devis, il est à expliquer.
-const tonEcart = (n: number) => (n !== 0 ? "text-orange-texte" : "text-secondaire");
+const signe = (n: number) => signeEcart(n, formatDH);
+// Écart = devis moins pré-exécution : négatif (plus cher que le devis) en rouge, positif en vert.
+const tonEcart = (n: number) => (n < -0.005 ? "text-rouge-texte" : n > 0.005 ? "text-vert-texte" : "text-secondaire");
 
 function versForm(p: PreExec) {
   return {
@@ -62,8 +64,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [nouveauSys, setNouveauSys] = useState("");
   const [importOuvert, setImportOuvert] = useState(false);
-  // Comme la fiche du devis : les fichiers ADAPT d'abord, puis le chiffrage et ses écarts.
-  const [etape, setEtape] = useState<"fichiers" | "chiffrage">("chiffrage");
+  // On commence par importer PTTotal et RebarTotal, le calcul se fait, puis les écarts se lisent. Une pré-exécution validée s'ouvre sur ses écarts.
+  const [choixEtape, setEtape] = useState<"fichiers" | "chiffrage" | null>(null);
   // Relit la comparaison avec le devis après chaque enregistrement.
   const [version, setVersion] = useState(0);
   const base = `/pre-execution/projet/${projetId}`;
@@ -122,6 +124,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
     );
   }
   if (!f || !calcul) return <AttenteFiche />;
+  const etape = choixEtape ?? (p.fichiersLus || p.etat === "validee" || !p.peutModifier ? "chiffrage" : "fichiers");
 
   const valide = p.etat === "validee";
   const lecture = valide || !p.peutModifier || !!lectureSeule;
@@ -174,8 +177,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       </div>
       {message && <div role={message.ok ? "status" : "alert"} className={cn("rounded-lg px-4 py-3 text-[13px]", message.ok ? "bg-vert-fond text-vert-texte" : "bg-rouge-fond text-rouge-texte")}>{message.texte}</div>}
 
-      <div role="tablist" aria-label="Étapes de la pré-exécution" className="flex gap-2">
-        {([["fichiers", "1. Fichiers ADAPT"], ["chiffrage", "2. Chiffrage et écarts"]] as const).map(([code, label]) => (
+      <div role="tablist" aria-label="Étapes de la pré-exécution" className="flex flex-wrap gap-2">
+        {([["fichiers", "1. Importer PTTotal et RebarTotal"], ["chiffrage", "2. Calcul et écarts"]] as const).map(([code, label]) => (
           <button key={code} type="button" role="tab" aria-selected={etape === code} onClick={() => setEtape(code)}
             className={cn("cursor-pointer rounded-lg border px-4 py-2 text-[13px] font-semibold", etape === code ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>{label}</button>
         ))}
@@ -183,21 +186,24 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
 
       {etape === "fichiers" && (
         <FichiersAdapt devis={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }} phase="pre_execution" modifiable={!lecture} occupe={envoi}
+          verrou={valide ? "La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT." : undefined}
           bloque={modifie ? "Enregistrez d'abord les modifications du chiffrage" : null}
           onGenerer={async () => { await action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution."); setEtape("chiffrage"); }}
-          onSaisir={() => setEtape("chiffrage")} onImporte={() => undefined} />
+          onSaisir={() => setEtape("chiffrage")}
+          // Le calcul se fait dès l'import, pour les seules dalles dont les fichiers viennent d'arriver ; une saisie non enregistrée n'est jamais écrasée.
+          onImporte={(dalles) => { setEtape("fichiers"); if (!modifie) void action("POST", "/adapt", { dalles }, "Calcul fait depuis les fichiers importés : les écarts avec le devis sont à jour."); }} />
       )}
+      {/* Écarts devis / pré-exécution, sous les fichiers puis en tête du calcul. */}
+      <EcartsPreExecution projetId={projetId} lectureSeule={lectureSeule} cle={version} />
 
       {etape === "chiffrage" && <>
-      {/* Devis face à l'exécution : hausses de prix signalées, motif sur chaque écart. */}
-      <ComparaisonExecution projetId={projetId} lectureSeule={lectureSeule} cle={version} />
       {/* Comparaison avec le devis validé : même forfait, l'écart vient des seules quantités. */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi titre="Devis validé" valeur={p.devis ? formatDH(p.devis.totalHT) : "Introuvable"}>
           {p.devis && <Link href={`/devis/${p.devis.id}?depuis=projet`} className="font-semibold text-marine hover:underline">{p.devis.numero} v{p.devis.version}</Link>}
         </Kpi>
         <Kpi titre="Pré-exécution" valeur={formatDH(calcul.total)}>{ent(calcul.surface, 2)} m² · forfait {ent(p.forfait, 2)} DH/m²</Kpi>
-        <Kpi titre="Écart" valeur={signe(calcul.ecart)} ton={tonEcart(calcul.ecart)}>{calcul.pct === null ? "Sans montant de devis" : `${calcul.pct > 0 ? "+" : ""}${ent(calcul.pct, 1)} % du devis`}</Kpi>
+        <Kpi titre="Écart, devis moins pré-exécution" valeur={signe(calcul.ecart)} ton={tonEcart(calcul.ecart)}>{calcul.pct === null ? "Sans montant de devis" : `${calcul.pct > 0 ? "+" : ""}${ent(calcul.pct, 1)} % du devis`}</Kpi>
         <Kpi titre="Ratio actif moyen" valeur={`${ent(calcul.ratioActif, 2)} kg/m²`}>Pondéré par la surface</Kpi>
       </div>
 
@@ -205,7 +211,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
         <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
           <div>
             <h3 className="text-[15px] font-bold">Chiffrage par dalle</h3>
-            <p className="text-[13px] text-secondaire">Comme sur un devis : surface, ratios, types d&apos;ancrage, ancrages et gaines des nouveaux plans et modèles d&apos;exécution. La surface part de celle de la dalle du projet ; les dalles s&apos;ajoutent dans la section <a href="#execution" className="font-semibold text-marine hover:underline">Exécution</a>. Les valeurs du devis validé sont rappelées pour comparaison.</p>
+            <p className="text-[13px] text-secondaire">Comme sur un devis : surface, ratios, types d&apos;ancrage, ancrages et gaines des nouveaux plans et modèles d&apos;exécution. La surface part de celle de la dalle du projet ; les dalles s&apos;ajoutent dans l&apos;onglet « Dalles ». Les valeurs du devis validé sont rappelées pour comparaison.</p>
           </div>
           {!lecture && typesLibres.length > 0 && (
             <div className="flex items-center gap-2">
@@ -234,7 +240,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
                 <th rowSpan={2} className="border-l border-bordure px-3 py-2 text-right font-semibold">Prix au m²</th>
                 <th rowSpan={2} className="px-3 py-2 text-right font-semibold">Montant HT</th>
                 <th rowSpan={2} className="border-l border-bordure px-3 py-2 text-right font-semibold">Devis HT</th>
-                <th rowSpan={2} className="px-4 py-2 text-right font-semibold">Écart</th>
+                <th rowSpan={2} className="px-4 py-2 text-right font-semibold" title="Devis moins pré-exécution">Écart (devis moins pré-exéc.)</th>
               </tr>
               <tr>
                 {f.systemes.map((t) => (

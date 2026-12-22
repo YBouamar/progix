@@ -41,8 +41,10 @@ export function aReprendre(ligne: ChiffrageAdapt["lignes"][number], a: Adapt | n
  * Étape 1 de la fiche du devis : dépôt des exports ADAPT (PTTotal et RebarTotal) de toutes les dalles, d'un seul geste.
  * Chaque fichier est reconnu et lu par le serveur, puis rattaché à sa dalle par la surface du plancher ; dans le doute, on choisit la dalle ici.
  */
-export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, onGenerer, onSaisir, onImporte }: {
+export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, verrou, onGenerer, onSaisir, onImporte }: {
   devis: ChiffrageAdapt; modifiable: boolean; occupe: boolean;
+  /** Explication affichée à la place du dépôt quand il est bloqué (pré-exécution validée). */
+  verrou?: string;
   /** « pre_execution » : les exports de la pré-exécution, déposés et lus à part de ceux du devis. */
   phase?: "pre_execution";
   /** Motif qui empêche de générer le chiffrage (brouillon non enregistré), ou null. */
@@ -133,6 +135,9 @@ export function FichiersAdapt({ devis, phase, modifiable, occupe, bloque, onGene
 
   return (
     <div className="mt-5 space-y-5">
+      {verrou && (
+        <div role="status" className="rounded-xl border border-bordure bg-white px-6 py-4 text-[13px] text-secondaire">{verrou}</div>
+      )}
       {ouvert && (
         <section
           onDragOver={(e) => { e.preventDefault(); setSurvol(true); }} onDragLeave={() => setSurvol(false)}

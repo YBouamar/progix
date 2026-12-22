@@ -209,6 +209,7 @@ public static class PreExecutionEndpoints
             ecartHT = totalDevis - p.TotalHT, ecartPct = totalDevis > 0 ? Math.Round((totalDevis - p.TotalHT) / totalDevis * 100, 1) : (decimal?)null,
             creePar = p.CreePar, creeLe = p.CreatedAt, valideeLe = p.ValideeLe, valideePar = p.ValideePar,
             peutModifier = PeutModifier(user) && !supprime, peutValider = PeutValider(user) && !supprime, typesAncrage = SystemesAncrage.Torons,
+            fichiersLus = dalles.Any(d => d.AdaptPreExecution is not null),
             devis = devis is null ? null : new { id = devis.Id, numero = devis.Numero, version = devis.Version, totalHT = devis.TotalHT, surfaceTotale = devis.SurfaceTotale },
             lignes = p.Lignes.OrderBy(l => l.Ordre).Select(l =>
             {

@@ -3,7 +3,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Tests.Devis;
 
-/// <summary>Comparaison du devis validé à l'exécution (décidée le 2026-12-17) : torons, surface et prix, hausses signalées, motifs tracés.</summary>
+/// <summary>Comparaison du devis validé à la pré-exécution (2026-12-17, sans la commande usine depuis le 2026-12-22) : quantités et prix, hausses signalées, motifs tracés.</summary>
 public class ComparaisonExecutionTests
 {
     private static readonly Guid A = Guid.NewGuid(), B = Guid.NewGuid(), C = Guid.NewGuid();
@@ -26,55 +26,28 @@ public class ComparaisonExecutionTests
     }
 
     [Fact]
+    public void La_formule_sur_des_systemes_est_celle_de_la_ligne_de_devis()
+    {
+        var l = DevisValide().Lignes[0];
+        Assert.Equal(Calcul.PrixM2(l, 100), Calcul.PrixM2(l.Systemes, l.Surface, l.RatioActif, 100));
+        Assert.Equal(0, Calcul.PrixM2(l.Systemes, 0, l.RatioActif, 100));
+    }
+
+    [Fact]
     public void Torons_du_devis_un_tendon_par_ancrage_ou_deux_ancrages_par_tendon_si_la_dalle_double()
     {
         var sys = new[] { new SystemeLigne { Torons = 4, Ancrages = 10 }, new SystemeLigne { Torons = 2, Ancrages = 6 } };
         Assert.Equal(52, ComparaisonExecution.Torons(sys, doublerAncrages: false));
         Assert.Equal(26, ComparaisonExecution.Torons(sys, doublerAncrages: true));
-        Assert.Equal(44, ComparaisonExecution.Torons([new SystemeCommandeResume(4, 11, 11, 230)]));
     }
 
     [Fact]
-    public void La_commande_usine_fait_foi_sur_la_pre_execution_puis_rien_sans_l_une_ni_l_autre()
+    public void Sans_pre_execution_rien_a_comparer_meme_avec_une_commande_usine()
     {
-        var devis = DevisValide();
-        var pre = PreExecutions.Initialiser(devis, Guid.NewGuid(), [new DalleResume(A, "D1", "RDC", 100), new DalleResume(B, "D2", "R+1", 50)], "ing");
-        var dalles = new[]
-        {
-            // D1 : commande usine de 11 tendons S4 (230 m), surface de la commande 104 m².
-            new DalleResume(A, "D1", "RDC", 100, SurfaceCommande: 104, Commande: [new SystemeCommandeResume(4, 11, 11, 230)]),
-            new DalleResume(B, "D2", "R+1", 50),
-            new DalleResume(C, "D3", "R+2", 80),
-        };
-        var c = ComparaisonExecution.Comparer(devis, pre, dalles);
-        var d1 = c.Dalles.Single(d => d.DalleId == A);
-        Assert.Equal(SourcesExecution.Commande, d1.Source);
-        var (prix, montant) = ComparaisonExecution.PrixCommande([new SystemeCommandeResume(4, 11, 11, 230)], 104, 4, 100);
-        Assert.Equal(montant, d1.Execution!.MontantHT);
-        Assert.Equal(prix * 104m, montant);
-        Assert.Equal((104m, 44), (d1.Execution.Surface, d1.Execution.Torons));
-        Assert.True(d1.Hausse);
-        // D2 : pas de commande, la pré-exécution (mêmes quantités que le devis) : aucun écart.
-        var d2 = c.Dalles.Single(d => d.DalleId == B);
-        Assert.Equal((SourcesExecution.PreExecution, 0m, 0), (d2.Source, d2.EcartPrix!.Value, d2.EcartTorons!.Value));
-        // D3 : hors devis et sans exécution : rien à comparer, hors du total.
-        Assert.False(c.Dalles.Single(d => d.DalleId == C).Comparable);
-        Assert.Equal(devis.TotalHT, c.TotalDevis!.MontantHT);
-        Assert.True(c.Hausse);
-    }
-
-    [Fact]
-    public void Chaque_grandeur_qui_differe_donne_un_ecart_par_dalle_et_pour_le_projet()
-    {
-        var devis = DevisValide();
-        var c = ComparaisonExecution.Comparer(devis, null,
-            [new DalleResume(A, "D1", "RDC", 100, SurfaceCommande: 104, Commande: [new SystemeCommandeResume(4, 11, 11, 230)]), new DalleResume(B, "D2", "R+1", 50)]);
-        var ecarts = ComparaisonExecution.Ecarts(c);
-        Assert.Equal(3, ecarts.Count(e => e.DalleId == A));
-        Assert.Equal(3, ecarts.Count(e => e.DalleId == Guid.Empty));
-        Assert.True(ecarts.Single(e => e.DalleId == A && e.Nature == NaturesEcart.Prix).Hausse);
-        Assert.Equal((40m, 44m), (ecarts.Single(e => e.DalleId == A && e.Nature == NaturesEcart.Torons).ValeurDevis, ecarts.Single(e => e.DalleId == A && e.Nature == NaturesEcart.Torons).ValeurExecution));
-        Assert.DoesNotContain(ecarts, e => e.DalleId == B);
+        var c = ComparaisonExecution.Comparer(DevisValide(), null, [new DalleResume(A, "D1", "RDC", 100, SurfaceCommande: 104)]);
+        Assert.Null(c.TotalDevis);
+        Assert.False(c.Hausse);
+        Assert.Empty(ComparaisonExecution.Ecarts(c));
     }
 
     [Fact]
@@ -82,7 +55,7 @@ public class ComparaisonExecutionTests
     {
         var e = new EcartExecution { Nature = NaturesEcart.Prix, ValeurDevis = 1000, ValeurExecution = 900, Actif = true };
         Assert.False(e.ASignaler);
-        Assert.False(new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.Commande, 1000, 900).Hausse);
+        Assert.False(new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 900).Hausse);
     }
 
     [Fact]
@@ -90,7 +63,7 @@ public class ComparaisonExecutionTests
     {
         var projet = Guid.NewGuid();
         var existants = new List<EcartExecution>();
-        var nouveaux = ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.Commande, 1000, 1200)], T0);
+        var nouveaux = ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1200)], T0);
         var e = Assert.Single(nouveaux);
         Assert.True(e.ASignaler);
         existants.Add(e);
@@ -100,11 +73,11 @@ public class ComparaisonExecutionTests
         Assert.False(e.ASignaler);
 
         // Mêmes valeurs : rien ne bouge.
-        Assert.Empty(ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.Commande, 1000, 1200)], T0.AddHours(1)));
+        Assert.Empty(ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1200)], T0.AddHours(1)));
         Assert.Equal(T0, e.DetecteLe);
 
         // L'exécution monte encore : l'écart est relevé de nouveau, le motif ne le couvre plus.
-        ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.Commande, 1000, 1300)], T0.AddHours(2));
+        ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1300)], T0.AddHours(2));
         Assert.Equal((T0.AddHours(2), true), (e.DetecteLe, e.ASignaler));
 
         // L'écart disparaît : il est clos, son motif reste dans l'historique.
@@ -112,6 +85,59 @@ public class ComparaisonExecutionTests
         Assert.False(e.Actif);
         Assert.False(e.ASignaler);
         Assert.Single(e.Motifs);
+    }
+
+    /// <summary>Pré-exécution de départ (mêmes quantités que le devis) sur les dalles D1 et D2.</summary>
+    private static PreExecution Pre(DevisEntete devis, params DalleResume[] dalles) => PreExecutions.Initialiser(devis, Guid.NewGuid(), dalles, "ing");
+
+    [Fact]
+    public void L_ecart_vaut_devis_moins_pre_execution_sur_chaque_grandeur()
+    {
+        var devis = DevisValide();
+        // D3 est ajoutée après le devis : montrée sans écart, hors du total.
+        var dalles = new[] { new DalleResume(A, "D1", "RDC", 100), new DalleResume(B, "D2", "R+1", 50), new DalleResume(C, "D3", "R+2", 80) };
+        var pre = Pre(devis, dalles);
+        // D2 plus chère : 2 ancrages S2 et 1 kg/m² de plus, sur 52 m².
+        var l2 = pre.Lignes.Single(l => l.DalleId == B);
+        l2.Systemes = [new SystemeLigne { Torons = 2, Ancrages = 8, Gaine = 60 }];
+        l2.RatioActif = 4;
+        PreExecutions.SaisirSurface(l2, 52, 50);
+        PreExecutions.Recalculer(pre);
+        var c = ComparaisonExecution.Comparer(devis, pre, dalles);
+        Assert.Equal(new MesureDalle(0, 0, 0), c.Dalles.Single(d => d.DalleId == A).Ecart);
+        var d2 = c.Dalles.Single(d => d.DalleId == B);
+        Assert.Equal((-2m, -4, -1m), (d2.Ecart!.Surface, d2.Ecart.Torons, d2.Ecart.RatioActif));
+        Assert.Equal(devis.Lignes[1].MontantHT - l2.MontantHT, d2.Ecart.MontantHT);
+        Assert.Equal(devis.Lignes[1].PrixM2 - l2.PrixM2, d2.Ecart.PrixM2);
+        Assert.True(d2.Ecart.MontantHT < 0);
+        Assert.True(d2.Hausse);
+        var d3 = c.Dalles.Single(d => d.DalleId == C);
+        Assert.Null(d3.Ecart);
+        Assert.False(d3.Hausse);
+
+        // Total des deux dalles comparables : ratio pondéré par la surface, prix moyen au m².
+        Assert.Equal(devis.TotalHT, c.TotalDevis!.MontantHT);
+        Assert.Equal((150m, Math.Round((4 * 100m + 3 * 50m) / 150, 2)), (c.TotalDevis.Surface, c.TotalDevis.RatioActif));
+        Assert.True(c.Hausse);
+
+        // Relevés : montant, torons et surface de D2 et du total ; rien sur D1 ni D3.
+        var ecarts = ComparaisonExecution.Ecarts(c);
+        Assert.Equal(3, ecarts.Count(e => e.DalleId == B));
+        Assert.Equal(3, ecarts.Count(e => e.DalleId == Guid.Empty));
+        Assert.DoesNotContain(ecarts, e => e.DalleId == A || e.DalleId == C);
+        Assert.All(ecarts, e => Assert.Equal(SourcesExecution.PreExecution, e.Source));
+        Assert.True(ecarts.Single(e => e.DalleId == Guid.Empty && e.Nature == NaturesEcart.Prix).Hausse);
+    }
+
+    [Fact]
+    public void Les_torons_de_la_pre_execution_suivent_la_case_doubler_les_ancrages()
+    {
+        var devis = DevisValide();
+        var pre = Pre(devis, new DalleResume(A, "D1", "RDC", 100), new DalleResume(B, "D2", "R+1", 50));
+        // D1 double ses ancrages : 10 ancrages S4 = 5 tendons de 4 torons, au devis comme en pré-exécution.
+        var c = ComparaisonExecution.Comparer(devis, pre, [new DalleResume(A, "D1", "RDC", 100, DoublerAncrages: true), new DalleResume(B, "D2", "R+1", 50)]);
+        var d1 = c.Dalles.Single(d => d.DalleId == A);
+        Assert.Equal((20, 20), (d1.Devis!.Torons, d1.PreExecution!.Torons));
     }
 
     [Fact]

@@ -204,6 +204,16 @@ public sealed class BaseDeTest : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Raccourci de contrôle, hors API : première valeur entière d'une requête, avec un identifiant en paramètre <c>@id</c>.</summary>
+    public async Task<long> EntierAsync(string sql, Guid id)
+    {
+        await using var c = new NpgsqlConnection(Chaine(NomBase).ConnectionString);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        cmd.Parameters.AddWithValue("id", id);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+    }
+
     private async Task ExecuterAsync(string sql)
     {
         await using var c = new NpgsqlConnection(Chaine("postgres").ConnectionString);

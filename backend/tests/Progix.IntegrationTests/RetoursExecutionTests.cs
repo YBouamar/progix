@@ -6,7 +6,7 @@ using Progix.SharedKernel;
 
 namespace Progix.IntegrationTests;
 
-/// <summary>Retours de l'équipe du 2026-12-17 : forcer l'avancement, doubler les ancrages par dalle, comparer le devis à l'exécution.</summary>
+/// <summary>Retours de l'équipe du 2026-12-17 : forcer l'avancement, doubler les ancrages par dalle, comparer le devis à la pré-exécution.</summary>
 public class RetoursExecutionTests(BaseDeTest bd) : TestIntegration(bd)
 {
     [FactIntegration]
@@ -58,9 +58,8 @@ public class RetoursExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.True(c["disponible"]!.GetValue<bool>());
         Assert.True(c["hausses"]!.GetValue<int>() >= 1);
         var d = c["dalles"]!.AsArray().Single(x => x!["dalleId"]!.GetValue<Guid>() == dalles[0])!;
-        Assert.Equal("pre_execution", d.Texte("source"));
         Assert.True(d["hausse"]!.GetValue<bool>());
-        Assert.Equal(48, d["execution"]!["torons"]!.GetValue<int>());
+        Assert.Equal(48, d["preExecution"]!["torons"]!.GetValue<int>());
         var avis = (await Dir.GetOk("/api/notifications/ecarts"))["items"]!.AsArray();
         Assert.Contains(avis, a => a!.Texte("lien").Contains(pid.ToString()));
 
@@ -98,9 +97,10 @@ public class RetoursExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.True(liste.Single(d => d!.Id() == dalles[0])!["doublerAncrages"]!.GetValue<bool>());
         Assert.False(liste.Single(d => d!.Id() == dalles[1])!["doublerAncrages"]!.GetValue<bool>());
 
-        // La commande garde ses 2 ancrages par câble : 3 câbles, 6 ancrages ; la comparaison lit la commande.
+        // La commande usine n'entre plus dans la comparaison (2026-12-22) : sans pré-exécution, la dalle n'a rien à comparer.
         var c = await Dir.GetOk($"/api/pre-execution/projet/{pid}/comparaison");
         var d0 = c["dalles"]!.AsArray().Single(x => x!["dalleId"]!.GetValue<Guid>() == dalles[0])!;
-        Assert.Equal(("commande_usine", 12), (d0.Texte("source"), d0["execution"]!["torons"]!.GetValue<int>()));
+        Assert.Null(d0["preExecution"]);
+        Assert.Null(c["total"]);
     }
 }

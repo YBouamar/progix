@@ -75,7 +75,10 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remar
   const [versionEtapes, setVersionEtapes] = useState(0);
   const ligne = useRef<HTMLLIElement>(null);
   // Dalle ouverte par un lien (menu Exécution, cloche) : elle vient à l'écran.
-  useEffect(() => { if (ouverte) ligne.current?.scrollIntoView({ block: "nearest" }); }, [ouverte]);
+  useEffect(() => {
+    const haut = ouverte ? ligne.current?.getBoundingClientRect().top : undefined;
+    if (haut !== undefined && (haut < 110 || haut > window.innerHeight * 0.7)) ligne.current?.scrollIntoView({ block: "start" });
+  }, [ouverte]);
 
   return (
     <li ref={ligne} data-dalle={d.id} className="scroll-mt-32">

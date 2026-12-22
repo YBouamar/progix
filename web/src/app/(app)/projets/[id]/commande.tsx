@@ -5,6 +5,7 @@ import { CircleAlert, FileDown, FileCog, Plus, Trash2, Upload } from "lucide-rea
 import { CaseDoublerAncrages } from "./doubler-ancrages";
 import { api, ApiError } from "@/lib/api";
 import { cn, filtrerDecimal, formatNombre, formatSurface, lireNombre } from "@/lib/utils";
+import { FENETRE } from "@/lib/saisie";
 import { Button } from "@/components/ui/button";
 import { ImportCablage, type ApercuCablage } from "./cablage";
 
@@ -127,7 +128,7 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
     setMessage(null); setImporte(null);
     const corps = new FormData(); corps.append("fichier", f);
     try {
-      const res = await fetch(`/api${base}/import`, { method: "POST", body: corps, credentials: "include" });
+      const res = await fetch(`/api${base}/import`, { method: "POST", body: corps, credentials: "include", headers: { "X-Progix-Fenetre": FENETRE } });
       const r = await res.json().catch(() => null);
       if (!res.ok) { setMessage({ ok: false, texte: res.status === 403 ? "Votre rôle ne permet pas de saisir la commande." : r?.message ?? "Import impossible." }); return; }
       if (r.tendons.length > 0) { setLignes(r.tendons.map(versLigne)); setModifie(true); }

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "@/lib/api";
 // Dépôt fait par cette fenêtre : la fiche du projet ne propose pas d'actualiser pour sa propre action.
-import { FENETRE } from "@/lib/saisie";
 import { cn, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
+import { FENETRE } from "@/lib/saisie";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Adapt, ecartSurfaceAdapt } from "../../projets/[id]/adapt";

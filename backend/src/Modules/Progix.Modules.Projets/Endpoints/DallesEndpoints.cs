@@ -382,6 +382,7 @@ public static class DallesEndpoints
         if (await db.FichesTension.AnyAsync(x => x.DalleId == did, ct) || await db.MesuresTension.AnyAsync(x => x.DalleId == did, ct)) return "des mesures de tension existent";
         if (await db.EtapeTraces.AnyAsync(x => x.DalleId == did, ct)) return "l'historique du chantier n'est pas vide";
         if (await db.AffectationsEtude.AnyAsync(x => x.DalleId == did, ct) || await db.AffectationsExecution.AnyAsync(x => x.DalleId == did, ct)) return "des intervenants lui sont affectés";
+        if (await db.RemarquesDalles.AnyAsync(x => x.DalleId == did, ct)) return "des remarques y sont attachées";
         return null;
     }
 

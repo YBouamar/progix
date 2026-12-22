@@ -159,7 +159,7 @@ public static class ProjetsEndpoints
             p.UpdatedAt = DateTime.UtcNow;
             db.Remarques.Add(new Remarque
             {
-                ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+                ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Projet réaffecté de {ancienne} à {input.Entite}. Ancien code : {ancienCode}. Les documents du projet ont reçu de nouveaux numéros.",
             });
             await db.SaveChangesAsync();
@@ -210,9 +210,9 @@ public static class ProjetsEndpoints
                 d.Numero = await db.NumeroSuivantAsync($"dalle:{n.Id:N}", ct);
             }
             var liste = string.Join(", ", anciennes);
-            db.Remarques.Add(new Remarque { ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+            db.Remarques.Add(new Remarque { ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"{(dalles.Count > 1 ? "Dalles extraites" : "Dalle extraite")} vers le nouveau projet {n.Code} : {liste}." });
-            db.Remarques.Add(new Remarque { ProjetId = n.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(),
+            db.Remarques.Add(new Remarque { ProjetId = n.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"Projet créé par extraction depuis {p.Code} ({p.Libelle}). Anciennes références : {liste}." });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

@@ -637,6 +637,22 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("fiches_tension", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.LectureRemarques", b =>
+                {
+                    b.Property<Guid>("ProjetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LuLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ProjetId", "UserId");
+
+                    b.ToTable("lectures_remarques", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.MembreRegion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1223,6 +1239,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("Systeme")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Texte")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -1236,6 +1255,51 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.HasIndex("ProjetId");
 
                     b.ToTable("remarques", "projets");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.RemarqueDalle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuteurId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuteurNom")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("AuteurRole")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Niveau")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Texte")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DalleId", "Niveau");
+
+                    b.ToTable("remarques_dalles", "projets");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.RemarqueTrace", b =>
@@ -1866,6 +1930,15 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.HasOne("Progix.Modules.Projets.Domain.Projet", null)
                         .WithMany()
                         .HasForeignKey("ProjetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.RemarqueDalle", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
+                        .WithMany()
+                        .HasForeignKey("DalleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

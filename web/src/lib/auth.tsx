@@ -1,6 +1,7 @@
 "use client";
 
 import { viderCacheHorsLigne } from "@/components/hors-ligne";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -29,7 +30,7 @@ const ECRANS: Record<string, string> = {
   tresorerie: "tresorerie", etude: "etudes", execution: "execution", chantier: "chantier", logistique: "logistique",
   performance_dessinateurs: "performance_dessinateurs", performance_ingenieurs: "performance_ingenieurs", niveaux: "niveaux", parametrage: "parametrage",
   dalles: "dalles", contrats: "contrats", courriers: "courriers", paiements: "paiements", depenses: "depenses", types_construction: "types_construction",
-  forfaits: "forfaits", commerciaux: "commerciaux", interventions: "interventions",
+  forfaits: "forfaits", commerciaux: "commerciaux", interventions: "interventions", planning: "planning",
   // Ventes directes, achats et stock : chaque écran porte le nom de sa fonctionnalité.
   ...Object.fromEntries(["articles", "prix_achat", "groupes", "devis", "livraisons", "factures", "fournisseurs", "achats", "receptions", "paiements_fournisseurs", "stock"]
     .map((c) => [`negoce_${c}`, `negoce_${c}`])),
@@ -61,15 +62,21 @@ type AuthState = {
   logout: () => Promise<void>;
 };
 
+/** Pages publiques sans session : l'API n'y est pas interrogée sur la personne connectée, et rien n'y est gardé pour le hors ligne. */
+export const estSansSession = (pathname: string | null) => pathname === "/informations";
+
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const sansSession = estSansSession(usePathname());
+
   useEffect(() => {
+    if (sansSession) { setLoading(false); return; }
     api<User>("/auth/me").then((u) => setUser(recue(u))).catch(() => setUser(null)).finally(() => setLoading(false));
-  }, []);
+  }, [sansSession]);
 
   const login = useCallback(async (identifiant: string, password: string) => {
     setUser(recue(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) })));

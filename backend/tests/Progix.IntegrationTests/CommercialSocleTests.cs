@@ -23,7 +23,8 @@ public class CommercialSocleTests(BaseDeTest bd) : TestIntegration(bd)
         var moi = await tc.GetOk("/api/auth/me");
         var ouvertes = moi["fonctionnalites"]!.AsObject().Where(x => x.Value!.GetValue<int>() > 0).Select(x => x.Key).ToList();
         Assert.Contains(Droits.ComAffaires, ouvertes);
-        Assert.All(ouvertes, code => Assert.StartsWith("com_", code));
+        // Le planning des demandes s'y ajoute : il y suit les siennes (2026-12-23).
+        Assert.All(ouvertes.Where(c => c != Droits.Planning), code => Assert.StartsWith("com_", code));
         Assert.Equal("/commercial", moi.Texte("pageArrivee"));
 
         // Le socle répond, le reste de PROGIX est fermé.

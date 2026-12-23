@@ -13,6 +13,7 @@ import { PartenaireCombo } from "@/components/partenaire-combo";
 import { PartenaireSheet } from "../clients/partenaire-sheet";
 import type { Compteur } from "../clients/types";
 import { BoutonGerer, GererCommerciaux, GererTypes } from "./gestion-listes";
+import type { DepuisDemande } from "../planning/types";
 import type { ProjetDetail, Referentiel } from "./types";
 import { POST_TENSION, useActivites } from "@/lib/activites";
 
@@ -33,10 +34,12 @@ function optionsIngenieurs(charges: Charges | null) {
     .map((c) => <option key={c.userId} value={c.userId}>{libelleCharge(c.nom, c)}</option>);
 }
 
-export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved, prerempli }: {
+export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved, prerempli, depuis }: {
   projet: ProjetDetail | null; referentiel: Referentiel; onClose: () => void; onSaved: (p: ProjetDetail) => void;
   /** Nouveau projet repris d'une affaire commerciale. */
   prerempli?: PreremplissageAffaire | null;
+  /** Demande du planning à transformer : elle remplit la fiche, et le projet créé lui est lié avec ses fichiers. */
+  depuis?: DepuisDemande;
   /** Appelé quand les listes (types, commerciaux) ont été modifiées depuis la fiche. */
   onReferentiel?: (r: Referentiel) => void;
 }) {
@@ -46,11 +49,11 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   // Les listes proposées se relisent après chaque modification : un type ou un commercial ajouté est tout de suite choisissable.
   const rechargerListes = () => api<Referentiel>("/projets/referentiel").then((r) => { setReferentiel(r); onReferentiel?.(r); }).catch(() => undefined);
   const depuisAffaire = !projet && !!prerempli;
-  const [libelle, setLibelle] = useState(projet?.libelle ?? prerempli?.libelle ?? "");
-  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? prerempli?.clientId ?? null, texte: projet?.client ?? prerempli?.client ?? "" });
+  const [libelle, setLibelle] = useState(projet?.libelle ?? prerempli?.libelle ?? depuis?.libelle ?? "");
+  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? prerempli?.clientId ?? null, texte: projet?.client ?? prerempli?.client ?? depuis?.client ?? "" });
   const [proprio, setProprio] = useState<{ id: string | null; texte: string }>({ id: projet?.proprietaireId ?? null, texte: projet?.proprietaire ?? "" });
   // Personne d'une seule société : le projet se crée dans la sienne.
-  const [entite, setEntite] = useState(projet?.entite ?? prerempli?.entite ?? user?.entite ?? "APT");
+  const [entite, setEntite] = useState(projet?.entite ?? prerempli?.entite ?? user?.entite ?? (depuis ? depuis.entite ?? "" : "APT"));
   // Activités proposées (paramétrage), plus celle déjà portée par le projet si elle n'est plus proposée.
   const activites = useActivites().filter((a) => a.actif || a.code === projet?.activite);
   const [activite, setActivite] = useState(projet?.activite ?? POST_TENSION);
@@ -58,11 +61,11 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const types = referentiel.types.filter((t) => t.actif !== false || t.code === projet?.typeConstruction);
   const [type, setType] = useState(projet?.typeConstruction ?? types[0]?.code ?? "");
   // Commercial de l'affaire, s'il figure dans la liste ; sinon le lien à l'affaire l'aligne (D2).
-  const [commercialId, setCommercialId] = useState(projet?.commercialId
-    ?? (prerempli?.commercialId && referentielInitial.commerciaux.some((c) => c.id === prerempli.commercialId) ? prerempli.commercialId : ""));
-  const [description, setDescription] = useState(projet?.description ?? "");
+  const commercialRepris = prerempli?.commercialId ?? depuis?.commercialId;
+  const [commercialId, setCommercialId] = useState(projet?.commercialId ?? (commercialRepris && referentielInitial.commerciaux.some((c) => c.id === commercialRepris) ? commercialRepris : ""));
+  const [description, setDescription] = useState(projet?.description ?? depuis?.description ?? "");
   const [adresse, setAdresse] = useState(projet?.adresse ?? prerempli?.adresse ?? "");
-  const [ville, setVille] = useState(projet?.ville ?? prerempli?.ville ?? "");
+  const [ville, setVille] = useState(projet?.ville ?? prerempli?.ville ?? depuis?.ville ?? "");
   const [dateCreation, setDateCreation] = useState(projet?.dateCreation ?? new Date().toLocaleDateString("fr-CA"));
   const [erreurs, setErreurs] = useState<Record<string, string[]>>({});
   const [message, setMessage] = useState("");
@@ -73,7 +76,9 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const affecteIngenieurs = !projet && peut(user, "etudes_affectation");
   const [chargeDevis] = useCharge(affecteIngenieurs ? "ingenieur_devis" : null);
   const [chargeExe] = useCharge(affecteIngenieurs ? "ingenieur" : null);
-  const [ingenieurDevisId, setIngenieurDevisId] = useState("");
+  const [ingenieurDevisChoisi, setIngenieurDevisId] = useState<string | null>(null);
+  // Demande du planning : son premier ingénieur encore proposé l'est comme ingénieur du devis.
+  const ingenieurDevisId = ingenieurDevisChoisi ?? depuis?.ingenieurs.find((i) => chargeDevis?.has(i.id))?.id ?? "";
   const [ingenieurExecutionId, setIngenieurExecutionId] = useState("");
 
   useEffect(() => {
@@ -98,7 +103,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
         entite, activite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
         ...(affecteIngenieurs ? { ingenieurDevisId: ingenieurDevisId || null, ingenieurExecutionId: ingenieurExecutionId || null } : {}),
       });
-      onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
+      onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : depuis ? `/planning/${depuis.id}/projet` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
     } catch (e) {
       if (e instanceof ApiError) { setErreurs(e.errors ?? {}); setMessage(e.errors ? "Corrigez les champs signalés." : e.message); }
     } finally {
@@ -113,7 +118,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   return (
     <>
       <Sheet open onOpenChange={(o) => !o && onClose()}
-        title={projet ? "Modifier le projet" : "Nouveau projet"}
+        title={projet ? "Modifier le projet" : depuis ? "Transformer en projet" : "Nouveau projet"}
         description={projet ? projet.code : "Le code sera attribué à la création, avec l'année de la date de création."}
         footer={
           <>
@@ -122,6 +127,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
           </>
         }>
         {message && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
+        {depuis && <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px]">Fiche remplie d&apos;après la demande. Complétez ce qui manque : ses fichiers passeront dans l&apos;onglet Documents du projet.</p>}
         {depuisAffaire && (
           <div role="status" className="mb-4 rounded-lg bg-violet-fond px-4 py-3 text-[13px] text-violet-texte">
             Projet repris de l&apos;affaire <span className="font-display font-semibold">{prerempli!.affaireCode}</span> : il s&apos;y liera à la création.
@@ -149,6 +155,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             </div>
             <PartenaireCombo id={client.id} texte={client.texte} disabled={depuisAffaire} invalid={!!err("clientId")} placeholder="Rechercher un client"
               onChange={(id, texte) => setClient({ id, texte })} />
+            {depuis?.client && !client.id && <span className="mt-1 block text-[12px] text-secondaire">Client noté sur la demande : {depuis.client}. Choisissez sa fiche dans la liste, ou créez-la.</span>}
             {err("clientId") && <span className="mt-1 block text-[12px] text-rouge-texte">{err("clientId")}</span>}
           </div>
 
@@ -174,7 +181,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             <span className="mb-1.5 block text-[13px] font-semibold text-secondaire">Entité émettrice<span className="text-rouge-vif"> *</span></span>
             <div className="grid grid-cols-2 gap-3">
               {referentiel.entites.filter((e) => !user?.entite || e.code === user.entite || e.code === projet?.entite || e.code === prerempli?.entite).map((e) => (
-                <button key={e.code} type="button" disabled={!!projet || depuisAffaire} onClick={() => setEntite(e.code)}
+                <button key={e.code} type="button" disabled={!!projet || depuisAffaire} onClick={() => { setEntite(e.code); setErreurs((x) => ({ ...x, entite: [] })); }}
                   className={cn("cursor-pointer rounded-lg border p-3 text-left disabled:cursor-not-allowed",
                     entite === e.code ? "border-marine bg-marine/5 ring-1 ring-marine" : "border-bordure-forte", (projet || depuisAffaire) && entite !== e.code && "opacity-50")}>
                   <div className="font-semibold">{e.label}</div>
@@ -182,6 +189,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
                 </button>
               ))}
             </div>
+            {err("entite") && <span className="mt-1 block text-[12px] text-rouge-texte">{entite ? err("entite") : "Choisissez l'entité émettrice."}</span>}
             <p className="mt-1.5 text-[12px] text-attenue">
               {projet ? "L'entité émettrice ne peut plus être modifiée : elle figure dans le code du projet."
                 : "Le logo, la raison sociale et les mentions légales de l'entité figureront sur tous les documents du projet."}
@@ -198,7 +206,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             </p>
           </Field>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Type de construction" required error={err("typeConstruction")}>
               <div className="flex gap-2">
                 <Select value={type} aria-invalid={!!err("typeConstruction")} onChange={(e) => setType(e.target.value)}>

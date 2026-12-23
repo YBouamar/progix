@@ -5,6 +5,7 @@ export type NavItem = { id: string; label: string; href: string; icon: string; p
 const ITEMS: Record<string, NavItem> = {
   tdb: { id: "tdb", label: "Tableau de bord", href: "/", icon: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z", pret: true },
   projets: { id: "projets", label: "Tous les projets", href: "/projets", pret: true, icon: "M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4" },
+  planning: { id: "planning", label: "Planning", href: "/planning", pret: true, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" },
   devis: { id: "devis", label: "Devis", href: "/devis", pret: true, icon: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6" },
   clients: { id: "clients", label: "Clients et partenaires", href: "/clients", pret: true, icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" },
   livraisons: { id: "livraisons", label: "Livraisons", href: "/livraisons", pret: true, icon: "M1 5h14v11H1zM15 9h4l4 4v3h-8zM5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
@@ -52,7 +53,7 @@ export const pagesArrivee = () => Object.values(ITEMS).map((i) => ({ href: i.hre
 
 /** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
 const MODULES: Record<string, string> = {
-  projets: "projets", interventions: "interventions", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
+  projets: "projets", planning: "planning", interventions: "interventions", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
   niveaux: "niveaux", param: "parametrage",
   vDevis: "negoce_devis", vLivraisons: "negoce_livraisons", vFactures: "negoce_factures", vGroupes: "negoce_groupes",
@@ -105,7 +106,7 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
   { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
   // Les interventions des services se lisent par activité (décidé le 2026-12-14) : inspection sous Technique, travaux sous Chantier.
-  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "demandesDevis"] }] },
+  { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "planning", "demandesDevis"] }] },
   {
     id: "commercial", label: "Commercial", icon: ITEMS.devis.icon,
     groupes: [
@@ -203,10 +204,11 @@ const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "e
  * Barre du bas sur téléphone : l'accueil puis trois entrées utiles à la fonction, parmi celles qu'elle voit ;
  * le reste du menu s'ouvre par « Plus ».
  */
-export function raccourcisPour(u: Droits & { pageArrivee?: string | null }): NavItem[] {
+export function raccourcisPour(u: Droits & { pageArrivee?: string | null; seulementAffectations?: boolean }): NavItem[] {
   // La page d'arrivée de la fonction d'abord, puis les pages les plus courantes.
   const arrivee = u.pageArrivee ? itemPour(u.pageArrivee)?.id : undefined;
-  const voulus = [...(arrivee ? [arrivee] : []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
+  // Ingénieur ou commercial : le planning porte ses demandes et leurs dates d'envoi.
+  const voulus = [...(arrivee ? [arrivee] : []), ...(u.seulementAffectations ? ["planning"] : []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
   const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && i !== "param" && visible(u, i)).slice(0, 3);
   return [ITEMS.tdb, ...ids.map((i) => ITEMS[i])];
 }

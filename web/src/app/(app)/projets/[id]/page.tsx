@@ -20,6 +20,7 @@ import { ProjetSheet } from "../projet-sheet";
 import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
+import { DemandeOrigine } from "./demande-origine";
 import { DevisProjet } from "./devis";
 import { EtudesProjet } from "./etudes";
 import { PreExecutionProjet } from "./pre-execution";
@@ -352,6 +353,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             ))}
           </dl>
         </div>
+        <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
         </>
       )}
       {onglet === "dalles" && (zonesActivite

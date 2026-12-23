@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gauge, Plus, Search, Upload } from "lucide-react";
+import { FileText, Gauge, Link2, ListChecks, Plus, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError, type Paged } from "@/lib/api";
 import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
@@ -14,6 +14,8 @@ import { BarreFiltres, useFiltres, type ColonneFiltre } from "@/components/barre
 import { AttenteLignes } from "@/components/ui/attente";
 import { PartenaireSheet } from "./partenaire-sheet";
 import { ImportPartenaires } from "./import";
+import { ImportWord } from "./import-word";
+import { DemanderInformations, SuiviInformations, type Lien } from "./informations";
 import type { Compteur, PartenaireListItem } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 
@@ -40,7 +42,9 @@ export default function ClientsPage() {
 function Clients() {
   const { user } = useAuth();
   const router = useRouter();
-  const ficheDemandee = useSearchParams().get("fiche");
+  const params = useSearchParams();
+  const ficheDemandee = params.get("fiche");
+  const receptionDemandee = params.get("reception");
   const ecriture = peutEcrire(user, "clients");
   const [compteurs, setCompteurs] = useState<Compteur[]>([]);
   const [type, setType] = useState("");
@@ -51,6 +55,14 @@ function Clients() {
   const [erreur, setErreur] = useState("");
   const [fiche, setFiche] = useState<{ id: string | null } | null>(null);
   const [importOuvert, setImport] = useState(false);
+  const [importWord, setImportWord] = useState(false);
+  // Liens de saisie envoyés aux clients : filtre des fiches à vérifier, suivi, et création.
+  const [aVerifier, setAVerifier] = useState(false);
+  const [nbAVerifier, setNbAVerifier] = useState(0);
+  const [nbATraiter, setNbATraiter] = useState(0);
+  const [suivi, setSuivi] = useState<{ reception: string | null } | null>(null);
+  const [demande, setDemande] = useState(false);
+  const [relecture, setRelecture] = useState(0);
   const allerPremierePage = useCallback(() => setPage(1), []);
   const filtres = useFiltres(COLONNES, allerPremierePage);
   const { versApi } = filtres;
@@ -62,6 +74,13 @@ function Clients() {
     router.replace("/clients");
   }, [ficheDemandee, router]);
 
+  // Informations reçues ouvertes depuis la cloche.
+  useEffect(() => {
+    if (!receptionDemandee) return;
+    if (ecriture) setSuivi({ reception: receptionDemandee });
+    router.replace("/clients");
+  }, [receptionDemandee, ecriture, router]);
+
   useEffect(() => {
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
@@ -72,6 +91,7 @@ function Clients() {
       const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE) }));
       if (type) p.set("type", type);
       if (q) p.set("q", q);
+      if (aVerifier) p.set("aVerifier", "true");
       const [liste, c] = await Promise.all([
         api<Paged<PartenaireListItem>>(`/partenaires?${p}`),
         api<Compteur[]>("/partenaires/compteurs"),
@@ -79,12 +99,14 @@ function Clients() {
       setData(liste);
       setCompteurs(c);
       setErreur("");
+      api<Paged<unknown>>("/partenaires?aVerifier=true&pageSize=1").then((r) => setNbAVerifier(r.total)).catch(() => undefined);
+      if (ecriture) api<Lien[]>("/partenaires/informations/liens").then((l) => setNbATraiter(l.filter((x) => x.reception && ["doublon", "propositions"].includes(x.reception.etat)).length)).catch(() => undefined);
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, type, q, versApi]);
+  }, [page, type, q, aVerifier, ecriture, versApi]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation((s) => s.some((x) => x.startsWith("client:") || x === "type:Contact"), () => { charger(); }, { forcer: true });
+  useActualisation((s) => s.some((x) => x.startsWith("client:") || x === "type:Contact" || x === "type:ReceptionInformations"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -109,13 +131,27 @@ function Clients() {
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Nom, ICE, CIN, ville" aria-label="Recherche par nom, ICE, CIN ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
-        {ecriture && (
-          <>
-            <Button variant="outline" onClick={() => setImport(true)}><Upload size={16} />Importer</Button>
-            <Button onClick={() => setFiche({ id: null })}><Plus size={16} />Nouveau</Button>
-          </>
-        )}
       </BarreFiltres>
+      {(ecriture || nbAVerifier > 0 || aVerifier) && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          {(nbAVerifier > 0 || aVerifier) && (
+            <Button variant={aVerifier ? "default" : "outline"} aria-pressed={aVerifier} onClick={() => { setAVerifier(!aVerifier); setPage(1); }}>
+              <ListChecks size={16} />À vérifier<span className={cn("rounded-full px-1.5 font-display text-[12px]", aVerifier ? "bg-white/20" : "bg-orange-fond text-orange-texte")}>{nbAVerifier}</span>
+            </Button>
+          )}
+          {ecriture && (
+            <>
+              <Button variant="outline" onClick={() => setSuivi({ reception: null })}><Link2 size={16} />Liens de saisie
+                {nbATraiter > 0 && <span className="rounded-full bg-orange-fond px-1.5 font-display text-[12px] text-orange-texte" title="Informations reçues à traiter">{nbATraiter}</span>}</Button>
+              <span className="md:ml-auto" />
+              <Button variant="outline" onClick={() => setImport(true)}><Upload size={16} />Importer Excel</Button>
+              <Button variant="outline" onClick={() => setImportWord(true)}><FileText size={16} />Importer une fiche Word</Button>
+              <Button variant="outline" onClick={() => setDemande(true)}><Link2 size={16} />Demander les informations</Button>
+              <Button onClick={() => setFiche({ id: null })}><Plus size={16} />Nouveau</Button>
+            </>
+          )}
+        </div>
+      )}
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
@@ -137,7 +173,7 @@ function Clients() {
               <tr key={r.id} onClick={() => setFiche({ id: r.id })}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
                 <td className="px-5 py-3">
-                  <div className="font-semibold">{r.nom}</div>
+                  <div className="break-words font-semibold">{r.nom}{r.aVerifier && <Badge ton="orange" className="ml-2">À vérifier</Badge>}</div>
                   <div className="font-display text-[12px] text-attenue">
                     {r.identifiant ? `${r.nature === "physique" ? "CIN" : "ICE"} ${r.identifiant}` : r.nature === "autre" ? "" : "Identifiant non renseigné"}
                   </div>
@@ -182,6 +218,9 @@ function Clients() {
       )}
 
       {importOuvert && <ImportPartenaires onClose={() => setImport(false)} onImporte={charger} />}
+      {suivi && <SuiviInformations key={suivi.reception ?? "liste"} receptionInitiale={suivi.reception} relecture={relecture} onClose={() => { setSuivi(null); charger(); }} onDemander={() => setDemande(true)} onOuvrirFiche={(id) => setFiche({ id })} />}
+      {demande && <DemanderInformations onClose={() => setDemande(false)} onCree={() => setRelecture((n) => n + 1)} />}
+      {importWord && <ImportWord types={compteurs} onClose={() => setImportWord(false)} onImporte={() => { setImportWord(false); charger(); }} />}
 
       {fiche && (
         <PartenaireSheet id={fiche.id} ecriture={ecriture} types={compteurs}

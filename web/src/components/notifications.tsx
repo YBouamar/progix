@@ -8,15 +8,19 @@ import { api } from "@/lib/api";
 import { peutLire, useAuth } from "@/lib/auth";
 import { OUVRIR_MESSAGERIE, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message" | "informations"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean;
+  /** Date limite du planning : proche ou dépassée. */
+  niveau?: "proche" | "retard" | null;
+};
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
 const PERIODE = 60_000;
 /** Sources des avis : /api/notifications/<nom>. */
-const SOURCES = ["etapes", "commercial", "ecarts", "messages"];
+const SOURCES = ["etapes", "commercial", "ecarts", "messages", "planning", "informations"];
 const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
@@ -68,7 +72,8 @@ export function Notifications({ userId }: { userId: string }) {
   // Dernière réponse de chaque source : une panne de l'une ne masque pas les autres, et un message ne fait relire que la messagerie.
   const sources = useRef<Record<string, Avis[]>>({});
   const relire = useCallback(async (seule?: string) => {
-    // Étapes des projets, activité commerciale, hausses de prix de la pré-exécution (2026-12-17) et messages non lus des projets (2026-12-22).
+    // Étapes des projets, activité commerciale, hausses de prix de la pré-exécution (2026-12-17), messages non lus des projets (2026-12-22),
+    // planning des demandes et informations reçues des clients (2026-12-23).
     const lues = await Promise.all((seule ? [seule] : SOURCES).map(async (nom) => {
       const r = await api<Reponse>(`/notifications/${nom}`).catch(() => null);
       if (r) sources.current[nom] = nom === "commercial" ? r.items.map((a) => ({ ...a, commercial: true })) : r.items;
@@ -94,6 +99,12 @@ export function Notifications({ userId }: { userId: string }) {
   }, [relire, userId]);
   // Un message arrive, ou le fil est lu ici ou ailleurs : la cloche suit aussitôt. Le délai laisse un fil ouvert à l'écran se marquer lu d'abord.
   useActualisation((s) => s.includes("type:Remarque") || s.some((x) => x.startsWith(`lecture:${userId}:`)), () => void relire("messages"), { delai: 1200, forcer: true });
+
+  // Demande du planning affectée, envoyée ou dont la date change : ses avis suivent aussitôt.
+  useActualisation(["type:DemandePlanning"], () => void relire("planning"), { delai: 1200, forcer: true });
+
+  // Informations envoyées par un client, ou traitées ici ou ailleurs.
+  useActualisation(["type:ReceptionInformations", "type:Partenaire"], () => void relire("informations"), { delai: 1200, forcer: true });
 
   // Un avis commercial lu (ouvert ou « tout lu ») ne compte plus, même s'il est plus récent que la dernière ouverture de la cloche.
   const nonLu = (a: Avis) => (!vu || a.le > vu) && !a.lu;
@@ -136,7 +147,7 @@ export function Notifications({ userId }: { userId: string }) {
                 <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
               )}
             </div>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
@@ -155,7 +166,8 @@ export function Notifications({ userId }: { userId: string }) {
               <li key={a.id} className="border-b border-bordure last:border-0">
                 <Dialog.Close asChild>
                   <button type="button" onClick={() => ouvrirAvis(a)} className={cn("block w-full cursor-pointer px-4 py-3 text-left hover:bg-fond", nonLu(a) && "bg-orange-fond/40")}>
-                    <div className="text-[13px] font-bold text-marine">{a.titre}</div>
+                    {a.niveau && <Badge ton={a.niveau === "retard" ? "rouge" : "orange"} className="mb-1">{a.niveau === "retard" ? "En retard" : "Dans les 24 h"}</Badge>}
+                    <div className="text-[13px] font-bold break-words text-marine">{a.titre}</div>
                     <div className="text-[13px]">{a.texte}</div>
                     <div className="mt-0.5 text-[12px] text-secondaire">{formatDateHeure(a.le)}{a.par ? ` · ${a.par}` : ""}</div>
                   </button>
@@ -163,7 +175,7 @@ export function Notifications({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours.</p>}
+          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours, aucune date d&apos;envoi à surveiller et aucune information client à traiter.</p>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

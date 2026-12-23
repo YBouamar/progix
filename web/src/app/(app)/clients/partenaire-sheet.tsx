@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link2, Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { ControleInformations, DemanderInformations } from "./informations";
 import { FORM_VIDE, type Compteur, type PartenaireForm } from "./types";
 
 type Doublon = { doublon: boolean; id: string | null; nom: string | null };
@@ -26,22 +27,31 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   const [groupe, setGroupe] = useState<string | null>(null);
   const identite = ecriture && !groupe;
 
-  useEffect(() => {
+  // Contrôle des informations envoyées par le client, et version de la fiche lue : un enregistrement n'écrase pas ce qui est arrivé depuis.
+  const [controle, setControle] = useState<{ aVerifier: boolean; verifieLe: string | null; verifiePar: string | null; version: string; archive: boolean } | null>(null);
+  const [demande, setDemande] = useState(false);
+
+  /** Relit la fiche ; après une proposition acceptée, seul le champ concerné est repris, la saisie en cours reste. */
+  const charger = useCallback((seul?: string) => {
     if (!id) return;
     api<Record<string, unknown>>(`/partenaires/${id}`).then((d) => {
       const s = (k: string) => (d[k] as string | null) ?? "";
-      setF({
+      const lue: PartenaireForm = {
         type: s("type"), nature: d.nature as PartenaireForm["nature"],
         raisonSociale: s("raisonSociale"), ice: s("ice"), rc: s("rc"), identifiantFiscal: s("identifiantFiscal"), patente: s("patente"),
-        civilite: s("civilite") || "M.", nomFamille: s("nomFamille"), prenom: s("prenom"), cin: s("cin"),
+        civilite: s("civilite"), nomFamille: s("nomFamille"), prenom: s("prenom"), cin: s("cin"),
         nationalite: s("nationalite"), dateNaissance: s("dateNaissance"), lieuNaissance: s("lieuNaissance"),
         adresse: s("adresse"), ville: s("ville"), telephone: s("telephone"), email: s("email"),
         exonereTva: !!d.exonereTva, attestationNumero: s("attestationNumero"), attestationExpiration: s("attestationExpiration"), contacts: (d.contacts as PartenaireForm["contacts"]) ?? [],
-      });
+      };
+      const champ = seul === "nom" ? "raisonSociale" : seul;
+      setF((x) => (!champ ? lue : champ in lue ? { ...x, [champ]: lue[champ as keyof PartenaireForm] } : x));
+      setControle({ aVerifier: !!d.aVerifier, verifieLe: d.verifieLe as string | null, verifiePar: d.verifiePar as string | null, version: s("version"), archive: !!d.archive });
       setGroupe((d.entiteGroupe as string | null) ?? null);
       setPret(true);
     }).catch((e) => setMessage(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [id]);
+  useEffect(() => { charger(); }, [charger]);
 
   // Contrôle de doublon pendant la saisie de l'ICE ou de la CIN.
   const autre = f.nature === "autre";
@@ -80,7 +90,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   async function enregistrer() {
     setEnvoi(true); setErreurs({}); setMessage("");
     try {
-      const corps = JSON.stringify({ ...f, dateNaissance: f.dateNaissance || null, attestationExpiration: f.attestationExpiration || null });
+      const corps = JSON.stringify({ ...f, dateNaissance: f.dateNaissance || null, attestationExpiration: f.attestationExpiration || null, version: controle?.version ?? null });
       onSaved(await api<{ id: string; nom: string }>(id ? `/partenaires/${id}` : "/partenaires", { method: id ? "PUT" : "POST", body: corps }));
     } catch (e) {
       if (e instanceof ApiError) { setErreurs(e.errors ?? {}); setMessage(e.errors ? "Corrigez les champs signalés." : e.message); }
@@ -102,9 +112,17 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
           <Button onClick={enregistrer} disabled={envoi || !pret || !!doublon?.doublon}>{envoi ? "Enregistrement..." : "Enregistrer"}</Button>
         </>
       ) : undefined}>
-      {message && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
+      {message && <div role="alert" ref={(e) => e?.scrollIntoView({ block: "nearest" })} className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
       {!pret ? <AttenteFiche className="border-0 p-0" /> : (
         <div className="space-y-6">
+          {id && ecriture && controle && !groupe && (
+            <>
+              <ControleInformations id={id} aVerifier={controle.aVerifier} verifieLe={controle.verifieLe} verifiePar={controle.verifiePar}
+                onVerifiee={() => { setControle({ ...controle, aVerifier: false }); charger("version"); }} onEcrite={(champ) => charger(champ === "identite" ? undefined : champ)} />
+              {!controle.archive && <Button variant="outline" size="sm" onClick={() => setDemande(true)}><Link2 size={14} />Demander les informations au client</Button>}
+              {demande && <DemanderInformations partenaire={{ id, nom: nomSaisi }} onClose={() => setDemande(false)} onCree={() => undefined} />}
+            </>
+          )}
           <div className="grid gap-4">
             <Field label="Type" required error={err("type")}>
               <Select disabled={!identite} value={f.type} onChange={(e) => set("type", e.target.value)}>
@@ -142,7 +160,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Civilité">
                   <Select disabled={!identite} value={f.civilite} onChange={(e) => set("civilite", e.target.value)}>
-                    <option>M.</option><option>Mme</option>
+                    {!f.civilite && <option value="">À préciser</option>}<option>M.</option><option>Mme</option>
                   </Select>
                 </Field>
                 <Field label="CIN">{txt("cin")}</Field>

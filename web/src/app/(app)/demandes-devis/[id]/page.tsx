@@ -11,7 +11,7 @@ import { cn, formatDate, formatDateHeure, formatDH, formatNombre, formatSurface 
 import { AttenteFiche } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, Select } from "@/components/ui/input";
+import { Field, Input, Select } from "@/components/ui/input";
 import { BadgeEntite } from "@/components/badge-entite";
 import { BadgeActivite } from "@/components/badge-activite";
 import { Documents } from "@/components/documents";
@@ -45,6 +45,7 @@ function Decision({ d, recharger }: { d: Detail; recharger: () => Promise<void> 
   const [chargeExe] = useCharge("ingenieur");
   const [ingDevis, setIngDevis] = useState("");
   const [ingExe, setIngExe] = useState("");
+  const [limite, setLimite] = useState("");
   const [activite, setActivite] = useState(d.demande.activites[0]?.code ?? "");
   const [annulation, setAnnulation] = useState(false);
   const [motif, setMotif] = useState("");
@@ -58,7 +59,7 @@ function Decision({ d, recharger }: { d: Detail; recharger: () => Promise<void> 
     setErreur(""); setEnvoi(true);
     try {
       await api(`/commercial/demandes-devis/${d.demande.id}/valider`, {
-        method: "POST", body: JSON.stringify({ ingenieurDevisId: ingDevis || null, ingenieurExecutionId: ingExe || null, activite, partenaireId: partenaireId ?? null, malgreDoublons: !!malgreDoublons }),
+        method: "POST", body: JSON.stringify({ ingenieurDevisId: ingDevis || null, ingenieurExecutionId: ingExe || null, dateLimite: limite || null, activite, partenaireId: partenaireId ?? null, malgreDoublons: !!malgreDoublons }),
       });
       setDoublons(null);
       await recharger();
@@ -95,13 +96,15 @@ function Decision({ d, recharger }: { d: Detail; recharger: () => Promise<void> 
             <Field label="Ingénieur d'exécution">
               <Select value={ingExe} onChange={(e) => setIngExe(e.target.value)}><option value="">Plus tard</option>{options(chargeExe)}</Select>
             </Field>
+            <Field label="Date limite d'envoi au client"><Input type="date" value={limite} onChange={(e) => setLimite(e.target.value)} /></Field>
             {d.demande.activites.length > 1 && (
-              <Field label="Activité du projet" className="md:col-span-2">
+              <Field label="Activité du projet">
                 <Select value={activite} onChange={(e) => setActivite(e.target.value)}>{d.demande.activites.map((a) => <option key={a.code} value={a.code}>{a.libelle}</option>)}</Select>
               </Field>
             )}
           </div>
-          <p className="mt-2 text-[12px] text-attenue">{AIDE_CHARGE}. Le même ingénieur peut tenir les deux rôles.</p>
+          <p className="mt-2 text-[12px] text-attenue">{AIDE_CHARGE}. Le même ingénieur peut tenir les deux rôles. La date limite, facultative, se suit et se change dans le planning.</p>
+          {limite && limite < d.demande.creeLe.slice(0, 10) && <p role="status" className="mt-2 text-[13px] text-orange-texte">Cette date précède la demande ({formatDate(d.demande.creeLe)}). Vous pouvez quand même valider.</p>}
           {doublons && (
             <div className="mt-4 rounded-lg border border-orange-texte/30 bg-orange-fond px-4 py-3 text-[13px]">
               <p className="font-semibold text-orange-texte">Ce prospect ressemble à un client ou partenaire existant : rattachez-le, ou confirmez la création.</p>

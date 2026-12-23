@@ -11,13 +11,13 @@ import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message" | "informations"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
 const PERIODE = 60_000;
 /** Sources des avis : /api/notifications/<nom>. */
-const SOURCES = ["etapes", "ecarts", "messages", "planning"];
+const SOURCES = ["etapes", "ecarts", "messages", "planning", "informations"];
 const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
@@ -99,6 +99,9 @@ export function Notifications({ userId }: { userId: string }) {
   // Demande du planning affectée, envoyée ou dont la date change : ses avis suivent aussitôt.
   useActualisation(["type:DemandePlanning"], () => void relire("planning"), { delai: 1200, forcer: true });
 
+  // Informations envoyées par un client, ou traitées ici ou ailleurs (2026-12-23).
+  useActualisation(["type:ReceptionInformations", "type:Partenaire"], () => void relire("informations"), { delai: 1200, forcer: true });
+
   const nonLus = avis.filter((a) => !vu || a.le > vu).length;
   const marquerVus = () => { const t = new Date().toISOString(); ecrire(cleVu(userId), t); setVu(t); };
   const activer = async () => setPermission(await Notification.requestPermission());
@@ -118,7 +121,7 @@ export function Notifications({ userId }: { userId: string }) {
         <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
             <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
@@ -146,7 +149,7 @@ export function Notifications({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours, et aucune date d&apos;envoi à surveiller.</p>}
+          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours, aucune date d&apos;envoi à surveiller et aucune information client à traiter.</p>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

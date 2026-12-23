@@ -46,6 +46,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(requete.url);
   if (url.origin !== self.location.origin) return;
 
+  // Page publique de saisie des informations client et ses appels : jamais interceptés ni gardés.
+  if (url.pathname === "/informations" || url.pathname.startsWith("/informations/") || url.pathname.startsWith("/api/public/")) return;
+
   // Fichiers versionnés de l'application : le cache suffit.
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icone-")) {
     e.respondWith(

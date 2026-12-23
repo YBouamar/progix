@@ -103,6 +103,8 @@ public static class PartenairesEndpoints
             if (p is null) return Results.NotFound();
             var erreurs = Valider(input);
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
+            if (input.Version is not null && input.Version != Version(p))
+                return Results.Conflict(new { message = "Cette fiche a changé depuis son ouverture (autre personne, ou informations reçues du client) : fermez-la et rouvrez-la avant de la modifier." });
             var doublon = await TrouverDoublon(db, Clean(input.Ice), Clean(input.Cin), id);
             if (doublon is not null) return Conflit(doublon);
 
@@ -226,5 +228,7 @@ public static class PartenairesEndpoints
         p.Civilite, p.Nom, p.Prenom, p.Cin, p.Nationalite, p.DateNaissance, p.LieuNaissance,
         p.Adresse, p.Ville, p.Telephone, p.Email, p.ExonereTva, p.Archive, p.CreatedAt, p.UpdatedAt,
         p.Contacts.OrderBy(c => c.Nom).Select(c => new ContactDto(c.Id, c.Nom, c.Fonction, c.Telephone, c.Email)).ToList(),
-        p.AttestationNumero, p.AttestationExpiration, p.Provenance, p.AVerifier, p.VerifieLe, p.VerifiePar);
+        p.AttestationNumero, p.AttestationExpiration, p.Provenance, p.AVerifier, p.VerifieLe, p.VerifiePar, Version(p));
+
+    private static string Version(Partenaire p) => (p.UpdatedAt?.Ticks ?? 0).ToString();
 }

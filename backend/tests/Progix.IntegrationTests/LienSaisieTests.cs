@@ -326,7 +326,10 @@ public class LienSaisieTests(BaseDeTest bd) : TestIntegration(bd)
         await Session.Verifier(await Ouvrir(Visiteur(), ancien), HttpStatusCode.NotFound, "ancien lien");
 
         var ice = Chiffres(15);
+        var ouverte = (await FicheAsync(id)).Texte("version");
         await EnvoyerOk(jeton, new { nature = "morale", raisonSociale = nom.ToUpperInvariant(), ice, telephone = "+212 6 00 00 00 09", adresse = "12 RUE MODELE", email = "a@exemple.ma" });
+        // Une fiche restée ouverte pendant la réception n'efface pas ce que le client vient d'envoyer.
+        await Session.Verifier(await Dir.PutAsync($"/api/partenaires/{id}", new { type = "client_final", nature = "morale", raisonSociale = nom, exonereTva = true, version = ouverte }), HttpStatusCode.Conflict, "version dépassée");
         var f = await FicheAsync(id);
         Assert.Equal((nom, ice, "0522000001", "12, rue Modèle", "a@exemple.ma"), (f.Texte("nom"), f.Texte("ice"), f.Texte("telephone"), f.Texte("adresse"), f.Texte("email")));
         Assert.Equal(("entreprise_construction", true, "A1", true), (f.Texte("type"), f["exonereTva"]!.GetValue<bool>(), f.Texte("attestationNumero"), f["aVerifier"]!.GetValue<bool>()));

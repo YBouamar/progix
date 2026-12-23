@@ -161,27 +161,25 @@ function BlocFiche({ bloc, client, types, onChange, erreur }: {
           <p className="mt-1 text-[12px] text-secondaire">Cette fiche est gardée telle quelle : rien n&apos;y est modifié.</p>
         </div>
       )}
+      {bloc.action !== "existante" && bloc.notes.length > 0 && (
+        <ul className="mt-3 space-y-1 text-[13px] text-orange-texte">
+          {bloc.notes.map((n) => <li key={n} className="flex gap-2"><TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{n}</span></li>)}
+        </ul>
+      )}
       {bloc.action === "creer" && (
-        <>
-          {bloc.notes.length > 0 && (
-            <ul className="mt-3 space-y-1 text-[13px] text-orange-texte">
-              {bloc.notes.map((n) => <li key={n} className="flex gap-2"><TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{n}</span></li>)}
-            </ul>
+        <div className="mt-3 grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+          {client && (
+            <Field label="Type" required className="col-span-2 max-sm:col-span-1">
+              <Select value={f.type} onChange={(e) => set("type", e.target.value)}>{types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</Select>
+            </Field>
           )}
-          <div className="mt-3 grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-            {client && (
-              <Field label="Type" required className="col-span-2 max-sm:col-span-1">
-                <Select value={f.type} onChange={(e) => set("type", e.target.value)}>{types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}</Select>
-              </Field>
-            )}
-            {champs.map((c) => (
-              <Field key={c.cle} label={c.label} required={c.requis} error={erreur(c.cle)} className={c.large ? "col-span-2 max-sm:col-span-1" : undefined}>
-                {c.choix ? <Select value={f[c.cle as "civilite"]} onChange={(e) => set(c.cle, e.target.value)}>{c.choix.map((x) => <option key={x}>{x}</option>)}</Select>
-                  : <Input type={c.type} inputMode={c.inputMode} maxLength={c.max} value={f[c.cle as "adresse"]} aria-invalid={!!erreur(c.cle)} onChange={(e) => set(c.cle, e.target.value)} />}
-              </Field>
-            ))}
-          </div>
-        </>
+          {champs.map((c) => (
+            <Field key={c.cle} label={c.label} required={c.requis} error={erreur(c.cle)} className={c.large ? "col-span-2 max-sm:col-span-1" : undefined}>
+              {c.choix ? <Select value={f[c.cle as "civilite"]} onChange={(e) => set(c.cle, e.target.value)}>{c.choix.map((x) => <option key={x}>{x}</option>)}</Select>
+                : <Input type={c.type} inputMode={c.inputMode} maxLength={c.max} value={f[c.cle as "adresse"]} aria-invalid={!!erreur(c.cle)} onChange={(e) => set(c.cle, e.target.value)} />}
+            </Field>
+          ))}
+        </div>
       )}
     </section>
   );

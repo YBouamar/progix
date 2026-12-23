@@ -1,6 +1,7 @@
 "use client";
 
 import { viderCacheHorsLigne } from "@/components/hors-ligne";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -20,15 +21,21 @@ type AuthState = {
   logout: () => Promise<void>;
 };
 
+/** Pages publiques sans session : l'API n'y est pas interrogée sur la personne connectée, et rien n'y est gardé pour le hors ligne. */
+export const estSansSession = (pathname: string | null) => pathname === "/informations";
+
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const sansSession = estSansSession(usePathname());
+
   useEffect(() => {
+    if (sansSession) { setLoading(false); return; }
     api<User>("/auth/me").then(setUser).catch(() => setUser(null)).finally(() => setLoading(false));
-  }, []);
+  }, [sansSession]);
 
   const login = useCallback(async (identifiant: string, password: string) => {
     setUser(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) }));

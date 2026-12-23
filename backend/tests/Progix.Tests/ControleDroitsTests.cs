@@ -47,6 +47,7 @@ public class ControleDroitsTests
     [InlineData("GET", "/api/commerciaux")]
     [InlineData("GET", "/api/devisement")]
     [InlineData("GET", "/api/notifications/planning")]
+    [InlineData("GET", "/api/notifications/informations")]
     public void Les_listes_de_parametres_et_les_familles_hors_catalogue_ne_dependent_d_aucune_fonctionnalite(string methode, string chemin) =>
         Assert.Null(ControleDroits.Resoudre(methode, chemin));
 
@@ -61,6 +62,20 @@ public class ControleDroitsTests
         Assert.Equal(ouvert, ControleDroits.EstSuiviDeChantier(chemin));
         Assert.Equal(Guid.Parse(P), ControleDroits.ProjetVise(chemin));
     }
+
+    /// <summary>Seuls les deux points d'accès du lien de saisie échappent au contrôle ; tout voisin y reste soumis.</summary>
+    [Theory]
+    [InlineData("/api/public/informations/ouvrir", true)]
+    [InlineData("/api/public/informations/envoyer", true)]
+    [InlineData("/API/Public/Informations/Ouvrir/", true)]
+    [InlineData("/api/public/informations", false)]
+    [InlineData("/api/public/informations/ouvrir/3f2a", false)]
+    [InlineData("/api/public/informations/ouvrir\n", false)]
+    [InlineData("/api/public/informations/ouvrir/../../../partenaires", false)]
+    [InlineData("/api/public/autre", false)]
+    [InlineData("/x/api/public/informations/ouvrir", false)]
+    [InlineData("/api/partenaires/informations/liens", false)]
+    public void Seuls_les_deux_points_d_acces_publics_echappent_au_controle(string chemin, bool attendu) => Assert.Equal(attendu, ControleDroits.EstSaisieAnonyme(chemin));
 
     [Fact]
     public void Le_refus_dit_s_il_manque_l_acces_ou_seulement_l_ecriture()

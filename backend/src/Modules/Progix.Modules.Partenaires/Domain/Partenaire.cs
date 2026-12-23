@@ -33,6 +33,12 @@ public static class Natures
     public const string Autre = "autre";
 }
 
+public static class Provenances
+{
+    public const string ImportWord = "import_word";
+    public const string Lien = "lien";
+}
+
 /// <summary>Client ou partenaire : personne morale ou personne physique.</summary>
 public class Partenaire : Entity
 {
@@ -71,6 +77,13 @@ public class Partenaire : Entity
 
     /// <summary>Code de l'entité du groupe que représente cette fiche (cession entre sociétés) : son identité suit le Paramétrage.</summary>
     public string? EntiteGroupe { get; set; }
+    /// <summary>D'où vient la fiche : voir <see cref="Provenances"/> ; null pour une saisie ou une reprise ordinaire.</summary>
+    public string? Provenance { get; set; }
+    /// <summary>Fiche remplie par le client lui-même, qu'une personne de l'entreprise doit encore contrôler.</summary>
+    public bool AVerifier { get; set; }
+    public DateTime? VerifieLe { get; set; }
+    public string? VerifiePar { get; set; }
+
     public List<Contact> Contacts { get; set; } = [];
 
     public string NomAffiche => Nature != Natures.Physique

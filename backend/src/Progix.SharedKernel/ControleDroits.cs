@@ -166,11 +166,19 @@ public static class ControleDroits
     /// <summary>Vrai si la requête touche aux projets, au chantier ou à la technique (familles fermées en écriture au commercial limité).</summary>
     public static bool EstFamilleProjet(string chemin) => FamillesProjet.IsMatch(chemin);
 
+    // Lien de saisie d'un client (décidé le 2026-12-23) : ces deux points d'accès ignorent toute session et se protègent eux-mêmes. Rien d'autre sous
+    // /api/public n'échappe au contrôle.
+    private static readonly Regex SaisieAnonyme = new(@"\A/api/public/informations/(ouvrir|envoyer)/?\z", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>Vrai pour les deux points d'accès anonymes du lien de saisie : la fonction, la société et le portefeuille d'une session ouverte n'y comptent pas.</summary>
+    public static bool EstSaisieAnonyme(string chemin) => SaisieAnonyme.IsMatch(chemin);
+
     /// <summary>Contrôle chaque requête authentifiée de l'API.</summary>
     public static IApplicationBuilder UseControleDroits(this IApplicationBuilder app) => app.Use(async (http, suite) =>
     {
         var user = http.User;
         var chemin = http.Request.Path.Value ?? "";
+        if (EstSaisieAnonyme(chemin)) { await suite(); return; }
         // Commercial limité à son portefeuille (décidé le 2026-12-14) : les projets en consultation seulement, quel que soit le réglage de sa fonction.
         if (user.Identity?.IsAuthenticated == true && user.CommercialLimite() && EstFamilleProjet(chemin)
             && !(HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method) || HttpMethods.IsOptions(http.Request.Method)))

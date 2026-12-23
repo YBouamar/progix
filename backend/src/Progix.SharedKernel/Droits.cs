@@ -28,7 +28,8 @@ public static class Droits
     /// 13 : remarques par dalle et par niveau (décidées le 2026-12-22) : ajout par le chef de projet et l'ingénieur en chef.
     /// 15 : lecture des messages supprimés (décidée le 2026-12-22) : chef de projet.
     /// 16 : avis de la cloche pour les messages de tous les projets (décidé le 2026-12-22) : chef de projet.
-    /// 17 : planning des demandes (décidé le 2026-12-23) : le voir et y écrire, et affecter les ingénieurs avec la date limite.
+    /// 17 : planning des demandes (décidé le 2026-12-23) : le voir et y écrire, et affecter les ingénieurs avec la date limite ;
+    ///      avis de la cloche pour les informations reçues de tous les clients (lien de saisie).
     /// </summary>
     public const int VersionCatalogue = 17;
 
@@ -132,6 +133,8 @@ public static class Droits
     public const string ComDemandesDevis = "com_demandes_devis", DemandesDevisDecision = "demandes_devis_decision";
     /// <summary>Planning des demandes (version 17, décidé le 2026-12-23) : le voir et y écrire ; affecter, fixer la date limite, annuler et rétablir.</summary>
     public const string Planning = "planning", PlanningAffectation = "planning_affectation";
+    /// <summary>Lien de saisie (version 17) : avis pour toutes les réceptions, pas seulement celles de ses propres liens. Le reste suit le droit « Clients et partenaires ».</summary>
+    public const string InformationsAvis = "informations_client_avis";
     /// <summary>Synthèse (version 12, décidée le 2026-12-17) : consultation, impression et export de tous les états de synthèse.</summary>
     public const string Synthese = "synthese";
 
@@ -150,7 +153,7 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct], [15] = [MessagesSupprimes], [16] = [MessagesAvis], [17] = [Planning, PlanningAffectation] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct], [15] = [MessagesSupprimes], [16] = [MessagesAvis], [17] = [Planning, PlanningAffectation, InformationsAvis] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -203,6 +206,7 @@ public static class Droits
         A(PlanningAffectation, "Planning : voir toutes les demandes, affecter, fixer la date limite, annuler et rétablir", GroupeCommercial, Habilitations.Projets, CP),
         A(Montants, "Voir les montants", GroupeCommercial, Habilitations.Devis, CP, RA, ADM, IC, ING, DCOM, MCOM, CCLI),
         N(Clients, "Clients et partenaires (et leur import)", GroupeCommercial, Suppression, Habilitations.Clients, S(CP, RA, ADM, IC, ING), M(DCOM), C(MCOM, CCLI, SEC)),
+        A(InformationsAvis, "Être prévenu des informations reçues de tous les clients (lien de saisie)", GroupeCommercial, Habilitations.Clients, CP),
         N(Devis, "Devis", GroupeCommercial, Suppression, Habilitations.Devis, S(CP, RA, IC, ING), C(ADM, DCOM, MCOM)),
         A(DevisRelecture, "Relecture interne d'un devis", GroupeCommercial, Habilitations.Devis, CP),
         A(DevisValidation, "Valider un devis (accord du client) et le signer", GroupeCommercial, Habilitations.Devis, CP, RA),

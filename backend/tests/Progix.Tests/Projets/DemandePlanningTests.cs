@@ -61,9 +61,9 @@ public class DemandePlanningTests
             Assert.Equal(ecrivent.Contains(role), AccesPlanning.Ecrit(Personne(role)));
             Assert.Equal(role is Roles.Directeur or Roles.ChefProjet, AccesPlanning.Dirige(Personne(role)));
         }
-        // Une fonction déjà réglée à la main reçoit les deux nouvelles fonctionnalités, au niveau d'origine.
+        // Une fonction déjà réglée à la main reçoit les nouvelles fonctionnalités, au niveau d'origine.
         Assert.True(Droits.VersionCatalogue >= 17);
-        Assert.Equal([(Droits.Planning, Droits.Modification), (Droits.PlanningAffectation, Droits.Autorise)], DroitsFonctions.Completements(Roles.ChefProjet, 16));
+        Assert.Equal([(Droits.Planning, Droits.Modification), (Droits.PlanningAffectation, Droits.Autorise), (Droits.InformationsAvis, Droits.Autorise)], DroitsFonctions.Completements(Roles.ChefProjet, 16));
         Assert.Equal([(Droits.Planning, Droits.Modification)], DroitsFonctions.Completements(Roles.Ingenieur, 16));
         Assert.Empty(DroitsFonctions.Completements(Roles.Dessinateur, 16));
     }

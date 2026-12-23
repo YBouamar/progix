@@ -54,6 +54,22 @@ Légende : **[décidé]** règle donnée par le métier ; **[code]** règle trou
 - [décidé] Contrôle des doublons clients obligatoire. [décidé 2026-10-23, code] ICE ou CIN identique : **bloquant**. Même nom (sans accents, casse ni ponctuation) ou même téléphone (9 derniers chiffres), toutes catégories : **avertissement** non bloquant pendant la saisie (`/api/partenaires/doublons-probables`).
 - [décidé] Exonération de TVA via une case sur la fiche client. [code] conforme ; une attestation d'exonération expirée remet d'office la TVA normale ; l'attestation n'est jamais imprimée.
 
+### Informations client : import Word et lien de saisie (décidé le 2026-12-23, Yassine)
+
+- [décidé, code] **Import Word** (« Importer une fiche Word », droits de modification des clients) : fiche de renseignement ou contrat de personne physique, reconnus à leur contenu ; `.docx` de 5 Mo au plus, jamais conservé. La lecture n'écrit rien ; un champ illisible reste vide et se signale ; le fournisseur du contrat n'est jamais pris pour le client. Contrôle à l'écran, puis pour le client et chaque partenaire « Créer », « Utiliser la fiche existante » ou « Ignorer », en une seule transaction. ICE ou CIN connu : bloquant ; même nom ou téléphone : avertissement.
+- [décidé, code] **Lien de saisie** (« Demander les informations ») : pour un nouveau client (repère interne obligatoire) ou une fiche existante. Montré une seule fois, valable 7 jours, un seul envoi, annulable tant qu'il attend ; un nouveau lien pour la même fiche annule le précédent. PROGIX n'envoie rien : la personne copie le lien ou le message.
+- [décidé, code] **Réception** : nouveau client créé tout de suite, Client final, « À vérifier ». Fiche existante : champs vides remplis, différences proposées une par une, rien n'est écrasé. ICE ou CIN déjà porté par une autre fiche : rien n'est écrit, « Doublon à traiter », à rattacher ou à écarter ; le client voit le même écran de fin. Partenaires : créés « À vérifier », ou, si le nom ou le téléphone est connu, propositions sur la fiche connue. Le type, l'exonération de TVA, l'attestation, l'archivage et les contacts ne viennent jamais du client.
+- [décidé, code] « Marquer vérifié » trace qui et quand. Avis dans la cloche pour la personne qui a créé le lien, le chef de projet et le directeur, tant qu'il reste un doublon, une proposition ou une fiche à vérifier. Le contenu reçu s'efface 30 jours après son traitement ou sa mise à l'écart.
+- **À confirmer** :
+  - un partenaire venu d'un document ou du lien est créé dans la catégorie « Autre » (nom et coordonnées, aucun identifiant légal) ;
+  - à l'import, une fiche existante choisie est gardée telle quelle, sans compléter ses champs vides ;
+  - une fiche existante dont le lien a rempli au moins un champ repasse « À vérifier » ; une fiche importée depuis Word et contrôlée à l'écran ne l'est pas ;
+  - si le client change de catégorie (société ou particulier), toute son identité fait une seule proposition ;
+  - sur le formulaire public, seuls la raison sociale, ou le nom et le prénom, sont obligatoires ;
+  - limites du lien : 30 appels par adresse et 300 au total par tranche de 10 minutes (`InformationsClient:LimiteParAdresse` et `LimiteGlobale`) ;
+  - une réception jamais traitée garde son contenu sans limite de durée ;
+  - texte de la mention sur l'usage des données, en bas du formulaire.
+
 ## 4. Projets
 
 - [décidé] Statuts : Créé (gris, avant tout devis validé ; confirmé le 2026-10-23), En étude (mauve), En réalisation (orange / jaune), Terminé (vert). Le suivi de chantier s'ouvre à la sortie de « Créé ».

@@ -1,10 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-23 (planning des demandes) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Informations client : import Word et lien de saisie (2026-12-23, branche `prod-bct`, non déployé)
+
+- Fait : import de la fiche de renseignement et du contrat Word avec contrôle à l'écran ; lien public à usage unique, page `/informations`, réception, doublons, propositions, fiches « À vérifier », cloche, effacement à 30 jours. Règles et points « À confirmer » : BUSINESS_RULES.md, section 3 ; conception : `docs/superpowers/specs/2026-12-23-informations-client-design.md`.
+- Migration : `InformationsClient` (Partenaires), deux tables nouvelles et quatre colonnes sur `partenaires`, aucune reprise de données.
+- Vérifié : 627 tests unitaires et 66 tests d'intégration passés ; types, lint et build web ; 54 essais d'attaque sur la pile locale (Caddy avec le fichier de production, web construit, API en mode Production) ; parcours complet à 1440 et 390 px dans Chromium.
+- Non vérifié : Safari et Firefox, vrais téléphones, données de production, site en HTTPS derrière le serveur réel, `next dev` avec la politique de sécurité de la page.
+- Reste : report sur `refonte-interface`.
 
 ## Planning des demandes (2026-12-23, branche `prod-bct`, non déployé)
 

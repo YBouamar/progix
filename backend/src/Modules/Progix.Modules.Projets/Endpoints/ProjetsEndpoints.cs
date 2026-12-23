@@ -92,7 +92,7 @@ public static class ProjetsEndpoints
         g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var erreurs = await Valider(input, partenaires, db, null);
-            var commercial = await Commercial(input, users, erreurs, null);
+            var commercial = await CommercialAsync(input.CommercialId, users, erreurs, null, null);
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -113,7 +113,7 @@ public static class ProjetsEndpoints
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
             var erreurs = await Valider(input, partenaires, db, p.TypeConstruction);
-            var commercial = await Commercial(input, users, erreurs, p);
+            var commercial = await CommercialAsync(input.CommercialId, users, erreurs, p.CommercialId, p.CommercialNom);
             // Le code porte l'entité : elle ne change plus après la création.
             if (input.DateCreation is DateOnly d && d != p.DateCreation) erreurs["dateCreation"] = ["La date de création ne peut plus être modifiée."];
             if (input.Entite != p.Entite) erreurs["entite"] = ["L'entité émettrice ne peut plus être modifiée."];
@@ -306,17 +306,17 @@ public static class ProjetsEndpoints
         return null;
     }
 
-    private static IResult MotifRequis() =>
+    internal static IResult MotifRequis() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
 
     /// <summary>Agents commerciaux proposés comme commercial du projet.</summary>
-    private static readonly string[] RolesCommerciaux = [Roles.AgentCommercial];
+    internal static readonly string[] RolesCommerciaux = [Roles.AgentCommercial];
 
     /// <summary>Commercial choisi, vérifié parmi les agents commerciaux actifs ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
-    private static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
+    internal static async Task<UtilisateurFiche?> CommercialAsync(Guid? choisi, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Guid? actuelId, string? actuelNom)
     {
-        if (i.CommercialId is not Guid cid) return null;
-        if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.AgentCommercial);
+        if (choisi is not Guid cid) return null;
+        if (actuelId == cid) return new UtilisateurFiche(cid, actuelNom ?? "", Roles.AgentCommercial);
         var c = (await users.ParRolesAsync(RolesCommerciaux)).FirstOrDefault(u => u.Id == cid);
         if (c is null) erreurs["commercialId"] = ["Commercial introuvable ou inactif."];
         return c;

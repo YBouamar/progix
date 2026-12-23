@@ -29,7 +29,7 @@ public static class FichiersEndpoints
         g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
-            if (ctx is null) return Results.NotFound();
+            if (ctx is null || !await ctx.VisibleAsync(user, cibleId)) return Results.NotFound();
             var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))
@@ -45,7 +45,7 @@ public static class FichiersEndpoints
         g.MapPost("/envois", async (EnvoiInput input, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == input.Contexte);
-            if (ctx is null) return Results.NotFound();
+            if (ctx is null || !await ctx.VisibleAsync(user, input.CibleId, ct)) return Results.NotFound();
             if (!ctx.PeutDeposer(user)) return Results.Forbid();
             var categorie = string.IsNullOrWhiteSpace(input.Categorie) ? null : input.Categorie;
             if (await ctx.RefusPourAsync(user, input.CibleId, categorie, ct) is { } refus) return Conflit(refus);
@@ -96,10 +96,10 @@ public static class FichiersEndpoints
             return Results.Ok(Dto(f, user, true));
         });
 
-        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, CancellationToken ct) =>
+        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime, ct);
-            if (f is null) return Results.NotFound();
+            if (f is null || !await VisibleAsync(f, contextes, user)) return Results.NotFound();
             return Results.Stream(await stockage.LireAsync(f.Cle, ct), f.ContentType, f.Nom);
         });
 
@@ -107,7 +107,7 @@ public static class FichiersEndpoints
         g.MapDelete("/{id:guid}", async (Guid id, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
         {
             var f = await db.Fichiers.FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime);
-            if (f is null) return Results.NotFound();
+            if (f is null || !await VisibleAsync(f, contextes, user)) return Results.NotFound();
             if (!PeutSupprimer(f, user)) return Results.Forbid();
             if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } ctx && await ctx.RefusPourAsync(user, f.CibleId, f.Categorie) is { } refus) return Conflit(refus);
             f.Supprime = true;
@@ -119,6 +119,9 @@ public static class FichiersEndpoints
     }
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });
+
+    private static async Task<bool> VisibleAsync(Fichier f, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
+        contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is not { } ctx || await ctx.VisibleAsync(user, f.CibleId);
 
     private static bool PeutSupprimer(Fichier f, ClaimsPrincipal user) =>
         f.AjouteParId == user.UserId() || user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet);

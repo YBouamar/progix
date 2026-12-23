@@ -8,15 +8,16 @@ public class HabilitationsTests
     /// <summary>
     /// Menus de chaque fonction avant les habilitations : les niveaux d'origine doivent ouvrir exactement les mêmes modules,
     /// plus le menu Exécution ajouté depuis pour les dessinateurs, qui remplace la répartition des dessinateurs,
+    /// le menu Planning des demandes (2026-12-23) pour les fonctions commerciales, les ingénieurs et les agents commerciaux,
     /// et le menu Chantier, qui remplace le menu Projets pour le responsable des chantiers et les chefs de chantier.
     /// </summary>
     public static readonly TheoryData<string, string[]> MenusDorigine = new()
     {
-        { Roles.ResponsableAdministratif, [Habilitations.Projets, Habilitations.Devis, Habilitations.Clients, Habilitations.Livraisons, Habilitations.Facturation, Habilitations.Tresorerie] },
-        { Roles.Administrateur, [Habilitations.Projets, Habilitations.Devis, Habilitations.Clients, Habilitations.Livraisons, Habilitations.Facturation, Habilitations.Tresorerie] },
-        { Roles.AgentCommercial, [Habilitations.Projets] },
-        { Roles.IngenieurChef, [Habilitations.Projets, Habilitations.Devis, Habilitations.Clients, Habilitations.Etude, Habilitations.Niveaux, Habilitations.RepartitionIngenieurs, Habilitations.PerformanceIngenieurs] },
-        { Roles.Ingenieur, [Habilitations.Projets, Habilitations.Devis, Habilitations.Clients, Habilitations.Etude, Habilitations.Niveaux] },
+        { Roles.ResponsableAdministratif, [Habilitations.Projets, Habilitations.Planning, Habilitations.Devis, Habilitations.Clients, Habilitations.Livraisons, Habilitations.Facturation, Habilitations.Tresorerie] },
+        { Roles.Administrateur, [Habilitations.Projets, Habilitations.Planning, Habilitations.Devis, Habilitations.Clients, Habilitations.Livraisons, Habilitations.Facturation, Habilitations.Tresorerie] },
+        { Roles.AgentCommercial, [Habilitations.Projets, Habilitations.Planning] },
+        { Roles.IngenieurChef, [Habilitations.Projets, Habilitations.Planning, Habilitations.Devis, Habilitations.Clients, Habilitations.Etude, Habilitations.Niveaux, Habilitations.RepartitionIngenieurs, Habilitations.PerformanceIngenieurs] },
+        { Roles.Ingenieur, [Habilitations.Projets, Habilitations.Planning, Habilitations.Devis, Habilitations.Clients, Habilitations.Etude, Habilitations.Niveaux] },
         { Roles.DessinateurChef, [Habilitations.Projets, Habilitations.Execution, Habilitations.PerformanceDessinateurs] },
         { Roles.Dessinateur, [Habilitations.Projets, Habilitations.Execution] },
         { Roles.ResponsableLogistique, [Habilitations.Projets, Habilitations.Logistique, Habilitations.Parametrage] },
@@ -69,6 +70,8 @@ public class HabilitationsTests
     [Theory]
     [InlineData("GET", "/api/devis", Habilitations.Devis, Habilitations.Lecture)]
     [InlineData("POST", "/api/devis/3f2a/valider", Habilitations.Devis, Habilitations.Ecriture)]
+    [InlineData("GET", "/api/planning", Habilitations.Planning, Habilitations.Lecture)]
+    [InlineData("PUT", "/api/planning/3f2a/affectation", Habilitations.Planning, Habilitations.Ecriture)]
     [InlineData("GET", "/api/partenaires/compteurs", Habilitations.Clients, Habilitations.Lecture)]
     [InlineData("PUT", "/api/partenaires/3f2a", Habilitations.Clients, Habilitations.Ecriture)]
     [InlineData("GET", "/api/factures/3f2a/pdf", Habilitations.Facturation, Habilitations.Lecture)]
@@ -119,6 +122,7 @@ public class HabilitationsTests
     [InlineData("GET", "/api/parametres/forfaits")]
     [InlineData("GET", "/api/commerciaux")]
     [InlineData("GET", "/api/devisement")]
+    [InlineData("GET", "/api/notifications/planning")]
     public void Les_listes_de_parametres_et_les_familles_hors_module_ne_dependent_d_aucun_niveau(string methode, string chemin) =>
         Assert.Null(Habilitations.Resoudre(methode, chemin));
 

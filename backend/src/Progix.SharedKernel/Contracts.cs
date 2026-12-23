@@ -152,6 +152,9 @@ public interface IContexteFichiers
 
     bool PeutDeposer(ClaimsPrincipal user);
 
+    /// <summary>Faux : pour cette personne, la cible et ses fichiers n'existent pas (404). Par défaut, tout utilisateur connecté les voit.</summary>
+    Task<bool> VisibleAsync(ClaimsPrincipal user, Guid cibleId, CancellationToken ct = default) => Task.FromResult(true);
+
     /// <summary>Vrai si seules les images sont acceptées (photos de chantier).</summary>
     bool ImagesSeulement => false;
 
@@ -171,6 +174,9 @@ public interface IFichiersLookup
     /// <summary>Catégories ayant au moins un fichier pour cette cible.</summary>
     Task<IReadOnlyList<string>> CategoriesAsync(string contexte, Guid cibleId, CancellationToken ct = default);
     Task<int> NombreAsync(string contexte, Guid cibleId, CancellationToken ct = default);
+
+    /// <summary>Nombre de fichiers de plusieurs cibles, pour une liste ; une cible sans fichier est absente.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> NombresAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
 }
 
 /// <summary>Contenu des fichiers pour les autres modules : lire une pièce déposée, déposer une pièce produite par l'application.</summary>

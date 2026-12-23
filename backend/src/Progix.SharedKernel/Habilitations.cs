@@ -21,6 +21,7 @@ public static class Habilitations
     public const string ClaimFonction = "fonction";
 
     public const string Projets = "projets";
+    public const string Planning = "planning";
     public const string Devis = "devis";
     public const string Clients = "clients";
     public const string Livraisons = "livraisons";
@@ -75,6 +76,7 @@ public static class Habilitations
     public static readonly IReadOnlyList<Module> Modules =
     [
         new(Projets, "Projets", "Fiches de projet, dalles et suivi du chantier. La création des projets a son module ; qui valide une étape ou signe reste fixé par la fonction de référence.", false, false, Tous.Except(Chantiers).ToArray(), [], Chantiers),
+        new(Planning, "Planning", "Demandes reçues avant d'être des projets : enregistrement, suivi des dates d'envoi, passage en projet. L'affectation des ingénieurs et l'annulation restent au directeur et au chef de projet.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs, Roles.AgentCommercial], []),
         new(Devis, "Devis", "Devis, leurs versions et leurs imports.", false, true, Policies.RolesDevis, []),
         new(Clients, "Clients et partenaires", "Fiches des clients et des partenaires.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs], []),
         new(Livraisons, "Livraisons", "Bons de livraison.", false, true, Policies.RolesCommercial, []),
@@ -141,6 +143,7 @@ public static class Habilitations
         (new(@"^/api/parametres/types-construction(/|$)", RegexOptions.Compiled), TypesConstruction, Mode.EcrituresSeulement),
         (new($@"^/api/(parametres/forfaits|projets/{Guid36}/forfait)(/|$)", RegexOptions.Compiled), Forfaits, Mode.EcrituresSeulement),
         (new(@"^/api/commerciaux(/|$)", RegexOptions.Compiled), Commerciaux, Mode.EcrituresSeulement),
+        (new(@"^/api/planning(/|$)", RegexOptions.Compiled), Planning, Mode.Normal),
         (new(@"^/api/devis(/|$)", RegexOptions.Compiled), Devis, Mode.Normal),
         (new(@"^/api/partenaires(/|$)", RegexOptions.Compiled), Clients, Mode.Normal),
         (new(@"^/api/livraisons(/|$)", RegexOptions.Compiled), Livraisons, Mode.Normal),

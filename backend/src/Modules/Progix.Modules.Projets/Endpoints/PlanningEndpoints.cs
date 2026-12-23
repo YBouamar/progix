@@ -1,0 +1,263 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Progix.Modules.Projets.Application;
+using Progix.Modules.Projets.Domain;
+using Progix.Modules.Projets.Infrastructure;
+using Progix.SharedKernel;
+
+namespace Progix.Modules.Projets.Endpoints;
+
+/// <param name="Version">Version lue par l'écran : une saisie faite sur une version dépassée est refusée. Absente à la création.</param>
+public record DemandeInput(string? Libelle, string? Description, string? Ville, string? Client, Guid? CommercialId, string? Entite, DateOnly? DateEntree, string? Remarque, int? Version);
+
+/// <param name="IngenieurIds">Tous les ingénieurs de la demande, dans l'ordre : le premier est proposé comme ingénieur du devis.</param>
+public record AffectationDemandeInput(List<Guid>? IngenieurIds, DateOnly? DateLimite, int? Version);
+
+/// <summary>Planning des demandes (décidé le 2026-12-23) : une demande s'enregistre avec son seul libellé, s'affecte, se travaille, puis s'envoie.</summary>
+public static class PlanningEndpoints
+{
+    private const int AgendaMax = 1000;
+    private const string VersionDepassee = "Cette demande vient d'être modifiée par une autre personne : fermez-la et rouvrez-la avant d'enregistrer.";
+
+    private static IResult Interdit(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
+
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/planning").WithTags("Planning").RequireAuthorization();
+
+        g.MapGet("/referentiel", async (AccesPlanning acces, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        {
+            var actifs = (await users.ParRolesAsync(EtudeDalle.RolesIngenieur)).DistinctBy(u => u.Id).ToList();
+            // Un ingénieur désactivé garde ses demandes : il sert encore au filtre, sans être proposé à l'affectation.
+            var affectes = await acces.Visibles(user).AsNoTracking().SelectMany(d => d.Ingenieurs).Select(i => new { i.UserId, i.UserNom }).Distinct().ToListAsync();
+            var anciens = affectes.Where(a => actifs.All(u => u.Id != a.UserId)).DistinctBy(a => a.UserId);
+            return Results.Ok(new
+            {
+                ingenieurs = actifs.Select(u => new { id = u.Id, nom = u.Nom, actif = true }).Concat(anciens.Select(a => new { id = a.UserId, nom = a.UserNom, actif = false })),
+                commerciaux = (await users.ParRolesAsync(ProjetsEndpoints.RolesCommerciaux)).Select(u => new { id = u.Id, nom = u.Nom }),
+                entites = Entites.Labels.Select(e => new { code = e.Key, label = e.Value }),
+                etats = EtatsDemande.Labels.Select(e => new { code = e.Key, label = e.Value }),
+            });
+        });
+
+        // Liste triée par date limite ; avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
+        g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
+            DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+            var jour = HeureMaroc.Aujourdhui;
+            var demain = jour.AddDays(1);
+            var query = acces.Visibles(user).AsNoTracking();
+            if (ingenieur is Guid ing) query = query.Where(d => d.Ingenieurs.Any(i => i.UserId == ing));
+            if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(d => d.Entite == entite);
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var like = $"%{q.Trim()}%";
+                query = query.Where(d => EF.Functions.ILike(d.Libelle, like) || EF.Functions.ILike(d.Client ?? "", like) || EF.Functions.ILike(d.Ville ?? "", like)
+                    || EF.Functions.ILike(d.CommercialNom ?? "", like) || EF.Functions.ILike(d.Description ?? "", like) || EF.Functions.ILike(d.Remarque ?? "", like)
+                    || db.Projets.Any(p => p.Id == d.ProjetId && EF.Functions.ILike(p.Code, like)));
+            }
+            // Compteurs calculés avant les filtres d'état et d'alerte, qu'ils servent à choisir.
+            var ouvertes = query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat));
+            var retards = ouvertes.Where(d => d.DateLimite < jour);
+            var proches = ouvertes.Where(d => d.DateLimite >= jour && d.DateLimite <= demain);
+            var compteurs = new { retard = await retards.CountAsync(), proche = await proches.CountAsync(), aAffecter = await query.CountAsync(d => d.Etat == EtatsDemande.AAffecter) };
+
+            query = alerte switch { AlerteDemande.Retard => retards, AlerteDemande.Proche => proches, _ => query };
+            if (etat == "ouvertes") query = query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat));
+            else if (!string.IsNullOrWhiteSpace(etat)) query = query.Where(d => d.Etat == etat);
+
+            // Demandes ouvertes d'abord, par date limite (sans date à la fin) ; puis les envoyées et annulées, les plus récentes d'abord.
+            IOrderedQueryable<DemandePlanning> Trier(IQueryable<DemandePlanning> x) => x.OrderBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? 0 : 1)
+                .ThenBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? d.DateLimite : null).ThenByDescending(d => d.DateEntree).ThenByDescending(d => d.CreatedAt);
+            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers);
+
+            if (du is DateOnly debut && au is DateOnly fin)
+                return Results.Ok(new
+                {
+                    items = await Lire(query.Where(d => d.DateLimite >= debut && d.DateLimite <= fin).OrderBy(d => d.DateLimite).ThenBy(d => d.CreatedAt).Take(AgendaMax)),
+                    sansDate = await Lire(Trier(query.Where(d => d.DateLimite == null && EtatsDemande.Ouvertes.Contains(d.Etat))).Take(AgendaMax)),
+                    compteurs, aujourdhui = jour,
+                });
+            return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
+        });
+
+        g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        {
+            var d = new DemandePlanning { CreeParId = user.UserId(), CreePar = user.UserName(), DateEntree = HeureMaroc.Aujourdhui };
+            var erreurs = await AppliquerAsync(d, input, users);
+            if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
+            db.DemandesPlanning.Add(d);
+            await db.SaveChangesAsync();
+            return Results.Created($"/api/planning/{d.Id}", await DetailAsync(d, db, acces, fichiers, habilitations, user));
+        });
+
+        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user) =>
+        {
+            var d = await acces.Visibles(user).AsNoTracking().Include(x => x.Ingenieurs).FirstOrDefaultAsync(x => x.Id == id);
+            return d is null ? Results.NotFound() : Results.Ok(await DetailAsync(d, db, acces, fichiers, habilitations, user));
+        });
+
+        g.MapPut("/{id:guid}", (Guid id, DemandeInput input, Contexte c, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
+        {
+            if (input.Version is int v && v != d.Version) return ProjetsEndpoints.Conflit(VersionDepassee);
+            if (d.RefusModifier() is { } refus) return ProjetsEndpoints.Conflit(refus);
+            var erreurs = await AppliquerAsync(d, input, users);
+            return erreurs.Count > 0 ? Results.ValidationProblem(erreurs) : null;
+        }));
+
+        // Ingénieurs et date limite : le chef de projet et le directeur, tant que la demande n'est ni envoyée ni annulée.
+        g.MapPut("/{id:guid}/affectation", (Guid id, AffectationDemandeInput input, Contexte c, ProjetsDbContext db, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
+        {
+            if (!AccesPlanning.Dirige(c.User)) return Interdit("Seuls le chef de projet et le directeur affectent les ingénieurs et fixent la date limite.");
+            if (input.Version is int v && v != d.Version) return ProjetsEndpoints.Conflit(VersionDepassee);
+            if (d.RefusModifier() is { } refus) return ProjetsEndpoints.Conflit(refus);
+            var voulus = (input.IngenieurIds ?? []).Distinct().ToList();
+            if (voulus.Count == 0 && d.Etat == EtatsDemande.EnCours) return ProjetsEndpoints.Conflit("Une demande en cours garde au moins un ingénieur.");
+            var nouveaux = voulus.Where(x => d.Ingenieurs.All(i => i.UserId != x)).ToList();
+            var proposes = nouveaux.Count == 0 ? [] : await users.ParRolesAsync(EtudeDalle.RolesIngenieur);
+            if (nouveaux.Any(x => proposes.All(u => u.Id != x))) return ProjetsEndpoints.Conflit("Ingénieur introuvable ou inactif.");
+            db.IngenieursDemandes.RemoveRange(d.Ingenieurs.Where(i => !voulus.Contains(i.UserId)).ToList());
+            db.IngenieursDemandes.AddRange(nouveaux.Select(x => new IngenieurDemande { DemandeId = d.Id, UserId = x, UserNom = proposes.First(u => u.Id == x).Nom, AffectePar = c.User.UserName() }));
+            d.Ingenieurs.RemoveAll(i => !voulus.Contains(i.UserId));
+            foreach (var i in d.Ingenieurs) i.Ordre = voulus.IndexOf(i.UserId);
+            if (d.DateLimite != input.DateLimite)
+            {
+                d.DateLimite = input.DateLimite;
+                d.DateLimiteFixeeLe = input.DateLimite is null ? null : DateTime.UtcNow;
+            }
+            d.SuivreAffectation();
+            return null;
+        }));
+
+        Geste("commencer", AccesPlanning.Travaille, "Seuls un ingénieur affecté, le chef de projet et le directeur commencent une demande.", d => d.RefusCommencer(), (d, par) => d.Commencer(par));
+        Geste("envoyer", AccesPlanning.Travaille, "Seuls un ingénieur affecté, le chef de projet et le directeur marquent une demande envoyée.", d => d.RefusEnvoyer(), (d, par) => d.Envoyer(par));
+        Geste("annuler-envoi", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur annulent un envoi.", d => d.RefusAnnulerEnvoi(), (d, _) => d.AnnulerEnvoi());
+        Geste("retablir", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur rétablissent une demande.", d => d.RefusRetablir(), (d, _) => d.Retablir());
+
+        g.MapPost("/{id:guid}/annuler", (Guid id, MotifInput input, Contexte c) => c.AgirAsync(id, d =>
+        {
+            if (!AccesPlanning.Dirige(c.User)) return Task.FromResult<IResult?>(Interdit("Seuls le chef de projet et le directeur annulent une demande."));
+            if (d.RefusAnnuler() is { } refus) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit(refus));
+            var motif = input.Motif?.Trim() ?? "";
+            if (motif.Length == 0) return Task.FromResult<IResult?>(ProjetsEndpoints.MotifRequis());
+            if (motif.Length > DemandePlanning.MotifMax) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit($"Le motif compte au plus {DemandePlanning.MotifMax} caractères."));
+            d.Annuler(motif, c.User.UserName());
+            return Task.FromResult<IResult?>(null);
+        }));
+
+        void Geste(string chemin, Func<ClaimsPrincipal, DemandePlanning, bool> droit, string interdit, Func<DemandePlanning, string?> refuser, Action<DemandePlanning, string> appliquer) =>
+            g.MapPost($"/{{id:guid}}/{chemin}", (Guid id, Contexte c) => c.AgirAsync(id, d =>
+            {
+                if (!droit(c.User, d)) return Task.FromResult<IResult?>(Interdit(interdit));
+                if (refuser(d) is { } refus) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit(refus));
+                appliquer(d, c.User.UserName());
+                return Task.FromResult<IResult?>(null);
+            }));
+    }
+
+    /// <summary>Ce qu'il faut pour agir sur une demande : elle est verrouillée, relue si la personne la voit, puis rendue à jour.</summary>
+    internal sealed record Contexte(ProjetsDbContext Db, AccesPlanning Acces, IFichiersLookup Fichiers, IHabilitations Habilitations, ClaimsPrincipal User)
+    {
+        /// <summary>Liaison des paramètres des routes : tout vient des services et de la requête.</summary>
+        public static ValueTask<Contexte?> BindAsync(HttpContext http)
+        {
+            T S<T>() where T : notnull => (T)http.RequestServices.GetService(typeof(T))!;
+            return ValueTask.FromResult<Contexte?>(new(S<ProjetsDbContext>(), S<AccesPlanning>(), S<IFichiersLookup>(), S<IHabilitations>(), http.User));
+        }
+
+        /// <param name="appliquer">Modifie la demande, ou renvoie la réponse du refus.</param>
+        public async Task<IResult> AgirAsync(Guid id, Func<DemandePlanning, Task<IResult?>> appliquer)
+        {
+            await using var tx = await Db.Database.BeginTransactionAsync();
+            await Db.VerrouillerDemandeAsync(id);
+            var d = await Acces.Visibles(User).Include(x => x.Ingenieurs).FirstOrDefaultAsync(x => x.Id == id);
+            if (d is null) return Results.NotFound();
+            if (await appliquer(d) is { } refus) return refus;
+            d.Version++;
+            d.UpdatedAt = DateTime.UtcNow;
+            await Db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.Ok(await DetailAsync(d, Db, Acces, Fichiers, Habilitations, User));
+        }
+    }
+
+    private static string? Texte(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static async Task<Dictionary<string, string[]>> AppliquerAsync(DemandePlanning d, DemandeInput i, IUtilisateursLookup users)
+    {
+        var e = new Dictionary<string, string[]>();
+        var libelle = i.Libelle?.Trim() ?? "";
+        if (libelle.Length == 0) e["libelle"] = ["Le libellé est obligatoire."];
+        void Longueur(string cle, string? valeur, int max) { if (valeur?.Trim().Length > max) e[cle] = [$"Au plus {max} caractères."]; }
+        Longueur("libelle", libelle, DemandePlanning.LibelleMax);
+        Longueur("description", i.Description, DemandePlanning.TexteMax);
+        Longueur("remarque", i.Remarque, DemandePlanning.TexteMax);
+        Longueur("ville", i.Ville, 100);
+        Longueur("client", i.Client, 200);
+        var entite = Texte(i.Entite);
+        if (entite is not null && !Entites.Labels.ContainsKey(entite)) e["entite"] = ["Société inconnue."];
+        var commercial = await ProjetsEndpoints.CommercialAsync(i.CommercialId, users, e, d.CommercialId, d.CommercialNom);
+        if (e.Count > 0) return e;
+        d.Libelle = libelle;
+        d.Description = Texte(i.Description);
+        d.Ville = Texte(i.Ville);
+        d.Client = Texte(i.Client);
+        d.CommercialId = commercial?.Id;
+        d.CommercialNom = commercial?.Nom;
+        d.Entite = entite;
+        d.DateEntree = i.DateEntree ?? d.DateEntree;
+        d.Remarque = Texte(i.Remarque);
+        return e;
+    }
+
+    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers)
+    {
+        var projetIds = demandes.Select(d => d.ProjetId).OfType<Guid>().ToList();
+        var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).ToDictionaryAsync(p => p.Id);
+        // Devenue un projet, la demande montre les documents du projet.
+        var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null).Select(d => d.Id).ToList());
+        var duProjet = await fichiers.NombresAsync("projet", projetIds);
+        var jour = HeureMaroc.Aujourdhui;
+        return demandes.Select(d => (object)new
+        {
+            id = d.Id, libelle = d.Libelle, client = d.Client, ville = d.Ville, commercial = d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
+            etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, remarque = d.Remarque,
+            ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
+            fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : siens.GetValueOrDefault(d.Id),
+            projet = d.ProjetId is Guid pid ? projets.GetValueOrDefault(pid) : null,
+        }).ToList();
+    }
+
+    internal sealed record ProjetLie(Guid Id, string Code, string Libelle, bool Supprime);
+
+    internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user)
+    {
+        var projet = d.ProjetId is Guid pid ? await db.Projets.AsNoTracking().Where(p => p.Id == pid).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).FirstOrDefaultAsync() : null;
+        var ecrit = await acces.NiveauAsync(user) >= SharedKernel.Habilitations.Ecriture;
+        var dirige = ecrit && AccesPlanning.Dirige(user);
+        var travaille = ecrit && AccesPlanning.Travaille(user, d);
+        return new
+        {
+            id = d.Id, version = d.Version, libelle = d.Libelle, description = d.Description, ville = d.Ville, client = d.Client, commercialId = d.CommercialId, commercial = d.CommercialNom,
+            entite = d.Entite, entiteLabel = d.Entite is null ? null : Entites.Labels.GetValueOrDefault(d.Entite, d.Entite), dateEntree = d.DateEntree, remarque = d.Remarque,
+            dateLimite = d.DateLimite, alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, HeureMaroc.Aujourdhui), etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat],
+            ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom, affecteLe = i.AffecteLe, affectePar = i.AffectePar }),
+            creePar = d.CreePar, creeLe = d.CreatedAt, commenceLe = d.CommenceLe, commencePar = d.CommencePar,
+            envoyeeLe = d.EnvoyeeLe, envoyeePar = d.EnvoyeePar, envoyeeParDevis = d.EnvoyeeParDevis,
+            annuleeLe = d.AnnuleeLe, annuleePar = d.AnnuleePar, annulationMotif = d.AnnulationMotif, projet, transformeeLe = d.TransformeeLe, transformeePar = d.TransformeePar,
+            // Gestes proposés à l'écran ; l'API les contrôle de toute façon.
+            gestes = new
+            {
+                modifier = ecrit && d.RefusModifier() is null, affecter = dirige && d.RefusModifier() is null,
+                commencer = travaille && d.RefusCommencer() is null, envoyer = travaille && d.RefusEnvoyer() is null, annulerEnvoi = dirige && d.RefusAnnulerEnvoi() is null,
+                annuler = dirige && d.RefusAnnuler() is null, retablir = dirige && d.RefusRetablir() is null,
+                transformer = travaille && d.RefusTransformer() is null && await habilitations.NiveauAsync(user, SharedKernel.Habilitations.GestionProjets) >= SharedKernel.Habilitations.Ecriture,
+            },
+        };
+    }
+}

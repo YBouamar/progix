@@ -15,7 +15,7 @@ public class UsagesTypeConstructionCommercial(CommercialDbContext db) : IUsagesT
 
 /// <summary>
 /// Ce qui retient un commercial dans le module Commercial : affaires, clients dont il est titulaire (ou l'a été), demandes de devis, objectifs.
-/// Sa place dans l'équipe commerciale (région, initiales) ne garde aucune trace métier : elle part avec lui.
+/// Sa place dans l'équipe commerciale (région, initiales) reste aussi : la suppression est logique.
 /// </summary>
 public class UsagesCommercialCommercial(CommercialDbContext db) : IUsagesCommercial
 {
@@ -32,7 +32,4 @@ public class UsagesCommercialCommercial(CommercialDbContext db) : IUsagesCommerc
         Ajouter("objectif(s) annuel(s)", await db.Objectifs.CountAsync(o => o.CommercialId == commercialId, ct));
         return usages;
     }
-
-    public async Task RetirerAsync(Guid commercialId, CancellationToken ct = default) =>
-        await db.Equipe.Where(m => m.UserId == commercialId).ExecuteDeleteAsync(ct);
 }

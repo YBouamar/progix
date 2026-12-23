@@ -164,8 +164,6 @@ public static class ProjetsEndpoints
                 return Conflit(refusStock);
             var annee = p.DateCreation.Year;
             p.Entite = input.Entite;
-            // La demande du planning dont il vient suit la société de son projet.
-            await db.DemandesPlanning.Where(d => d.ProjetId == p.Id).ExecuteUpdateAsync(u => u.SetProperty(d => d.Entite, input.Entite));
             p.Code = $"{input.Entite}-{annee}-{await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}"):00000}";
             p.UpdatedAt = DateTime.UtcNow;
             db.Remarques.Add(new Remarque

@@ -76,7 +76,7 @@ public static class PlanningEndpoints
             // Demandes ouvertes d'abord, par date limite (sans date à la fin) ; puis les envoyées et annulées, les plus récentes d'abord.
             IOrderedQueryable<DemandePlanning> Trier(IQueryable<DemandePlanning> x) => x.OrderBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? 0 : 1)
                 .ThenBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? d.DateLimite : null).ThenByDescending(d => d.DateEntree).ThenByDescending(d => d.CreatedAt);
-            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers, demandesDevis);
+            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers, demandesDevis, user);
 
             if (du is DateOnly debut && au is DateOnly fin)
                 return Results.Ok(new
@@ -169,8 +169,8 @@ public static class PlanningEndpoints
                 (projet, var refusProjet) = await ProjetsEndpoints.CreerAsync(input, c.Db, partenaires, users, c.User);
                 if (projet is null) return refusProjet;
                 d.ProjetId = projet.Id;
-                // La demande suit la société de son projet : ils se voient et se cachent ensemble.
-                d.Entite = projet.Entite;
+                // La demande garde la société pour laquelle elle a été faite ; sans société, elle prend celle de son projet.
+                d.Entite ??= projet.Entite;
                 d.TransformeeLe = DateTime.UtcNow;
                 d.TransformeePar = c.User.UserName();
                 return null;
@@ -262,10 +262,10 @@ public static class PlanningEndpoints
         return e;
     }
 
-    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers, IDemandesDevisLookup demandesDevis)
+    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user)
     {
         var projetIds = demandes.Select(d => d.ProjetId).OfType<Guid>().ToList();
-        var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).ToDictionaryAsync(p => p.Id);
+        var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime, p.Entite)).ToDictionaryAsync(p => p.Id);
         // Devenue un projet, la demande montre les documents du projet.
         var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null && d.DemandeDevisId is null).Select(d => d.Id).ToList());
         var sources = await SourcesAsync(demandes, demandesDevis);
@@ -279,9 +279,9 @@ public static class PlanningEndpoints
             id = d.Id, libelle = s?.Libelle ?? d.Libelle, client = s?.Client ?? d.Client, ville = s is null ? d.Ville : s.Ville, commercial = s?.CommercialNom ?? d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
             etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, remarque = d.Remarque,
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
-            fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : d.DemandeDevisId is Guid ddv ? plans.GetValueOrDefault(ddv) : siens.GetValueOrDefault(d.Id),
+            fichiers = d.ProjetId is Guid p ? Cache(user, projets.GetValueOrDefault(p)) ? 0 : duProjet.GetValueOrDefault(p) : d.DemandeDevisId is Guid ddv ? plans.GetValueOrDefault(ddv) : siens.GetValueOrDefault(d.Id),
             demandeDevis = d.DemandeDevisId is null ? null : new { id = d.DemandeDevisId, code = d.DemandeDevisCode, enAttente = d.AttendDecision },
-            projet = d.ProjetId is Guid pid ? projets.GetValueOrDefault(pid) : null,
+            projet = d.ProjetId is Guid pid && !Cache(user, projets.GetValueOrDefault(pid)) ? projets.GetValueOrDefault(pid) : null,
         };
     }
 
@@ -292,14 +292,17 @@ public static class PlanningEndpoints
         return ids.Count == 0 ? new Dictionary<Guid, DemandeDevisPlanning>() : await demandesDevis.DemandesAsync(ids);
     }
 
-    internal sealed record ProjetLie(Guid Id, string Code, string Libelle, bool Supprime);
+    /// <summary>Projet passé à l'autre société : un compte limité garde sa demande, mais ne voit rien du projet.</summary>
+    private static bool Cache(ClaimsPrincipal user, ProjetLie? p) => p is not null && !user.VoitEntite(p.Entite);
+
+    internal sealed record ProjetLie(Guid Id, string Code, string Libelle, bool Supprime, string Entite);
 
     internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user)
     {
         var source = d.DemandeDevisId is Guid ddv ? (await SourcesAsync([d], demandesDevis)).GetValueOrDefault(ddv) : null;
         // Son écran s'ouvre à qui suit ou décide les demandes de devis, dans sa société.
         var ouvreDemandeDevis = source is not null && user.VoitEntite(source.Entite) && (user.Peut(Droits.ComDemandesDevis) || user.Peut(Droits.DemandesDevisDecision));
-        var projet = d.ProjetId is Guid pid ? await db.Projets.AsNoTracking().Where(p => p.Id == pid).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).FirstOrDefaultAsync() : null;
+        var projet = d.ProjetId is Guid pid ? await db.Projets.AsNoTracking().Where(p => p.Id == pid).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime, p.Entite)).FirstOrDefaultAsync() : null;
         var ecrit = AccesPlanning.Ecrit(user);
         var dirige = ecrit && AccesPlanning.Dirige(user);
         var travaille = ecrit && AccesPlanning.Travaille(user, d);
@@ -313,7 +316,7 @@ public static class PlanningEndpoints
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom, affecteLe = i.AffecteLe, affectePar = i.AffectePar }),
             creePar = d.CreePar, creeLe = d.CreatedAt, commenceLe = d.CommenceLe, commencePar = d.CommencePar,
             envoyeeLe = d.EnvoyeeLe, envoyeePar = d.EnvoyeePar, envoyeeParDevis = d.EnvoyeeParDevis,
-            annuleeLe = d.AnnuleeLe, annuleePar = d.AnnuleePar, annulationMotif = d.AnnulationMotif, projet, transformeeLe = d.TransformeeLe, transformeePar = d.TransformeePar,
+            annuleeLe = d.AnnuleeLe, annuleePar = d.AnnuleePar, annulationMotif = d.AnnulationMotif, projet = Cache(user, projet) ? null : projet, projetCache = Cache(user, projet), transformeeLe = d.TransformeeLe, transformeePar = d.TransformeePar,
             // Gestes proposés à l'écran ; l'API les contrôle de toute façon.
             gestes = new
             {

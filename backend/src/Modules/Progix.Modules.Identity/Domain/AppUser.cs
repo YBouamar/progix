@@ -18,6 +18,15 @@ public class AppUser : IdentityUser<Guid>
     /// Null : les deux sociétés.
     /// </summary>
     public string? Entite { get; set; }
+
+    /// <summary>
+    /// Suppression logique (commercial supprimé depuis le Paramétrage) : date et auteur sont tracés, le compte est désactivé, rien n'est effacé.
+    /// Un compte supprimé ne se réactive pas par « Remettre » : il faut le restaurer explicitement.
+    /// </summary>
+    public DateTime? SupprimeLe { get; set; }
+    public Guid? SupprimePar { get; set; }
+
+    public bool EstSupprime => SupprimeLe is not null;
 }
 
 public class AppRole : IdentityRole<Guid>

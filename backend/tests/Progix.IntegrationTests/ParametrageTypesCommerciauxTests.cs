@@ -116,30 +116,4 @@ public class ParametrageTypesCommerciauxTests(BaseDeTest bd) : TestIntegration(b
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         Assert.DoesNotContain((await Dir.GetOk("/api/commerciaux"))["commerciaux"]!.AsArray(), x => x!.Id() == id);
     }
-
-    [FactIntegration]
-    public async Task Un_commercial_qui_porte_un_projet_une_affaire_ou_une_demande_ne_se_supprime_pas()
-    {
-        var liste = await Dir.PostOk("/api/commerciaux", new { prenom = "Porteur", nom = Preparation.Lettres(6), email = $"{Preparation.Lettres(8)}@progix.example" });
-        var id = liste["commerciaux"]!.AsArray().Last(x => x!["nom"]!.GetValue<string>().StartsWith("Porteur "))!.Id();
-
-        // Un projet le porte.
-        var client = await Prep.ClientAsync();
-        await Dir.PostOk("/api/projets", new
-        {
-            libelle = $"Projet {Preparation.Lettres()}", clientId = client, entite = Entites.Bbr, typeConstruction = "immeuble", ville = "Casablanca",
-            dateCreation = Preparation.Aujourdhui, commercialId = id,
-        });
-        var r = await SupprimerAsync($"/api/commerciaux/{id}");
-        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
-        var message = await Session.Message(r);
-        Assert.Contains("1 projet(s)", message);
-        Assert.Contains("Désactivez-le", message);
-
-        // Il reste dans la liste, avec son décompte ; le retirer de la liste (désactiver) reste possible.
-        var apres = await Dir.GetOk("/api/commerciaux");
-        Assert.Contains(apres["commerciaux"]!.AsArray(), x => x!.Id() == id && x!["usages"]!.GetValue<int>() >= 1);
-        var retire = await Dir.PutOk($"/api/commerciaux/{id}", new { nom = "Porteur Retiré", actif = false });
-        Assert.Contains(retire["commerciaux"]!.AsArray(), x => x!.Id() == id && !x!["actif"]!.GetValue<bool>());
-    }
 }

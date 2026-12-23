@@ -391,11 +391,20 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         var activite = (await Dir.GetOk("/api/parametres/activites"))["activites"]!.AsArray().First(a => a!.Texte("code") != "post_tension" && a!["actif"]!.GetValue<bool>())!.Texte("code");
         var projet = await ingApt.PostOk($"{P}/{id}/projet", Fiche(client, libelle, activite: activite));
         Assert.Equal(activite, projet.Texte("activite"));
-        // La demande suit la société du projet, puis son changement de société.
+        // La demande garde la société pour laquelle elle a été faite, même si son projet en change (décidé par Yassine le 2026-12-23).
         Assert.Equal("APT", (await Dir.GetOk($"{P}/{id}")).Texte("entite"));
         await Dir.PostOk($"/api/projets/{projet.Id()}/reaffecter", new { entite = "BBR" });
-        Assert.Equal("BBR", (await Dir.GetOk($"{P}/{id}")).Texte("entite"));
-        await Refuse(ingApt.GetAsync($"{P}/{id}"), HttpStatusCode.NotFound, "demande passée à l'autre société");
+        var apres = await Dir.GetOk($"{P}/{id}");
+        Assert.Equal("APT", apres.Texte("entite"));
+        Assert.Equal(projet.Id(), apres["projet"]!.Id());
+        // Le compte limité garde sa demande, sans rien voir du projet passé à l'autre société.
+        var vue = await ingApt.GetOk($"{P}/{id}");
+        Assert.Null(vue["projet"]);
+        Assert.True(vue["projetCache"]!.GetValue<bool>());
+        var ligne = (await ingApt.GetOk($"{P}?q={Uri.EscapeDataString(libelle)}"))["items"]!.AsArray().Single(x => x!.Id() == id)!;
+        Assert.Null(ligne["projet"]);
+        Assert.Equal(0, ligne["fichiers"]!.GetValue<int>());
+        await Refuse(ingApt.GetAsync($"/api/projets/{projet.Id()}"), HttpStatusCode.Forbidden, "projet de l'autre société");
     }
 
     [FactIntegration]

@@ -12,8 +12,8 @@ export type Commercial = { id: string; nom: string; actif: boolean; usages: numb
 
 /**
  * Équipe commerciale : les agents proposés comme commercial sur les projets, devis, affaires et demandes de devis (utilisateurs de fonction « technico-commercial »).
- * On peut ajouter, renommer, retirer de la liste (désactiver) et supprimer un commercial. Un commercial qui porte des pièces ne se supprime pas :
- * le bouton propose de le retirer de la liste, et ces pièces gardent son nom.
+ * On peut ajouter, renommer, retirer de la liste (désactiver) et supprimer un commercial. La suppression est logique :
+ * le compte est désactivé et sort des listes, les pièces gardent son nom.
  */
 export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onChange?: () => void } = {}) {
   const { user } = useAuth();
@@ -39,18 +39,18 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
   }
   const maj = (c: Commercial, corps: { nom: string; actif: boolean }, texte: string) =>
     agir(() => api(`/commerciaux/${c.id}`, { method: "PUT", body: JSON.stringify(corps) }), texte);
-  // Un commercial utilisé ne se supprime pas : on le retire de la liste, avec le message qui l'explique.
-  const supprimer = (c: Commercial) => c.usages > 0
-    ? (c.actif ? maj(c, { nom: c.nom, actif: false }, `${c.nom} porte ${c.detail} : il ne peut pas être supprimé, il est retiré de la liste (désactivé) et ces pièces gardent son nom.`)
-      : setMessage({ ok: false, texte: `${c.nom} porte ${c.detail} : il ne peut pas être supprimé. Il est déjà retiré de la liste.` }))
-    : agir(() => api(`/commerciaux/${c.id}`, { method: "DELETE" }), `${c.nom} supprimé.`);
+  const supprimer = (c: Commercial) => {
+    const pieces = c.usages > 0 ? ` Les pièces qui le portent (${c.detail}) gardent son nom et leur lien.` : "";
+    if (!window.confirm(`Supprimer ${c.nom} ?\n\nSon compte sera désactivé : il ne pourra plus se connecter et ne sera plus proposé dans les listes.${pieces} L'historique est conservé.`)) return;
+    agir(() => api(`/commerciaux/${c.id}`, { method: "DELETE" }), "Commercial supprimé : compte désactivé, historique conservé.");
+  };
 
   return (
     <div className={cn(!integre && "rounded-xl border border-bordure bg-white p-6")}>
       <h2 className="text-[15px] font-bold">Équipe commerciale</h2>
       <p className="mt-1 text-[13px] text-secondaire">
         Les agents proposés comme commercial sur les projets, les devis et les demandes de devis. Un commercial retiré n&apos;est plus proposé mais reste affiché sur les pièces qu&apos;il porte déjà.
-        Un commercial qui a des projets, devis, affaires, clients ou demandes de devis ne se supprime pas : retirez-le de la liste.
+        « Supprimer » désactive son compte et garde l&apos;historique : ses pièces gardent son nom.
       </p>
       <ul className="mt-4 divide-y divide-bordure rounded-lg border border-bordure">
         {liste.map((c) => (
@@ -63,7 +63,7 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
                 <Button size="sm" variant="outline" disabled={envoi || (noms[c.id] ?? "").trim() === c.nom} onClick={() => maj(c, { nom: noms[c.id], actif: c.actif }, "Nom enregistré.")}>Renommer</Button>
                 <Button size="sm" variant="outline" disabled={envoi} onClick={() => maj(c, { nom: c.nom, actif: !c.actif }, c.actif ? "Commercial retiré de la liste." : "Commercial de nouveau proposé.")}>{c.actif ? "Retirer" : "Remettre"}</Button>
                 <Button size="icon" variant="ghost" disabled={envoi} aria-label={`Supprimer ${c.nom}`}
-                  title={c.usages > 0 ? "Utilisé : il sera retiré de la liste au lieu d'être supprimé" : "Supprimer"} onClick={() => supprimer(c)}><Trash2 size={15} /></Button>
+                  title="Supprimer : compte désactivé, historique conservé" onClick={() => supprimer(c)}><Trash2 size={15} /></Button>
               </>
             )}
           </li>

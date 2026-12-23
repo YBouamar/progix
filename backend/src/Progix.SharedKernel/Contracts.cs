@@ -262,13 +262,11 @@ public interface IUsagesTypeConstruction
 }
 
 /// <summary>
-/// Usage d'un commercial dans un module (projets, devis, affaires, clients, demandes de devis...) : sert à refuser sa suppression, qu'on remplace par une désactivation.
-/// <see cref="RetirerAsync"/> nettoie ce qui ne garde aucune trace métier (rattachement à l'équipe commerciale), une fois la suppression acceptée.
+/// Usage d'un commercial dans un module (projets, devis, affaires, clients, demandes de devis...) : décompte montré avant sa suppression, qui est logique et n'efface rien.
 /// </summary>
 public interface IUsagesCommercial
 {
     Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid commercialId, CancellationToken ct = default);
-    Task RetirerAsync(Guid commercialId, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>

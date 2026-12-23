@@ -15,6 +15,8 @@ export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "demandeDe
   demandeDevis: { id: string; code: string; enAttente: boolean; visible: boolean; contexteFichiers: string } | null;
   version: number; description: string | null; commercialId: string | null; entiteLabel: string | null;
   ingenieurs: { id: string; nom: string; affecteLe: string; affectePar: string }[];
+  /** Projet passé à l'autre société, que la personne ne voit pas : la demande garde la sienne. */
+  projetCache: boolean;
   creePar: string; creeLe: string; commenceLe: string | null; commencePar: string | null; envoyeePar: string | null; envoyeeParDevis: boolean;
   annuleeLe: string | null; annuleePar: string | null; annulationMotif: string | null; transformeeLe: string | null; transformeePar: string | null;
   gestes: Record<"decider" | "modifier" | "affecter" | "commencer" | "envoyer" | "annulerEnvoi" | "annuler" | "retablir" | "transformer", boolean>;

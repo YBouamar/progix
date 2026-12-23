@@ -119,6 +119,8 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
               </div>
             )}
 
+            {d.projetCache && <div className="rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Devenue un projet, passé depuis à l&apos;autre société : la demande reste consultable ici.</div>}
+
             {!ddv?.enAttente && <Affectation key={`affectation-${d.version}`} d={d} referentiel={referentiel} onModifie={setAffectationModifiee} onSaved={(x) => { setAffectationModifiee(false); setD(x); }} />}
 
             <section>
@@ -139,6 +141,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
             {/* Devenue un projet, la demande montre ses documents ; ils se déposent alors sur la fiche du projet. */}
             {d.projet
               ? <Documents key={`projet-${fichiers}`} compact contexte="projet" cibleId={d.projet.id} lectureSeule titre="Documents du projet" />
+              : d.projetCache ? null
               : ddv ? <Documents key={`plans-${fichiers}`} compact contexte={ddv.contexteFichiers} cibleId={ddv.id} lectureSeule titre="Plans du client" />
               : <Documents key={`demande-${fichiers}-${d.etat === "annulee"}`} compact contexte="demande_planning" cibleId={d.id} lectureSeule={d.etat === "annulee"} titre="Fichiers" />}
           </div>

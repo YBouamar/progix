@@ -1,8 +1,17 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-22 (fiche projet, section suivante) ; 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
+**Dernière mise à jour** : 2026-12-23 (planning et informations client, section suivante) ; 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
 
 Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
+
+## Planning des demandes, import Word et lien client, report sur la refonte (2026-12-23, branche `refonte-bct`, non poussée, non déployée)
+
+- Fait : les trois fonctions de production (commits 312ff22 à 2910e47), avec les demandes de devis dans le planning. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 3, 4 et 15 ; conception : `docs/superpowers/specs/2026-12-23-report-refonte-design.md`.
+- Migrations : `PlanningDemandes` et `PlanningDemandesDevis` (Projets), `CodeDemandeDevisParSociete` (Commercial), `InformationsClient` (Partenaires). Catalogue des droits en version 17. Au premier démarrage, les demandes de devis en attente entrent au planning.
+- Corrigé au passage : la première demande de devis de la seconde société échouait (code unique pour les deux sociétés) ; deux validations simultanées créaient deux projets ; civilité devinée « M. » à l'enregistrement d'une fiche.
+- Vérifié : 1129 tests unitaires et 227 d'intégration réussis ; types, lint et build web ; 59 essais d'attaque sur la pile locale (Caddy avec le fichier de production, web construit, API en mode Production) ; parcours à 1440 et 390 px dans Chromium, avec un stockage de fichiers simulé.
+- Non vérifié : vrai stockage MinIO, données de progixx, vrais téléphones, Safari et Firefox, site en HTTPS derrière le serveur réel.
+- À savoir : une fonction créée à la main et déjà réglée ne reçoit pas d'office les nouveaux droits.
 
 ## Circuit du bureau de contrôle et droits du directeur, report sur la refonte (2026-12-22, branche `refonte-bct`, non poussée, non déployée)
 

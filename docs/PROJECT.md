@@ -51,6 +51,8 @@ La liste de rôles du cadrage du 2026-10-22 ne cite pas les dessinateurs, le res
 - Trésorerie (journal mensuel, effets à échoir, dépenses générales et de dalle, exports Excel et PDF).
 - Suivi de chantier en 11 étapes par dalle, avec validations, photos, fiches (auto-contrôle, mise en tension, injection), rapports d'écrasement, versions de plans.
 - Commandes usine (tendons, accessoires, import JSON / Excel / CSV), suivi logistique, stock par entité.
+- Planning des demandes, directes ou demandes de devis : affectation des ingénieurs, dates limites d'envoi, alertes, passage en projet.
+- Informations client : import des fiches Word et lien public de saisie à usage unique.
 - Tableaux de bord (direction, commercial, logistique, personnel), répartition, performance.
 - Documents PDF signés électroniquement, vérification publique par QR code.
 - Courriels aux directeurs, PWA tablette en lecture seule hors ligne.

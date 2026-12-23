@@ -15,6 +15,7 @@ import { ProjetSheet } from "../projet-sheet";
 import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
+import { DemandeOrigine } from "./demande-origine";
 import { DevisProjet } from "./devis";
 import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
@@ -285,6 +286,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             ))}
           </dl>
         </div>
+        <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
         </>
       )}
       {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onChange={charger}

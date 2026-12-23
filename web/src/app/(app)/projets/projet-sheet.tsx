@@ -12,12 +12,15 @@ import { PartenaireCombo } from "@/components/partenaire-combo";
 import { PartenaireSheet } from "../clients/partenaire-sheet";
 import type { Compteur } from "../clients/types";
 import { BoutonGerer, GererCommerciaux, GererTypes } from "./gestion-listes";
+import type { DepuisDemande } from "../planning/types";
 import type { ProjetDetail, Referentiel } from "./types";
 
 type Doublon = { doublon: boolean; id?: string; code?: string; client?: string; statut?: string };
 
-export function ProjetSheet({ projet, referentiel: referentielInitial, onReferentiel, onClose, onSaved }: {
+export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, onReferentiel, onClose, onSaved }: {
   projet: ProjetDetail | null; referentiel: Referentiel; onClose: () => void; onSaved: (p: ProjetDetail) => void;
+  /** Demande du planning à transformer : elle remplit la fiche, et le projet créé lui est lié avec ses fichiers. */
+  depuis?: DepuisDemande;
   /** Appelé quand les listes (types, commerciaux) ont été modifiées depuis la fiche. */
   onReferentiel?: (r: Referentiel) => void;
 }) {
@@ -26,17 +29,17 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   const [gestion, setGestion] = useState<"types" | "commerciaux" | null>(null);
   // Les listes proposées se relisent après chaque modification : un type ou un commercial ajouté est tout de suite choisissable.
   const rechargerListes = () => api<Referentiel>("/projets/referentiel").then((r) => { setReferentiel(r); onReferentiel?.(r); }).catch(() => undefined);
-  const [libelle, setLibelle] = useState(projet?.libelle ?? "");
-  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? null, texte: projet?.client ?? "" });
+  const [libelle, setLibelle] = useState(projet?.libelle ?? depuis?.libelle ?? "");
+  const [client, setClient] = useState<{ id: string | null; texte: string }>({ id: projet?.clientId ?? null, texte: projet?.client ?? depuis?.client ?? "" });
   const [proprio, setProprio] = useState<{ id: string | null; texte: string }>({ id: projet?.proprietaireId ?? null, texte: projet?.proprietaire ?? "" });
-  const [entite, setEntite] = useState(projet?.entite ?? "APT");
+  const [entite, setEntite] = useState(projet?.entite ?? (depuis ? depuis.entite ?? "" : "APT"));
   // Types proposés (paramétrage), plus celui déjà porté par le projet s'il n'est plus proposé.
   const types = referentiel.types.filter((t) => t.actif !== false || t.code === projet?.typeConstruction);
   const [type, setType] = useState(projet?.typeConstruction ?? types[0]?.code ?? "");
-  const [commercialId, setCommercialId] = useState(projet?.commercialId ?? "");
-  const [description, setDescription] = useState(projet?.description ?? "");
+  const [commercialId, setCommercialId] = useState(projet?.commercialId ?? (referentielInitial.commerciaux.some((c) => c.id === depuis?.commercialId) ? depuis!.commercialId! : ""));
+  const [description, setDescription] = useState(projet?.description ?? depuis?.description ?? "");
   const [adresse, setAdresse] = useState(projet?.adresse ?? "");
-  const [ville, setVille] = useState(projet?.ville ?? "");
+  const [ville, setVille] = useState(projet?.ville ?? depuis?.ville ?? "");
   const [dateCreation, setDateCreation] = useState(projet?.dateCreation ?? new Date().toLocaleDateString("fr-CA"));
   const [erreurs, setErreurs] = useState<Record<string, string[]>>({});
   const [message, setMessage] = useState("");
@@ -65,7 +68,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
         proprietaireId: proprio.id, proprietaireLibre: proprio.id ? null : proprio.texte,
         entite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
       });
-      onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
+      onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : depuis ? `/planning/${depuis.id}/projet` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
     } catch (e) {
       if (e instanceof ApiError) { setErreurs(e.errors ?? {}); setMessage(e.errors ? "Corrigez les champs signalés." : e.message); }
     } finally {
@@ -80,7 +83,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
   return (
     <>
       <Sheet open onOpenChange={(o) => !o && onClose()}
-        title={projet ? "Modifier le projet" : "Nouveau projet"}
+        title={projet ? "Modifier le projet" : depuis ? "Transformer en projet" : "Nouveau projet"}
         description={projet ? projet.code : "Le code sera attribué à la création, avec l'année de la date de création."}
         footer={
           <>
@@ -88,6 +91,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             <Button onClick={enregistrer} disabled={envoi}>{envoi ? "Enregistrement..." : projet ? "Enregistrer" : "Créer le projet"}</Button>
           </>
         }>
+        {depuis && <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px]">Fiche remplie d&apos;après la demande. Complétez ce qui manque : ses fichiers passeront dans l&apos;onglet Documents du projet.</p>}
         {message && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
         <div className="space-y-5">
           <Field label="Libellé du projet" required error={err("libelle")}>
@@ -110,6 +114,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
             </div>
             <PartenaireCombo id={client.id} texte={client.texte} invalid={!!err("clientId")} placeholder="Rechercher un client"
               onChange={(id, texte) => setClient({ id, texte })} />
+            {depuis?.client && !client.id && <span className="mt-1 block text-[12px] text-secondaire">Client noté sur la demande : {depuis.client}. Choisissez sa fiche dans la liste, ou créez-la.</span>}
             {err("clientId") && <span className="mt-1 block text-[12px] text-rouge-texte">{err("clientId")}</span>}
           </div>
 
@@ -143,6 +148,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, onReferen
                 </button>
               ))}
             </div>
+            {err("entite") && <span className="mt-1 block text-[12px] text-rouge-texte">{entite ? err("entite") : "Choisissez l'entité émettrice."}</span>}
             <p className="mt-1.5 text-[12px] text-attenue">
               {projet ? "L'entité émettrice ne peut plus être modifiée : elle figure dans le code du projet."
                 : "Le logo, la raison sociale et les mentions légales de l'entité figureront sur tous les documents du projet."}

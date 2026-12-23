@@ -281,6 +281,7 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         var retard = Alerte(await Avis(ing));
         Assert.NotNull(retard);
         Assert.NotEqual(proche, retard);
+        Assert.Equal("retard", (await Avis(Dir)).Single().Texte("niveau"));
         Assert.Contains("retard", (await Avis(Dir)).Single().Texte("texte"), StringComparison.OrdinalIgnoreCase);
 
         await ing.PostOk($"{P}/{id}/envoyer");

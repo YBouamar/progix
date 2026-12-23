@@ -34,8 +34,8 @@ public static class AvisPlanningEndpoints
             var items = new List<(DateTime Le, object Vue)>();
             foreach (var d in demandes)
             {
-                void Avis(string id, string genre, DateTime le, string texte, string? par) =>
-                    items.Add((le, new { id = $"{d.Id:N}-planning-{id}", genre, le, titre = $"Planning · {d.Libelle}", texte, par, lien = $"/planning?demande={d.Id}" }));
+                void Avis(string id, string genre, DateTime le, string texte, string? par, string? niveau = null) =>
+                    items.Add((le, new { id = $"{d.Id:N}-planning-{id}", genre, le, titre = $"Planning · {d.Libelle}", texte, par, niveau, lien = $"/planning?demande={d.Id}" }));
                 var mienne = d.Ingenieurs.FirstOrDefault(i => i.UserId == moi);
                 // On n'est pas prévenu de s'être affecté soi-même.
                 if (mienne is not null && mienne.AffecteLe > plancher && mienne.AffectePar != nom)
@@ -48,7 +48,7 @@ public static class AvisPlanningEndpoints
                 if (d.DateLimiteFixeeLe > le) le = d.DateLimiteFixeeLe.Value;
                 if (!dirige && mienne!.AffecteLe > le) le = mienne.AffecteLe;
                 var quand = alerte == AlerteDemande.Retard ? $"En retard : la date limite d'envoi était le {limite:dd/MM/yyyy}" : limite == jour ? "À envoyer aujourd'hui" : "À envoyer demain";
-                Avis($"{alerte}-{limite:yyyyMMdd}", "alerte", le, d.Ingenieurs.Count == 0 ? $"{quand}, aucun ingénieur affecté" : quand, null);
+                Avis($"{alerte}-{limite:yyyyMMdd}", "alerte", le, d.Ingenieurs.Count == 0 ? $"{quand}, aucun ingénieur affecté" : quand, null, alerte);
             }
             return Results.Ok(new { maintenant, items = items.OrderByDescending(i => i.Le).Take(50).Select(i => i.Vue) });
         }).WithTags("Tableau de bord").RequireAuthorization();

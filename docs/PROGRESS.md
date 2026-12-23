@@ -1,10 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-22 (fiche projet) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-23 (planning des demandes) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Planning des demandes (2026-12-23, branche `prod-bct`, non déployé)
+
+- Fait : menu Planning (liste, agenda mois et semaine), affectation, états, alertes dans le planning et la cloche, passage en projet avec les fichiers, envoi automatique par le devis. Règles et points « À confirmer » : BUSINESS_RULES.md, section 4 ; conception : `docs/superpowers/specs/2026-12-23-planning-demandes-design.md`.
+- Migration : `PlanningDemandes` (Projets), deux tables nouvelles, aucune reprise de données.
+- Vérifié : 567 tests unitaires et 51 tests d'intégration passés ; types, lint et build web ; parcours complet dans le navigateur à 1440 et 390 px, avec un stockage de fichiers simulé.
+- Non vérifié : vrai stockage MinIO, données de production, vrais téléphones, notification du navigateur (bloquée dans l'essai).
+- Reste : report sur `refonte-interface`.
 
 ## Circuit du bureau de contrôle et droits du directeur (2026-12-22, branche `prod-bct`, non déployée)
 

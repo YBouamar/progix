@@ -3,6 +3,7 @@ export type NavItem = { id: string; label: string; href: string; icon: string; p
 const ITEMS: Record<string, NavItem> = {
   tdb: { id: "tdb", label: "Tableau de bord", href: "/", icon: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z", pret: true },
   projets: { id: "projets", label: "Projets", href: "/projets", pret: true, icon: "M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4" },
+  planning: { id: "planning", label: "Planning", href: "/planning", pret: true, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" },
   devis: { id: "devis", label: "Devis", href: "/devis", pret: true, icon: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6" },
   clients: { id: "clients", label: "Clients et partenaires", href: "/clients", pret: true, icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" },
   livraisons: { id: "livraisons", label: "Livraisons", href: "/livraisons", pret: true, icon: "M1 5h14v11H1zM15 9h4l4 4v3h-8zM5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
@@ -23,7 +24,7 @@ const ITEMS: Record<string, NavItem> = {
 
 /** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
 const MODULES: Record<string, string> = {
-  projets: "projets", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
+  projets: "projets", planning: "planning", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
   niveaux: "niveaux", param: "parametrage",
 };
@@ -41,7 +42,7 @@ export const voitSynthese = (u: Droits) => ROLES_SYNTHESE.includes(u.role ?? "")
 
 /** Regroupement du menu par domaine. L'ordre des groupes est celui de l'affichage. */
 const GROUPES: { label: string; ids: string[]; icon?: string; plat?: boolean }[] = [
-  { label: "Suivi", ids: ["tdb", "projets"], plat: true },
+  { label: "Suivi", ids: ["tdb", "planning", "projets"], plat: true },
   { label: "Commercial", ids: ["devis", "clients", "livraisons", "facturation", "tresorerie"], icon: "tresorerie" },
   { label: "Études et chantier", ids: ["etude", "execution", "chantier", "logistique", "repIng", "perfDes", "perfIng", "niveaux"], icon: "chantier" },
   { label: "Synthèse", ids: ["synthese"], plat: true },
@@ -69,11 +70,11 @@ const RACCOURCIS: Record<string, string[]> = {
   responsable_chantier: ["chantier", "projets", "logistique"],
   gestionnaire_stock: ["logistique", "chantier", "projets"],
   responsable_logistique: ["logistique", "chantier", "projets"],
-  ingenieur: ["etude", "execution", "projets"],
-  ingenieur_chef: ["etude", "execution", "projets"],
+  ingenieur: ["planning", "etude", "execution", "projets"],
+  ingenieur_chef: ["planning", "etude", "execution", "projets"],
   dessinateur: ["execution", "etude", "projets"],
   dessinateur_chef: ["execution", "etude", "projets"],
-  agent_commercial: ["projets", "devis", "clients"],
+  agent_commercial: ["planning", "projets", "devis", "clients"],
   administrateur: ["projets", "devis", "facturation"],
   responsable_administratif: ["projets", "devis", "facturation"],
   directeur: ["projets", "synthese", "facturation"],

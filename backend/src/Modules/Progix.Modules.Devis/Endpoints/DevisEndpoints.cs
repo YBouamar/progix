@@ -227,7 +227,7 @@ public static class DevisEndpoints
         });
 
         g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users,
-            SynchroIngenieurDevis synchro, ClaimsPrincipal user) =>
+            SynchroIngenieurDevis synchro, IDemandesPlanning demandes, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             // Un projet de l'autre société, pour un compte limité à une société, est refusé (403 commun).
@@ -240,6 +240,12 @@ public static class DevisEndpoints
             // L'ingénieur du devis du projet est repris d'office (décidé le 2026-12-14) ; à défaut, un ingénieur qui crée le devis en devient
             // l'ingénieur, et celui du projet ; sinon il se choisit sur le devis.
             var createur = user.AQualite(Droits.QualiteIngenieur) ? (await users.ParQualiteAsync(Droits.QualiteIngenieur)).FirstOrDefault(u => u.Id == user.UserId()) : null;
+            // Premier devis d'un projet venu du planning : le premier ingénieur actif de la demande est proposé (décidé le 2026-12-23).
+            if (createur is null && await demandes.IngenieursAsync(projet.Id) is { Count: > 0 } prevus && !await db.Devis.AnyAsync(x => x.ProjetId == projet.Id))
+            {
+                var actifs = await users.ParQualiteAsync(Droits.QualiteIngenieur);
+                createur = prevus.Select(p => actifs.FirstOrDefault(u => u.Id == p)).FirstOrDefault(u => u is not null);
+            }
             var d = await NouveauAsync(db, projet, partenaires, synchro, user.UserName(), createur is null ? null : new PersonneAffectee(createur.Id, createur.Nom));
             return Results.Created($"/api/devis/{d.Id}", await Detail(d, projets, partenaires, user, db, fichiers));
         });

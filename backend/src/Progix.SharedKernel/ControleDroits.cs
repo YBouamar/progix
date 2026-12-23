@@ -53,6 +53,7 @@ public static class ControleDroits
         R(@"^/api/negoce/production(/|$)", Droits.ProductionDeclarations),
         // Tout autre point d'accès du négoce (tableau de bord compris) reste fermé aux fonctions sans accès au catalogue.
         R(@"^/api/negoce(/|$)", Droits.NegoceArticles),
+        R(@"^/api/planning(/|$)", Droits.Planning),
         R(@"^/api/devis(/|$)", Droits.Devis),
         R(@"^/api/partenaires(/|$)", Droits.Clients),
         R(@"^/api/livraisons(/|$)", Droits.Livraisons),

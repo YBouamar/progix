@@ -183,6 +183,9 @@ public class AffairesTests
 
         public Task<FichierResume> DeposerAsync(string contexte, Guid cibleId, string? categorie, string nom, string contentType, MemoryStream contenu, ClaimsPrincipal par, CancellationToken ct = default) =>
             throw new NotSupportedException();
+
+        public Task DeplacerAsync(string contexte, Guid cibleId, string nouveauContexte, Guid nouvelleCibleId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     [Fact]

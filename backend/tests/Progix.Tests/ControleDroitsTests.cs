@@ -13,6 +13,8 @@ public class ControleDroitsTests
     [InlineData("POST", "/api/devis/3f2a/valider", Droits.Devis, Droits.Modification)]
     [InlineData("DELETE", "/api/devis/3f2a", Droits.Devis, Droits.Suppression)]
     [InlineData("PUT", "/api/partenaires/3f2a", Droits.Clients, Droits.Modification)]
+    [InlineData("GET", "/api/planning", Droits.Planning, Droits.Consultation)]
+    [InlineData("PUT", "/api/planning/3f2a/affectation", Droits.Planning, Droits.Modification)]
     [InlineData("GET", "/api/factures/3f2a/pdf", Droits.Factures, Droits.Consultation)]
     [InlineData("POST", "/api/encaissements/3f2a/annuler", Droits.Paiements, Droits.Modification)]
     [InlineData("GET", "/api/tresorerie/export.xlsx", Droits.Tresorerie, Droits.Consultation)]
@@ -44,6 +46,7 @@ public class ControleDroitsTests
     [InlineData("GET", "/api/parametres/forfaits")]
     [InlineData("GET", "/api/commerciaux")]
     [InlineData("GET", "/api/devisement")]
+    [InlineData("GET", "/api/notifications/planning")]
     public void Les_listes_de_parametres_et_les_familles_hors_catalogue_ne_dependent_d_aucune_fonctionnalite(string methode, string chemin) =>
         Assert.Null(ControleDroits.Resoudre(methode, chemin));
 

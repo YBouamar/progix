@@ -350,6 +350,12 @@ public interface IContexteFichiers
 
     bool PeutDeposer(ClaimsPrincipal user);
 
+    /// <summary>Faux : pour cette personne, la cible et ses fichiers n'existent pas (404). Par défaut, seule la société de la cible peut les cacher.</summary>
+    Task<bool> VisibleAsync(ClaimsPrincipal user, Guid cibleId, CancellationToken ct = default) => Task.FromResult(true);
+
+    /// <summary>Appelée avant de lister les fichiers d'une cible, pour terminer un déplacement interrompu. Par défaut : rien.</summary>
+    Task AvantLectureAsync(Guid cibleId, CancellationToken ct = default) => Task.CompletedTask;
+
     /// <summary>Vrai si seules les images sont acceptées (photos de chantier).</summary>
     bool ImagesSeulement => false;
 
@@ -386,6 +392,9 @@ public interface IFichiersLookup
     /// <summary>Catégories ayant au moins un fichier pour cette cible.</summary>
     Task<IReadOnlyList<string>> CategoriesAsync(string contexte, Guid cibleId, CancellationToken ct = default);
     Task<int> NombreAsync(string contexte, Guid cibleId, CancellationToken ct = default);
+
+    /// <summary>Nombre de fichiers de plusieurs cibles, pour une liste ; une cible sans fichier est absente.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> NombresAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
 }
 
 /// <summary>Contenu des fichiers pour les autres modules : lire une pièce déposée, déposer une pièce produite par l'application.</summary>
@@ -399,6 +408,12 @@ public interface IFichiersContenu
 
     /// <summary>Dépose un fichier produit par l'application, au nom de la personne qui l'a demandé. Les droits sont vérifiés par l'appelant.</summary>
     Task<FichierResume> DeposerAsync(string contexte, Guid cibleId, string? categorie, string nom, string contentType, MemoryStream contenu, ClaimsPrincipal par, CancellationToken ct = default);
+
+    /// <summary>
+    /// Rattache tous les fichiers d'une cible à une autre, dépôts en cours compris, sans copier leur contenu. Rejouable : sans fichier restant, elle ne fait rien.
+    /// Les droits sont vérifiés par l'appelant.
+    /// </summary>
+    Task DeplacerAsync(string contexte, Guid cibleId, string nouveauContexte, Guid nouvelleCibleId, CancellationToken ct = default);
 }
 
 public record FichierResume(Guid Id, Guid CibleId, string? Categorie, string Nom, long Taille, DateTime Date);
@@ -465,6 +480,19 @@ public interface IProjetsStatut
     /// n'a jamais eu d'ingénieur du devis (ni actif ni dans l'historique) : la reprise peut tourner à chaque démarrage.
     /// </summary>
     Task DefinirIngenieurDevisSiAbsentAsync(Guid projetId, Guid userId, string nom, DateOnly debut, CancellationToken ct = default) => Task.CompletedTask;
+}
+
+/// <summary>
+/// Demande du planning dont vient un projet, tenue par le module Projets (décidé le 2026-12-23) : le module Devis la prévient de l'envoi d'un devis
+/// et lui demande l'ingénieur à proposer. Sans demande liée, rien ne se passe.
+/// </summary>
+public interface IDemandesPlanning
+{
+    /// <summary>Un devis du projet vient d'être envoyé : la demande en cours passe à « Envoyée ». Une demande annulée ou déjà envoyée ne bouge pas.</summary>
+    Task DevisEnvoyeAsync(Guid projetId, string par, CancellationToken ct = default);
+
+    /// <summary>Ingénieurs de la demande, dans l'ordre de leur affectation : le premier encore actif est proposé comme ingénieur du premier devis.</summary>
+    Task<IReadOnlyList<Guid>> IngenieursAsync(Guid projetId, CancellationToken ct = default);
 }
 
 /// <summary>Personne affectée à un rôle.</summary>

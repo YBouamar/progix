@@ -32,6 +32,7 @@ public class EntitesPiecesProjets(ProjetsDbContext db) : IEntitesPieces
         RapportBct => (
             from e in db.EnvoisBct.AsNoTracking() join d in db.Dalles.AsNoTracking() on e.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
             where e.Id == id select (string?)p.Entite).FirstOrDefaultAsync(ct),
+        "planning" => db.DemandesPlanning.AsNoTracking().Where(d => d.Id == id).Select(d => d.Entite).FirstOrDefaultAsync(ct),
         "chantier/projets" => db.Projets.AsNoTracking().Where(p => p.Id == id).Select(p => (string?)p.Entite).FirstOrDefaultAsync(ct),
         _ => Task.FromResult<string?>(null),
     };

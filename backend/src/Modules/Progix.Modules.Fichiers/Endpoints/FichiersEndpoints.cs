@@ -31,9 +31,10 @@ public static class FichiersEndpoints
             IProjetsLookup projets, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
-            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(contexte, cibleId, ct))) return Results.NotFound();
+            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(contexte, cibleId, ct)) || !await ctx.VisibleAsync(user, cibleId, ct)) return Results.NotFound();
             var commercial = await RefusCommercialAsync(ctx, cibleId, user, projets, ct);
             if (commercial is { Lecture: true }) return Refus(ControleDroits.RefusProjetCommercial);
+            await ctx.AvantLectureAsync(cibleId, ct);
             var ouvert = commercial is null && ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))
@@ -51,7 +52,7 @@ public static class FichiersEndpoints
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == input.Contexte);
             // Dépôt sur une pièce ou un projet de l'autre société : même réponse que pour une cible inexistante.
-            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(input.Contexte, input.CibleId, ct))) return Results.NotFound();
+            if (ctx is null || ControleDroits.PieceCachee(user, await entites.EntiteAsync(input.Contexte, input.CibleId, ct)) || !await ctx.VisibleAsync(user, input.CibleId, ct)) return Results.NotFound();
             if (await RefusCommercialAsync(ctx, input.CibleId, user, projets, ct) is { } commercial) return Refus(commercial.Message);
             if (!ctx.PeutDeposer(user)) return Results.Forbid();
             var categorie = string.IsNullOrWhiteSpace(input.Categorie) ? null : input.Categorie;
@@ -107,7 +108,7 @@ public static class FichiersEndpoints
             ClaimsPrincipal user, CancellationToken ct) =>
         {
             var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime, ct);
-            if (f is null) return Results.NotFound();
+            if (f is null || !await VisibleAsync(f, contextes, user, ct)) return Results.NotFound();
             if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } ctx && await RefusCommercialAsync(ctx, f.CibleId, user, projets, ct) is { Lecture: true })
                 return Refus(ControleDroits.RefusProjetCommercial);
             return Results.Stream(await stockage.LireAsync(f.Cle, ct), f.ContentType, f.Nom);
@@ -117,7 +118,7 @@ public static class FichiersEndpoints
         g.MapDelete("/{id:guid}", async (Guid id, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, IProjetsLookup projets, ClaimsPrincipal user) =>
         {
             var f = await db.Fichiers.FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime);
-            if (f is null) return Results.NotFound();
+            if (f is null || !await VisibleAsync(f, contextes, user)) return Results.NotFound();
             if (contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is { } cible && await RefusCommercialAsync(cible, f.CibleId, user, projets, default) is { } commercial)
                 return Refus(commercial.Message);
             if (!PeutSupprimer(f, user)) return Results.Forbid();
@@ -133,6 +134,9 @@ public static class FichiersEndpoints
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
     private static IResult Refus(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
+
+    private static async Task<bool> VisibleAsync(Fichier f, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct = default) =>
+        contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is not { } ctx || await ctx.VisibleAsync(user, f.CibleId, ct);
 
     /// <summary>Refus opposé à un commercial limité à son portefeuille ; <paramref name="Lecture"/> : la lecture aussi lui est fermée.</summary>
     private sealed record RefusCommercial(string Message, bool Lecture);

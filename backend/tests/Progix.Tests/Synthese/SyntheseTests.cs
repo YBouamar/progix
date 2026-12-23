@@ -137,7 +137,7 @@ public class SyntheseTests
             Assert.False(Personne(autre).Peut(Droits.Synthese), autre);
         // Une fonction d'origine réglée à la main reçoit la synthèse à son niveau d'origine.
         Assert.Contains((Droits.Synthese, Droits.Consultation), DroitsFonctions.Completements(Roles.ChefProjet, 11));
-        Assert.Empty(DroitsFonctions.Completements(Roles.Ingenieur, 11));
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.Ingenieur, 11), x => x.Code == Droits.Synthese);
     }
 
     [Fact]

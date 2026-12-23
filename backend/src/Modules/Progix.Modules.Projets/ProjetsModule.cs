@@ -13,13 +13,15 @@ public class ProjetsModule : IModule
     public string Name => "Projets";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IEntitesPieces, Infrastructure.EntitesPiecesProjets>().AddScoped<ISyntheseProjets, Infrastructure.SyntheseProjets>().AddScoped<IAccessoiresCommande, Infrastructure.AccessoiresCommande>().AddMemoryCache().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersEtapeZone>().AddScoped<IContexteFichiers, FichiersEtude>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<CircuitBct>().AddScoped<ICircuitBct>(sp => sp.GetRequiredService<CircuitBct>()).AddScoped<IContexteFichiers, FichiersRapportBct>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IUsagesTypeConstruction, UsagesTypeConstructionProjets>().AddScoped<IUsagesCommercial, UsagesCommercialProjets>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsCreation, ProjetsCreation>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<ILotsRattaches, LotsRattaches>().AddScoped<ISuiviZones, SuiviZones>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
+        services.AddScoped<IEntitesPieces, Infrastructure.EntitesPiecesProjets>().AddScoped<ISyntheseProjets, Infrastructure.SyntheseProjets>().AddScoped<IAccessoiresCommande, Infrastructure.AccessoiresCommande>().AddMemoryCache().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersEtapeZone>().AddScoped<IContexteFichiers, FichiersEtude>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<CircuitBct>().AddScoped<ICircuitBct>(sp => sp.GetRequiredService<CircuitBct>()).AddScoped<IContexteFichiers, FichiersRapportBct>().AddScoped<AccesPlanning>().AddScoped<IDemandesPlanning, DemandesPlanning>().AddScoped<IContexteFichiers, FichiersDemande>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IUsagesTypeConstruction, UsagesTypeConstructionProjets>().AddScoped<IUsagesCommercial, UsagesCommercialProjets>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsCreation, ProjetsCreation>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<ILotsRattaches, LotsRattaches>().AddScoped<ISuiviZones, SuiviZones>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", ProjetsDbContext.Schema)));
 
     public void MapEndpoints(IEndpointRouteBuilder app)
     {
         ProjetsEndpoints.Map(app);
+        PlanningEndpoints.Map(app);
+        AvisPlanningEndpoints.Map(app);
         ProjetPartenairesEndpoints.Map(app);
         RemarquesEndpoints.Map(app);
         AvisMessagesEndpoints.Map(app);

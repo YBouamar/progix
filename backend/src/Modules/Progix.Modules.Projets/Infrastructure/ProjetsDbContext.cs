@@ -44,6 +44,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<LectureRemarques> LecturesRemarques => Set<LectureRemarques>();
     public DbSet<RemarqueDalle> RemarquesDalles => Set<RemarqueDalle>();
     public DbSet<EnvoiBct> EnvoisBct => Set<EnvoiBct>();
+    public DbSet<DemandePlanning> DemandesPlanning => Set<DemandePlanning>();
+    public DbSet<IngenieurDemande> IngenieursDemandes => Set<IngenieurDemande>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -410,6 +412,35 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.HasIndex(x => x.DalleId).IsUnique().HasFilter("\"Reponse\" IS NULL AND \"AnnuleLe\" IS NULL").HasDatabaseName("IX_envois_bct_en_attente");
             b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<DemandePlanning>(b =>
+        {
+            b.ToTable("demandes_planning");
+            b.Property(x => x.Libelle).HasMaxLength(DemandePlanning.LibelleMax);
+            b.Property(x => x.Description).HasMaxLength(DemandePlanning.TexteMax);
+            b.Property(x => x.Ville).HasMaxLength(100);
+            b.Property(x => x.Client).HasMaxLength(200);
+            b.Property(x => x.CommercialNom).HasMaxLength(200);
+            b.Property(x => x.Entite).HasMaxLength(5);
+            b.Property(x => x.Remarque).HasMaxLength(DemandePlanning.TexteMax);
+            b.Property(x => x.Etat).HasMaxLength(20);
+            foreach (var par in new[] { nameof(DemandePlanning.CreePar), nameof(DemandePlanning.CommencePar), nameof(DemandePlanning.EnvoyeePar),
+                         nameof(DemandePlanning.AnnuleePar), nameof(DemandePlanning.TransformeePar) }) b.Property(par).HasMaxLength(200);
+            b.Property(x => x.AnnulationMotif).HasMaxLength(DemandePlanning.MotifMax);
+            b.Property(x => x.Version).IsConcurrencyToken();
+            b.HasIndex(x => new { x.Etat, x.DateLimite });
+            // Une demande devient un seul projet, et un projet ne vient que d'une demande.
+            b.HasIndex(x => x.ProjetId).IsUnique();
+            b.HasOne<Projet>().WithMany().HasForeignKey(x => x.ProjetId).OnDelete(DeleteBehavior.SetNull);
+            b.HasMany(x => x.Ingenieurs).WithOne().HasForeignKey(i => i.DemandeId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<IngenieurDemande>(b =>
+        {
+            b.ToTable("demandes_planning_ingenieurs");
+            b.HasKey(x => new { x.DemandeId, x.UserId });
+            b.Property(x => x.UserNom).HasMaxLength(200);
+            b.Property(x => x.AffectePar).HasMaxLength(200);
+            b.HasIndex(x => x.UserId);
+        });
         builder.Entity<RemarqueTrace>(b =>
         {
             b.ToTable("remarque_traces");
@@ -438,6 +469,10 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
         var ids = dalleIds.ToArray();
         return Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.dalles WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE""", ct);
     }
+
+    /// <summary>Verrouille une demande du planning jusqu'à la fin de la transaction : deux clics ne créent pas deux projets.</summary>
+    public Task VerrouillerDemandeAsync(Guid id, CancellationToken ct = default) =>
+        Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.demandes_planning WHERE "Id" = {id} FOR UPDATE""", ct);
 
     /// <summary>Numéro suivant, attribué de façon atomique même en cas de créations simultanées.</summary>
     public async Task<int> NumeroSuivantAsync(string cle, CancellationToken ct = default)

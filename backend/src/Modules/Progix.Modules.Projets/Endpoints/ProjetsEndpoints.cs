@@ -97,32 +97,9 @@ public static class ProjetsEndpoints
 
         g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var erreurs = await Valider(input, partenaires, db, null);
-            var commercial = await Commercial(input, users, erreurs, null);
-            // Ingénieurs choisis à la création (décidé le 2026-12-14) : deux rôles distincts, devis et exécution, réservés à qui affecte les ingénieurs.
-            var ingenieurs = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).ToDictionary(u => u.Id);
-            foreach (var (champ, id) in new[] { ("ingenieurDevisId", input.IngenieurDevisId), ("ingenieurExecutionId", input.IngenieurExecutionId) })
-            {
-                if (id is not Guid iid) continue;
-                if (!EquipeEndpoints.PeutIngenieurs(user)) erreurs[champ] = ["Votre fonction ne permet pas d'affecter les ingénieurs."];
-                else if (!ingenieurs.ContainsKey(iid)) erreurs[champ] = ["Ingénieur introuvable ou inactif."];
-            }
-            if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
-
             await using var tx = await db.Database.BeginTransactionAsync();
-            var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
-            var annee = date.Year;
-            if (user.RefusPiece(input.Entite) is { } interdit) return interdit;
-            var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
-            var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
-            Appliquer(p, input, commercial);
-            p.Activite = input.Activite ?? Activites.PostTension;
-            db.Projets.Add(p);
-            await db.SaveChangesAsync();
-            // Affectations lancées le jour de la création ; aucun devis n'existe encore, rien à reporter sur les brouillons.
-            var jour = HeureMaroc.Aujourdhui;
-            if (input.IngenieurDevisId is Guid idDevis) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.IngenieurDevis, ingenieurs[idDevis], jour);
-            if (input.IngenieurExecutionId is Guid idExe) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.Ingenieur, ingenieurs[idExe], jour);
+            var (p, refus) = await CreerAsync(input, db, partenaires, users, user);
+            if (p is null) return refus!;
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).Exige(Droits.ProjetsFiche, Droits.Modification);
@@ -187,6 +164,8 @@ public static class ProjetsEndpoints
                 return Conflit(refusStock);
             var annee = p.DateCreation.Year;
             p.Entite = input.Entite;
+            // La demande du planning dont il vient suit la société de son projet.
+            await db.DemandesPlanning.Where(d => d.ProjetId == p.Id).ExecuteUpdateAsync(u => u.SetProperty(d => d.Entite, input.Entite));
             p.Code = $"{input.Entite}-{annee}-{await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}"):00000}";
             p.UpdatedAt = DateTime.UtcNow;
             db.Remarques.Add(new Remarque
@@ -318,6 +297,40 @@ public static class ProjetsEndpoints
         }).Exige(Droits.ProjetsSuppressionEngage);
     }
 
+    /// <summary>
+    /// Crée un projet, numéroté, avec ses ingénieurs, dans la transaction ouverte par l'appelant ; sinon la réponse du refus, sans rien créer.
+    /// Sert aussi au planning des demandes.
+    /// </summary>
+    internal static async Task<(Projet? Projet, IResult? Refus)> CreerAsync(ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user)
+    {
+        var erreurs = await Valider(input, partenaires, db, null);
+        var commercial = await Commercial(input, users, erreurs, null);
+        // Ingénieurs choisis à la création (décidé le 2026-12-14) : deux rôles distincts, devis et exécution, réservés à qui affecte les ingénieurs.
+        var ingenieurs = (await users.ParQualiteAsync(Droits.QualiteIngenieur)).ToDictionary(u => u.Id);
+        foreach (var (champ, id) in new[] { ("ingenieurDevisId", input.IngenieurDevisId), ("ingenieurExecutionId", input.IngenieurExecutionId) })
+        {
+            if (id is not Guid iid) continue;
+            if (!EquipeEndpoints.PeutIngenieurs(user)) erreurs[champ] = ["Votre fonction ne permet pas d'affecter les ingénieurs."];
+            else if (!ingenieurs.ContainsKey(iid)) erreurs[champ] = ["Ingénieur introuvable ou inactif."];
+        }
+        if (erreurs.Count > 0) return (null, Results.ValidationProblem(erreurs));
+        if (user.RefusPiece(input.Entite) is { } interdit) return (null, interdit);
+
+        var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
+        var annee = date.Year;
+        var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
+        var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
+        Appliquer(p, input, commercial);
+        p.Activite = input.Activite ?? Activites.PostTension;
+        db.Projets.Add(p);
+        await db.SaveChangesAsync();
+        // Affectations lancées le jour de la création ; aucun devis n'existe encore, rien à reporter sur les brouillons.
+        var jour = HeureMaroc.Aujourdhui;
+        if (input.IngenieurDevisId is Guid idDevis) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.IngenieurDevis, ingenieurs[idDevis], jour);
+        if (input.IngenieurExecutionId is Guid idExe) await EquipeEndpoints.AffecterIngenieurAsync(db, p.Id, Fonctions.Ingenieur, ingenieurs[idExe], jour);
+        return (p, null);
+    }
+
     internal static IResult Conflit(string message) => Results.Conflict(new { message });
 
     /// <summary>Ce qui empêche un ingénieur de changer l'entité : une dalle dont le chantier a commencé (réception du coffrage faite), ou un contrat signé par le client.</summary>
@@ -340,16 +353,18 @@ public static class ProjetsEndpoints
         return null;
     }
 
-    private static IResult MotifRequis() =>
+    internal static IResult MotifRequis() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
 
-    /// <summary>Agents commerciaux proposés comme commercial du projet.</summary>
-
     /// <summary>Commercial choisi, vérifié parmi les agents commerciaux actifs ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
-    internal static async Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel)
+    internal static Task<UtilisateurFiche?> Commercial(ProjetInput i, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Projet? actuel) =>
+        CommercialAsync(i.CommercialId, users, erreurs, actuel?.CommercialId, actuel?.CommercialNom);
+
+    /// <summary>Même contrôle, pour un projet ou une demande du planning.</summary>
+    internal static async Task<UtilisateurFiche?> CommercialAsync(Guid? choisi, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Guid? actuelId, string? actuelNom)
     {
-        if (i.CommercialId is not Guid cid) return null;
-        if (actuel?.CommercialId == cid) return new UtilisateurFiche(cid, actuel.CommercialNom ?? "", Roles.TechnicoCommercial);
+        if (choisi is not Guid cid) return null;
+        if (actuelId == cid) return new UtilisateurFiche(cid, actuelNom ?? "", Roles.TechnicoCommercial);
         var c = (await users.ParQualiteAsync(Droits.QualiteCommercial)).FirstOrDefault(u => u.Id == cid);
         if (c is null) erreurs["commercialId"] = ["Commercial introuvable ou inactif."];
         return c;
@@ -360,7 +375,7 @@ public static class ProjetsEndpoints
     {
         var e = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
-        if (!Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
+        if (i.Entite is null || !Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
         if (i.TypeConstruction != typeActuel && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
         // Une activité désactivée reste acceptée pour le projet qui la porte déjà.
         if (i.Activite is { } act && act != activiteActuelle && !await db.Activites.AnyAsync(a => a.Code == act && a.Actif))
@@ -389,7 +404,7 @@ public static class ProjetsEndpoints
         p.Description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim();
     }
 
-    private static async Task<ProjetDetail> ToDetail(Projet p, IPartenairesLookup partenaires)
+    internal static async Task<ProjetDetail> ToDetail(Projet p, IPartenairesLookup partenaires)
     {
         var ids = new List<Guid> { p.ClientId };
         if (p.ProprietaireId is Guid pid) ids.Add(pid);

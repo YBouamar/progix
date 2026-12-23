@@ -6,14 +6,22 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Infrastructure;
 
 /// <summary>Documents généraux du projet : dépôt ouvert à tous les rôles.</summary>
-public class FichiersProjet(ProjetsDbContext db) : IContexteFichiers
+public class FichiersProjet(ProjetsDbContext db, IFichiersContenu contenu) : IContexteFichiers
 {
-    public string Contexte => "projet";
+    public const string Nom = "projet";
+    public string Contexte => Nom;
     public string? FamillePiece => IContexteFichiers.FamilleProjet;
     public IReadOnlyList<string> Categories => [];
     public bool PeutDeposer(ClaimsPrincipal user) => true;
 
     public Task<Guid?> ProjetAsync(Guid cibleId, CancellationToken ct = default) => Task.FromResult<Guid?>(cibleId);
+
+    /// <summary>Projet né d'une demande du planning : ses fichiers restés sur la demande le rejoignent.</summary>
+    public async Task AvantLectureAsync(Guid cibleId, CancellationToken ct = default)
+    {
+        var demande = await db.DemandesPlanning.Where(d => d.ProjetId == cibleId).Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct);
+        if (demande is Guid id) await contenu.DeplacerAsync(DemandePlanning.Contexte, id, Nom, cibleId, ct);
+    }
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {

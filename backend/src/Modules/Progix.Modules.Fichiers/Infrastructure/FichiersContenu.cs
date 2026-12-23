@@ -38,4 +38,13 @@ public class FichiersContenu(FichiersDbContext db, Stockage stockage) : IFichier
         await db.SaveChangesAsync(ct);
         return Resume(f);
     }
+
+    public async Task DeplacerAsync(string contexte, Guid cibleId, string nouveauContexte, Guid nouvelleCibleId, CancellationToken ct = default)
+    {
+        var fichiers = await db.Fichiers.Where(f => f.Contexte == contexte && f.CibleId == cibleId).ToListAsync(ct);
+        if (fichiers.Count == 0) return;
+        // La clé du contenu ne change pas : seul le rattachement bouge.
+        foreach (var f in fichiers) { f.Contexte = nouveauContexte; f.CibleId = nouvelleCibleId; }
+        await db.SaveChangesAsync(ct);
+    }
 }

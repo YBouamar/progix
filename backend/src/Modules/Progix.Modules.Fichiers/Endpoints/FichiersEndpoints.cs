@@ -30,6 +30,7 @@ public static class FichiersEndpoints
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
             if (ctx is null || !await ctx.VisibleAsync(user, cibleId)) return Results.NotFound();
+            await ctx.AvantLectureAsync(cibleId);
             var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))

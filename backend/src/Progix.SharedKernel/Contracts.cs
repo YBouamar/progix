@@ -155,6 +155,9 @@ public interface IContexteFichiers
     /// <summary>Faux : pour cette personne, la cible et ses fichiers n'existent pas (404). Par défaut, tout utilisateur connecté les voit.</summary>
     Task<bool> VisibleAsync(ClaimsPrincipal user, Guid cibleId, CancellationToken ct = default) => Task.FromResult(true);
 
+    /// <summary>Appelée avant de lister les fichiers d'une cible, pour terminer un déplacement interrompu. Par défaut : rien.</summary>
+    Task AvantLectureAsync(Guid cibleId, CancellationToken ct = default) => Task.CompletedTask;
+
     /// <summary>Vrai si seules les images sont acceptées (photos de chantier).</summary>
     bool ImagesSeulement => false;
 
@@ -190,6 +193,12 @@ public interface IFichiersContenu
 
     /// <summary>Dépose un fichier produit par l'application, au nom de la personne qui l'a demandé. Les droits sont vérifiés par l'appelant.</summary>
     Task<FichierResume> DeposerAsync(string contexte, Guid cibleId, string? categorie, string nom, string contentType, MemoryStream contenu, ClaimsPrincipal par, CancellationToken ct = default);
+
+    /// <summary>
+    /// Rattache tous les fichiers d'une cible à une autre, dépôts en cours compris, sans copier leur contenu. Rejouable : sans fichier restant, elle ne fait rien.
+    /// Les droits sont vérifiés par l'appelant.
+    /// </summary>
+    Task DeplacerAsync(string contexte, Guid cibleId, string nouveauContexte, Guid nouvelleCibleId, CancellationToken ct = default);
 }
 
 public record FichierResume(Guid Id, Guid CibleId, string? Categorie, string Nom, long Taille, DateTime Date);

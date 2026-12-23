@@ -91,18 +91,9 @@ public static class ProjetsEndpoints
 
         g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var erreurs = await Valider(input, partenaires, db, null);
-            var commercial = await CommercialAsync(input.CommercialId, users, erreurs, null, null);
-            if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
-
             await using var tx = await db.Database.BeginTransactionAsync();
-            var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
-            var annee = date.Year;
-            var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
-            var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
-            Appliquer(p, input, commercial);
-            db.Projets.Add(p);
-            await db.SaveChangesAsync();
+            var (p, erreurs) = await CreerAsync(input, db, partenaires, users, user);
+            if (p is null) return Results.ValidationProblem(erreurs);
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).RequireAuthorization(Policies.Commercial);
@@ -284,6 +275,22 @@ public static class ProjetsEndpoints
         }).RequireAuthorization(Policies.Direction);
     }
 
+    /// <summary>Crée un projet, numéroté, dans la transaction ouverte par l'appelant ; sinon les erreurs de saisie, sans rien créer. Sert aussi au planning des demandes.</summary>
+    internal static async Task<(Projet? Projet, Dictionary<string, string[]> Erreurs)> CreerAsync(ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user)
+    {
+        var erreurs = await Valider(input, partenaires, db, null);
+        var commercial = await CommercialAsync(input.CommercialId, users, erreurs, null, null);
+        if (erreurs.Count > 0) return (null, erreurs);
+        var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
+        var annee = date.Year;
+        var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
+        var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
+        Appliquer(p, input, commercial);
+        db.Projets.Add(p);
+        await db.SaveChangesAsync();
+        return (p, erreurs);
+    }
+
     internal static IResult Conflit(string message) => Results.Conflict(new { message });
 
     /// <summary>Ce qui empêche un ingénieur de changer l'entité : une dalle dont le chantier a commencé (réception du coffrage faite), ou un contrat signé par le client.</summary>
@@ -327,7 +334,7 @@ public static class ProjetsEndpoints
     {
         var e = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
-        if (!Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
+        if (i.Entite is null || !Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
         if (i.TypeConstruction != typeActuel && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
         if (i.DateCreation is DateOnly dc && dc > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1))) e["dateCreation"] = ["La date de création ne peut pas être dans le futur."];
         var ids = new List<Guid> { i.ClientId };
@@ -353,7 +360,7 @@ public static class ProjetsEndpoints
         p.Description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim();
     }
 
-    private static async Task<ProjetDetail> ToDetail(Projet p, IPartenairesLookup partenaires)
+    internal static async Task<ProjetDetail> ToDetail(Projet p, IPartenairesLookup partenaires)
     {
         var ids = new List<Guid> { p.ClientId };
         if (p.ProprietaireId is Guid pid) ids.Add(pid);

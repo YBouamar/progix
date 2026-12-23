@@ -171,4 +171,84 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.DoesNotContain($"{m} hier", Libelles(await Dir.GetOk($"{P}?q={m}&etat=ouvertes")));
         Assert.Equal(0, (await Dir.GetOk($"{P}?q={m}"))["compteurs"]!["retard"]!.GetValue<int>());
     }
+
+    private async Task<(Session Ing, Guid IngId, Guid Id)> EnCoursAsync(string? libelle = null, DateOnly? limite = null)
+    {
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        var id = (await DemandeAsync(Dir, libelle)).Id();
+        await AffecterAsync(id, limite, ingId);
+        await ing.PostOk($"{P}/{id}/commencer");
+        return (ing, ingId, id);
+    }
+
+    private static object Fiche(Guid clientId, string libelle) => new { libelle, clientId, entite = "APT", typeConstruction = "immeuble", description = "R+2", ville = "Rabat" };
+
+    [FactIntegration]
+    public async Task Une_demande_devient_un_projet_avec_ses_fichiers_une_seule_fois()
+    {
+        var client = await Prep.ClientAsync();
+        var libelle = $"Transfo {Preparation.Lettres()}";
+        var (ing, _, id) = await EnCoursAsync(libelle);
+        var fichier = await Bd.FichierAsync("demande_planning", id, nom: "plan.pdf");
+        // Dépôt encore en cours : il finit lui aussi dans les documents du projet.
+        var enCours = await Bd.FichierAsync("demande_planning", id, nom: "gros.dwg");
+        await Bd.SqlAsync("UPDATE fichiers.fichiers SET \"Complet\" = false WHERE \"Id\" = @id", enCours);
+
+        // Deux clics au même moment : un seul projet.
+        var r = await Task.WhenAll(ing.PostAsync($"{P}/{id}/projet", Fiche(client, libelle)), Dir.PostAsync($"{P}/{id}/projet", Fiche(client, libelle)));
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], r.Select(x => x.StatusCode).Order());
+        var projet = JsonNode.Parse(await r.Single(x => x.StatusCode == HttpStatusCode.Created).Content.ReadAsStringAsync())!;
+        Assert.Equal(1, (await Dir.GetOk($"/api/projets?q={libelle}"))["total"]!.GetValue<int>());
+        Assert.Equal((libelle, "R+2", "Rabat", "APT"), (projet.Texte("libelle"), projet.Texte("description"), projet.Texte("ville"), projet.Texte("entite")));
+
+        var d = await ing.GetOk($"{P}/{id}");
+        Assert.Equal(projet.Id(), d["projet"]!.Id());
+        Assert.Equal("en_cours", d.Texte("etat"));
+        Assert.False(d["gestes"]!["transformer"]!.GetValue<bool>());
+        var documents = $"/api/fichiers?contexte=projet&cibleId={projet.Id()}";
+        Assert.Equal(fichier, Assert.Single((await Dir.GetOk(documents))["fichiers"]!.AsArray())!.Id());
+        Assert.Equal(1, await Bd.EntierAsync("SELECT count(*) FROM fichiers.fichiers WHERE \"Id\" = @id AND \"Contexte\" = 'projet'", enCours));
+        await Refuse(ing.PostAsync("/api/fichiers/envois", new { contexte = "demande_planning", cibleId = id, nom = "a.pdf", taille = 10 }), HttpStatusCode.Conflict, "dépôt direct après la transformation");
+
+        // Déplacement interrompu : il se termine à la lecture des documents du projet, ou de la demande.
+        foreach (var lecture in new[] { documents, $"{P}/{id}" })
+        {
+            var reste = await Bd.FichierAsync("demande_planning", id, nom: "reste.pdf");
+            await Dir.GetOk(lecture);
+            Assert.Equal(1, await Bd.EntierAsync("SELECT count(*) FROM fichiers.fichiers WHERE \"Id\" = @id AND \"Contexte\" = 'projet'", reste));
+        }
+        // Projet supprimé ensuite : la demande reste lisible et le dit.
+        await Dir.PostOk($"/api/projets/{projet.Id()}/supprimer", new { motif = "Essai" });
+        Assert.True((await ing.GetOk($"{P}/{id}"))["projet"]!["supprime"]!.GetValue<bool>());
+    }
+
+    [FactIntegration]
+    public async Task La_transformation_refusee_ne_cree_rien()
+    {
+        var client = await Prep.ClientAsync();
+        var libelle = $"Refus {Preparation.Lettres()}";
+        var (com, _) = await CompteAsync(Roles.AgentCommercial);
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        var id = (await DemandeAsync(com, libelle)).Id();
+        var url = $"{P}/{id}/projet";
+        await AffecterAsync(id, null, ingId);
+        await Refuse(ing.PostAsync(url, Fiche(client, libelle)), HttpStatusCode.Conflict, "depuis Affectée");
+        await ing.PostOk($"{P}/{id}/commencer");
+        await Refuse(com.PostAsync(url, Fiche(client, libelle)), HttpStatusCode.Forbidden, "commercial");
+        await Refuse(ing.PostAsync(url, Fiche(Guid.Empty, libelle)), HttpStatusCode.BadRequest, "sans client");
+        await Refuse(ing.PostAsync(url, new { libelle, clientId = client }), HttpStatusCode.BadRequest, "sans société ni type");
+        Assert.Equal(0, (await Dir.GetOk($"/api/projets?q={libelle}"))["total"]!.GetValue<int>());
+        Assert.Null((await ing.GetOk($"{P}/{id}"))["projet"]);
+        // Une demande envoyée se transforme encore ; la fiche du projet montre ses ingénieurs.
+        await ing.PostOk($"{P}/{id}/envoyer");
+        var projet = await ing.PostOk(url, Fiche(client, libelle));
+        var vue = await ing.GetOk($"/api/projets/{projet.Id()}/demande");
+        Assert.Equal((id, true), (vue["demande"]!.Id(), vue["demande"]!["visible"]!.GetValue<bool>()));
+        Assert.Equal(ingId, Assert.Single(vue["demande"]!["ingenieurs"]!.AsArray())!.Id());
+        var (autre, _) = await CompteAsync(Roles.Ingenieur);
+        Assert.False((await autre.GetOk($"/api/projets/{projet.Id()}/demande"))["demande"]!["visible"]!.GetValue<bool>());
+        Assert.Null((await Dir.GetOk($"/api/projets/{(await Prep.ProjetAsync(client, "APT")).Id()}/demande"))["demande"]);
+        // Les ingénieurs de la demande ne deviennent pas ingénieurs d'exécution.
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM projets.affectations WHERE \"ProjetId\" = @id", projet.Id()));
+    }
 }

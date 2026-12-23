@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Progix.Modules.Projets.Application;
 using Progix.Modules.Projets.Domain;
 using Progix.Modules.Projets.Infrastructure;
@@ -86,20 +87,23 @@ public static class PlanningEndpoints
             return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
         });
 
-        g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IHabilitations habilitations, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var d = new DemandePlanning { CreeParId = user.UserId(), CreePar = user.UserName(), DateEntree = HeureMaroc.Aujourdhui };
             var erreurs = await AppliquerAsync(d, input, users);
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
             db.DemandesPlanning.Add(d);
             await db.SaveChangesAsync();
-            return Results.Created($"/api/planning/{d.Id}", await DetailAsync(d, db, acces, fichiers, habilitations, user));
+            return Results.Created($"/api/planning/{d.Id}", await DetailAsync(d, db, acces, habilitations, user));
         });
 
-        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user) =>
+        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, AccesPlanning acces, IFichiersContenu contenu, IHabilitations habilitations, ClaimsPrincipal user) =>
         {
             var d = await acces.Visibles(user).AsNoTracking().Include(x => x.Ingenieurs).FirstOrDefaultAsync(x => x.Id == id);
-            return d is null ? Results.NotFound() : Results.Ok(await DetailAsync(d, db, acces, fichiers, habilitations, user));
+            if (d is null) return Results.NotFound();
+            // Déplacement des fichiers interrompu pendant la transformation : il se termine ici.
+            if (d.ProjetId is Guid pid) await contenu.DeplacerAsync(DemandePlanning.Contexte, d.Id, FichiersProjet.Nom, pid);
+            return Results.Ok(await DetailAsync(d, db, acces, habilitations, user));
         });
 
         g.MapPut("/{id:guid}", (Guid id, DemandeInput input, Contexte c, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
@@ -150,6 +154,43 @@ public static class PlanningEndpoints
             return Task.FromResult<IResult?>(null);
         }));
 
+        // Transformation en projet : une seule fois, le projet et son lien dans la même transaction ; les fichiers suivent.
+        g.MapPost("/{id:guid}/projet", async (Guid id, ProjetInput input, Contexte c, IPartenairesLookup partenaires, IUtilisateursLookup users, IFichiersContenu contenu, ILoggerFactory logs) =>
+        {
+            Projet? projet = null;
+            var r = await c.AgirAsync(id, async d =>
+            {
+                if (!AccesPlanning.Travaille(c.User, d)) return Interdit("Seuls un ingénieur affecté, le chef de projet et le directeur transforment une demande en projet.");
+                if (await c.Habilitations.NiveauAsync(c.User, Habilitations.GestionProjets) < Habilitations.Ecriture) return Interdit("Votre fonction ne permet pas de créer un projet.");
+                if (d.RefusTransformer() is { } refus) return ProjetsEndpoints.Conflit(refus);
+                (projet, var erreurs) = await ProjetsEndpoints.CreerAsync(input, c.Db, partenaires, users, c.User);
+                if (projet is null) return Results.ValidationProblem(erreurs);
+                d.ProjetId = projet.Id;
+                d.TransformeeLe = DateTime.UtcNow;
+                d.TransformeePar = c.User.UserName();
+                return null;
+            });
+            if (projet is null) return r;
+            // Le projet est créé quoi qu'il arrive : un déplacement manqué se reprend à la prochaine lecture.
+            try { await contenu.DeplacerAsync(DemandePlanning.Contexte, id, FichiersProjet.Nom, projet.Id); }
+            catch (Exception ex) { logs.CreateLogger("Planning").LogWarning(ex, "Fichiers de la demande {Demande} non déplacés vers le projet {Projet}", id, projet.Id); }
+            return Results.Created($"/api/projets/{projet.Id}", await ProjetsEndpoints.ToDetail(projet, partenaires));
+        });
+
+        // Fiche du projet : la demande dont il vient, avec ses ingénieurs. Le lien ne s'ouvre qu'à qui voit la demande.
+        app.MapGet("/api/projets/{id:guid}/demande", async (Guid id, ProjetsDbContext db, AccesPlanning acces, ClaimsPrincipal user) =>
+        {
+            var d = await db.DemandesPlanning.AsNoTracking().Include(x => x.Ingenieurs).FirstOrDefaultAsync(x => x.ProjetId == id);
+            return Results.Ok(new
+            {
+                demande = d is null ? null : new
+                {
+                    id = d.Id, ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }), dateLimite = d.DateLimite,
+                    etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, HeureMaroc.Aujourdhui), visible = await acces.VoitAsync(user, d.Id),
+                },
+            });
+        }).WithTags("Planning").RequireAuthorization();
+
         void Geste(string chemin, Func<ClaimsPrincipal, DemandePlanning, bool> droit, string interdit, Func<DemandePlanning, string?> refuser, Action<DemandePlanning, string> appliquer) =>
             g.MapPost($"/{{id:guid}}/{chemin}", (Guid id, Contexte c) => c.AgirAsync(id, d =>
             {
@@ -161,13 +202,13 @@ public static class PlanningEndpoints
     }
 
     /// <summary>Ce qu'il faut pour agir sur une demande : elle est verrouillée, relue si la personne la voit, puis rendue à jour.</summary>
-    internal sealed record Contexte(ProjetsDbContext Db, AccesPlanning Acces, IFichiersLookup Fichiers, IHabilitations Habilitations, ClaimsPrincipal User)
+    internal sealed record Contexte(ProjetsDbContext Db, AccesPlanning Acces, IHabilitations Habilitations, ClaimsPrincipal User)
     {
         /// <summary>Liaison des paramètres des routes : tout vient des services et de la requête.</summary>
         public static ValueTask<Contexte?> BindAsync(HttpContext http)
         {
             T S<T>() where T : notnull => (T)http.RequestServices.GetService(typeof(T))!;
-            return ValueTask.FromResult<Contexte?>(new(S<ProjetsDbContext>(), S<AccesPlanning>(), S<IFichiersLookup>(), S<IHabilitations>(), http.User));
+            return ValueTask.FromResult<Contexte?>(new(S<ProjetsDbContext>(), S<AccesPlanning>(), S<IHabilitations>(), http.User));
         }
 
         /// <param name="appliquer">Modifie la demande, ou renvoie la réponse du refus.</param>
@@ -182,7 +223,7 @@ public static class PlanningEndpoints
             d.UpdatedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(await DetailAsync(d, Db, Acces, Fichiers, Habilitations, User));
+            return Results.Ok(await DetailAsync(d, Db, Acces, Habilitations, User));
         }
     }
 
@@ -221,7 +262,7 @@ public static class PlanningEndpoints
         var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).ToDictionaryAsync(p => p.Id);
         // Devenue un projet, la demande montre les documents du projet.
         var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null).Select(d => d.Id).ToList());
-        var duProjet = await fichiers.NombresAsync("projet", projetIds);
+        var duProjet = await fichiers.NombresAsync(FichiersProjet.Nom, projetIds);
         var jour = HeureMaroc.Aujourdhui;
         return demandes.Select(d => (object)new
         {
@@ -235,7 +276,7 @@ public static class PlanningEndpoints
 
     internal sealed record ProjetLie(Guid Id, string Code, string Libelle, bool Supprime);
 
-    internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user)
+    internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, AccesPlanning acces, IHabilitations habilitations, ClaimsPrincipal user)
     {
         var projet = d.ProjetId is Guid pid ? await db.Projets.AsNoTracking().Where(p => p.Id == pid).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).FirstOrDefaultAsync() : null;
         var ecrit = await acces.NiveauAsync(user) >= SharedKernel.Habilitations.Ecriture;

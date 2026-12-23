@@ -387,6 +387,124 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("dalles", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.DemandePlanning", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AnnulationMotif")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("AnnuleeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AnnuleePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Client")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("CommenceLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CommencePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("CommercialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CommercialNom")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreePar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("CreeParId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("DateEntree")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DateLimite")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("DateLimiteFixeeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Entite")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<DateTime?>("EnvoyeeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EnvoyeePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("EnvoyeeParDevis")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Etat")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Libelle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("ProjetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Remarque")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("TransformeeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransformeePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Ville")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjetId")
+                        .IsUnique();
+
+                    b.HasIndex("Etat", "DateLimite");
+
+                    b.ToTable("demandes_planning", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EnvoiBct", b =>
                 {
                     b.Property<Guid>("Id")
@@ -717,6 +835,37 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("fiches_tension", "projets");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.IngenieurDemande", b =>
+                {
+                    b.Property<Guid>("DemandeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AffecteLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AffectePar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Ordre")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserNom")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("DemandeId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("demandes_planning_ingenieurs", "projets");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.LectureRemarques", b =>
@@ -1866,6 +2015,14 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Navigation("AdaptPreExecution");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.DemandePlanning", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Projet", null)
+                        .WithMany()
+                        .HasForeignKey("ProjetId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.EnvoiBct", b =>
                 {
                     b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
@@ -1980,6 +2137,15 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Navigation("Cables");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.IngenieurDemande", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.DemandePlanning", null)
+                        .WithMany("Ingenieurs")
+                        .HasForeignKey("DemandeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.MembreRegion", b =>
                 {
                     b.HasOne("Progix.Modules.Projets.Domain.Region", null)
@@ -2050,6 +2216,11 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasForeignKey("DalleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.DemandePlanning", b =>
+                {
+                    b.Navigation("Ingenieurs");
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Remarque", b =>

@@ -1,0 +1,183 @@
+using Progix.SharedKernel;
+
+namespace Progix.Modules.Projets.Domain;
+
+/// <summary>États d'une demande du planning.</summary>
+public static class EtatsDemande
+{
+    public const string AAffecter = "a_affecter";
+    public const string Affectee = "affectee";
+    public const string EnCours = "en_cours";
+    public const string Envoyee = "envoyee";
+    public const string Annulee = "annulee";
+
+    /// <summary>Ni envoyée ni annulée : ces demandes sont surveillées.</summary>
+    public static readonly string[] Ouvertes = [AAffecter, Affectee, EnCours];
+
+    public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
+    {
+        [AAffecter] = "À affecter", [Affectee] = "Affectée", [EnCours] = "En cours", [Envoyee] = "Envoyée", [Annulee] = "Annulée",
+    };
+}
+
+/// <summary>Alerte sur la date limite d'envoi. La date n'a pas d'heure : « dans les 24 h » veut dire aujourd'hui ou demain.</summary>
+public static class AlerteDemande
+{
+    public const string Aucune = "aucune";
+    public const string Proche = "proche";
+    public const string Retard = "retard";
+
+    public static string Pour(DateOnly? limite, string etat, DateOnly aujourdhui) =>
+        limite is not { } l || !EtatsDemande.Ouvertes.Contains(etat) ? Aucune
+        : l < aujourdhui ? Retard
+        : l <= aujourdhui.AddDays(1) ? Proche
+        : Aucune;
+}
+
+/// <summary>
+/// Demande reçue avant d'être un projet (décidé le 2026-12-23) : un libellé suffit. Elle s'affecte à des ingénieurs avec une date limite d'envoi,
+/// puis devient un projet sans ressaisie. Rien ne s'efface : une demande s'annule avec son motif.
+/// </summary>
+public class DemandePlanning : Entity
+{
+    /// <summary>Contexte de dépôt des fichiers de la demande ; ils passent dans le contexte du projet à la transformation.</summary>
+    public const string Contexte = "demande_planning";
+    public const int LibelleMax = 200;
+    public const int TexteMax = 2000;
+    public const int MotifMax = 500;
+
+    public string Libelle { get; set; } = "";
+    public string? Description { get; set; }
+    public string? Ville { get; set; }
+    /// <summary>Nom du client en texte libre : jamais associé seul à une fiche client.</summary>
+    public string? Client { get; set; }
+    public Guid? CommercialId { get; set; }
+    public string? CommercialNom { get; set; }
+    public string? Entite { get; set; }
+    public DateOnly DateEntree { get; set; }
+    public string? Remarque { get; set; }
+    public string Etat { get; set; } = EtatsDemande.AAffecter;
+    public Guid CreeParId { get; set; }
+    public string CreePar { get; set; } = "";
+
+    /// <summary>Date limite d'envoi au client.</summary>
+    public DateOnly? DateLimite { get; set; }
+    /// <summary>Moment où cette date limite a été fixée : un avis n'est jamais plus ancien qu'elle.</summary>
+    public DateTime? DateLimiteFixeeLe { get; set; }
+    public List<IngenieurDemande> Ingenieurs { get; set; } = [];
+
+    public DateTime? CommenceLe { get; set; }
+    public string? CommencePar { get; set; }
+    public DateTime? EnvoyeeLe { get; set; }
+    public string? EnvoyeePar { get; set; }
+    /// <summary>Envoyée d'elle-même, par l'envoi d'un devis du projet lié.</summary>
+    public bool EnvoyeeParDevis { get; set; }
+    public DateTime? AnnuleeLe { get; set; }
+    public string? AnnuleePar { get; set; }
+    public string? AnnulationMotif { get; set; }
+
+    public Guid? ProjetId { get; set; }
+    public DateTime? TransformeeLe { get; set; }
+    public string? TransformeePar { get; set; }
+
+    /// <summary>Avance à chaque modification : une saisie faite sur une version dépassée est refusée.</summary>
+    public int Version { get; set; } = 1;
+
+    public string? RefusModifier() => Etat switch
+    {
+        EtatsDemande.Envoyee => "Cette demande est envoyée : elle ne se modifie plus. Le chef de projet ou le directeur peut annuler l'envoi.",
+        EtatsDemande.Annulee => "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir.",
+        _ => null,
+    };
+
+    public string? RefusCommencer() => Etat switch
+    {
+        EtatsDemande.Affectee => null,
+        EtatsDemande.AAffecter => "Affectez un ingénieur avant de commencer.",
+        EtatsDemande.EnCours => "Le travail sur cette demande a déjà commencé.",
+        _ => RefusModifier(),
+    };
+
+    public string? RefusEnvoyer() => Etat switch
+    {
+        EtatsDemande.EnCours => null,
+        EtatsDemande.Envoyee => "Cette demande est déjà envoyée.",
+        EtatsDemande.Annulee => RefusModifier(),
+        _ => "Commencez la demande avant de la marquer envoyée.",
+    };
+
+    public string? RefusAnnulerEnvoi() => Etat == EtatsDemande.Envoyee ? null : "Cette demande n'est pas envoyée.";
+
+    public string? RefusAnnuler() => Etat switch
+    {
+        EtatsDemande.Annulee => "Cette demande est déjà annulée.",
+        EtatsDemande.Envoyee => "Cette demande est envoyée : annulez d'abord son envoi.",
+        _ => null,
+    };
+
+    public string? RefusRetablir() => Etat == EtatsDemande.Annulee ? null : "Cette demande n'est pas annulée.";
+
+    public string? RefusTransformer() =>
+        ProjetId is not null ? "Cette demande est déjà devenue un projet."
+        : Etat is EtatsDemande.EnCours or EtatsDemande.Envoyee ? null
+        : Etat == EtatsDemande.Annulee ? RefusModifier()
+        : "Commencez la demande avant de la transformer en projet.";
+
+    /// <summary>« À affecter » ou « Affectée » selon ses ingénieurs ; une demande commencée ne revient pas en arrière.</summary>
+    public void SuivreAffectation()
+    {
+        if (Etat is EtatsDemande.AAffecter or EtatsDemande.Affectee) Etat = Ingenieurs.Count > 0 ? EtatsDemande.Affectee : EtatsDemande.AAffecter;
+    }
+
+    public void Commencer(string par)
+    {
+        Etat = EtatsDemande.EnCours;
+        CommenceLe = DateTime.UtcNow;
+        CommencePar = par;
+    }
+
+    public void Envoyer(string par, bool parDevis = false)
+    {
+        Etat = EtatsDemande.Envoyee;
+        EnvoyeeLe = DateTime.UtcNow;
+        EnvoyeePar = par;
+        EnvoyeeParDevis = parDevis;
+    }
+
+    public void AnnulerEnvoi()
+    {
+        Etat = EtatsDemande.EnCours;
+        EnvoyeeLe = null;
+        EnvoyeePar = null;
+        EnvoyeeParDevis = false;
+    }
+
+    public void Annuler(string motif, string par)
+    {
+        Etat = EtatsDemande.Annulee;
+        AnnuleeLe = DateTime.UtcNow;
+        AnnuleePar = par;
+        AnnulationMotif = motif;
+    }
+
+    /// <summary>La demande retrouve l'état que disent son travail commencé et ses ingénieurs.</summary>
+    public void Retablir()
+    {
+        Etat = CommenceLe is not null ? EtatsDemande.EnCours : EtatsDemande.AAffecter;
+        SuivreAffectation();
+        AnnuleeLe = null;
+        AnnuleePar = AnnulationMotif = null;
+    }
+}
+
+/// <summary>Ingénieur affecté à une demande. Son nom est gardé : un compte désactivé ensuite reste affiché.</summary>
+public class IngenieurDemande
+{
+    public Guid DemandeId { get; set; }
+    public Guid UserId { get; set; }
+    public string UserNom { get; set; } = "";
+    public DateTime AffecteLe { get; set; } = DateTime.UtcNow;
+    public string AffectePar { get; set; } = "";
+    /// <summary>Rang dans la demande : le premier est proposé comme ingénieur du devis.</summary>
+    public int Ordre { get; set; }
+}

@@ -243,6 +243,19 @@ public interface IProjetsStatut
     Task DefinirCommercialSiAbsentAsync(Guid projetId, Guid commercialId, string commercialNom, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Demande du planning dont vient un projet, tenue par le module Projets (décidé le 2026-12-23) : le module Devis la prévient de l'envoi d'un devis
+/// et lui demande l'ingénieur à proposer. Sans demande liée, rien ne se passe.
+/// </summary>
+public interface IDemandesPlanning
+{
+    /// <summary>Un devis du projet vient d'être envoyé : la demande en cours passe à « Envoyée ». Une demande annulée ou déjà envoyée ne bouge pas.</summary>
+    Task DevisEnvoyeAsync(Guid projetId, string par, CancellationToken ct = default);
+
+    /// <summary>Ingénieurs de la demande, dans l'ordre de leur affectation : le premier encore actif est proposé comme ingénieur du premier devis.</summary>
+    Task<IReadOnlyList<Guid>> IngenieursAsync(Guid projetId, CancellationToken ct = default);
+}
+
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>
 /// <param name="ChantierCommence">Réception du coffrage faite sur au moins une dalle.</param>
 public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string TypeConstruction,

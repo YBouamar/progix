@@ -209,7 +209,7 @@ public static class DevisEndpoints
             return d is null ? Results.NotFound() : Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IDemandesPlanning demandes, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
@@ -222,6 +222,12 @@ public static class DevisEndpoints
             var prm = await db.ParametresAsync();
             // Un ingénieur qui crée le devis en devient l'ingénieur ; sinon il se choisit sur le devis.
             var ingenieur = RolesIngenieurs.Any(user.IsInRole) ? (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == user.UserId()) : null;
+            // Premier devis d'un projet venu du planning : le premier ingénieur actif de la demande est proposé (décidé le 2026-12-23).
+            if (ingenieur is null && await demandes.IngenieursAsync(projet.Id) is { Count: > 0 } prevus && !await db.Devis.AnyAsync(x => x.ProjetId == projet.Id))
+            {
+                var actifs = await users.ParRolesAsync(RolesIngenieurs);
+                ingenieur = prevus.Select(p => actifs.FirstOrDefault(u => u.Id == p)).FirstOrDefault(u => u is not null);
+            }
             var d = new DevisEntete
             {
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,

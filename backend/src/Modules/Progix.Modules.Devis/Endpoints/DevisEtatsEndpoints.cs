@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Progix.Modules.Devis.Domain;
 using Progix.Modules.Devis.Infrastructure;
 using Progix.SharedKernel;
@@ -103,7 +104,7 @@ public static class DevisEtatsEndpoints
             return Results.Ok(await DevisEndpoints.Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/envoyer", (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/envoyer", (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IDemandesPlanning demandes, ILoggerFactory logs, ClaimsPrincipal user) =>
             Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!PeutEcrire(user)) return "Votre rôle permet de consulter les devis, pas de les envoyer.";
@@ -117,6 +118,11 @@ public static class DevisEtatsEndpoints
                 d.EnvoyeLe = DateTime.UtcNow;
                 Tracer(db, d, user, $"Devis envoyé, échéance le {d.Echeance:dd/MM/yyyy}");
                 return null;
+            }, async d =>
+            {
+                // Le devis est envoyé quoi qu'il arrive : la demande du planning peut encore se marquer envoyée à la main.
+                try { await demandes.DevisEnvoyeAsync(d.ProjetId, user.UserName()); }
+                catch (Exception ex) { logs.CreateLogger("Planning").LogWarning(ex, "Demande du projet {Projet} non marquée envoyée", d.ProjetId); }
             }));
 
         // Relecture interne du brouillon : validation, ou refus avec une remarque qui dit pourquoi. Le brouillon refusé reste modifiable.

@@ -251,4 +251,73 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         // Les ingénieurs de la demande ne deviennent pas ingénieurs d'exécution.
         Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM projets.affectations WHERE \"ProjetId\" = @id", projet.Id()));
     }
+
+    [FactIntegration]
+    public async Task L_ingenieur_affecte_et_la_direction_sont_prevenus_puis_l_avis_change_au_retard_et_se_tait_a_l_envoi()
+    {
+        var (cp, _) = await CompteAsync(Roles.ChefProjet);
+        var (autre, _) = await CompteAsync(Roles.Ingenieur);
+        var (com, _) = await CompteAsync(Roles.AgentCommercial);
+        var (ing, ingId, id) = await EnCoursAsync();
+        await com.GetOk(P);
+        async Task<List<JsonNode>> Avis(Session s) => (await s.GetOk("/api/notifications/planning"))["items"]!.AsArray().Where(a => a!.Texte("lien") == $"/planning?demande={id}").Select(a => a!).ToList();
+        static string? Alerte(List<JsonNode> avis) => avis.SingleOrDefault(a => a.Texte("genre") == "alerte")?.Texte("id");
+
+        // Affectation : un avis à l'ingénieur, pas à celui qui affecte.
+        Assert.Equal("affecte", Assert.Single(await Avis(ing)).Texte("genre"));
+        Assert.Empty(await Avis(Dir));
+        Assert.Empty(await Avis(cp));
+
+        await AffecterAsync(id, Jour.AddDays(1), ingId);
+        var proche = Alerte(await Avis(ing));
+        Assert.NotNull(proche);
+        foreach (var s in new[] { cp, Dir }) Assert.Equal(proche, Alerte(await Avis(s)));
+        // Relu, l'avis garde son identifiant et son heure : il ne sonne pas chaque minute.
+        Assert.Equal((await Avis(Dir)).Single().ToJsonString(), (await Avis(Dir)).Single().ToJsonString());
+        foreach (var s in new[] { autre, com }) Assert.Empty(await Avis(s));
+
+        // Le jour passe : même date limite, devenue un retard.
+        await Bd.SqlAsync("UPDATE projets.demandes_planning SET \"DateLimite\" = \"DateLimite\" - 2 WHERE \"Id\" = @id", id);
+        var retard = Alerte(await Avis(ing));
+        Assert.NotNull(retard);
+        Assert.NotEqual(proche, retard);
+        Assert.Contains("retard", (await Avis(Dir)).Single().Texte("texte"), StringComparison.OrdinalIgnoreCase);
+
+        await ing.PostOk($"{P}/{id}/envoyer");
+        foreach (var s in new[] { ing, cp, Dir }) Assert.Empty(await Avis(s));
+
+        // Sans ingénieur mais avec une date proche : la direction est prévenue.
+        id = (await DemandeAsync(com)).Id();
+        await AffecterAsync(id, Jour);
+        foreach (var s in new[] { cp, Dir }) Assert.Contains("aucun ingénieur", Assert.Single(await Avis(s)).Texte("texte"));
+        Assert.Empty(await Avis(com));
+        // Module fermé : aucun avis, sans erreur.
+        var (des, _) = await CompteAsync(Roles.Dessinateur);
+        Assert.Empty(await Avis(des));
+    }
+
+    [FactIntegration]
+    public async Task Envoyer_un_devis_du_projet_marque_la_demande_envoyee_et_propose_son_ingenieur()
+    {
+        var client = await Prep.ClientAsync();
+        var libelle = $"Devis {Preparation.Lettres()}";
+        var (ing, ingId, id) = await EnCoursAsync(libelle, Jour.AddDays(-1));
+        var pid = (await ing.PostOk($"{P}/{id}/projet", Fiche(client, libelle))).Id();
+        await Prep.DalleAsync(pid);
+        // Premier devis créé par le directeur : l'ingénieur de la demande est proposé ; le suivant ne propose plus.
+        var devis = await Dir.PostOk("/api/devis", new { projetId = pid });
+        Assert.Equal(ingId, devis["ingenieurId"]!.GetValue<Guid>());
+        Assert.Null((await Dir.PostOk("/api/devis", new { projetId = pid }))["ingenieurId"]);
+        Assert.Equal("retard", (await ing.GetOk($"{P}/{id}")).Texte("alerte"));
+
+        await Dir.PostOk($"/api/devis/{devis.Id()}/relecture", new { valide = true });
+        await Dir.PostOk($"/api/devis/{devis.Id()}/envoyer");
+        var d = await ing.GetOk($"{P}/{id}");
+        Assert.Equal(("envoyee", "aucune", true), (d.Texte("etat"), d.Texte("alerte"), d["envoyeeParDevis"]!.GetValue<bool>()));
+        // Une demande annulée n'est pas rouverte par un devis.
+        await Dir.PostOk($"{P}/{id}/annuler-envoi");
+        await Dir.PostOk($"{P}/{id}/annuler", new { motif = "Client perdu" });
+        await Prep.DevisValideAsync(pid);
+        Assert.Equal("annulee", (await ing.GetOk($"{P}/{id}")).Texte("etat"));
+    }
 }

@@ -81,6 +81,9 @@ foreach (var m in modules) m.MapEndpoints(app);
 // Tâche quotidienne : efface du stockage les fichiers supprimés depuis plus d'un mois.
 app.Services.GetRequiredService<IRecurringJobManager>()
     .AddOrUpdate<Progix.Modules.Fichiers.Infrastructure.PurgeFichiers>("purge-fichiers", j => j.ExecuterAsync(), Cron.Daily(3));
+// Et les informations envoyées par les clients, trente jours après leur traitement.
+app.Services.GetRequiredService<IRecurringJobManager>()
+    .AddOrUpdate<Progix.Modules.Partenaires.Infrastructure.PurgeReceptions>("purge-informations-client", j => j.ExecuterAsync(), Cron.Daily(3, 20));
 
 if (app.Environment.IsDevelopment())
     app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] });

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Progix.Modules.Partenaires.Application;
 using Progix.Modules.Partenaires.Endpoints;
 using Progix.Modules.Partenaires.Infrastructure;
 using Progix.SharedKernel;
@@ -13,7 +14,7 @@ public class PartenairesModule : IModule
     public string Name => "Partenaires";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddScoped<IPartenairesLookup, PartenairesLookup>().AddDbContext<PartenairesDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
+        services.AddScoped<IPartenairesLookup, PartenairesLookup>().AddSingleton<LimitePublique>().AddScoped<ServiceInformations>().AddScoped<PurgeReceptions>().AddDbContext<PartenairesDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", PartenairesDbContext.Schema)));
 
@@ -22,6 +23,8 @@ public class PartenairesModule : IModule
         PartenairesEndpoints.Map(app);
         ImportPartenaires.Map(app);
         ImportWord.Map(app);
+        InformationsEndpoints.Map(app);
+        InformationsPubliques.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

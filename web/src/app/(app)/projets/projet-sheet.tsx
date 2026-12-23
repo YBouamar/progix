@@ -155,7 +155,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, o
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Type de construction" required error={err("typeConstruction")}>
               <div className="flex gap-2">
                 <Select value={type} aria-invalid={!!err("typeConstruction")} onChange={(e) => setType(e.target.value)}>

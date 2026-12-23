@@ -36,6 +36,10 @@ public class CommercialSuppressionLogiqueTests(BaseDeTest bd) : TestIntegration(
         await Prep.DalleAsync(projet.Id());
         var devis = (await Dir.PostOk("/api/devis", new { projetId = projet.Id() })).Id();
 
+        var demande = (await Dir.PostOk("/api/planning", new { libelle = $"Demande {Preparation.Lettres()}", commercialId = id })).Id();
+        var usages = (await Dir.GetOk("/api/commerciaux"))["commerciaux"]!.AsArray().Single(x => x!.Id() == id)!;
+        Assert.Contains("1 demande(s) du planning", usages.Texte("detail"));
+
         // Il se connecte tant qu'il n'est pas supprimé.
         var sa = await Bd.ConnecterAsync(login);
         await Session.Verifier(await sa.GetAsync("/api/auth/me"), HttpStatusCode.OK, "session du commercial avant suppression");
@@ -73,6 +77,9 @@ public class CommercialSuppressionLogiqueTests(BaseDeTest bd) : TestIntegration(
         var compte = (await Dir.GetOk("/api/users")).AsArray().Single(x => x!.Id() == id)!;
         Assert.False(compte["isActive"]!.GetValue<bool>());
         Assert.NotNull(compte["supprimeLe"]);
+
+        // Sa demande du planning garde aussi son nom.
+        Assert.Equal(nom, (await Dir.GetOk($"/api/planning/{demande}")).Texte("commercial"));
 
         // Une seconde suppression, ou le renommage d'un commercial supprimé : introuvable.
         Assert.Equal(HttpStatusCode.NotFound, (await Dir.DeleteAsync($"/api/commerciaux/{id}")).StatusCode);

@@ -28,6 +28,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Documents Word fabriqués, partagés avec les tests unitaires. -->
+    <Compile Include="..\Progix.Tests\Partenaires\DocumentsFabriques.cs" Link="Infrastructure\DocumentsFabriques.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

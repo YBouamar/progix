@@ -62,11 +62,74 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                     b.ToTable("contacts", "partenaires");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Partenaires.Domain.DemandeInformations", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AnnuleLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AnnulePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreePar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("CreeParId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Empreinte")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Etat")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("ExpireLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PartenaireId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RempliLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Repere")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Empreinte")
+                        .IsUnique();
+
+                    b.HasIndex("PartenaireId");
+
+                    b.ToTable("demandes_informations", "partenaires");
+                });
+
             modelBuilder.Entity("Progix.Modules.Partenaires.Domain.Partenaire", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AVerifier")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Adresse")
                         .HasMaxLength(300)
@@ -135,6 +198,10 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("Provenance")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("RaisonSociale")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -155,11 +222,21 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("VerifieLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VerifiePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Ville")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AVerifier")
+                        .HasFilter("\"AVerifier\"");
 
                     b.HasIndex("Cin")
                         .IsUnique()
@@ -174,11 +251,76 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                     b.ToTable("partenaires", "partenaires");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Partenaires.Domain.ReceptionInformations", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Contenu")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DemandeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Etat")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Fiches")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Propositions")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("TraiteeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TraiteePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DemandeId")
+                        .IsUnique();
+
+                    b.HasIndex("Etat");
+
+                    b.ToTable("receptions_informations", "partenaires");
+                });
+
             modelBuilder.Entity("Progix.Modules.Partenaires.Domain.Contact", b =>
                 {
                     b.HasOne("Progix.Modules.Partenaires.Domain.Partenaire", null)
                         .WithMany("Contacts")
                         .HasForeignKey("PartenaireId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Partenaires.Domain.DemandeInformations", b =>
+                {
+                    b.HasOne("Progix.Modules.Partenaires.Domain.Partenaire", null)
+                        .WithMany()
+                        .HasForeignKey("PartenaireId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Progix.Modules.Partenaires.Domain.ReceptionInformations", b =>
+                {
+                    b.HasOne("Progix.Modules.Partenaires.Domain.DemandeInformations", null)
+                        .WithMany()
+                        .HasForeignKey("DemandeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

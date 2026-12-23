@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gauge, Plus, Search, Upload } from "lucide-react";
+import { FileText, Gauge, Plus, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError, type Paged } from "@/lib/api";
 import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
 import { PartenaireSheet } from "./partenaire-sheet";
 import { ImportPartenaires } from "./import";
+import { ImportWord } from "./import-word";
 import type { Compteur, PartenaireListItem } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 
@@ -37,6 +38,7 @@ function Clients() {
   const [erreur, setErreur] = useState("");
   const [fiche, setFiche] = useState<{ id: string | null } | null>(null);
   const [importOuvert, setImport] = useState(false);
+  const [importWord, setImportWord] = useState(false);
 
   // Fiche ouverte depuis la recherche globale, puis adresse nettoyée.
   useEffect(() => {
@@ -95,6 +97,7 @@ function Clients() {
         {ecriture && (
           <>
             <Button variant="outline" onClick={() => setImport(true)}><Upload size={16} />Importer</Button>
+            <Button variant="outline" onClick={() => setImportWord(true)}><FileText size={16} />Importer une fiche Word</Button>
             <Button onClick={() => setFiche({ id: null })}><Plus size={16} />Nouveau</Button>
           </>
         )}
@@ -163,6 +166,7 @@ function Clients() {
       )}
 
       {importOuvert && <ImportPartenaires onClose={() => setImport(false)} onImporte={charger} />}
+      {importWord && <ImportWord types={compteurs} onClose={() => setImportWord(false)} onImporte={() => { setImportWord(false); charger(); }} />}
 
       {fiche && (
         <PartenaireSheet id={fiche.id} ecriture={ecriture} types={compteurs}

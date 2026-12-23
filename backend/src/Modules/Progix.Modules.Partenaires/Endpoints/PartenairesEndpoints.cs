@@ -15,12 +15,13 @@ public static class PartenairesEndpoints
     {
         var g = app.MapGroup("/api/partenaires").WithTags("Clients et partenaires").RequireAuthorization();
 
-        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, bool? aVerifier, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var query = db.Partenaires.AsNoTracking().Where(p => p.Archive == (archives ?? false));
             if (!string.IsNullOrWhiteSpace(type)) query = query.Where(p => p.Type == type);
+            if (aVerifier == true) query = query.Where(p => p.AVerifier);
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
@@ -38,7 +39,7 @@ public static class PartenairesEndpoints
             var items = rows.Select(r => new PartenaireListItem(r.P.Id, r.P.Type,
                 TypesPartenaire.Labels.GetValueOrDefault(r.P.Type, r.P.Type), r.P.Nature, r.P.NomAffiche,
                 r.P.Nature == Natures.Physique ? r.P.Cin : r.P.Ice, r.P.Ville, r.P.Telephone, r.P.Email,
-                r.P.ExonereTva, r.P.Archive, r.Nb)).ToList();
+                r.P.ExonereTva, r.P.Archive, r.Nb, r.P.AVerifier)).ToList();
             return Results.Ok(new PagedResult<PartenaireListItem>(items, total, page, pageSize));
         });
 
@@ -175,8 +176,21 @@ public static class PartenairesEndpoints
         else e["nature"] = ["Nature inconnue."];
         var email = Clean(i.Email);
         if (email is not null && !email.Contains('@')) e["email"] = ["Adresse e-mail invalide."];
+        foreach (var (champ, valeur, max) in Longueurs(i))
+            if (Clean(valeur)?.Length > max) e.TryAdd(champ, [$"{max} caractères au plus."]);
         return e;
     }
+
+    /// <summary>Longueurs admises, celles des colonnes : une valeur trop longue se signale au lieu d'échouer à l'enregistrement.</summary>
+    private static (string Champ, string? Valeur, int Max)[] Longueurs(PartenaireInput i) =>
+    [
+        ("raisonSociale", i.RaisonSociale, 200), ("rc", i.Rc, 50), ("identifiantFiscal", i.IdentifiantFiscal, 30), ("patente", i.Patente, 30),
+        ("civilite", i.Civilite, 10), ("nomFamille", i.NomFamille, 100), ("prenom", i.Prenom, 100), ("cin", i.Cin, 20), ("nationalite", i.Nationalite, 60),
+        ("lieuNaissance", i.LieuNaissance, 100), ("adresse", i.Adresse, 300), ("ville", i.Ville, 100), ("telephone", i.Telephone, 30), ("email", i.Email, 200),
+    ];
+
+    /// <summary>Vrai si l'enregistrement a échoué parce qu'un ICE ou une CIN vient d'être pris par une autre fiche.</summary>
+    internal static bool IdentifiantPris(DbUpdateException e) => e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation };
 
     internal static void Appliquer(Partenaire p, PartenaireInput i)
     {
@@ -212,5 +226,5 @@ public static class PartenairesEndpoints
         p.Civilite, p.Nom, p.Prenom, p.Cin, p.Nationalite, p.DateNaissance, p.LieuNaissance,
         p.Adresse, p.Ville, p.Telephone, p.Email, p.ExonereTva, p.Archive, p.CreatedAt, p.UpdatedAt,
         p.Contacts.OrderBy(c => c.Nom).Select(c => new ContactDto(c.Id, c.Nom, c.Fonction, c.Telephone, c.Email)).ToList(),
-        p.AttestationNumero, p.AttestationExpiration);
+        p.AttestationNumero, p.AttestationExpiration, p.Provenance, p.AVerifier, p.VerifieLe, p.VerifiePar);
 }

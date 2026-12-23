@@ -21,6 +21,7 @@ public class PartenairesModule : IModule
     {
         PartenairesEndpoints.Map(app);
         ImportPartenaires.Map(app);
+        ImportWord.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

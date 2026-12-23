@@ -425,9 +425,12 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(x => x.Etat).HasMaxLength(20);
             foreach (var par in new[] { nameof(DemandePlanning.CreePar), nameof(DemandePlanning.CommencePar), nameof(DemandePlanning.EnvoyeePar),
                          nameof(DemandePlanning.AnnuleePar), nameof(DemandePlanning.TransformeePar) }) b.Property(par).HasMaxLength(200);
-            b.Property(x => x.AnnulationMotif).HasMaxLength(DemandePlanning.MotifMax);
+            b.Property(x => x.AnnulationMotif).HasMaxLength(DemandePlanning.MotifGardeMax);
+            b.Property(x => x.DemandeDevisCode).HasMaxLength(20);
             b.Property(x => x.Version).IsConcurrencyToken();
             b.HasIndex(x => new { x.Etat, x.DateLimite });
+            // Une ligne au plus par demande de devis.
+            b.HasIndex(x => x.DemandeDevisId).IsUnique();
             // Une demande devient un seul projet, et un projet ne vient que d'une demande.
             b.HasIndex(x => x.ProjetId).IsUnique();
             b.HasOne<Projet>().WithMany().HasForeignKey(x => x.ProjetId).OnDelete(DeleteBehavior.SetNull);
@@ -473,6 +476,13 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     /// <summary>Verrouille une demande du planning jusqu'à la fin de la transaction : deux clics ne créent pas deux projets.</summary>
     public Task VerrouillerDemandeAsync(Guid id, CancellationToken ct = default) =>
         Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.demandes_planning WHERE "Id" = {id} FOR UPDATE""", ct);
+
+    /// <summary>Une seule écriture à la fois pour la ligne d'une demande de devis, même si elle n'existe pas encore (création et reprise au même moment).</summary>
+    public Task VerrouillerDemandeDevisAsync(Guid demandeDevisId, CancellationToken ct = default)
+    {
+        var cle = $"planning:{demandeDevisId}";
+        return Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({cle}, 0))", ct);
+    }
 
     /// <summary>Numéro suivant, attribué de façon atomique même en cas de créations simultanées.</summary>
     public async Task<int> NumeroSuivantAsync(string cle, CancellationToken ct = default)

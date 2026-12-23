@@ -45,7 +45,7 @@ public sealed class BaseDeTest : IAsyncLifetime
     /// implémentation enregistrée est enveloppée d'un relais qui appelle le substitut quand il y en a un, l'implémentation réelle sinon.
     /// Ajouter ici un contrat (interface) à rendre remplaçable.
     /// </summary>
-    public static readonly Type[] Substituables = [typeof(ISuiviAffaires)];
+    public static readonly Type[] Substituables = [typeof(ISuiviAffaires), typeof(IDevisCreation), typeof(IPlanningDemandesDevis)];
 
     private readonly ConcurrentDictionary<Type, object> _substituts = new();
 

@@ -316,7 +316,8 @@ public class CommercialDbContext(DbContextOptions<CommercialDbContext> options) 
             b.Property(x => x.ProjetCode).HasMaxLength(40);
             b.Property(x => x.DevisNumero).HasMaxLength(40);
             b.OwnsMany(x => x.Estimations, e => e.ToJson());
-            b.HasIndex(x => x.Code).IsUnique();
+            // Numérotation par société et par an : le même code existe chez les deux sociétés, comme pour les affaires.
+            b.HasIndex(x => new { x.Entite, x.Code }).IsUnique();
             b.HasIndex(x => new { x.Statut, x.Entite });
             b.HasIndex(x => x.CommercialId);
             b.HasIndex(x => x.FicheId);

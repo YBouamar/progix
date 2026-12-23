@@ -47,6 +47,7 @@ public class FichiersDemande(ProjetsDbContext db, AccesPlanning acces) : IContex
     {
         var d = await db.DemandesPlanning.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
         return d is null ? "Demande introuvable."
+            : d.DemandeDevisId is not null ? $"Les plans de la demande de devis {d.DemandeDevisCode} se déposent sur son écran, puis dans l'onglet Documents du projet."
             : d.ProjetId is not null ? "Cette demande est devenue un projet : ses fichiers se déposent dans l'onglet Documents du projet."
             : d.Etat == EtatsDemande.Annulee ? "Une demande annulée est en lecture seule." : null;
     }

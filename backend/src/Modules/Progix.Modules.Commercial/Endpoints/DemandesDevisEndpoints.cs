@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Progix.Modules.Commercial.Application;
 using Progix.Modules.Commercial.Domain;
 using Progix.Modules.Commercial.Infrastructure;
@@ -19,6 +20,8 @@ namespace Progix.Modules.Commercial.Endpoints;
 /// <item>Décision : droit « demandes_devis_decision » (chef de projet, direction). La validation crée, par les contrats, le projet (client rattaché
 /// si c'était un prospect), les affectations d'ingénieurs, un devis brouillon, copie les plans dans le projet et lie le projet à l'affaire ; l'annulation
 /// exige un motif. Avis au commercial à chaque décision, à l'ingénieur du devis à la validation.</item>
+/// <item>Planning des demandes (décidé le 2026-12-23) : une ligne y suit la demande dès sa création ; la validation y porte le projet, l'ingénieur du devis et la
+/// date limite d'envoi, l'annulation son motif.</item>
 /// <item>Indicateurs : durée moyenne de réponse sur 6 mois, demandes en attente et en retard (seuil réglé par le chef de projet, 3 jours par défaut).</item>
 /// </list>
 /// </summary>
@@ -27,7 +30,7 @@ public static class DemandesDevisEndpoints
     public record SaisieDemande(Guid? FicheId, Guid? AffaireId, string? Entite, string? Libelle, string? Ville, string? TypeConstruction, decimal? Surface,
         List<string>? Activites, string? Note);
     public record SaisieEstimation(decimal? Surface, string? TypeConstruction, List<string>? Activites);
-    public record SaisieValidation(Guid? IngenieurDevisId, Guid? IngenieurExecutionId, string? Activite, Guid? PartenaireId, bool? MalgreDoublons);
+    public record SaisieValidation(Guid? IngenieurDevisId, Guid? IngenieurExecutionId, string? Activite, Guid? PartenaireId, bool? MalgreDoublons, DateOnly? DateLimite = null);
     public record SaisieAnnulation(string? Motif);
     public record SaisieSeuil(int? Jours);
 
@@ -115,7 +118,7 @@ public static class DemandesDevisEndpoints
         // ---------- Création
 
         g.MapPost("/", async (SaisieDemande s, CommercialDbContext db, Perimetre perimetre, ServiceDemandesDevis service, NumerotationCommercial numeros,
-            IProjetsLookup projets, ServiceAvis avis, ClaimsPrincipal user) =>
+            IProjetsLookup projets, ServiceAvis avis, IPlanningDemandesDevis planning, ILoggerFactory logs, ClaimsPrincipal user) =>
         {
             if (!ServiceDemandesDevis.PeutCreer(user)) return RefusEntite.Refuser("Votre fonction ne permet pas de créer une demande de devis.");
             var e = new Dictionary<string, string[]>();
@@ -175,6 +178,9 @@ public static class DemandesDevisEndpoints
                 AffairesEndpoints.Tracer(db, affaire, user, $"Demande de devis {d.Code} envoyée au chef de projet.");
             }
             await db.SaveChangesAsync();
+            // La demande est enregistrée quoi qu'il arrive : une inscription manquée au planning se reprend dans l'heure.
+            try { await planning.EnregistrerAsync(PourPlanning(d, fiche.RaisonSociale)); }
+            catch (Exception ex) { logs.CreateLogger("Planning").LogWarning(ex, "Demande de devis {Code} non inscrite au planning", d.Code); }
             await avis.AvertirDetenteursAsync(Droits.DemandesDevisDecision, GenresAvis.AValider, $"Demande de devis : {d.Code}",
                 $"{fiche.RaisonSociale} · {d.Libelle} · {FormatFr.Nombre(d.Surface)} m² (demandée par {user.UserName()}).", $"/demandes-devis/{d.Id}", d.Entite, user.UserName());
             return Results.Created($"/api/commercial/demandes-devis/{d.Id}", new { id = d.Id, code = d.Code });
@@ -219,9 +225,11 @@ public static class DemandesDevisEndpoints
 
         g.MapPost("/{id:guid}/valider", async (Guid id, SaisieValidation s, HttpContext http, CommercialDbContext db, ServiceDemandesDevis service, Rattachement rattachement,
             IProjetsCreation creation, IDevisCreation creationDevis, IProjetsLookup projets, IUtilisateursLookup utilisateurs, IFichiersContenu fichiers, ServiceAvis avis,
-            ClaimsPrincipal user) =>
+            IPlanningDemandesDevis planning, ClaimsPrincipal user) =>
         {
             if (!ServiceDemandesDevis.PeutDecider(user)) return RefusEntite.Refuser("Votre fonction ne permet pas de décider des demandes de devis.");
+            await using var verrou = await VerrouDemandeDevis.PrendreAsync(db, id);
+            if (verrou is null) return Conflit(DecisionEnCours);
             var d = await service.Visibles(user).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Statut != StatutsDemandeDevis.EnAttente) return Conflit($"Cette demande est déjà {Libelle(d.Statut).ToLowerInvariant()}.");
@@ -304,7 +312,10 @@ public static class DemandesDevisEndpoints
                 d.PlansCopies = true;
             }
 
-            // 6. Lien demande, projet, affaire : le projet se lie à l'affaire (même client, même société), qui se recalcule.
+            // 6. Planning : projet, ingénieur du devis, date limite d'envoi, « En cours ». Avant la décision elle-même, pour qu'un échec laisse la validation à reprendre.
+            await planning.ValiderAsync(PourPlanning(d, fiche.RaisonSociale), projetId, new PersonneAffectee(ingDevis.Id, ingDevis.Nom), s.DateLimite, user.UserName());
+
+            // 7. Lien demande, projet, affaire : le projet se lie à l'affaire (même client, même société), qui se recalcule.
             Affaire? affaire = d.AffaireId is Guid aid ? await db.Affaires.FirstOrDefaultAsync(a => a.Id == aid) : null;
             if (affaire is not null && affaire.FicheId == d.FicheId && affaire.Entite == d.Entite
                 && !await db.Liens.AnyAsync(l => l.Type == TypesPiece.Projet && l.CibleId == projetId))
@@ -329,9 +340,11 @@ public static class DemandesDevisEndpoints
             return Results.Ok(new { projetId, projetCode = d.ProjetCode, devisId = d.DevisId, devisNumero = d.DevisNumero });
         });
 
-        g.MapPost("/{id:guid}/annuler", async (Guid id, SaisieAnnulation s, CommercialDbContext db, ServiceDemandesDevis service, ServiceAvis avis, ClaimsPrincipal user) =>
+        g.MapPost("/{id:guid}/annuler", async (Guid id, SaisieAnnulation s, CommercialDbContext db, ServiceDemandesDevis service, ServiceAvis avis, IPlanningDemandesDevis planning, ClaimsPrincipal user) =>
         {
             if (!ServiceDemandesDevis.PeutDecider(user)) return RefusEntite.Refuser("Votre fonction ne permet pas de décider des demandes de devis.");
+            await using var verrou = await VerrouDemandeDevis.PrendreAsync(db, id);
+            if (verrou is null) return Conflit(DecisionEnCours);
             var d = await service.Visibles(user).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Statut != StatutsDemandeDevis.EnAttente) return Conflit($"Cette demande est déjà {Libelle(d.Statut).ToLowerInvariant()}.");
@@ -340,13 +353,14 @@ public static class DemandesDevisEndpoints
             if (motif.Length > 1000) return Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif compte 1000 caractères au plus."] });
             // Une validation interrompue a pu créer le projet : l'annulation est alors refusée, la validation se reprend.
             if (d.ProjetId is not null) return Conflit($"Le projet {d.ProjetCode} a déjà été créé pour cette demande : terminez la validation.");
+            var client = await db.Fiches.AsNoTracking().Where(f => f.Id == d.FicheId).Select(f => f.RaisonSociale).FirstOrDefaultAsync() ?? "";
+            await planning.AnnulerAsync(PourPlanning(d, client), motif, user.UserName());
             d.Statut = StatutsDemandeDevis.Annulee;
             (d.DecideLe, d.DecideParId, d.DecideParNom, d.MotifAnnulation) = (DateTime.UtcNow, user.UserId(), user.UserName(), motif);
             d.UpdatedAt = DateTime.UtcNow;
             if (d.AffaireId is Guid aid && await db.Affaires.FirstOrDefaultAsync(a => a.Id == aid) is { } affaire)
                 AffairesEndpoints.Tracer(db, affaire, user, $"Demande de devis {d.Code} annulée : {motif}");
             await db.SaveChangesAsync();
-            var client = await db.Fiches.AsNoTracking().Where(f => f.Id == d.FicheId).Select(f => f.RaisonSociale).FirstOrDefaultAsync() ?? "";
             await avis.AvertirAsync([d.CommercialId, d.CreeParId], GenresAvis.Alerte, $"Demande de devis annulée : {d.Code}",
                 $"{client} · {d.Libelle} : {motif} (par {user.UserName()}).", $"/demandes-devis/{d.Id}", d.Entite, user.UserName());
             return Results.NoContent();
@@ -370,6 +384,11 @@ public static class DemandesDevisEndpoints
     }
 
     // ---------- Aides
+
+    private const string DecisionEnCours = "Une autre décision est en cours sur cette demande : rechargez la page dans un instant.";
+
+    private static DemandeDevisPlanning PourPlanning(DemandeDevis d, string client) =>
+        new(d.Id, d.Code, d.Entite, d.Libelle, client, d.Ville, d.Note, d.CommercialId, d.CommercialNom, d.CreeParId, d.CreeParNom, d.CreatedAt);
 
     private static async Task<Dictionary<Guid, string>> NomsClientsAsync(CommercialDbContext db, IEnumerable<Guid> ficheIds)
     {

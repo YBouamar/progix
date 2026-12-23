@@ -37,8 +37,9 @@ public static class AvisPlanningEndpoints
                 void Avis(string id, string genre, DateTime le, string texte, string? par, string? niveau = null) =>
                     items.Add((le, new { id = $"{d.Id:N}-planning-{id}", genre, le, titre = $"Planning · {d.Libelle}", texte, par, niveau, lien = $"/planning?demande={d.Id}" }));
                 var mienne = d.Ingenieurs.FirstOrDefault(i => i.UserId == moi);
-                // On n'est pas prévenu de s'être affecté soi-même.
-                if (mienne is not null && mienne.AffecteLe > plancher && mienne.AffectePar != nom)
+                // On n'est pas prévenu de s'être affecté soi-même, ni deux fois : l'ingénieur d'une demande de devis validée reçoit déjà l'avis « Devis à établir ».
+                var parValidation = d.DemandeDevisId is not null && mienne?.AffecteLe <= d.TransformeeLe;
+                if (mienne is not null && !parValidation && mienne.AffecteLe > plancher && mienne.AffectePar != nom)
                     Avis($"affecte-{mienne.AffecteLe.Ticks}", "affecte", mienne.AffecteLe, d.DateLimite is { } l ? $"Demande affectée, à envoyer le {l:dd/MM/yyyy} au plus tard" : "Demande affectée, sans date limite", mienne.AffectePar);
 
                 var alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour);

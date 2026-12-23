@@ -28,7 +28,7 @@ public class CommercialModule : IModule
             .AddScoped<IUsagesTypeConstruction, UsagesTypeConstructionCommercial>().AddScoped<IUsagesCommercial, UsagesCommercialCommercial>()
             .AddScoped<ISuiviAffaires, SuiviAffaires>().AddScoped<IPortefeuilleCommercial, PortefeuilleCommercial>()
             .AddScoped<IContexteFichiers, FichiersReclamation>().AddScoped<IContexteFichiers, FichiersFiche>().AddScoped<IContexteFichiers, FichiersDemandeDevis>()
-            .AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>().AddScoped<ISyntheseCommercial, SyntheseCommercial>()
+            .AddScoped<IDemandesDevisLookup, DemandesDevisLookup>().AddScoped<RepriseDemandesPlanning>().AddScoped<AlerteDemandesDevis>().AddScoped<ServiceDemandesDevis>().AddScoped<ISyntheseCommercial, SyntheseCommercial>()
             .AddDbContext<CommercialDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
                 configuration.GetConnectionString("Postgres"),
                 npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", CommercialDbContext.Schema)));
@@ -60,6 +60,8 @@ public class CommercialModule : IModule
         var db = scope.ServiceProvider.GetRequiredService<CommercialDbContext>();
         await db.Database.MigrateAsync(ct);
         await DonneesDeDepart.InstallerAsync(db, ct);
+        // Demandes de devis en attente d'avant le planning (le module Projets, qui le tient, est déjà prêt).
+        await scope.ServiceProvider.GetRequiredService<RepriseDemandesPlanning>().ExecuterAsync();
         // Tâches de fond du module, enregistrées ici pour ne pas retoucher Program.cs.
         if (scope.ServiceProvider.GetService<IRecurringJobManager>() is { } taches)
         {
@@ -67,6 +69,7 @@ public class CommercialModule : IModule
             taches.AddOrUpdate<RecalculAffaires>("commercial-recalcul-affaires", j => j.ExecuterAsync(), Cron.Daily(2));
             taches.AddOrUpdate<PhotoBalanceHebdo>("commercial-photo-balance", j => j.ExecuterAsync(), Cron.Weekly(DayOfWeek.Monday, 5));
             taches.AddOrUpdate<AlerteDemandesDevis>("commercial-alerte-demandes-devis", j => j.ExecuterAsync(), Cron.Hourly());
+            taches.AddOrUpdate<RepriseDemandesPlanning>("commercial-reprise-planning", j => j.ExecuterAsync(), Cron.Hourly(30));
         }
     }
 }

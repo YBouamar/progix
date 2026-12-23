@@ -495,6 +495,36 @@ public interface IDemandesPlanning
     Task<IReadOnlyList<Guid>> IngenieursAsync(Guid projetId, CancellationToken ct = default);
 }
 
+/// <summary>Ce que le planning montre d'une demande de devis : ces informations restent tenues par le module Commercial.</summary>
+/// <param name="Note">Note du commercial, montrée comme description.</param>
+public record DemandeDevisPlanning(Guid Id, string Code, string Entite, string Libelle, string Client, string? Ville, string? Note,
+    Guid CommercialId, string CommercialNom, Guid CreeParId, string CreePar, DateTime CreeLe);
+
+/// <summary>
+/// Demandes de devis dans le planning (décidé le 2026-12-23), tenu par le module Projets : une seule liste pour les deux origines, une ligne au plus par
+/// demande de devis. Le module Commercial signale chaque étape ; chaque appel est rejouable sans doublon.
+/// </summary>
+public interface IPlanningDemandesDevis
+{
+    /// <summary>Contexte des plans d'une demande de devis : ils gardent leur circuit, le planning les lit sans les copier.</summary>
+    const string ContexteFichiers = "commercial_demande_devis";
+
+    /// <summary>Demande de devis en attente de décision : sa ligne est créée « À affecter », ou mise à jour.</summary>
+    Task EnregistrerAsync(DemandeDevisPlanning demande, CancellationToken ct = default);
+
+    /// <summary>Demande de devis validée : la ligne reçoit le projet, l'ingénieur du devis et la date limite, et passe « En cours ».</summary>
+    Task ValiderAsync(DemandeDevisPlanning demande, Guid projetId, PersonneAffectee ingenieurDevis, DateOnly? dateLimite, string par, CancellationToken ct = default);
+
+    /// <summary>Demande de devis annulée : sa ligne l'est aussi, avec le même motif.</summary>
+    Task AnnulerAsync(DemandeDevisPlanning demande, string motif, string par, CancellationToken ct = default);
+}
+
+/// <summary>Lecture des demandes de devis (module Commercial) : le planning relit leurs informations au lieu de se fier à sa copie.</summary>
+public interface IDemandesDevisLookup
+{
+    Task<IReadOnlyDictionary<Guid, DemandeDevisPlanning>> DemandesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+}
+
 /// <summary>Personne affectée à un rôle.</summary>
 public record PersonneAffectee(Guid Id, string Nom);
 

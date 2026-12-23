@@ -45,7 +45,7 @@ public static class PlanningEndpoints
         });
 
         // Liste triée par date limite ; avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
-        g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
+        g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
             DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
         {
             page = Math.Max(1, page);
@@ -60,7 +60,7 @@ public static class PlanningEndpoints
             {
                 var like = $"%{q.Trim()}%";
                 query = query.Where(d => EF.Functions.ILike(d.Libelle, like) || EF.Functions.ILike(d.Client ?? "", like) || EF.Functions.ILike(d.Ville ?? "", like)
-                    || EF.Functions.ILike(d.CommercialNom ?? "", like) || EF.Functions.ILike(d.Description ?? "", like) || EF.Functions.ILike(d.Remarque ?? "", like)
+                    || EF.Functions.ILike(d.CommercialNom ?? "", like) || EF.Functions.ILike(d.Description ?? "", like) || EF.Functions.ILike(d.Remarque ?? "", like) || EF.Functions.ILike(d.DemandeDevisCode ?? "", like)
                     || db.Projets.Any(p => p.Id == d.ProjetId && EF.Functions.ILike(p.Code, like)));
             }
             // Compteurs calculés avant les filtres d'état et d'alerte, qu'ils servent à choisir.
@@ -76,7 +76,7 @@ public static class PlanningEndpoints
             // Demandes ouvertes d'abord, par date limite (sans date à la fin) ; puis les envoyées et annulées, les plus récentes d'abord.
             IOrderedQueryable<DemandePlanning> Trier(IQueryable<DemandePlanning> x) => x.OrderBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? 0 : 1)
                 .ThenBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? d.DateLimite : null).ThenByDescending(d => d.DateEntree).ThenByDescending(d => d.CreatedAt);
-            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers);
+            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers, demandesDevis);
 
             if (du is DateOnly debut && au is DateOnly fin)
                 return Results.Ok(new
@@ -88,7 +88,7 @@ public static class PlanningEndpoints
             return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
         });
 
-        g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, IUtilisateursLookup users, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user) =>
         {
             if (user.RefusPiece(Texte(input.Entite)) is { } interdit) return interdit;
             var d = new DemandePlanning { CreeParId = user.UserId(), CreePar = user.UserName(), DateEntree = HeureMaroc.Aujourdhui };
@@ -96,22 +96,22 @@ public static class PlanningEndpoints
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
             db.DemandesPlanning.Add(d);
             await db.SaveChangesAsync();
-            return Results.Created($"/api/planning/{d.Id}", await DetailAsync(d, db, user));
+            return Results.Created($"/api/planning/{d.Id}", await DetailAsync(d, db, demandesDevis, user));
         });
 
-        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, AccesPlanning acces, IFichiersContenu contenu, ClaimsPrincipal user) =>
+        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, AccesPlanning acces, IFichiersContenu contenu, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user) =>
         {
             var d = await acces.Visibles(user).AsNoTracking().Include(x => x.Ingenieurs).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             // Déplacement des fichiers interrompu pendant la transformation : il se termine ici.
             if (d.ProjetId is Guid pid) await contenu.DeplacerAsync(DemandePlanning.Contexte, d.Id, FichiersProjet.Nom, pid);
-            return Results.Ok(await DetailAsync(d, db, user));
+            return Results.Ok(await DetailAsync(d, db, demandesDevis, user));
         });
 
         g.MapPut("/{id:guid}", (Guid id, DemandeInput input, Contexte c, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
         {
             if (input.Version is int v && v != d.Version) return ProjetsEndpoints.Conflit(VersionDepassee);
-            if (d.RefusModifier() is { } refus) return ProjetsEndpoints.Conflit(refus);
+            if (d.RefusSaisir() is { } refus) return ProjetsEndpoints.Conflit(refus);
             if (c.User.RefusPiece(Texte(input.Entite)) is { } interdit) return interdit;
             var erreurs = await AppliquerAsync(d, input, users, c.User.EntiteImposee() is null ? null : d.Entite);
             return erreurs.Count > 0 ? Results.ValidationProblem(erreurs) : null;
@@ -207,13 +207,13 @@ public static class PlanningEndpoints
     }
 
     /// <summary>Ce qu'il faut pour agir sur une demande : elle est verrouillée, relue si la personne la voit, puis rendue à jour.</summary>
-    internal sealed record Contexte(ProjetsDbContext Db, AccesPlanning Acces, ClaimsPrincipal User)
+    internal sealed record Contexte(ProjetsDbContext Db, AccesPlanning Acces, IDemandesDevisLookup DemandesDevis, ClaimsPrincipal User)
     {
         /// <summary>Liaison des paramètres des routes : tout vient des services et de la requête.</summary>
         public static ValueTask<Contexte?> BindAsync(HttpContext http)
         {
             T S<T>() where T : notnull => (T)http.RequestServices.GetService(typeof(T))!;
-            return ValueTask.FromResult<Contexte?>(new(S<ProjetsDbContext>(), S<AccesPlanning>(), http.User));
+            return ValueTask.FromResult<Contexte?>(new(S<ProjetsDbContext>(), S<AccesPlanning>(), S<IDemandesDevisLookup>(), http.User));
         }
 
         /// <param name="appliquer">Modifie la demande, ou renvoie la réponse du refus.</param>
@@ -228,7 +228,7 @@ public static class PlanningEndpoints
             d.UpdatedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
             await tx.CommitAsync();
-            return Results.Ok(await DetailAsync(d, Db, User));
+            return Results.Ok(await DetailAsync(d, Db, DemandesDevis, User));
         }
     }
 
@@ -262,35 +262,52 @@ public static class PlanningEndpoints
         return e;
     }
 
-    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers)
+    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers, IDemandesDevisLookup demandesDevis)
     {
         var projetIds = demandes.Select(d => d.ProjetId).OfType<Guid>().ToList();
         var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).ToDictionaryAsync(p => p.Id);
         // Devenue un projet, la demande montre les documents du projet.
-        var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null).Select(d => d.Id).ToList());
+        var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null && d.DemandeDevisId is null).Select(d => d.Id).ToList());
+        var sources = await SourcesAsync(demandes, demandesDevis);
+        var plans = await fichiers.NombresAsync(IPlanningDemandesDevis.ContexteFichiers, demandes.Where(d => d.ProjetId is null).Select(d => d.DemandeDevisId).OfType<Guid>().ToList());
         var duProjet = await fichiers.NombresAsync(FichiersProjet.Nom, projetIds);
         var jour = HeureMaroc.Aujourdhui;
-        return demandes.Select(d => (object)new
+        return demandes.Select(d => Ligne(d, d.DemandeDevisId is Guid ddv ? sources.GetValueOrDefault(ddv) : null)).ToList();
+
+        object Ligne(DemandePlanning d, DemandeDevisPlanning? s) => new
         {
-            id = d.Id, libelle = d.Libelle, client = d.Client, ville = d.Ville, commercial = d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
+            id = d.Id, libelle = s?.Libelle ?? d.Libelle, client = s?.Client ?? d.Client, ville = s is null ? d.Ville : s.Ville, commercial = s?.CommercialNom ?? d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
             etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, remarque = d.Remarque,
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
-            fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : siens.GetValueOrDefault(d.Id),
+            fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : d.DemandeDevisId is Guid ddv ? plans.GetValueOrDefault(ddv) : siens.GetValueOrDefault(d.Id),
+            demandeDevis = d.DemandeDevisId is null ? null : new { id = d.DemandeDevisId, code = d.DemandeDevisCode, enAttente = d.AttendDecision },
             projet = d.ProjetId is Guid pid ? projets.GetValueOrDefault(pid) : null,
-        }).ToList();
+        };
+    }
+
+    /// <summary>Informations actuelles des demandes de devis : elles se tiennent sur leur écran, le planning les relit.</summary>
+    private static async Task<IReadOnlyDictionary<Guid, DemandeDevisPlanning>> SourcesAsync(IEnumerable<DemandePlanning> demandes, IDemandesDevisLookup demandesDevis)
+    {
+        var ids = demandes.Select(d => d.DemandeDevisId).OfType<Guid>().ToList();
+        return ids.Count == 0 ? new Dictionary<Guid, DemandeDevisPlanning>() : await demandesDevis.DemandesAsync(ids);
     }
 
     internal sealed record ProjetLie(Guid Id, string Code, string Libelle, bool Supprime);
 
-    internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, ClaimsPrincipal user)
+    internal static async Task<object> DetailAsync(DemandePlanning d, ProjetsDbContext db, IDemandesDevisLookup demandesDevis, ClaimsPrincipal user)
     {
+        var source = d.DemandeDevisId is Guid ddv ? (await SourcesAsync([d], demandesDevis)).GetValueOrDefault(ddv) : null;
+        // Son écran s'ouvre à qui suit ou décide les demandes de devis, dans sa société.
+        var ouvreDemandeDevis = source is not null && user.VoitEntite(source.Entite) && (user.Peut(Droits.ComDemandesDevis) || user.Peut(Droits.DemandesDevisDecision));
         var projet = d.ProjetId is Guid pid ? await db.Projets.AsNoTracking().Where(p => p.Id == pid).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).FirstOrDefaultAsync() : null;
         var ecrit = AccesPlanning.Ecrit(user);
         var dirige = ecrit && AccesPlanning.Dirige(user);
         var travaille = ecrit && AccesPlanning.Travaille(user, d);
         return new
         {
-            id = d.Id, version = d.Version, libelle = d.Libelle, description = d.Description, ville = d.Ville, client = d.Client, commercialId = d.CommercialId, commercial = d.CommercialNom,
+            id = d.Id, version = d.Version, libelle = source?.Libelle ?? d.Libelle, description = source is null ? d.Description : source.Note, ville = source is null ? d.Ville : source.Ville,
+            client = source?.Client ?? d.Client, commercialId = source?.CommercialId ?? d.CommercialId, commercial = source?.CommercialNom ?? d.CommercialNom,
+            demandeDevis = d.DemandeDevisId is null ? null : new { id = d.DemandeDevisId, code = d.DemandeDevisCode, enAttente = d.AttendDecision, visible = ouvreDemandeDevis, contexteFichiers = IPlanningDemandesDevis.ContexteFichiers },
             entite = d.Entite, entiteLabel = d.Entite is null ? null : Entites.Labels.GetValueOrDefault(d.Entite, d.Entite), dateEntree = d.DateEntree, remarque = d.Remarque,
             dateLimite = d.DateLimite, alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, HeureMaroc.Aujourdhui), etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat],
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom, affecteLe = i.AffecteLe, affectePar = i.AffectePar }),
@@ -300,7 +317,7 @@ public static class PlanningEndpoints
             // Gestes proposés à l'écran ; l'API les contrôle de toute façon.
             gestes = new
             {
-                modifier = ecrit && d.RefusModifier() is null, affecter = dirige && d.RefusModifier() is null,
+                modifier = ecrit && d.RefusSaisir() is null, decider = d.AttendDecision && ouvreDemandeDevis && user.Peut(Droits.DemandesDevisDecision), affecter = dirige && d.RefusModifier() is null,
                 commencer = travaille && d.RefusCommencer() is null, envoyer = travaille && d.RefusEnvoyer() is null, annulerEnvoi = dirige && d.RefusAnnulerEnvoi() is null,
                 annuler = dirige && d.RefusAnnuler() is null, retablir = dirige && d.RefusRetablir() is null,
                 transformer = travaille && d.RefusTransformer() is null && user.Peut(Droits.ProjetsFiche, Droits.Modification),

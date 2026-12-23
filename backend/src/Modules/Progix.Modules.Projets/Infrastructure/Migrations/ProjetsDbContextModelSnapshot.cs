@@ -489,8 +489,8 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("AnnulationMotif")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<DateTime?>("AnnuleeLe")
                         .HasColumnType("timestamp with time zone");
@@ -536,6 +536,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
 
                     b.Property<DateTime?>("DateLimiteFixeeLe")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DemandeDevisCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("DemandeDevisId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Description")
                         .HasMaxLength(2000)
@@ -591,6 +598,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DemandeDevisId")
+                        .IsUnique();
 
                     b.HasIndex("ProjetId")
                         .IsUnique();

@@ -114,4 +114,26 @@ public class DemandePlanningTests
             Assert.Equal(etat, d.Etat);
         }
     }
+
+    [Fact]
+    public void Une_demande_de_devis_en_attente_n_a_aucun_geste_dans_le_planning()
+    {
+        var d = Demande(EtatsDemande.AAffecter, 0);
+        (d.DemandeDevisId, d.DemandeDevisCode) = (Guid.NewGuid(), "DDV-00001-2026");
+        foreach (var refus in new[] { d.RefusSaisir(), d.RefusModifier(), d.RefusCommencer(), d.RefusEnvoyer(), d.RefusAnnuler(), d.RefusTransformer() }) Assert.Contains("DDV-00001-2026", refus);
+        Assert.NotNull(d.RefusRetablir());
+        // Annulée sur son écran, elle ne se rétablit pas ; validée puis annulée ici, elle se rétablit.
+        d.Annuler("Hors zone", "Karim");
+        Assert.Contains("ne se rétablit pas", d.RefusRetablir());
+        var (projet, ingenieur) = (Guid.NewGuid(), Guid.NewGuid());
+        d.ValiderDemandeDevis(projet, ingenieur, "Salma", Jour, "Karim");
+        Assert.Equal((EtatsDemande.EnCours, projet, Jour, null), (d.Etat, d.ProjetId, d.DateLimite, d.AnnulationMotif));
+        d.Annuler("Client perdu", "Karim");
+        Assert.Null(d.RefusRetablir());
+        // Rejouée, la validation ne la rouvre pas.
+        d.ValiderDemandeDevis(projet, ingenieur, "Salma", Jour, "Karim");
+        Assert.Equal(EtatsDemande.Annulee, d.Etat);
+        d.Retablir();
+        Assert.Equal(EtatsDemande.EnCours, d.Etat);
+    }
 }

@@ -45,6 +45,8 @@ public class DemandePlanning : Entity
     public const int LibelleMax = 200;
     public const int TexteMax = 2000;
     public const int MotifMax = 500;
+    /// <summary>Longueur gardée en base : le motif d'une demande de devis annulée peut être plus long que celui saisi ici.</summary>
+    public const int MotifGardeMax = 1000;
 
     public string Libelle { get; set; } = "";
     public string? Description { get; set; }
@@ -57,6 +59,9 @@ public class DemandePlanning : Entity
     public DateOnly DateEntree { get; set; }
     public string? Remarque { get; set; }
     public string Etat { get; set; } = EtatsDemande.AAffecter;
+    /// <summary>Demande de devis dont vient cette ligne (décidé le 2026-12-23) ; null pour une demande saisie dans le planning.</summary>
+    public Guid? DemandeDevisId { get; set; }
+    public string? DemandeDevisCode { get; set; }
     public Guid CreeParId { get; set; }
     public string CreePar { get; set; } = "";
 
@@ -83,14 +88,27 @@ public class DemandePlanning : Entity
     /// <summary>Avance à chaque modification : une saisie faite sur une version dépassée est refusée.</summary>
     public int Version { get; set; } = 1;
 
-    public string? RefusModifier() => Etat switch
+    /// <summary>Demande de devis ni validée ni annulée : elle se décide sur son écran, aucun geste du planning ne s'y applique.</summary>
+    public bool AttendDecision => DemandeDevisId is not null && Etat == EtatsDemande.AAffecter;
+
+    /// <summary>Demande de devis annulée sur son écran, sans avoir jamais été validée.</summary>
+    public bool AnnuleeAvantDecision => DemandeDevisId is not null && Etat == EtatsDemande.Annulee && CommenceLe is null;
+
+    private string? RefusAttente() => AttendDecision
+        ? $"La demande de devis {DemandeDevisCode} attend sa décision : validez-la ou annulez-la sur son écran, dans les demandes de devis." : null;
+
+    /// <summary>Informations de la demande (libellé, client, ville...) : celles d'une demande de devis ne se saisissent pas dans le planning.</summary>
+    public string? RefusSaisir() => DemandeDevisId is not null
+        ? $"Ces informations viennent de la demande de devis {DemandeDevisCode} : elles se modifient sur son écran, dans les demandes de devis." : RefusModifier();
+
+    public string? RefusModifier() => RefusAttente() ?? Etat switch
     {
         EtatsDemande.Envoyee => "Cette demande est envoyée : elle ne se modifie plus. Le chef de projet ou le directeur peut annuler l'envoi.",
         EtatsDemande.Annulee => "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir.",
         _ => null,
     };
 
-    public string? RefusCommencer() => Etat switch
+    public string? RefusCommencer() => RefusAttente() ?? Etat switch
     {
         EtatsDemande.Affectee => null,
         EtatsDemande.AAffecter => "Affectez un ingénieur avant de commencer.",
@@ -98,7 +116,7 @@ public class DemandePlanning : Entity
         _ => RefusModifier(),
     };
 
-    public string? RefusEnvoyer() => Etat switch
+    public string? RefusEnvoyer() => RefusAttente() ?? Etat switch
     {
         EtatsDemande.EnCours => null,
         EtatsDemande.Envoyee => "Cette demande est déjà envoyée.",
@@ -108,20 +126,22 @@ public class DemandePlanning : Entity
 
     public string? RefusAnnulerEnvoi() => Etat == EtatsDemande.Envoyee ? null : "Cette demande n'est pas envoyée.";
 
-    public string? RefusAnnuler() => Etat switch
+    public string? RefusAnnuler() => RefusAttente() ?? Etat switch
     {
         EtatsDemande.Annulee => "Cette demande est déjà annulée.",
         EtatsDemande.Envoyee => "Cette demande est envoyée : annulez d'abord son envoi.",
         _ => null,
     };
 
-    public string? RefusRetablir() => Etat == EtatsDemande.Annulee ? null : "Cette demande n'est pas annulée.";
+    public string? RefusRetablir() => AnnuleeAvantDecision
+        ? $"La demande de devis {DemandeDevisCode} a été annulée : elle ne se rétablit pas, le commercial en crée une nouvelle."
+        : Etat == EtatsDemande.Annulee ? null : "Cette demande n'est pas annulée.";
 
-    public string? RefusTransformer() =>
-        ProjetId is not null ? "Cette demande est déjà devenue un projet."
+    public string? RefusTransformer() => RefusAttente() ??
+        (ProjetId is not null ? "Cette demande est déjà devenue un projet."
         : Etat is EtatsDemande.EnCours or EtatsDemande.Envoyee ? null
         : Etat == EtatsDemande.Annulee ? RefusModifier()
-        : "Commencez la demande avant de la transformer en projet.";
+        : "Commencez la demande avant de la transformer en projet.");
 
     /// <summary>« À affecter » ou « Affectée » selon ses ingénieurs ; une demande commencée ne revient pas en arrière.</summary>
     public void SuivreAffectation()
@@ -158,6 +178,26 @@ public class DemandePlanning : Entity
         AnnuleeLe = DateTime.UtcNow;
         AnnuleePar = par;
         AnnulationMotif = motif;
+    }
+
+    /// <summary>
+    /// Demande de devis validée : la ligne reçoit son projet, l'ingénieur du devis et la date limite, et passe « En cours ». Rejouable : une ligne envoyée,
+    /// ou annulée depuis le planning après la validation, ne bouge plus.
+    /// </summary>
+    public void ValiderDemandeDevis(Guid projetId, Guid ingenieurId, string ingenieurNom, DateOnly? dateLimite, string par)
+    {
+        if (Etat == EtatsDemande.Envoyee || (Etat == EtatsDemande.Annulee && !AnnuleeAvantDecision)) return;
+        var le = DateTime.UtcNow;
+        if (ProjetId != projetId) (ProjetId, TransformeeLe, TransformeePar) = (projetId, le, par);
+        if (Ingenieurs.Count != 1 || Ingenieurs[0].UserId != ingenieurId)
+        {
+            Ingenieurs.Clear();
+            Ingenieurs.Add(new IngenieurDemande { DemandeId = Id, UserId = ingenieurId, UserNom = ingenieurNom, AffecteLe = TransformeeLe!.Value, AffectePar = par });
+        }
+        if (DateLimite != dateLimite) (DateLimite, DateLimiteFixeeLe) = (dateLimite, dateLimite is null ? null : le);
+        if (Etat == EtatsDemande.EnCours) return;
+        (AnnuleeLe, AnnuleePar, AnnulationMotif) = (null, null, null);
+        Commencer(par);
     }
 
     /// <summary>La demande retrouve l'état que disent son travail commencé et ses ingénieurs.</summary>

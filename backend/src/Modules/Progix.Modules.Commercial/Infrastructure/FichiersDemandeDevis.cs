@@ -12,7 +12,7 @@ namespace Progix.Modules.Commercial.Infrastructure;
 /// </summary>
 public class FichiersDemandeDevis(CommercialDbContext db) : IContexteFichiers
 {
-    public const string Nom = "commercial_demande_devis";
+    public const string Nom = IPlanningDemandesDevis.ContexteFichiers;
     public string Contexte => Nom;
     public string? FamillePiece => EntitesPiecesCommercial.DemandesDevis;
     public IReadOnlyList<string> Categories => [];

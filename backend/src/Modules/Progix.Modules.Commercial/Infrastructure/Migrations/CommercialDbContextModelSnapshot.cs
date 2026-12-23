@@ -674,12 +674,12 @@ namespace Progix.Modules.Commercial.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
                     b.HasIndex("CommercialId");
 
                     b.HasIndex("FicheId");
+
+                    b.HasIndex("Entite", "Code")
+                        .IsUnique();
 
                     b.HasIndex("Statut", "Entite");
 

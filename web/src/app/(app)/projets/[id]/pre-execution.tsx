@@ -11,8 +11,7 @@ import { Select } from "@/components/ui/input";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
-import { FichiersAdapt } from "../../devis/[id]/fichiers-adapt";
-import { EcartsPreExecution, signeEcart } from "./ecarts-pre-execution";
+import { FichiersEtEcarts, signeEcart } from "./ecarts-pre-execution";
 import { Partie } from "@/components/ui/partie";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
@@ -66,8 +65,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
   const [nouveauSys, setNouveauSys] = useState("");
   const [importOuvert, setImportOuvert] = useState(false);
   const [fichiersEtude, setFichiersEtude] = useState<number>();
-  // On commence par importer PTTotal et RebarTotal, le calcul se fait, puis les écarts se lisent. Une pré-exécution validée s'ouvre sur ses écarts.
-  const [choixEtape, setEtape] = useState<"fichiers" | "chiffrage" | null>(null);
+  // On arrive toujours sur les fichiers et les écarts ; le chiffrage détaillé est la seconde étape.
+  const [etape, setEtape] = useState<"fichiers" | "chiffrage">("fichiers");
   // Relit la comparaison avec le devis après chaque enregistrement.
   const [version, setVersion] = useState(0);
   const base = `/devis/projet/${projetId}/pre-execution`;
@@ -126,7 +125,6 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
     );
   }
   if (!f || !calcul) return <AttenteFiche />;
-  const etape = choixEtape ?? (p.fichiersLus || p.etat === "validee" || !p.peutModifier ? "chiffrage" : "fichiers");
 
   const valide = p.etat === "validee";
   const lecture = valide || !p.peutModifier || !!lectureSeule;
@@ -148,6 +146,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       }),
     });
     setImportOuvert(false);
+    setEtape("chiffrage");
     setMessage({ ok: true, texte: `${lignes.length} dalle(s) importée(s). Vérifiez puis enregistrez.` });
   };
   // Valeur du devis validé, montrée sous la saisie quand elle en diffère.
@@ -180,25 +179,21 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       {message && <div role={message.ok ? "status" : "alert"} className={cn("rounded-lg px-4 py-3 text-[13px]", message.ok ? "bg-vert-fond text-vert-texte" : "bg-rouge-fond text-rouge-texte")}>{message.texte}</div>}
 
       <div role="tablist" aria-label="Étapes de la pré-exécution" className="flex flex-wrap gap-2">
-        {([["fichiers", "1. Importer PTTotal et RebarTotal"], ["chiffrage", "2. Calcul et écarts"]] as const).map(([code, label]) => (
+        {([["fichiers", "1. Fichiers et écarts"], ["chiffrage", "2. Chiffrage détaillé"]] as const).map(([code, label]) => (
           <button key={code} type="button" role="tab" aria-selected={etape === code} onClick={() => setEtape(code)}
-            className={cn("cursor-pointer rounded-lg border px-4 py-2 text-[13px] font-semibold", etape === code ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>{label}</button>
+            className={cn("cursor-pointer rounded-lg border px-4 py-2 text-[13px] font-semibold", etape === code ? "border-marine bg-marine text-white" : "border-bordure-forte bg-white hover:bg-fond")}>
+            {label}
+            {code === "chiffrage" && modifie && <Badge ton="orange" className="ml-2">Non enregistré</Badge>}
+          </button>
         ))}
       </div>
 
-      {etape === "fichiers" && (
-        <Partie simple code="preexecution/adapt" titre="Exports ADAPT (PTTotal et RebarTotal)" badges={!p.fichiersLus && <Badge ton="orange">Aucun fichier lu</Badge>}>
-        <FichiersAdapt devis={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }} phase="pre_execution" modifiable={!lecture} occupe={envoi}
-          verrou={valide ? "La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT." : undefined}
-          bloque={modifie ? "Enregistrez d'abord les modifications du chiffrage" : null}
-          onGenerer={async () => { await action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution."); setEtape("chiffrage"); }}
-          onSaisir={() => setEtape("chiffrage")}
-          // Le calcul se fait dès l'import, pour les seules dalles dont les fichiers viennent d'arriver ; une saisie non enregistrée n'est jamais écrasée.
-          onImporte={(dalles) => { setEtape("fichiers"); if (!modifie) void action("POST", "/adapt", { dalles }, "Calcul fait depuis les fichiers importés : les écarts avec le devis sont à jour."); }} />
-        </Partie>
-      )}
-      {/* Écarts devis / pré-exécution, sous les fichiers puis en tête du calcul. */}
-      <EcartsPreExecution projetId={projetId} lectureSeule={lectureSeule} cle={version} />
+      <FichiersEtEcarts visible={etape === "fichiers"} chiffrage={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }}
+        lecture={lecture} lectureSeule={lectureSeule} valide={valide} modifie={modifie} occupe={envoi} cle={version}
+        onGenerer={() => action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution.")}
+        onSaisir={() => setEtape("chiffrage")}
+        // Le calcul se fait dès l'import, pour les seules dalles dont les fichiers viennent d'arriver ; une saisie non enregistrée n'est jamais écrasée.
+        onImporte={(dalles) => { if (!modifie) void action("POST", "/adapt", { dalles }, "Calcul fait depuis les fichiers importés : les écarts avec le devis sont à jour."); }} />
 
       {etape === "chiffrage" && <>
       {/* Comparaison avec le devis validé : même forfait, l'écart vient des seules quantités. */}
@@ -265,19 +260,19 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
                       <div className="text-[12px] text-secondaire">{l.emplacement}</div>
                     </td>
                     <td className="w-24 px-1 py-2 align-top">
-                      <input className={cn(CELL, ecartDevis(x.s, l.devis?.surface) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`}
+                      <input className={cn(CELL, ecartDevis(x.s, l.devis?.surface) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`}
                         title={`Surface de la dalle : ${ent(l.surfaceDalle, 2)} m². Saisissez celle des nouveaux plans si elle diffère.`} value={x.s} onChange={(e) => majLigne(i, { s: filtrerDecimal(e.target.value) })} />
                       <DuDevis v={ecartDevis(x.s, l.devis?.surface)} />
                     </td>
                     <td className="w-20 px-1 py-2 align-top">
-                      <input className={cn(CELL, ecartDevis(x.ra, l.devis?.ratioActif) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={x.ra} onChange={(e) => majLigne(i, { ra: filtrerDecimal(e.target.value) })} />
+                      <input className={cn(CELL, ecartDevis(x.ra, l.devis?.ratioActif) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={x.ra} onChange={(e) => majLigne(i, { ra: filtrerDecimal(e.target.value) })} />
                       <DuDevis v={ecartDevis(x.ra, l.devis?.ratioActif)} />
                     </td>
-                    <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.rp, l.devis?.ratioPassif) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={x.rp} onChange={(e) => majLigne(i, { rp: filtrerDecimal(e.target.value) })} /><DuDevis v={ecartDevis(x.rp, l.devis?.ratioPassif)} /></td>
+                    <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.rp, l.devis?.ratioPassif) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={x.rp} onChange={(e) => majLigne(i, { rp: filtrerDecimal(e.target.value) })} /><DuDevis v={ecartDevis(x.rp, l.devis?.ratioPassif)} /></td>
                     {f.systemes.map((t) => (
                       <Fragment key={t}>
-                        <td className="w-20 border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.sys[t]?.a ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.ancrages ?? 0 : undefined) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={x.sys[t]?.a ?? ""} onChange={(e) => majSys(i, t, "a", e.target.value)} /><DuDevis d={0} v={ecartDevis(x.sys[t]?.a ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.ancrages ?? 0 : undefined)} /></td>
-                        <td className="w-24 px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.sys[t]?.g ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.gaine ?? 0 : undefined) !== undefined && CELL_ECART)} disabled={lecture} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={x.sys[t]?.g ?? ""} onChange={(e) => majSys(i, t, "g", e.target.value)} /><DuDevis v={ecartDevis(x.sys[t]?.g ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.gaine ?? 0 : undefined)} /></td>
+                        <td className="w-20 border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.sys[t]?.a ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.ancrages ?? 0 : undefined) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={x.sys[t]?.a ?? ""} onChange={(e) => majSys(i, t, "a", e.target.value)} /><DuDevis d={0} v={ecartDevis(x.sys[t]?.a ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.ancrages ?? 0 : undefined)} /></td>
+                        <td className="w-24 px-1 py-2 align-top"><input className={cn(CELL, ecartDevis(x.sys[t]?.g ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.gaine ?? 0 : undefined) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={x.sys[t]?.g ?? ""} onChange={(e) => majSys(i, t, "g", e.target.value)} /><DuDevis v={ecartDevis(x.sys[t]?.g ?? "", l.devis ? l.devis.systemes.find((s) => s.torons === t)?.gaine ?? 0 : undefined)} /></td>
                       </Fragment>
                     ))}
                     <td className="whitespace-nowrap border-l border-bordure px-3 py-2 text-right font-display font-bold">{ent(r.prix)} DH</td>

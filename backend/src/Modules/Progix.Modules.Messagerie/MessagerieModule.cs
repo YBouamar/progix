@@ -15,13 +15,14 @@ public class MessagerieModule : IModule
 
     // Pas d'IntercepteurChangements ici : il annonce chaque enregistrement à tous les écrans. Un message ne s'annonce qu'aux participants.
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddDbContext<MessagerieDbContext>(o => o.UseNpgsql(
+        services.AddScoped<IContexteFichiers, FichiersMessagerie>().AddDbContext<MessagerieDbContext>(o => o.UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", MessagerieDbContext.Schema)));
 
     public void MapEndpoints(IEndpointRouteBuilder app)
     {
         ConversationsEndpoints.Map(app);
+        AvisMessagerieEndpoints.Map(app);
     }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)

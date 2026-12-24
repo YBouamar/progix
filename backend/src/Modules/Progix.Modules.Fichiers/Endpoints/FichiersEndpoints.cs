@@ -72,11 +72,11 @@ public static class FichiersEndpoints
         });
 
         g.MapPut("/envois/{id:guid}/morceaux/{numero:int}", async (Guid id, int numero, HttpRequest request, FichiersDbContext db, Stockage stockage,
-            ClaimsPrincipal user, CancellationToken ct) =>
+            IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && !x.Complet, ct);
+            var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && !x.Complet && !x.Supprime, ct);
             if (f is null || f.EnvoiId is null) return Results.NotFound();
-            if (f.AjouteParId != user.UserId()) return Results.Forbid();
+            if (await RefusSuiteAsync(f, contextes, user) is { } refus) return refus;
             if (numero < 1 || numero > 10000 || request.ContentLength is null or <= 0 or > TailleMorceau) return Conflit("Morceau invalide.");
             using var tampon = new MemoryStream((int)request.ContentLength.Value);
             await request.Body.CopyToAsync(tampon, ct);
@@ -84,11 +84,11 @@ public static class FichiersEndpoints
             return Results.Ok(new { numero, eTag = await stockage.EnvoyerMorceauAsync(f.Cle, f.EnvoiId, numero, tampon, ct) });
         });
 
-        g.MapPost("/envois/{id:guid}/terminer", async (Guid id, FinEnvoiInput input, FichiersDbContext db, Stockage stockage, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapPost("/envois/{id:guid}/terminer", async (Guid id, FinEnvoiInput input, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var f = await db.Fichiers.FirstOrDefaultAsync(x => x.Id == id && !x.Complet, ct);
+            var f = await db.Fichiers.FirstOrDefaultAsync(x => x.Id == id && !x.Complet && !x.Supprime, ct);
             if (f is null || f.EnvoiId is null) return Results.NotFound();
-            if (f.AjouteParId != user.UserId()) return Results.Forbid();
+            if (await RefusSuiteAsync(f, contextes, user) is { } refus) return refus;
             if (input.Morceaux is null || input.Morceaux.Count == 0) return Conflit("Aucun morceau reçu.");
             await stockage.TerminerEnvoiAsync(f.Cle, f.EnvoiId, input.Morceaux.Select(m => (m.Numero, m.ETag)), ct);
             f.Complet = true;
@@ -97,10 +97,11 @@ public static class FichiersEndpoints
             return Results.Ok(Dto(f, user, true));
         });
 
-        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapGet("/{id:guid}/contenu", async (Guid id, FichiersDbContext db, Stockage stockage, IEnumerable<IContexteFichiers> contextes, HttpResponse reponse, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var f = await db.Fichiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Complet && !x.Supprime, ct);
             if (f is null || !await VisibleAsync(f, contextes, user)) return Results.NotFound();
+            if (f.Reservee) reponse.Headers.CacheControl = "private, no-store";
             return Results.Stream(await stockage.LireAsync(f.Cle, ct), f.ContentType, f.Nom);
         });
 
@@ -123,6 +124,14 @@ public static class FichiersEndpoints
 
     private static async Task<bool> VisibleAsync(Fichier f, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
         contextes.FirstOrDefault(c => c.Contexte == f.Contexte) is not { } ctx || await ctx.VisibleAsync(user, f.CibleId);
+
+    /// <summary>Suite d'un dépôt commencé : réservée à qui l'a ouvert. Un contexte réservé se vérifie de nouveau, la cible a pu changer entre-temps.</summary>
+    private static async Task<IResult?> RefusSuiteAsync(Fichier f, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user)
+    {
+        if (f.Reservee && !await VisibleAsync(f, contextes, user)) return Results.NotFound();
+        if (f.AjouteParId != user.UserId()) return Results.Forbid();
+        return f.Reservee && await contextes.First(c => c.Contexte == f.Contexte).RefusPourAsync(user, f.CibleId, f.Categorie) is { } refus ? Conflit(refus) : null;
+    }
 
     private static bool PeutSupprimer(Fichier f, ClaimsPrincipal user) =>
         f.AjouteParId == user.UserId() || user.IsInRole(Roles.Directeur) || user.IsInRole(Roles.ChefProjet);

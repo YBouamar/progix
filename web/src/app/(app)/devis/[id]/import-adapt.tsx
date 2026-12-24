@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "@/lib/api";
-import { cn, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
+import { cn, formatDate, formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
 // Dépôt fait par cette fenêtre : la fiche du projet ne propose pas d'actualiser pour sa propre action.
 import { FENETRE } from "@/lib/saisie";
 import { Button } from "@/components/ui/button";
@@ -244,9 +244,11 @@ export function FichierAdapt({ imp, a, genre, dalleId, reference, empile }: {
           {id
             ? <a href={`/api/fichiers/${id}/contenu`} className="block truncate font-semibold text-marine hover:underline" title={`Ouvrir ${nom}`}>{nom}</a>
             : <div className="truncate font-semibold" title={nom ?? undefined}>{nom}</div>}
-          <div className="text-vert-texte">Lu le {formatDateHeure(a!.importeLe)}</div>
-          {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50" aria-label={`Remplacer le ${NOM[genre]} de la dalle ${l.reference}`}>Remplacer</button>}
-          {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId, reference: l.reference }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50", empile ? "block text-left" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`}>Appliquer à d&apos;autres dalles</button>}
+          <div className="text-vert-texte">{empile ? <span title={`Lu le ${formatDateHeure(a!.importeLe)}`}>Lu le {formatDate(a!.importeLe)}</span> : <>Lu le {formatDateHeure(a!.importeLe)}</>}</div>
+          <div className={empile ? "whitespace-nowrap" : "contents"}>
+            {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50" aria-label={`Remplacer le ${NOM[genre]} de la dalle ${l.reference}`}>Remplacer</button>}
+            {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId, reference: l.reference }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50", empile ? "ml-2" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`} title={empile ? "Appliquer ce fichier à d'autres dalles" : undefined}>{empile ? "Copier" : <>Appliquer à d&apos;autres dalles</>}</button>}
+          </div>
         </>
       ) : (
         <>

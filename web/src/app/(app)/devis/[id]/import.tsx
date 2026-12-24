@@ -2,13 +2,15 @@
 
 import { useRef, useState } from "react";
 import { FileDown, Upload } from "lucide-react";
-import { cn, formatSurface } from "@/lib/utils";
+import { cn, formatNombre, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 
 export type LigneImport = {
   ligne: number; id: string | null; reference: string; niveau: string; surface: number | null; surfaceDalle: number | null; surfaceModifiee: boolean; ratioActif: number | null; ratioPassif: number | null;
+  /** Null : le fichier n'a pas de colonne « Remise », celle de la dalle ne change pas. */
+  remiseM2: number | null;
   systemes: { torons: number; ancrages: number; gaine: number }[]; valide: boolean; message: string;
 };
 type Resultat = { fichier: string; colonnesIgnorees: string[]; lignes: LigneImport[] };
@@ -35,6 +37,7 @@ export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: 
     } catch (e) { setErreur(e instanceof Error ? e.message : "Lecture du fichier impossible."); }
     finally { setEnvoi(false); }
   };
+  const avecRemise = r?.lignes.some((l) => l.remiseM2 !== null) ?? false;
   const valides = r?.lignes.filter((l) => l.valide) ?? [];
   const nb = (v: number | null) => (v === null ? "" : v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }));
 
@@ -55,7 +58,7 @@ export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: 
           <div className="mt-3 overflow-x-auto rounded-lg border border-bordure">
             <table className="tableau-cartes w-full text-left text-[13px]">
               <thead className="border-b border-bordure bg-fond text-[11px] text-secondaire">
-                <tr><th className="px-3 py-2 font-semibold">Ligne</th><th className="px-3 py-2 font-semibold">Dalle</th><th className="px-3 py-2 text-right font-semibold">Surface</th><th className="px-3 py-2 font-semibold">Systèmes</th><th className="px-3 py-2 text-right font-semibold">Ratio actif</th><th className="px-3 py-2 font-semibold">Contrôle</th></tr>
+                <tr><th className="px-3 py-2 font-semibold">Ligne</th><th className="px-3 py-2 font-semibold">Dalle</th><th className="px-3 py-2 text-right font-semibold">Surface</th><th className="px-3 py-2 font-semibold">Systèmes</th><th className="px-3 py-2 text-right font-semibold">Ratio actif</th>{avecRemise && <th className="px-3 py-2 text-right font-semibold">Remise DH/m²</th>}<th className="px-3 py-2 font-semibold">Contrôle</th></tr>
               </thead>
               <tbody>
                 {r.lignes.map((l) => (
@@ -65,6 +68,7 @@ export function ImportDevis({ devisId, base, onClose, onImporter }: { devisId?: 
                     <td className="whitespace-nowrap px-3 py-2 text-right font-display">{l.surface === null ? "" : formatSurface(l.surface)}{l.surfaceModifiee && (l.surfaceDalle ?? 0) > 0 && <div className="text-[11px] font-normal text-orange-texte">au lieu de {formatSurface(l.surfaceDalle!)}</div>}</td>
                     <td className="px-3 py-2">{l.systemes.map((s) => `S${s.torons}`).join(", ")}</td>
                     <td className="px-3 py-2 text-right font-display">{nb(l.ratioActif)}</td>
+                    {avecRemise && <td className="px-3 py-2 text-right font-display">{l.remiseM2 === null ? "" : formatNombre(l.remiseM2)}</td>}
                     <td className="px-3 py-2"><Badge ton={l.valide ? "vert" : "rouge"}>{l.valide ? "Valide" : "Erreur"}</Badge>{l.message && <div className="mt-1 text-[12px] text-rouge-texte">{l.message}</div>}</td>
                   </tr>
                 ))}

@@ -72,6 +72,9 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.PrixM2).HasPrecision(10, 2);
             b.Property(l => l.Unite).HasMaxLength(10).HasDefaultValue(UnitesLigne.M2);
             b.Property(l => l.Quantite).HasPrecision(12, 3);
+            b.Property(l => l.RemiseM2).HasPrecision(14, 2);
+            b.Ignore(l => l.PrixNet);
+            b.Ignore(l => l.MontantNet);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<EvenementDevis>(b =>

@@ -49,8 +49,16 @@ public class DevisEntete : Entity
     /// </summary>
     public decimal? RatioPassifSaisi { get; set; }
 
-    /// <summary>Remise finale au m², appliquée sur la surface totale (type « m2 »).</summary>
+    /// <summary>
+    /// Devis émis avant la remise par dalle (2026-12-24) : montants et présentation figés, avec la remise unique (<see cref="RemiseType"/>)
+    /// retirée à la fin. Ses lignes portent aussi cette remise en DH/m², reprise quand il est dupliqué ou mis en nouvelle version.
+    /// </summary>
+    public bool AncienCalcul { get; set; }
+
+    /// <summary>Remise unique au m² d'un devis à prix libre ou à l'ancien calcul (type « m2 ») ; 0 depuis la remise par dalle (<see cref="LigneDevis.RemiseM2"/>).</summary>
     public decimal RemiseM2 { get; set; }
+
+    /// <summary>Motif unique des remises, obligatoire dès qu'une dalle en a une.</summary>
     public string? RemiseMotif { get; set; }
 
     /// <summary>Forme de la remise finale (décidé le 2026-12-12) : au m², en pourcentage du montant global, ou d'un montant.</summary>
@@ -66,8 +74,10 @@ public class DevisEntete : Entity
     public decimal Forfait { get; set; }
     public bool ExonereTva { get; set; }
     public decimal SurfaceTotale { get; set; }
+    /// <summary>Total hors taxe avant remise : base de la comparaison avec la pré-exécution, chiffrée sans remise.</summary>
     public decimal TotalHT { get; set; }
     public decimal RemiseTotale { get; set; }
+    /// <summary>Total hors taxe du devis, remises déduites : la somme des montants nets des lignes.</summary>
     public decimal NetHT { get; set; }
     public decimal Tva { get; set; }
     public decimal TotalTTC { get; set; }
@@ -156,7 +166,18 @@ public class LigneDevis : Entity
 
     /// <summary>Quantité chiffrée : la surface pour le m², sinon la quantité saisie.</summary>
     public decimal Base => Unite == UnitesLigne.M2 ? Surface : Quantite;
+
+    /// <summary>Montant avant remise : prix au m² × surface.</summary>
     public decimal MontantHT { get; set; }
+
+    /// <summary>Remise de la dalle, en DH/m² sur son prix unitaire (décidée le 2026-12-24).</summary>
+    public decimal RemiseM2 { get; set; }
+
+    /// <summary>Prix net au m² : celui du devis imprimé, de la facture et des paiements.</summary>
+    public decimal PrixNet => Math.Max(0, PrixM2 - RemiseM2);
+
+    /// <summary>Montant de la ligne, remise déduite, arrondi au centime comme la ligne de facture.</summary>
+    public decimal MontantNet => Math.Round(PrixNet * Base, 2);
 }
 
 /// <summary>Un système est désigné par son nombre de torons.</summary>

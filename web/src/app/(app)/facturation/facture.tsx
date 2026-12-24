@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FileDown } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peut, useAuth } from "@/lib/auth";
+import { montantDe, partDe } from "@/lib/calcul-devis";
 import { cn, filtrerDecimal, formatDate, formatDateHeure, formatDH, formatNombre, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -168,10 +169,10 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
     const lignes = bons.flatMap((b) => b.lignes.map((l) => {
       const s = reaj[l.dalleId] ? lireNombre(reaj[l.dalleId].surface) : null;
       const surface = s !== null && s > 0 ? s : l.surface;
-      const montant = s !== null && s > 0 && l.prixM2 !== null ? Math.round(l.prixM2 * surface * 100) / 100 : l.montantHT;
+      const montant = s !== null && s > 0 && l.prixM2 !== null ? montantDe(l.prixM2, surface) : l.montantHT;
       return {
         libelle: `${l.reference} · ${l.emplacement}`, surface, surfaceOrigine: surface !== l.surface ? l.surface : null, prixM2: l.prixM2, montantHT: montant,
-        acompte: Math.round(montant * l.acomptePct) / 100,
+        acompte: partDe(montant, l.acomptePct),
       };
     }));
     return { lignes, totalHT: lignes.reduce((s, l) => s + l.montantHT, 0), acompte: lignes.reduce((s, l) => s + l.acompte, 0) };
@@ -402,7 +403,7 @@ function ReajustementsSaisie({ lignes, types, valeurs, onChange }: {
                   </Field>
                   <Field label="Motif" required><Input value={v.motif} maxLength={500} onChange={(e) => maj(l.dalleId, { ...v, motif: e.target.value })} /></Field>
                   {s !== null && s > 0 && s !== l.surface && (
-                    <p className="text-[12px] text-secondaire sm:col-span-3">Écart : {s > l.surface ? "+" : "−"} {formatNombre(Math.abs(s - l.surface))} m², soit {formatDH(Math.round((s - l.surface) * (l.prixM2 ?? 0) * 100) / 100)} HT.</p>
+                    <p className="text-[12px] text-secondaire sm:col-span-3">Écart : {s > l.surface ? "+" : "−"} {formatNombre(Math.abs(s - l.surface))} m², soit {formatDH(montantDe(l.prixM2 ?? 0, s) - montantDe(l.prixM2 ?? 0, l.surface))} HT.</p>
                   )}
                 </div>
               )}

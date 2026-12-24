@@ -48,7 +48,8 @@ public class CalculTests
     [Fact]
     public void Recalculer_applique_remise_et_tva()
     {
-        var d = new DevisEntete { RemiseM2 = 10, Lignes = [Ligne()] };
+        var d = new DevisEntete { Lignes = [Ligne()] };
+        d.Lignes[0].RemiseM2 = 10;
         Calcul.Recalculer(d, Simple, exonereTva: false);
         Assert.Equal(100, d.SurfaceTotale);
         Assert.Equal(100, d.Forfait);
@@ -72,7 +73,8 @@ public class CalculTests
     [Fact]
     public void Remise_plafonnee_au_total_ht()
     {
-        var d = new DevisEntete { RemiseM2 = 100000, Lignes = [Ligne()] };
+        var d = new DevisEntete { Lignes = [Ligne()] };
+        d.Lignes[0].RemiseM2 = 100000;
         Calcul.Recalculer(d, Simple, exonereTva: false);
         Assert.Equal(d.TotalHT, d.RemiseTotale);
         Assert.Equal(0, d.TotalTTC);

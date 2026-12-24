@@ -275,7 +275,7 @@ public interface IUsagesCommercial
     Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid commercialId, CancellationToken ct = default);
 }
 
-/// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise au m².</param>
+/// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise de la dalle.</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
 /// <summary>Commandé d'un projet : devis validés non remplacés.</summary>
 public record CommandeProjet(Guid ProjetId, decimal NetHT, decimal TotalTTC, DateTime? PremiereValidation, IReadOnlyList<Guid> DallesCommandees);
@@ -698,8 +698,14 @@ public interface IDevisDocuments
 public record DevisDocument(Guid Id, string Numero, int Version, string Entite, Guid ProjetId, string Etat, string EtatLabel, DateOnly DateDevis, DateOnly Echeance,
     string? Commercial, IReadOnlyList<DevisDocumentLigne> Lignes, decimal SurfaceTotale, decimal TotalHT, decimal RemiseM2, decimal RemiseTotale, decimal NetHT,
     bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null,
-    string? Activite = null, string RemiseType = "m2", decimal RemiseValeur = 0)
+    string? Activite = null, string RemiseType = "m2", decimal RemiseValeur = 0, bool AncienCalcul = false)
 {
+    /// <summary>Remise unique retirée du total : devis à prix libre (autre activité), ou émis avant la remise par dalle.</summary>
+    public bool RemiseUnique => AncienCalcul || Activite is not null;
+
+    /// <summary>Remise par dalle à montrer ligne par ligne (2026-12-24) : au moins une dalle remisée.</summary>
+    public bool RemiseParDalle => !RemiseUnique && Lignes.Any(l => l.RemiseM2 > 0);
+
     /// <summary>
     /// Ratio passif moyen calculé, pondéré par la surface, sur les seules dalles des étages communs. Le ratio d'une dalle est
     /// celui saisi pour l'offre, sinon celui d'ADAPT (RebarTotal).
@@ -723,8 +729,11 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
 
 /// <param name="RatioPassifMoyen">Ratio passif saisi pour la dalle dans l'offre ; null : celui d'ADAPT.</param>
 /// <param name="EtageCommun">La dalle entre dans le ratio passif moyen ; sinon elle est annoncée à part.</param>
+/// <param name="MontantHT">Montant avant remise.</param>
+/// <param name="RemiseM2">Remise de la dalle en DH/m² ; PrixNet et MontantNet en tiennent compte.</param>
 public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, decimal PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true,
-    string Unite = "m²", decimal? Quantite = null);
+    string Unite = "m²", decimal? Quantite = null,
+    decimal RemiseM2 = 0, decimal PrixNet = 0, decimal MontantNet = 0);
 
 /// <summary>Fiches de chantier d'une dalle (auto-contrôle, mise en tension, injection), prêtes à imprimer.</summary>
 public interface IFichesChantier

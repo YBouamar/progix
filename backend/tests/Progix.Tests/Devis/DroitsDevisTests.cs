@@ -64,11 +64,11 @@ public class DroitsDevisTests
     {
         var d = new DevisEntete
         {
-            Numero = "DEV-00001-2026", Version = 2, RemiseM2 = 5,
+            Numero = "DEV-00001-2026", Version = 2,
             Lignes =
             [
-                new LigneDevis { Ordre = 0, Reference = "APT-2026-00001-01A", Emplacement = "1er étage", Surface = 100, RatioActif = 10, Systemes = [new SystemeLigne { Torons = 4, Ancrages = 10, Gaine = 200 }] },
-                new LigneDevis { Ordre = 1, Reference = "APT-2026-00001-02A", Emplacement = "2ème étage", Surface = 50, Systemes = [new SystemeLigne { Torons = 7, Ancrages = 2, Gaine = 30 }] },
+                new LigneDevis { Ordre = 0, Reference = "APT-2026-00001-01A", Emplacement = "1er étage", Surface = 100, RatioActif = 10, Systemes = [new SystemeLigne { Torons = 4, Ancrages = 10, Gaine = 200 }], RemiseM2 = 5 },
+                new LigneDevis { Ordre = 1, RemiseM2 = 5, Reference = "APT-2026-00001-02A", Emplacement = "2ème étage", Surface = 50, Systemes = [new SystemeLigne { Torons = 7, Ancrages = 2, Gaine = 30 }] },
             ],
         };
         var octets = DevisImportEndpoints.TrameCalcul(d, null, "Client test", [new TrancheForfait { APartirDe = 0, Prix = 120 }, new TrancheForfait { APartirDe = 101, Prix = 100 }]);
@@ -79,19 +79,18 @@ public class DroitsDevisTests
         Assert.Equal("Dalles", ws.Name);
         var titres = ws.Row(1).CellsUsed().Select(c => c.GetString()).ToList();
         Assert.Equal(["Référence", "Niveau", "Surface", "Ratio actif", "Ratio passif"], titres.Take(5));
-        // Systèmes proposés d'office plus ceux du devis (S7), puis les deux colonnes calculées.
+        // Systèmes proposés d'office plus ceux du devis (S7), puis le prix, la remise de la dalle, le prix net et le montant.
         Assert.Contains("S7 ancrages", titres);
         Assert.Contains("S1 gaine", titres);
-        Assert.Equal(["Prix au m² (calculé)", "Montant HT (calculé)"], titres.TakeLast(2));
+        Assert.Equal(["Prix au m² (calculé)", "Remise (DH/m²)", "Prix net (calculé)", "Montant HT (calculé)"], titres.TakeLast(4));
         Assert.Equal("APT-2026-00001-01A", ws.Cell(2, 1).GetString());
-        var colPrix = titres.Count - 1;
+        var colPrix = titres.Count - 3;
         Assert.StartsWith("IF(C2>0,INT(", ws.Cell(2, colPrix).FormulaA1);
         Assert.Contains("'Synthèse'!$B$8", ws.Cell(2, colPrix).FormulaA1);
 
         var sy = wb.Worksheet("Synthèse");
         Assert.Equal("SUM(Dalles!C2:C3)", sy.Cell(7, 2).FormulaA1);
         Assert.StartsWith("VLOOKUP(", sy.Cell(8, 2).FormulaA1);
-        Assert.Equal(5, sy.Cell(10, 2).GetDouble());
         Assert.Equal(2, wb.Worksheet("Forfaits").RowsUsed().Count() - 1);
 
         // Les formules, évaluées, donnent les mêmes prix que PROGIX : 150 m² au total, donc forfait de 100 DH/m² (tranche à partir de 101 m²).

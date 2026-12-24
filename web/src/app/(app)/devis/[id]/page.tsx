@@ -19,12 +19,13 @@ import { FichiersAdapt } from "./fichiers-adapt";
 import { ImpressionDevis, type Controle } from "./impression";
 import { Documents } from "@/components/documents";
 import type { Adapt } from "../../projets/[id]/adapt";
+import { arrondir, chiffrer, montantDe } from "@/lib/calcul-devis";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
 import { IconeRemarques, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
 
-type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; sys: Record<number, { a: string; g: string }>; px: string; un: string; qt: string };
+type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }>; px: string; un: string; qt: string };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
 type Form = {
   variante: string; dateDevis: string; duree: string; ingenieurId: string; remise: string; motif: string; rpSaisi: string; remiseType: string;
@@ -35,6 +36,8 @@ const fr = (n: number) => (n ? String(n).replace(".", ",") : "");
 const ent = (n: number, d = 0) => n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/[  ]/g, " ");
 /** Unités d'une ligne à prix libre (lot 5). */
 const UNITES: [string, string][] = [["m2", "m²"], ["forfait", "Forfait"], ["ml", "Mètre linéaire"], ["u", "Unité"], ["h", "Heure"]];
+/** Saisie d'une remise : deux décimales au plus. */
+const filtrerRemise = (v: string) => filtrerDecimal(v).replace(/([.,]\d{2})\d+$/, "$1");
 const CELL = "h-8 w-full min-w-0 rounded-md border border-bordure-forte bg-white px-2 text-right font-display text-[13px] focus:border-marine focus:outline-none disabled:border-transparent disabled:bg-transparent";
 
 function versForm(d: DevisDetail): Form {
@@ -45,7 +48,7 @@ function versForm(d: DevisDetail): Form {
     echeances: d.echeances.map((e) => ({ label: e.label, pct: fr(e.pourcentage), retenue: e.retenue })),
     contrat: d.modalitesContrat ?? "", systemes,
     lignes: d.lignes.map((l) => ({
-      id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0), commun: l.etageCommun,
+      id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0), commun: l.etageCommun, remise: fr(l.remiseM2),
       sys: Object.fromEntries(l.systemes.map((s) => [s.torons, { a: fr(s.ancrages), g: fr(s.gaine) }])),
       // Prix libre : le prix au m² saisi sur la zone.
       px: d.prixLibre ? fr(l.prixM2) : "", un: l.unite ?? "m2", qt: fr(l.quantite ?? 0),
@@ -60,6 +63,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const [importOuvert, setImportOuvert] = useState(false);
   const [ingenieurs, setIngenieurs] = useState<{ id: string; nom: string }[]>([]);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  // Remise à reporter sur toutes les dalles : elles restent ajustables une par une ensuite.
+  const [remiseTous, setRemiseTous] = useState("");
   const [nouveauSys, setNouveauSys] = useState("");
   const [erreurs, setErreurs] = useState<Record<string, string[]>>({});
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
@@ -113,14 +118,24 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const voitFormules = peut(user, "devis_validation");
   const calcul = useMemo(() => {
     if (!f || !d) return null;
-    const lignes = f.lignes.map((l) => ({ l, s: lireNombre(l.surface), ra: lireNombre(l.ra), rp: lireNombre(l.rp) }));
-    // Prix libre : seules les lignes au m² font la surface totale, sur laquelle porte la remise au m².
-    const surfaceTotale = lignes.reduce((a, x) => a + (d.prixLibre && x.l.un !== "m2" ? 0 : x.s), 0);
     // Brouillon : forfait de la grille en vigueur selon la surface totale ; devis émis : forfait figé à son calcul.
     // Un forfait propre au projet remplace la grille.
-    const forfait = d.prixLibre ? 0 : d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surfaceTotale) : d.forfait;
-    let totalHT = 0, actif = 0, passif = 0, surfaceCommune = 0;
-    const rows = lignes.map(({ l, s, ra, rp }) => {
+    const forfaitPour = (surface: number) => d.prixLibre ? 0 : d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surface) : d.forfait;
+    const c = chiffrer(f.lignes.map((l) => ({
+      surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), remise: lireNombre(l.remise),
+      systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
+    })), forfaitPour, d.exonereTva);
+    const { forfait } = c;
+    // Prix libre : seules les lignes au m² font la surface totale, sur laquelle porte la remise au m².
+    const surfaceTotale = d.prixLibre ? arrondir(f.lignes.reduce((a, l) => a + (l.un === "m2" ? lireNombre(l.surface) : 0), 0)) : c.surfaceTotale;
+    let totalLibre = 0, actif = 0, passif = 0, surfaceCommune = 0;
+    const rows = f.lignes.map((l, i) => {
+      const { surface: s, remise, prixNet, depasse, montantBrut } = c.rows[i];
+      const ra = lireNombre(l.ra), rp = lireNombre(l.rp);
+      // Prix libre (activité hors post-tension) : le prix saisi, sans formule, par la quantité de l'unité choisie.
+      const prix = d.prixLibre ? arrondir(lireNombre(l.px)) : c.rows[i].prix;
+      // Devis à l'ancien calcul : montants avant remise, la remise unique est retirée des totaux.
+      const montant = d.prixLibre ? montantDe(prix, l.un !== "m2" ? lireNombre(l.qt) : s) : d.ancienCalcul ? montantBrut : c.rows[i].montantNet;
       let sa = 0, sg = 0;
       const detail: [string, string, boolean?][] = [];
       for (const t of f.systemes) {
@@ -131,32 +146,30 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       const quotient = s > 0 ? (sa + sg) / s : 0;
       const act = ra * 12 * 1.05;
       const brut = quotient + act + forfait;
-      // Prix libre (activité hors post-tension) : le prix saisi, sans formule.
-      const prix = d.prixLibre ? Math.round(lireNombre(l.px) * 100) / 100 : s > 0 ? Math.floor(brut) + 1 : 0;
-      // Prix libre dans une autre unité que le m² : la quantité saisie est chiffrée.
-      const base = d.prixLibre && l.un !== "m2" ? lireNombre(l.qt) : s;
-      const montant = Math.round(prix * base * 100) / 100;
-      totalHT += montant; actif += ra * s;
+      actif += ra * s; totalLibre = arrondir(totalLibre + montant);
       // Ratio passif moyen : étages communs seulement, avec le ratio saisi pour l'offre, sinon celui d'ADAPT.
       if (l.commun) { passif += (lireNombre(l.rpm) || rp) * s; surfaceCommune += s; }
       detail.push([`Somme ÷ surface : ${ent(sa + sg)} ÷ ${ent(s, 2)}`, ent(quotient, 2)]);
       detail.push([`Ratio actif : ${ent(ra, 1)} × 12 × 1,05`, ent(act, 2)]);
       detail.push([`Forfait (surface totale de ${ent(surfaceTotale, 2)} m²)`, ent(forfait, 2)]);
       detail.push([`ENT(${ent(brut, 2)}) + 1`, `${ent(prix)} DH/m²`, true]);
-      detail.push([`Montant HT : ${ent(s, 2)} m² × ${ent(prix)} DH`, formatDH(montant), true]);
+      const remisee = remise > 0 && !d.ancienCalcul;
+      if (remisee) detail.push([`Prix net : ${ent(prix)} − ${ent(remise, 2)} de remise`, `${ent(prixNet, 2)} DH/m²`, true]);
+      detail.push([`Montant HT : ${ent(s, 2)} m² × ${remisee ? ent(prixNet, 2) : ent(prix)} DH`, formatDH(montant), true]);
       detail.push([`Acier actif : ${ent(ra, 1)} kg/m² × ${ent(s, 2)} m²`, `${ent(ra * s)} kg`]);
       detail.push([`Acier passif : ${ent(rp, 1)} kg/m² × ${ent(s, 2)} m²`, `${ent(rp * s)} kg`]);
-      return { id: l.id, prix, montant, detail };
+      return { id: l.id, prix, remise, prixNet, depasse, montant, detail };
     });
-    // Remise au m² sur la surface totale, en pourcentage du total hors taxe, ou d'un montant (même calcul que le serveur).
+    // Prix libre : remise finale au m² sur la surface totale, en pourcentage du total hors taxe, ou d'un montant (même calcul que le serveur).
     const v = lireNombre(f.remise);
-    const remiseBrute = f.remiseType === "pourcentage" ? Math.round(totalHT * v) / 100 : f.remiseType === "montant" ? Math.round(v * 100) / 100 : Math.round(v * surfaceTotale * 100) / 100;
-    const remiseTotale = Math.min(totalHT, remiseBrute);
-    const netHT = totalHT - remiseTotale;
-    const tva = d.exonereTva ? 0 : Math.round(netHT * 20) / 100;
+    const remiseBrute = f.remiseType === "pourcentage" ? Math.round(totalLibre * v) / 100 : f.remiseType === "montant" ? Math.round(v * 100) / 100 : Math.round(v * surfaceTotale * 100) / 100;
+    const remiseLibre = Math.min(totalLibre, remiseBrute), netLibre = arrondir(totalLibre - remiseLibre), tvaLibre = d.exonereTva ? 0 : Math.round(netLibre * 20) / 100;
+    // Un devis à l'ancien calcul garde les totaux de son émission.
+    const totaux = d.ancienCalcul ? { totalHT: d.totalHT, remiseTotale: d.remiseTotale, netHT: d.netHT, tva: d.tva, ttc: d.totalTTC }
+      : d.prixLibre ? { totalHT: totalLibre, remiseTotale: remiseLibre, netHT: netLibre, tva: tvaLibre, ttc: netLibre + tvaLibre } : c;
     const totalPct = f.echeances.reduce((a, e) => a + lireNombre(e.pct), 0);
     return {
-      rows, surfaceTotale, forfait, totalHT, remiseTotale, netHT, tva, ttc: netHT + tva, totalPct,
+      rows, surfaceTotale, forfait, totalHT: totaux.totalHT, remiseTotale: totaux.remiseTotale, netHT: totaux.netHT, tva: totaux.tva, ttc: totaux.ttc, totalPct,
       ratioActif: surfaceTotale > 0 ? actif / surfaceTotale : 0, ratioPassif: surfaceCommune > 0 ? passif / surfaceCommune : 0,
     };
   }, [f, d]);
@@ -177,7 +190,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       lignes: f.lignes.map((l) => {
         const x = lignes.find((i) => i.id === l.id);
         if (!x) return l;
-        return { ...l, surface: x.surface ? fr(x.surface) : l.surface, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
+        return { ...l, surface: x.surface ? fr(x.surface) : l.surface, ra: fr(x.ratioActif ?? 0), rp: x.ratioPassif === null ? l.rp : fr(x.ratioPassif), remise: x.remiseM2 === null ? l.remise : fr(x.remiseM2), sys: Object.fromEntries(x.systemes.map((y) => [y.torons, { a: fr(y.ancrages), g: fr(y.gaine) }])) };
       }),
     });
     setImportOuvert(false);
@@ -246,7 +259,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         echeances: f.echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pct), retenue: e.retenue })),
         modalitesContrat: f.contrat,
         lignes: f.lignes.map((l) => ({
-          id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null, etageCommun: l.commun,
+          id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null, etageCommun: l.commun, remiseM2: lireNombre(l.remise),
           systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
           prixM2: d?.prixLibre ? lireNombre(l.px) : null,
           unite: d?.prixLibre ? l.un : null, quantite: d?.prixLibre && l.un !== "m2" ? lireNombre(l.qt) : null,
@@ -268,7 +281,13 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const echeance = f.dateDevis ? (() => { const x = new Date(f.dateDevis); x.setDate(x.getDate() + (parseInt(f.duree, 10) || 0)); return formatDate(x.toISOString()); })() : "";
   const pctOk = Math.abs(calcul.totalPct - 100) < 0.001;
   const aRetenue = f.echeances.some((e) => e.retenue);
-  const nbCols = 7 + f.systemes.length * 2 + 3;
+  // Remise par dalle : colonnes toujours présentes pour la saisie, et sur un devis émis seulement s'il a une remise.
+  const remisees = f.lignes.filter((l) => lireNombre(l.remise) > 0);
+  // Remise unique du devis : prix libre (hors post-tension), ou devis émis avant la remise par dalle.
+  const remiseUnique = d.ancienCalcul || d.prixLibre;
+  const colRemise = !remiseUnique && (!lecture || remisees.length > 0);
+  const sansRemise = remisees.length > 0 && !remiseUnique ? f.lignes.filter((l) => lireNombre(l.remise) <= 0) : [];
+  const nbCols = 7 + f.systemes.length * 2 + 3 + (colRemise ? 2 : 0);
   // Ratio passif moyen de l'offre : saisi pour le devis, sinon la moyenne calculée sur les étages communs.
   // Même règle que le PDF : les dalles sans surface ne figurent pas sur le devis remis au client.
   const visibles = f.lignes.filter((l) => lireNombre(l.surface) > 0);
@@ -320,6 +339,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     ...(d.prixLibre ? [] : [sansActif.length === 0 ? { niveau: "bon", texte: "Chaque dalle a un ratio actif." } as Controle : { niveau: "a_voir", texte: `Ratio actif à zéro (PTTotal manquant ou non saisi) : ${refs(sansActif)}. Le prix est calculé sans acier actif.` } as Controle]),
     ...(sansRebar.length > 0 ? [{ niveau: "a_voir", texte: `RebarTotal manquant ou ratio passif à zéro : ${refs(sansRebar)}. Il n'empêche pas l'envoi.` } as Controle] : []),
     ...(nbModifs > 0 ? [{ niveau: "a_voir", texte: `${nbModifs} valeur${nbModifs > 1 ? "s" : ""} du chiffrage modifiée${nbModifs > 1 ? "s" : ""} à la main par rapport aux fichiers ADAPT.` } as Controle] : []),
+    ...(sansRemise.length > 0 ? [{ niveau: "a_voir", texte: `Sans remise, alors que d'autres dalles en ont une : ${refs(sansRemise)}.` } as Controle] : []),
     ...(!f.ingenieurId ? [{ niveau: "a_voir", texte: "L'ingénieur du devis n'est pas renseigné." } as Controle] : []),
   ];
 
@@ -516,7 +536,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             </p>
           </div>
           {!lectureTechnique && typesLibres.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Select className="h-9 w-48" aria-label="Type d'ancrage à ajouter" value={nouveauSys} onChange={(e) => setNouveauSys(e.target.value)}>
                 <option value="">Type d&apos;ancrage...</option>
                 {typesLibres.map((t) => <option key={t} value={t}>S{t}</option>)}
@@ -544,6 +564,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                   </th>
                 ))}
                 <th rowSpan={2} className="border-l border-bordure px-3 py-2 text-right font-semibold">Prix au m²</th>
+                {colRemise && <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Remise en DH/m², déduite du prix de la dalle">Remise<br />DH/m²</th>}
+                {colRemise && <th rowSpan={2} className="px-3 py-2 text-right font-semibold" title="Prix au m² remise déduite : celui du devis imprimé et de la facture">Prix net</th>}
                 <th rowSpan={2} className="px-4 py-2 text-right font-semibold">Montant HT</th>
                 <th rowSpan={2} />
               </tr>
@@ -565,20 +587,28 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                     <tr className="border-t border-bordure">
                       <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
                         <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
-                        <div className="text-[12px] text-secondaire">{l.emplacement}</div>
+                        <div className="max-w-[150px] whitespace-normal text-[12px] text-secondaire sm:max-w-[190px]">{l.emplacement}</div>
                       </td>
-                      <td className="w-24 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
-                      <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
+                      <td className="w-24 min-w-[86px] px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
+                      <td className="w-20 min-w-[64px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
                       <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].rp !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={l.rp} onChange={(e) => majLigne(l.id, { rp: e.target.value })} /><Lu v={parLigne[i].rp} /></td>
                       <td className="w-20 px-1 py-2 align-top"><input className={CELL} disabled={lecture} inputMode="decimal" placeholder={l.rp || "0"} aria-label={`Ratio passif de l'offre, dalle ${l.reference}`} value={l.rpm} onChange={(e) => majLigne(l.id, { rpm: filtrerDecimal(e.target.value) })} /></td>
                       <td className="w-14 px-1 py-2 text-center align-top"><input type="checkbox" className="mt-2 h-4 w-4 cursor-pointer accent-marine" disabled={lecture} aria-label={`Étage commun, dalle ${l.reference}`} checked={l.commun} onChange={(e) => majLigne(l.id, { commun: e.target.checked })} /></td>
                       {f.systemes.map((t) => (
                         <Fragment key={t}>
-                          <td className="w-20 border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.a !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={l.sys[t]?.a ?? ""} onChange={(e) => majSys(l, t, "a", e.target.value)} /><Lu v={parLigne[i].sys[t]?.a} d={0} /></td>
-                          <td className="w-24 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.g !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={l.sys[t]?.g ?? ""} onChange={(e) => majSys(l, t, "g", e.target.value)} /><Lu v={parLigne[i].sys[t]?.g} /></td>
+                          <td className="w-20 min-w-[62px] border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.a !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={l.sys[t]?.a ?? ""} onChange={(e) => majSys(l, t, "a", e.target.value)} /><Lu v={parLigne[i].sys[t]?.a} d={0} /></td>
+                          <td className="w-24 min-w-[78px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.g !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={l.sys[t]?.g ?? ""} onChange={(e) => majSys(l, t, "g", e.target.value)} /><Lu v={parLigne[i].sys[t]?.g} /></td>
                         </Fragment>
                       ))}
                       <td className="whitespace-nowrap border-l border-bordure px-3 py-2 text-right font-display font-bold">{ent(r.prix)} DH</td>
+                      {colRemise && (
+                        <td className="w-24 min-w-[84px] px-1 py-2 align-top">
+                          <input className={cn(CELL, r.depasse && "border-rouge-texte bg-rouge-fond text-rouge-texte")} disabled={lecture} inputMode="decimal" placeholder="0,00" aria-invalid={r.depasse || undefined}
+                            aria-label={`Remise au m², dalle ${l.reference}`} value={lecture ? ent(r.remise, 2) : l.remise} onChange={(e) => majLigne(l.id, { remise: filtrerRemise(e.target.value) })} />
+                          {r.depasse && <div className="mt-0.5 whitespace-nowrap text-right text-[10px] font-semibold text-rouge-texte">Prix : {ent(r.prix)} DH</div>}
+                        </td>
+                      )}
+                      {colRemise && <td className="whitespace-nowrap px-3 py-2 text-right font-display font-bold">{ent(r.prixNet, 2)} DH</td>}
                       <td className="whitespace-nowrap px-4 py-2 text-right font-display font-bold">{formatDH(r.montant)}</td>
                       <td className="pr-3">
                         {voitFormules && <button onClick={() => setOuvert(estOuvert ? null : l.id)} aria-expanded={estOuvert} aria-label={`Détail du calcul, dalle ${l.reference}`}
@@ -618,7 +648,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                 <td className="px-2 py-2.5 text-center align-top font-sans text-[11px] font-normal text-secondaire" title="Dalles des étages communs">{f.lignes.filter((l) => l.commun).length} / {f.lignes.length}</td>
                 {f.systemes.length > 0 && <td colSpan={f.systemes.length * 2} className="border-l border-bordure px-3 py-2.5 font-sans text-[12px] font-normal text-secondaire">Ratios en kg/m², pondérés par la surface</td>}
                 <td className="border-l border-bordure" />
-                <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(calcul.totalHT)}</td>
+                {colRemise && <td colSpan={2} />}
+                <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(remiseUnique ? calcul.totalHT : calcul.netHT)}</td>
                 <td />
               </tr>
             </tfoot>
@@ -634,29 +665,57 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
-          <div className="rounded-xl border border-bordure bg-white p-6">
-            <h3 className="mb-4 text-[15px] font-bold">Remise finale</h3>
-            <div className="grid gap-4 sm:grid-cols-[180px_140px_1fr]">
-              <Field label="Forme" error={erreurs.remiseType?.[0]}>
-                <Select disabled={lecture} value={f.remiseType} onChange={(e) => maj({ remiseType: e.target.value })}>
-                  <option value="m2">Au m²</option>
-                  <option value="pourcentage">En pourcentage</option>
-                  <option value="montant">D&apos;un montant</option>
-                </Select>
-              </Field>
-              <Field label={f.remiseType === "pourcentage" ? "Remise (%)" : f.remiseType === "montant" ? "Remise (DH HT)" : "Remise (DH/m²)"} error={erreurs.remiseM2?.[0]}>
-                <Input inputMode="decimal" disabled={lecture} value={f.remise} onChange={(e) => maj({ remise: filtrerDecimal(e.target.value) })} />
-              </Field>
-              <Field label="Motif" required={lireNombre(f.remise) > 0} error={erreurs.remiseMotif?.[0]}>
-                <Input disabled={lecture} value={f.motif} onChange={(e) => maj({ motif: e.target.value })} />
-              </Field>
+          {remiseUnique ? (
+            <div className="rounded-xl border border-bordure bg-white p-6">
+              <h3 className="mb-4 text-[15px] font-bold">Remise finale</h3>
+              <div className="grid gap-4 sm:grid-cols-[180px_140px_1fr]">
+                <Field label="Forme" error={erreurs.remiseType?.[0]}>
+                  <Select disabled={lecture} value={f.remiseType} onChange={(e) => maj({ remiseType: e.target.value })}>
+                    <option value="m2">Au m²</option>
+                    <option value="pourcentage">En pourcentage</option>
+                    <option value="montant">D&apos;un montant</option>
+                  </Select>
+                </Field>
+                <Field label={f.remiseType === "pourcentage" ? "Remise (%)" : f.remiseType === "montant" ? "Remise (DH HT)" : "Remise (DH/m²)"} error={erreurs.remiseM2?.[0]}>
+                  <Input inputMode="decimal" disabled={lecture} value={f.remise} onChange={(e) => maj({ remise: filtrerDecimal(e.target.value) })} />
+                </Field>
+                <Field label="Motif" required={lireNombre(f.remise) > 0} error={erreurs.remiseMotif?.[0]}>
+                  <Input disabled={lecture} value={f.motif} onChange={(e) => maj({ motif: e.target.value })} />
+                </Field>
+              </div>
+              <p className="mt-2 text-[12px] text-attenue">
+                {f.remiseType === "pourcentage" ? <>{ent(lireNombre(f.remise), 2)} % du total hors taxe de {formatDH(calcul.totalHT)} = {formatDH(calcul.remiseTotale)}.</>
+                  : f.remiseType === "montant" ? <>Remise de {formatDH(calcul.remiseTotale)} sur le total hors taxe de {formatDH(calcul.totalHT)}.</>
+                  : <>Appliquée sur la surface totale : {ent(lireNombre(f.remise), 2)} DH × {ent(calcul.surfaceTotale, 2)} m² = {formatDH(calcul.remiseTotale)}.</>}
+              </p>
             </div>
-            <p className="mt-2 text-[12px] text-attenue">
-              {f.remiseType === "pourcentage" ? <>{ent(lireNombre(f.remise), 2)} % du total hors taxe de {formatDH(calcul.totalHT)} = {formatDH(calcul.remiseTotale)}.</>
-                : f.remiseType === "montant" ? <>Remise de {formatDH(calcul.remiseTotale)} sur le total hors taxe de {formatDH(calcul.totalHT)}.</>
-                : <>Appliquée sur la surface totale : {ent(lireNombre(f.remise), 2)} DH × {ent(calcul.surfaceTotale, 2)} m² = {formatDH(calcul.remiseTotale)}.</>}
-            </p>
-          </div>
+          ) : (
+            <div className="rounded-xl border border-bordure bg-white p-6">
+              <h3 className="mb-1 text-[15px] font-bold">Remise par dalle</h3>
+              <p className="mb-4 text-[13px] text-secondaire">En DH/m², déduite du prix de chaque dalle : le devis et la facture portent le même prix net.</p>
+              {!lecture && (
+                <div className="mb-4 flex flex-wrap items-end gap-3">
+                  <Field label="Remise (DH/m²)" className="w-36">
+                    <Input inputMode="decimal" placeholder="0,00" value={remiseTous} onChange={(e) => setRemiseTous(filtrerRemise(e.target.value))} />
+                  </Field>
+                  <Button variant="outline" disabled={remiseTous.trim() === ""} onClick={() => maj({ lignes: f.lignes.map((l) => ({ ...l, remise: fr(lireNombre(remiseTous)) })) })}>Appliquer à toutes les dalles</Button>
+                </div>
+              )}
+              {(!lecture || remisees.length > 0) && (
+                <Field label="Motif" required={remisees.length > 0 && !lecture} error={erreurs.remiseMotif?.[0]}>
+                  <Input disabled={lecture} maxLength={500} value={f.motif} onChange={(e) => maj({ motif: e.target.value })} />
+                </Field>
+              )}
+              {sansRemise.length > 0 && !lecture && (
+                <p role="status" className="mt-3 rounded-lg bg-orange-fond px-3 py-2 text-[13px] text-orange-texte">
+                  {sansRemise.length} dalle{sansRemise.length > 1 ? "s" : ""} sans remise, alors que d&apos;autres en ont une : {refs(sansRemise)}.
+                </p>
+              )}
+              <p className="mt-2 text-[12px] text-attenue">
+                {remisees.length === 0 ? "Aucune remise sur ce devis." : `Remise totale : ${formatDH(calcul.remiseTotale)} HT, sur ${remisees.length} dalle${remisees.length > 1 ? "s" : ""}, déjà déduite du total HT.`}
+              </p>
+            </div>
+          )}
 
           <div className="rounded-xl border border-bordure bg-white p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -699,8 +758,9 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
               ["Ratio passif moyen des étages communs, calculé", `${ent(calcul.ratioPassif, 2)} kg/m²`],
               ...(lireNombre(f.rpSaisi) > 0 ? [["Ratio passif saisi", `${ent(lireNombre(f.rpSaisi), 2)} kg/m²`]] : []),
               ["Ratio passif de l'offre", ratiosOffre],
-              ["Total HT", formatDH(calcul.totalHT)],
-              ...(calcul.remiseTotale > 0 ? [["Remise", `− ${formatDH(calcul.remiseTotale)}`], ["Net HT", formatDH(calcul.netHT)]] : []),
+              ...(remiseUnique
+                ? [["Total HT", formatDH(calcul.totalHT)], ...(calcul.remiseTotale > 0 ? [["Remise", `− ${formatDH(calcul.remiseTotale)}`], ["Net HT", formatDH(calcul.netHT)]] : [])]
+                : [...(calcul.remiseTotale > 0 ? [["Remise totale, déjà déduite", formatDH(calcul.remiseTotale)]] : []), ["Total HT", formatDH(calcul.netHT)]]),
               [d.exonereTva ? "TVA 0 %, client exonéré" : "TVA 20 %", formatDH(calcul.tva)],
             ] as [string, string][]).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4">

@@ -25,6 +25,8 @@ export type Ligne = {
   prixM2: number; montantHT: number; systemes: Systeme[];
   /** Devis à prix libre (lot 5) : unité de la ligne (m2, forfait, ml, u, h) et quantité hors m². */
   unite?: string; quantite?: number;
+  /** Remise de la dalle (DH/m²), prix net et montant remise déduite : ceux du devis imprimé et de la facture. */
+  remiseM2: number; prixNet: number; montantNet: number;
   /** Brouillon : la dalle a des fichiers ADAPT importés, que le devis peut reprendre. */
   adapt?: boolean;
 };
@@ -34,7 +36,8 @@ export type DevisDetail = {
   id: string; numero: string; variante: string | null; version: number; etat: string; etatLabel: string;
   projetId: string; projet: string; projetCode: string; entite: string; typeConstruction: string; typeLabel: string; client: string; exonereTva: boolean;
   dateDevis: string; dureeValidite: number; echeance: string; commercial: string | null; ingenieurId: string | null; ingenieur: string | null;
-  remiseM2: number; remiseMotif: string | null; remiseType?: string; remiseValeur?: number; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
+  /** Devis émis avant la remise par dalle (2026-12-24) : remise unique retirée à la fin, montants figés. */
+  ancienCalcul: boolean; remiseM2: number; remiseMotif: string | null; remiseType?: string; remiseValeur?: number; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
   forfait: number; tranchesForfait: Tranche[]; typesAncrage: number[]; surfaceTotale: number; totalHT: number; remiseTotale: number; netHT: number; tva: number; totalTTC: number;
   signePar: string | null; signeLe: string | null; signable: boolean;
   /** Activité hors post-tension (lot 4) : prix au m² saisi par zone, sans ADAPT ni formule. */

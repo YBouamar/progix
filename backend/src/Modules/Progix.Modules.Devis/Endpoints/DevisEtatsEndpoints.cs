@@ -227,6 +227,7 @@ public static class DevisEtatsEndpoints
                     {
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
+                        RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                         PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
                         Unite = d.PrixLibre ? ancienne?.Unite ?? UnitesLigne.M2 : UnitesLigne.M2, Quantite = d.PrixLibre ? ancienne?.Quantite ?? 0 : 0,
@@ -234,6 +235,7 @@ public static class DevisEtatsEndpoints
                 }).ToList(),
             };
             Calcul.Recalculer(n, prm.Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            ReprendreRemises(n, user);
             db.Devis.Add(n);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -273,6 +275,7 @@ public static class DevisEtatsEndpoints
                     {
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
+                        RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                         PrixM2 = d.PrixLibre ? ancienne?.PrixM2 ?? 0 : 0,
                         Unite = d.PrixLibre ? ancienne?.Unite ?? UnitesLigne.M2 : UnitesLigne.M2, Quantite = d.PrixLibre ? ancienne?.Quantite ?? 0 : 0,
@@ -280,6 +283,7 @@ public static class DevisEtatsEndpoints
                 }).ToList(),
             };
             Calcul.Recalculer(n, (await db.ParametresAsync()).Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            ReprendreRemises(n, user);
             d.Etat = EtatsDevis.Remplace;
             d.RemplaceLe = DateTime.UtcNow;
             Tracer(db, d, user, $"Remplacé par la version {n.Version}");
@@ -292,6 +296,17 @@ public static class DevisEtatsEndpoints
             await ReleverEcartsAsync(ecarts, n.ProjetId);
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
+    }
+
+    /// <summary>
+    /// Remises d'une copie ou d'une nouvelle version : reprises dalle par dalle (celles d'un devis à l'ancien calcul aussi, qui passe ainsi au nouveau),
+    /// ramenées au prix de la dalle s'il a baissé ; une dalle ajoutée depuis n'en a pas. Sans aucune remise, le motif tombe.
+    /// Un devis à prix libre garde sa remise finale.
+    /// </summary>
+    private static void ReprendreRemises(DevisEntete n, ClaimsPrincipal user)
+    {
+        if (Remises.Journal(Remises.Ramener(n)) is { } journal) n.Evenements.Add(new EvenementDevis { Quoi = journal, Qui = user.UserName() });
+        if (!n.PrixLibre && n.Lignes.All(l => l.RemiseM2 <= 0)) n.RemiseMotif = null;
     }
 
     // Ajout explicite au contexte : la clé étant déjà renseignée, un simple ajout à la collection serait pris pour une modification.

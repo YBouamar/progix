@@ -68,7 +68,7 @@ public static class ValidationDevis
             Forfait = N(d.Forfait), d.ExonereTva, HT = N(d.NetHT), TTC = N(d.TotalTTC),
             Lignes = d.Lignes.OrderBy(l => l.Ordre).ThenBy(l => l.Id).Select(l => new
             {
-                l.Id, l.Reference, l.Emplacement, S = N(l.Surface), A = N(l.RatioActif), P = N(l.RatioPassif), M = N(l.RatioPassifMoyen ?? -1), l.EtageCommun, Prix = N(l.PrixM2), l.Unite, Q = N(l.Quantite), HT = N(l.MontantHT),
+                l.Id, l.Reference, l.Emplacement, S = N(l.Surface), A = N(l.RatioActif), P = N(l.RatioPassif), M = N(l.RatioPassifMoyen ?? -1), l.EtageCommun, Prix = N(l.PrixM2), l.Unite, Q = N(l.Quantite), HT = N(l.MontantHT), R = N(l.RemiseM2),
                 Systemes = l.Systemes.Select(s => new { s.Torons, s.Ancrages, G = N(s.Gaine) }),
             }),
         });

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -25,6 +25,7 @@ import { PartenairesProjet } from "./partenaires";
 import { MessagerieProjet } from "./messagerie";
 import { ChantierProjet } from "./chantier";
 import { type DalleSuivie, emplacement, ExecutionProjet } from "./execution";
+import { OngletsProjet } from "./onglets";
 import { LivraisonsFactures } from "./livraisons-factures";
 import { DallesDuNiveau } from "./remarques-dalles";
 import { SituationProjet } from "./situation";
@@ -93,8 +94,6 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     setChoix(code); setDalleOuverte(null); setFichiersDe(null); setSuiviDe(null);
     window.history.replaceState(null, "", `${window.location.pathname}#${code}`);
   };
-  // Téléphone : les onglets défilent, celui qui est ouvert vient à l'écran.
-  const barre = useRef<HTMLDivElement>(null);
   const [p, setP] = useState<ProjetDetail | null>(null);
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [erreur, setErreur] = useState("");
@@ -157,12 +156,6 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       setEnvoi(false);
     }
   }
-
-  const pret = !!p;
-  useEffect(() => {
-    const b = barre.current, actif = b?.querySelector<HTMLElement>("[aria-selected=true]");
-    if (b && actif) b.scrollLeft = actif.offsetLeft - (b.clientWidth - actif.offsetWidth) / 2;
-  }, [onglet, pret]);
 
   if (!p) {
     return (
@@ -258,20 +251,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         )}
       </div>
 
-      <div role="tablist" ref={barre} aria-label="Onglets du projet" className="sticky top-14 z-[5] -mx-4 mt-5 flex gap-1 overflow-x-auto lg:gap-0 border-b border-bordure bg-fond px-4 [scrollbar-width:none] md:top-16 lg:-mx-8 lg:px-8">
-        {onglets.map(([code, label]) => (
-          <button key={code} role="tab" type="button" aria-selected={onglet === code} onClick={() => ouvrir(code)}
-            className={cn("-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-semibold transition-colors lg:px-2 lg:text-[13px] 2xl:px-4 2xl:text-[14px]",
-              onglet === code ? "border-marine text-marine" : "border-transparent text-secondaire hover:text-marine")}>
-            {label}
-            {code === "commercial" && devisSansPdf > 0 && (
-              <span role="img" className="ml-2 inline-block h-2 w-2 rounded-full bg-orange-texte align-middle"
-                aria-label={`${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé du client`}
-                title={`${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client`} />
-            )}
-          </button>
-        ))}
-      </div>
+      <OngletsProjet onglets={onglets.map(([code, label]) => ({ code, label }))} ouvert={onglet} onOuvrir={ouvrir} description={`${p.code} · ${p.libelle}`}
+        alerte={devisSansPdf > 0 ? { code: "commercial", texte: `${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client` } : null} />
 
       {onglet === "informations" && (
         <>

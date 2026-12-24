@@ -7,6 +7,7 @@ using Progix.Modules.Devis;
 using Progix.Modules.Fichiers;
 using Progix.Modules.Facturation;
 using Progix.Modules.Synthese;
+using Progix.Modules.Taches;
 using Progix.SharedKernel;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,7 +16,7 @@ var postgres = config.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("ConnectionStrings:Postgres est obligatoire.");
 
 // Monolithe modulaire : chaque module métier s'enregistre ici.
-IModule[] modules = [new IdentityModule(), new PartenairesModule(), new ProjetsModule(), new DevisModule(), new FichiersModule(), new FacturationModule(), new SyntheseModule()];
+IModule[] modules = [new IdentityModule(), new PartenairesModule(), new ProjetsModule(), new DevisModule(), new FichiersModule(), new FacturationModule(), new SyntheseModule(), new TachesModule()];
 foreach (var m in modules) m.AddServices(builder.Services, config);
 
 builder.Services.AddStackExchangeRedisCache(o =>

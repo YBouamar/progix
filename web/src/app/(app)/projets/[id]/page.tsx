@@ -28,6 +28,7 @@ import { type DalleSuivie, emplacement, ExecutionProjet } from "./execution";
 import { OngletsProjet } from "./onglets";
 import { LivraisonsFactures } from "./livraisons-factures";
 import { DallesDuNiveau } from "./remarques-dalles";
+import { useFichiersDalles } from "./fichiers-dalles";
 import { SituationProjet } from "./situation";
 import { PaiementsProjet } from "./paiements";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
@@ -281,8 +282,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "preexecution" && (
         <>
           <div className="mt-5"><PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime} /></div>
-          <DallesDuNiveau key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
-            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur la pré-exécution."
+          <FichiersEtRemarques key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
+            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques sur la pré-exécution. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut."
             dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />
         </>
       )}
@@ -357,6 +358,11 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       </Modal>
     </div>
   );
+}
+
+/** Fichiers et remarques de la pré-exécution, avec la validation des fichiers de chaque dalle. */
+function FichiersEtRemarques(props: React.ComponentProps<typeof DallesDuNiveau>) {
+  return <DallesDuNiveau {...props} validation={useFichiersDalles(props.projetId)} />;
 }
 
 function Retour() {

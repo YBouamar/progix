@@ -83,6 +83,9 @@ public static class Policies
     /// <summary>Motif sur un écart entre le devis validé et la pré-exécution (décidé le 2026-12-17) : direction, administratif et ingénieurs.</summary>
     public static readonly string[] RolesMotifEcart = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 
+    /// <summary>Valider ou reprendre les fichiers d'une dalle dans la pré-exécution (2026-12-24) : ceux qui les y déposent.</summary>
+    public static readonly string[] RolesValidationFichiersDalle = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
+
     /// <summary>Changement d'entité : la direction et l'administratif sans condition, les ingénieurs tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.</summary>
     public static readonly string[] RolesChangementEntite = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 

@@ -60,6 +60,8 @@ public static class NotificationsEtapes
     {
         // L'étape 2 suit les envois au bureau de contrôle : voir PourBct.
         if (numero == Etapes.ValidationBct) yield break;
+        // Les plans d'exécution attendent la validation des fichiers de la dalle : voir PourFichiers.
+        if (numero == 1 && !rouverte) yield break;
         var def = Etapes.Get(numero);
         var realise = def.Roles.Any(aRole);
         var action = DerniereAction(etape);
@@ -80,6 +82,17 @@ public static class NotificationsEtapes
             if (etape?.Validee == true && action is { } a) yield return new(ATour, numero, a.Le, a.Par, $"{def.Label} est validée : à vous de la réaliser.");
         }
         else yield return new(ATour, numero, debut.Le, debut.Par, rouverte ? $"{def.Label} a été rouverte : à vous de la reprendre." : $"{def.Label} : c'est à vous.");
+    }
+
+    /// <summary>
+    /// Plans d'exécution à faire (2026-12-24) : le bureau de dessin est prévenu quand les fichiers de la dalle sont validés, et de nouveau à chaque validation.
+    /// Une dalle reprise à la mise en service ne prévient personne.
+    /// </summary>
+    /// <param name="etape1">Réalisation des plans d'exécution, si elle est faite : une validation plus ancienne n'a plus rien à annoncer.</param>
+    public static IEnumerable<Avis> PourFichiers(Dalle d, EtapeDalle? etape1, Func<string, bool> aRole)
+    {
+        if (d.EtapesFaites >= Etapes.ValidationBct || d.FichiersRepris || d.FichiersValidesLe is not { } le || etape1?.FaitLe >= le || !Etapes.Get(1).Roles.Any(aRole)) yield break;
+        yield return new(ATour, 1, le, d.FichiersValidesPar, "Fichiers validés, prêts pour les plans d'exécution.");
     }
 
     /// <summary>

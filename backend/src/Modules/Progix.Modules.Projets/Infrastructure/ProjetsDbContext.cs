@@ -73,6 +73,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
         {
             b.ToTable("dalles");
             b.Ignore(d => d.Suffixe);
+            b.Property(d => d.FichiersValidesPar).HasMaxLength(200);
             b.Ignore(d => d.AncragesParTendon);
             b.Property(d => d.Bloc).HasMaxLength(60);
             b.Property(d => d.Immeuble).HasMaxLength(60);

@@ -64,7 +64,8 @@ public static class ATraiterEndpoints
                 var rouverte = trace is not null && trace.CreatedAt > debut.Item1;
                 if (rouverte) debut = (trace!.CreatedAt, trace.Par);
                 var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, aRole, mesDalles.Contains(x.d.Id) || projetsIngenieur.Contains(x.p.Id));
-                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, aRole).Concat(circuit))
+                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, aRole).Concat(circuit)
+                    .Concat(NotificationsEtapes.PourFichiers(x.d, etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == 1), aRole)))
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;

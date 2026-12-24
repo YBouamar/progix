@@ -356,6 +356,16 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("FichiersRepris")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("FichiersValidesLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FichiersValidesPar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Immeuble")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");

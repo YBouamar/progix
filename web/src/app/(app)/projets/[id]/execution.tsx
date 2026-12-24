@@ -17,7 +17,7 @@ import { VersionsPlans } from "./versions";
 export type DalleSuivie = { id: string; reference: string; bloc: string | null; immeuble: string | null; niveauLabel: string; surface: number; dessinateur: string | null; etapesFaites: number; etape: string };
 export const emplacement = (d: Pick<DalleSuivie, "bloc" | "immeuble" | "niveauLabel">) => [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · ");
 
-type Plans = { dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct };
+type Plans = { fichiersAValider: boolean; dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct };
 type Resume = { dossiers: boolean; dalles: Plans[] };
 
 /**
@@ -83,6 +83,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remar
         <span className="text-[13px] text-secondaire">{emplacement(d)}{d.surface > 0 ? ` · ${formatSurface(d.surface)}` : ""}</span>
         <span className="flex flex-wrap items-center gap-1.5 md:ml-auto">
           {nb > 0 && <Badge ton="orange"><MessageSquareText size={12} className="mr-1" aria-hidden />{nb} remarque{nb > 1 ? "s" : ""}</Badge>}
+          {plans?.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
           {plans && <Badge ton={TON[plans.etat]}>{plans.dossier ? `${plans.dossier} : ${plans.etatLabel.toLowerCase()}` : plans.etatLabel}</Badge>}
           {plans && <Badge ton={TON_BCT[plans.bct.code]}>{plans.bct.label}</Badge>}
         </span>
@@ -93,6 +94,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remar
         <div className="space-y-7 border-t border-bordure px-4 py-5 md:px-6">
           <section>
             <h4 className="text-[15px] font-bold">Fichiers de la dalle</h4>
+            {plans?.fichiersAValider && <p className="mt-1 text-[13px] text-orange-texte">L&apos;ingénieur n&apos;a pas encore validé ces fichiers dans la pré-exécution : ils peuvent changer.</p>}
             <Documents compact contexte="dalle" cibleId={d.id} titre="Fichiers" lectureSeule={lectureSeule} />
           </section>
 

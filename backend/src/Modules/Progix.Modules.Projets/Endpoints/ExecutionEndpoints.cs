@@ -54,6 +54,7 @@ public static class ExecutionEndpoints
                     var etat = ExecutionDalle.Etat(dernier?.Etat, d.DessinateurId is null ? 0 : 1);
                     return new
                     {
+                        fichiersAValider = FichiersAValider(d),
                         dalleId = d.Id, etat, etatLabel = ExecutionDalle.Labels[etat], dossier = dernier is null ? null : $"{ExecutionDalle.Types[ExecutionDalle.Type(versions[d.Id].Count() == 1)]} {dernier.Lettre}",
                         bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId),
                     };
@@ -310,6 +311,9 @@ public static class ExecutionEndpoints
         });
     }
 
+    /// <summary>Plans d'exécution à faire alors que les fichiers de la dalle ne sont pas validés : signalé au bureau de dessin, sans l'empêcher de commencer.</summary>
+    private static bool FichiersAValider(Dalle d) => d.EtapesFaites == 0 && d.FichiersValidesLe is null;
+
     private static AffectationExecution Nouvelle(Guid dalleId, UtilisateurFiche personne, ClaimsPrincipal user) => new()
     {
         DalleId = dalleId, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = Jour(DateTime.UtcNow),
@@ -456,7 +460,7 @@ public static class ExecutionEndpoints
             dessinateurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
             prevue = d.EtudePlanifiee,
             enRetard = dernier is null && d.EtudePlanifiee is { } prevue && prevue < Jour(DateTime.UtcNow),
-            fige, bct = bct.Etat(d),
+            fige, bct = bct.Etat(d), fichiersAValider = FichiersAValider(d),
             peutAffecter = !p.Supprime && responsable,
             peutOuvrir = !p.Supprime && !fige && bct.EnAttente(d.Id) is null && agit && ExecutionDalle.RefusOuvrir(dernier?.Etat, dernier?.Lettre, agit) is null,
         };

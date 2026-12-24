@@ -26,6 +26,7 @@ public class ProjetsModule : IModule
         RemarquesEndpoints.Map(app);
         AvisMessagesEndpoints.Map(app);
         RemarquesDallesEndpoints.Map(app);
+        FichiersDallesEndpoints.Map(app);
         DallesEndpoints.Map(app);
         EquipeEndpoints.Map(app);
         SuiviEndpoints.Map(app);

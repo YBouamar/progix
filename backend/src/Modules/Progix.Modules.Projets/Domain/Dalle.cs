@@ -50,6 +50,12 @@ public class Dalle : Entity
     /// <summary>Date à laquelle l'étude (plans d'exécution) est planifiée.</summary>
     public DateOnly? EtudePlanifiee { get; set; }
 
+    // Fichiers de la dalle prêts pour les plans d'exécution (2026-12-24) : validés dans l'onglet Pré-exécution, le bureau de dessin est prévenu à ce moment-là.
+    public DateTime? FichiersValidesLe { get; set; }
+    public string? FichiersValidesPar { get; set; }
+    /// <summary>Dalle déjà engagée à la mise en service : considérée comme validée, sans avis ni fichiers figés.</summary>
+    public bool FichiersRepris { get; set; }
+
     /// <summary>Clôture de l'étude de la dalle par un ingénieur affecté. Null tant que l'étude est ouverte.</summary>
     public DateTime? EtudeTermineeLe { get; set; }
     public string? EtudeTermineePar { get; set; }

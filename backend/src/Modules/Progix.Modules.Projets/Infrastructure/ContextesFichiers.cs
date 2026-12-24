@@ -27,7 +27,7 @@ public class FichiersProjet(ProjetsDbContext db, IFichiersContenu contenu) : ICo
     }
 }
 
-/// <summary>Fichiers propres à une dalle (plans, notes, pièces diverses) : dépôt ouvert à tous les rôles, tant que le projet n'est pas supprimé.</summary>
+/// <summary>Fichiers propres à une dalle (plans, notes, pièces diverses) : dépôt ouvert à tous les rôles, tant que le projet n'est pas supprimé et que les fichiers ne sont pas validés pour les plans d'exécution.</summary>
 public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
 {
     public const string Nom = "dalle";
@@ -40,7 +40,7 @@ public class FichiersDalle(ProjetsDbContext db) : IContexteFichiers
         var d = await db.Dalles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cibleId, ct);
         if (d is null) return "Dalle introuvable.";
         var p = await db.Projets.AsNoTracking().FirstAsync(x => x.Id == d.ProjetId, ct);
-        return p.Supprime ? "Un projet supprimé est en lecture seule." : null;
+        return p.Supprime ? "Un projet supprimé est en lecture seule." : FichiersDalles.Fige(d) ? FichiersDalles.Figes : null;
     }
 }
 

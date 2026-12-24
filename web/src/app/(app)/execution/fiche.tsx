@@ -21,7 +21,7 @@ export type Execution = {
   reference: string; niveauLabel: string; surface: number; etat: Etat; etatLabel: string;
   dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null } | null;
   dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string }[];
-  prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; peutAffecter: boolean; peutOuvrir: boolean;
+  prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; /** L'ingénieur n'a pas encore validé les fichiers de la dalle dans la pré-exécution. */ fichiersAValider: boolean; peutAffecter: boolean; peutOuvrir: boolean;
 };
 export type Dossier = {
   id: string; lettre: string; reference: string; type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; commentaire: string | null;
@@ -109,6 +109,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
           <div className="flex flex-wrap items-center gap-2">
             <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
             {!dansProjet && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}
+            {!dansProjet && e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
             {e.fige && <span className="text-[13px] text-secondaire">Plans figés depuis la validation du BCT.</span>}
             {!dansProjet && <>
               <Button asChild size="sm" className="ml-auto"><Link href={`/projets/${e.projetId}?suivi=${e.dalleId}#execution`}>Étapes et fichiers de la dalle</Link></Button>

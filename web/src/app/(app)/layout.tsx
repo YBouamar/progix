@@ -50,8 +50,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     let actuel = true;
     Promise.all([
       api<Record<string, number>>("/a-traiter").catch(() => ({} as Record<string, number>)),
+      api<{ taches: number }>("/taches/a-traiter").catch(() => ({})),
       voitDevis ? api<{ nb: number }>("/devis/a-traiter").then((r) => ({ devis: r.nb })).catch(() => ({})) : Promise.resolve({}),
-    ]).then(([a, b]) => { if (actuel) setATraiter({ ...a, ...b }); });
+    ]).then(([a, t, b]) => { if (actuel) setATraiter({ ...a, ...t, ...b }); });
     return () => { actuel = false; };
   }, [pathname, connecte, voitDevis, relecture]);
 
@@ -215,7 +216,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Barre du bas sur téléphone : le tableau de bord, trois entrées de la fonction et « Plus » pour le menu complet. */}
+      {/* Barre du bas sur téléphone : le tableau de bord, deux entrées de la fonction, « Mes tâches » et « Plus » pour le menu complet. */}
       <nav aria-label="Navigation rapide" style={{ gridTemplateColumns: `repeat(${raccourcisPour(user).length + 1}, minmax(0, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-30 grid border-t border-bordure bg-white px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] md:hidden">
         {raccourcisPour(user).map((m) => (

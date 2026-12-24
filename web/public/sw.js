@@ -63,6 +63,9 @@ self.addEventListener("fetch", (e) => {
   // Les avis de notification ne se gardent pas : hors ligne, il n'y en a simplement pas de nouveaux.
   if (url.pathname.startsWith("/api/notifications")) return;
 
+  // Mes tâches (2026-12-24) : visibles de leurs seules personnes, elles ne restent jamais sur l'appareil, ni l'adresse d'une tâche ouverte.
+  if (url.pathname.startsWith("/api/taches") || (url.pathname === "/taches" && url.searchParams.has("tache"))) return;
+
   // Flux des modifications en direct et version déployée : toujours le réseau, jamais le cache.
   if (url.pathname.startsWith("/api/evenements") || url.pathname === "/version") return;
 

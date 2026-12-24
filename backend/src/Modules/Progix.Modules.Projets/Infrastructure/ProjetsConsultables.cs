@@ -13,7 +13,8 @@ public class ProjetsConsultables(ProjetsDbContext db, IHabilitations habilitatio
         var projets = db.Projets.AsNoTracking().Where(p => !p.Supprime);
         if (await habilitations.NiveauAsync(user, Habilitations.Projets, ct) >= Habilitations.Lecture) return projets;
         if (await habilitations.NiveauAsync(user, Habilitations.Chantier, ct) < Habilitations.Lecture) return projets.Where(_ => false);
-        if (!PerimetreChantier.RolesLimites.Any(user.IsInRole)) return projets;
+        // Restriction, et non droit : le directeur, qui a toujours le menu Projets, n'arrive pas ici.
+        if (!user.IsInRole(Roles.ChefChantier) && !user.IsInRole(Roles.ChefRegion)) return projets;
         var siens = PerimetreChantier.Projets(db, user.UserId());
         return projets.Where(p => siens.Contains(p.Id));
     }

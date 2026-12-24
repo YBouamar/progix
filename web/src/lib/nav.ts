@@ -2,6 +2,8 @@ export type NavItem = { id: string; label: string; href: string; icon: string; p
 
 const ITEMS: Record<string, NavItem> = {
   tdb: { id: "tdb", label: "Tableau de bord", href: "/", icon: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z", pret: true },
+  // Mes tâches (décidé le 2026-12-24) : ouvert à toutes les fonctions, sans module d'habilitation.
+  taches: { id: "taches", label: "Mes tâches", href: "/taches", pret: true, icon: "M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" },
   projets: { id: "projets", label: "Projets", href: "/projets", pret: true, icon: "M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4" },
   planning: { id: "planning", label: "Planning", href: "/planning", pret: true, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" },
   devis: { id: "devis", label: "Devis", href: "/devis", pret: true, icon: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6" },
@@ -22,7 +24,7 @@ const ITEMS: Record<string, NavItem> = {
   param: { id: "param", label: "Paramétrage", href: "/parametrage", pret: true, icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" },
 };
 
-/** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
+/** Module d'habilitation de chaque entrée du menu. Le tableau de bord et « Mes tâches » n'en dépendent pas. */
 const MODULES: Record<string, string> = {
   projets: "projets", planning: "planning", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
@@ -42,7 +44,7 @@ export const voitSynthese = (u: Droits) => ROLES_SYNTHESE.includes(u.role ?? "")
 
 /** Regroupement du menu par domaine. L'ordre des groupes est celui de l'affichage. */
 const GROUPES: { label: string; ids: string[]; icon?: string; plat?: boolean }[] = [
-  { label: "Suivi", ids: ["tdb", "planning", "projets"], plat: true },
+  { label: "Suivi", ids: ["tdb", "taches", "planning", "projets"], plat: true },
   { label: "Commercial", ids: ["devis", "clients", "livraisons", "facturation", "tresorerie"], icon: "tresorerie" },
   { label: "Études et chantier", ids: ["etude", "execution", "chantier", "logistique", "repIng", "perfDes", "perfIng", "niveaux"], icon: "chantier" },
   { label: "Synthèse", ids: ["synthese"], plat: true },
@@ -82,13 +84,13 @@ const RACCOURCIS: Record<string, string[]> = {
 const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "etude", "logistique"];
 
 /**
- * Barre du bas sur téléphone : le tableau de bord puis trois entrées utiles à la fonction, parmi celles qu'elle voit ;
- * le reste du menu s'ouvre par « Plus ».
+ * Barre du bas sur téléphone : le tableau de bord, les deux premières entrées utiles à la fonction parmi celles qu'elle voit,
+ * puis « Mes tâches » ; le reste du menu s'ouvre par « Plus ».
  */
 export function raccourcisPour(u: Droits & { role?: string }): NavItem[] {
   const voulus = [...(RACCOURCIS[u.role ?? ""] ?? []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
-  const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && visible(u, i)).slice(0, 3);
-  return [ITEMS.tdb, ...ids.map((i) => ITEMS[i])];
+  const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && i !== "taches" && visible(u, i)).slice(0, 2);
+  return [ITEMS.tdb, ...ids.map((i) => ITEMS[i]), ITEMS.taches];
 }
 
 export function menuPour(u: Droits): NavItem[] {

@@ -1,10 +1,19 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-24 (mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-24 (retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Retours du 24 décembre : planning, circuit d'exécution, dates (2026-12-24, branche `prod-bct`, non déployé)
+
+- Fait : les 11 points de `docs/superpowers/specs/2026-12-24-retours-planning-execution-design.md`. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 1, 4 et 5.
+- Migrations (Projets) : `FichiersDallesValides` (trois colonnes sur `dalles`, reprise des dalles engagées, jours prévus à l'année impossible vidés), `ControlePlansExecution` (table `controles_plans`), `DossierPlansRouvert` (deux colonnes sur `versions_plans`).
+- À la mise en service : les fichiers d'une dalle sans dossier, étape ni pièce d'étude restent à valider par l'ingénieur ; toute dalle pas encore envoyée au bureau de contrôle attend la validation de l'ingénieur d'exécution, à affecter s'il manque.
+- Vérifié : 662 tests unitaires et 93 tests d'intégration passés ; types, lint et build web ; parcours dans Chromium à 1440 et 390 px avec six fonctions, stockage de fichiers simulé ; saisie des dates au clavier, avant et après.
+- Non vérifié : vrais téléphones, Safari et Firefox, données de production, vrai stockage MinIO.
+- Reste : report sur `refonte-interface`.
 
 ## Mes tâches (2026-12-24, branche `prod-bct`, non déployé)
 

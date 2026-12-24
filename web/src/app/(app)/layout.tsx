@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
-import { TempsReel, useActualisation } from "@/lib/temps-reel";
+import { messagerieSeule, TempsReel, useActualisation } from "@/lib/temps-reel";
 import { EtiquettesTableaux } from "@/lib/tableaux-cartes";
 
 const CLE_MENU = "progix-menu-replie";
@@ -42,7 +42,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [aTraiter, setATraiter] = useState<Record<string, number>>({});
   // Les chiffres du menu suivent aussi les modifications faites ailleurs (relus au plus toutes les 3 s).
   const [relecture, setRelecture] = useState(0);
-  useActualisation(user ? () => true : null, () => setRelecture((n) => n + 1), { delai: 3000, forcer: true });
+  useActualisation(user ? (s) => !messagerieSeule(s) || s.includes("type:Remarque") : null, () => setRelecture((n) => n + 1), { delai: 3000, forcer: true });
   const voitDevis = (user?.droits?.devis ?? 0) >= 1;
   const connecte = !!user;
   useEffect(() => {
@@ -55,6 +55,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     ]).then(([a, t, b]) => { if (actuel) setATraiter({ ...a, ...t, ...b }); });
     return () => { actuel = false; };
   }, [pathname, connecte, voitDevis, relecture]);
+
+  // Messages non lus : relus dès qu'une conversation reçoit un message ou se lit, ici ou ailleurs.
+  const [messages, setMessages] = useState(0);
+  const relireMessages = useCallback(() => { api<{ messages: number }>("/conversations/non-lus").then((r) => setMessages(r.messages)).catch(() => undefined); }, []);
+  useEffect(() => { if (connecte) relireMessages(); }, [connecte, relireMessages]);
+  useActualisation(connecte ? ["type:Conversation", "type:LectureConversation"] : null, relireMessages, { delai: 500, forcer: true });
+  const pastilles: Record<string, number> = { ...aTraiter, messagerie: messages };
+  const quoi = (id: string) => (id === "messagerie" ? "non lus" : "à traiter");
 
   if (loading || !user) {
     return (
@@ -87,10 +95,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </svg>
               )}
               {court ? <span className="sr-only">{m.label}</span> : <span className={sous ? "leading-snug" : "truncate"}>{m.label}</span>}
-              {aTraiter[m.id] > 0 && (
-                <span title={`${aTraiter[m.id]} à traiter`}
+              {pastilles[m.id] > 0 && (
+                <span title={`${pastilles[m.id]} ${quoi(m.id)}`}
                   className={cn("rounded-full bg-gaine font-display text-[11px] font-bold leading-none text-marine", court ? "absolute right-1 top-1 px-1 py-0.5" : "ml-auto px-1.5 py-1")}>
-                  {aTraiter[m.id] > 99 ? "99+" : aTraiter[m.id]}<span className="sr-only"> à traiter</span>
+                  {pastilles[m.id] > 99 ? "99+" : pastilles[m.id]}<span className="sr-only"> {quoi(m.id)}</span>
                 </span>
               )}
             </Link>
@@ -234,9 +242,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             )}
           </Link>
         ))}
-        <button type="button" onClick={() => setTiroir(true)} aria-label="Plus : menu complet"
-          className="flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight text-secondaire">
+        <button type="button" onClick={() => setTiroir(true)} aria-label={messages > 0 ? `Plus : menu complet, ${messages} message${messages > 1 ? "s" : ""} non lu${messages > 1 ? "s" : ""}` : "Plus : menu complet"}
+          className="relative flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight text-secondaire">
           <IconeMenu size={22} strokeWidth={1.8} aria-hidden />Plus
+          {/* La Messagerie s'ouvre par ce menu : ses messages non lus s'y annoncent. */}
+          {messages > 0 && <span aria-hidden className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] rounded-full bg-gaine px-1 py-0.5 text-center font-display text-[10px] font-bold leading-none text-marine">{messages > 99 ? "99+" : messages}</span>}
         </button>
       </nav>
 

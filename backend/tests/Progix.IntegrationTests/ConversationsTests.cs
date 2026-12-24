@@ -213,6 +213,8 @@ public class ConversationsTests(BaseDeTest bd) : TestIntegration(bd)
         var id = envois[0].Conversation;
         Assert.Equal(envois[0].Message.Id(), (await EcrireAsync(a, id, "Bonjour", cle)).Id());
         Assert.Single(await TextesAsync(b, id));
+        // Cet identifiant n'est rendu qu'à son auteur.
+        Assert.Equal((cle, true), (Assert.Single(await FilAsync(a, id))["cle"]!.GetValue<Guid>(), Assert.Single(await FilAsync(b, id))["cle"] is null));
         // L'identifiant d'envoi appartient à son auteur : une autre personne qui le reprend n'obtient pas ce message.
         Assert.NotEqual(envois[0].Message.Id(), (await EcrireAsync(b, id, "Réponse", cle)).Id());
         // Repris dans une autre conversation, il est refusé sans rien rendre.
@@ -273,7 +275,7 @@ public class ConversationsTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal(5, fil.Count);
         Assert.Contains("a créé le groupe", fil[0]);
         Assert.Contains("a retiré", fil[2]);
-        Assert.Equal($"{a.Nom} a nommé le groupe « Chantier Anfa 2 ».", fil[3]);
+        Assert.Equal($"{a.Nom} a nommé le groupe «\u00a0Chantier Anfa 2\u00a0».", fil[3]);
         Assert.Equal($"{a.Nom} a quitté le groupe. {gerant.Nom} le gère désormais.", fil[4]);
         // Les lignes du fil ne comptent pas comme des messages, et ne se suppriment pas.
         Assert.Equal(0, await NonLusAsync(b));

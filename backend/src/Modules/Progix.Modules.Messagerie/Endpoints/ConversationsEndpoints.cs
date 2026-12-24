@@ -101,7 +101,7 @@ public static class ConversationsEndpoints
             conversation.Participants.Add(new Participant { UserId = c.Moi, UserNom = c.Nom });
             foreach (var a in autres) conversation.Participants.Add(new Participant { UserId = a, UserNom = actifs[a].Nom });
             c.Db.Conversations.Add(conversation);
-            c.Inscrire(conversation, $"{c.Nom} a créé le groupe « {nom} ».");
+            c.Inscrire(conversation, $"{c.Nom} a créé le groupe «\u00a0{nom}\u00a0».");
             try { await c.Db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -190,7 +190,7 @@ public static class ConversationsEndpoints
             if (RefusNom(nom) is { } refus) return refus;
             if (nom == x.Nom) return null;
             x.Nom = nom;
-            c.Inscrire(x, $"{c.Nom} a nommé le groupe « {nom} ».");
+            c.Inscrire(x, $"{c.Nom} a nommé le groupe «\u00a0{nom}\u00a0».");
             return null;
         }));
 

@@ -71,7 +71,8 @@ internal static class VuesMessagerie
         return messages.OrderBy(m => m.Numero).Select(m => (object)new
         {
             id = m.Id, numero = m.Numero, date = m.CreatedAt, evenement = m.Evenement, auteurId = m.AuteurId, auteur = m.AuteurNom, deMoi = m.AuteurId == moi,
-            texte = m.Texte, supprime = m.SupprimeLe is not null,
+            // Identifiant d'envoi, à son auteur seul : son écran reconnaît un message arrivé dont il n'a pas reçu la réponse.
+            cle = m.AuteurId == moi && !m.Evenement ? m.Cle : (Guid?)null, texte = m.Texte, supprime = m.SupprimeLe is not null,
             fichiers = joints[m.Id].Select(f => new { id = f.Id, nom = f.Nom, taille = f.Taille, contentType = f.ContentType }),
         }).ToList();
     }

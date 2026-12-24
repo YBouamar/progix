@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.Modules.Synthese", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.Modules.Taches", "src\Modules\Progix.Modules.Taches\Progix.Modules.Taches.csproj", "{9DDD327F-2691-4E7E-810C-DB222143BC56}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Progix.Modules.Messagerie", "src\Modules\Progix.Modules.Messagerie\Progix.Modules.Messagerie.csproj", "{10C92500-7015-48FE-BCCF-188C500A7748}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -102,6 +104,10 @@ Global
 		{9DDD327F-2691-4E7E-810C-DB222143BC56}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9DDD327F-2691-4E7E-810C-DB222143BC56}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9DDD327F-2691-4E7E-810C-DB222143BC56}.Release|Any CPU.Build.0 = Release|Any CPU
+		{10C92500-7015-48FE-BCCF-188C500A7748}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{10C92500-7015-48FE-BCCF-188C500A7748}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{10C92500-7015-48FE-BCCF-188C500A7748}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{10C92500-7015-48FE-BCCF-188C500A7748}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{877C69D0-1DCD-4ED1-A645-D28C93AF185E} = {C5182897-6B8B-415D-BA97-C5C502E06381}
@@ -119,5 +125,6 @@ Global
 		{B441269F-01A4-4350-96B7-6852052F4767} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
 		{66789E9A-BE1C-401B-BAF0-9E6E4098470A} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
 		{9DDD327F-2691-4E7E-810C-DB222143BC56} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
+		{10C92500-7015-48FE-BCCF-188C500A7748} = {07BB2A88-9C5D-489C-9A32-6F43C8A858CD}
 	EndGlobalSection
 EndGlobal

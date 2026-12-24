@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { MenuCompte, MonCompte } from "@/components/mon-compte";
 import { Recherche } from "@/components/recherche";
 import { Notifications } from "@/components/notifications";
-import { TempsReel, useActualisation } from "@/lib/temps-reel";
+import { messagerieSeule, TempsReel, useActualisation } from "@/lib/temps-reel";
 import { EtiquettesTableaux } from "@/lib/tableaux-cartes";
 import { ThemesEntiteProvider } from "@/lib/themes-entite";
 
@@ -37,11 +37,14 @@ function Icone({ d, taille = 20, epais = 1.8 }: { d: string; taille?: number; ep
   );
 }
 
-function Pastille({ nb, className }: { nb: number; className?: string }) {
+/** Ce que compte la pastille d'une entrée du menu. */
+const quoi = (id: string) => (id === "messagerie" ? "non lus" : "à traiter");
+
+function Pastille({ nb, id = "", className }: { nb: number; /** Entrée du menu, pour dire ce qui est compté. */ id?: string; className?: string }) {
   if (!nb) return null;
   return (
-    <span title={`${nb} à traiter`} className={cn("rounded-full bg-gaine px-1.5 py-0.5 text-center font-display text-[11px] font-bold leading-none text-marine", className)}>
-      {nb > 99 ? "99+" : nb}<span className="sr-only"> à traiter</span>
+    <span title={`${nb} ${quoi(id)}`} className={cn("rounded-full bg-gaine px-1.5 py-0.5 text-center font-display text-[11px] font-bold leading-none text-marine", className)}>
+      {nb > 99 ? "99+" : nb}<span className="sr-only"> {quoi(id)}</span>
     </span>
   );
 }
@@ -64,7 +67,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
   const [aTraiter, setATraiter] = useState<Record<string, number>>({});
   // Les chiffres du menu suivent aussi les modifications faites ailleurs (relus au plus toutes les 3 s).
   const [relecture, setRelecture] = useState(0);
-  useActualisation(user ? () => true : null, () => setRelecture((n) => n + 1), { delai: 3000, forcer: true });
+  useActualisation(user ? (s) => !messagerieSeule(s) || s.includes("type:Remarque") : null, () => setRelecture((n) => n + 1), { delai: 3000, forcer: true });
   const voitDevis = (user?.droits?.devis ?? 0) >= 1;
   const connecte = !!user;
   useEffect(() => {
@@ -86,6 +89,13 @@ function Cadre({ children }: { children: React.ReactNode }) {
     api<{ activites: ActiviteResume[] }>("/parametres/activites").then((r) => setActivites(r.activites)).catch(() => setActivites([]));
   }, [connecte]);
 
+  // Messages non lus : relus dès qu'une conversation reçoit un message ou se lit, ici ou ailleurs.
+  const [messages, setMessages] = useState(0);
+  const relireMessages = useCallback(() => { api<{ messages: number }>("/conversations/non-lus").then((r) => setMessages(r.messages)).catch(() => undefined); }, []);
+  useEffect(() => { if (connecte) relireMessages(); }, [connecte, relireMessages]);
+  useActualisation(connecte ? ["type:Conversation", "type:LectureConversation"] : null, relireMessages, { delai: 500, forcer: true });
+  const pastilles: Record<string, number> = { ...aTraiter, messagerie: messages };
+
   if (loading || !user) {
     return (
       <div role="status" aria-label="Chargement" className="flex min-h-screen items-center justify-center">
@@ -103,7 +113,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
   const courante = itemPour(pathname, activites)?.id;
   const estCourante = (m: NavItem) => m.id === courante;
   const reglages = (user.droits?.parametrage ?? 0) >= 1;
-  const nbEspace = (e: Espace) => pagesEspace(e).reduce((t, m) => t + (aTraiter[m.id] || 0), 0);
+  const nbEspace = (e: Espace) => pagesEspace(e).reduce((t, m) => t + (pastilles[m.id] || 0), 0);
   const espaceAffiche = fiche ? espaces.find((e) => e.id === "projets") : espace;
   // Fil d'Ariane au-dessus du titre (ordinateur) : l'espace, puis le groupe de la page.
   const groupeCourant = espace?.groupes.find((g) => g.items.some(estCourante))?.titre;
@@ -163,8 +173,8 @@ function Cadre({ children }: { children: React.ReactNode }) {
           {fiche ? <SommaireProjet user={user} /> : espace ? (
             <nav aria-label={`Pages : ${espace.label}`} className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
               {espace.groupes.map((g, i) => g.titre
-                ? <GroupeDeroulant key={g.titre} titre={g.titre} items={g.items} estCourante={estCourante} aTraiter={aTraiter} />
-                : g.items.map((m) => <LienPage key={`${i}-${m.id}`} item={m} courant={estCourante(m)} nb={aTraiter[m.id] || 0} />))}
+                ? <GroupeDeroulant key={g.titre} titre={g.titre} items={g.items} estCourante={estCourante} aTraiter={pastilles} />
+                : g.items.map((m) => <LienPage key={`${i}-${m.id}`} item={m} courant={estCourante(m)} nb={pastilles[m.id] || 0} />))}
             </nav>
           ) : actif(REGLAGES.href) ? (
             <nav aria-label="Réglages" className="flex min-h-12 flex-wrap items-center gap-1 px-6 py-1.5">
@@ -192,7 +202,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
               {espaces.map((e) => (
                 <div key={e.id}>
                   <div className="flex items-center gap-2 px-2 pb-1 text-[12px] font-bold text-marine"><Icone d={e.icon} taille={16} />{e.label}</div>
-                  <PagesEspace espace={e} estCourante={estCourante} aTraiter={aTraiter} />
+                  <PagesEspace espace={e} estCourante={estCourante} aTraiter={pastilles} />
                 </div>
               ))}
               {reglages && (
@@ -246,12 +256,14 @@ function Cadre({ children }: { children: React.ReactNode }) {
               actif(m.href) ? "font-bold text-marine" : "font-semibold text-secondaire")}>
             <Icone d={m.icon} taille={22} epais={actif(m.href) ? 2.2 : 1.8} />
             <span className="max-w-full truncate px-0.5">{m.id === "tdb" ? "Accueil" : m.id === "projets" ? "Projets" : m.id === "chantier" ? "Chantier" : m.label}</span>
-            <Pastille nb={aTraiter[m.id] || 0} className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] px-1 text-[10px]" />
+            <Pastille id={m.id} nb={aTraiter[m.id] || 0} className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] px-1 text-[10px]" />
           </Link>
         ))}
-        <button type="button" onClick={() => setTiroir(true)} aria-label="Plus : menu complet"
-          className="flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight text-secondaire">
+        <button type="button" onClick={() => setTiroir(true)} aria-label={messages > 0 ? `Plus : menu complet, ${messages} message${messages > 1 ? "s" : ""} non lu${messages > 1 ? "s" : ""}` : "Plus : menu complet"}
+          className="relative flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight text-secondaire">
           <IconeMenu size={22} strokeWidth={1.8} aria-hidden />Plus
+          {/* La Messagerie s'ouvre par ce menu : ses messages non lus s'y annoncent. */}
+          {messages > 0 && <span aria-hidden className="absolute left-1/2 top-0.5 ml-1.5 min-w-[18px] rounded-full bg-gaine px-1 py-0.5 text-center font-display text-[10px] font-bold leading-none text-marine">{messages > 99 ? "99+" : messages}</span>}
         </button>
       </nav>
 
@@ -264,7 +276,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
 function LienPage({ item, courant, nb }: { item: NavItem; courant: boolean; nb: number }) {
   return (
     <Link href={item.href} aria-current={courant ? "page" : undefined} className={classeEntree(courant)}>
-      {item.label}<Pastille nb={nb} />
+      {item.label}<Pastille id={item.id} nb={nb} />
     </Link>
   );
 }
@@ -291,7 +303,7 @@ function GroupeDeroulant({ titre, items, estCourante, aTraiter }: { titre: strin
               className={cn("flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-2 text-[14px] hover:bg-neutre-fond focus-visible:bg-neutre-fond",
                 estCourante(m) ? "bg-neutre-fond font-semibold text-marine" : "text-texte")}>
               <span className="flex-1">{m.label}</span>
-              <Pastille nb={aTraiter[m.id] || 0} />
+              <Pastille id={m.id} nb={aTraiter[m.id] || 0} />
             </Link>
           ))}
         </div>
@@ -312,7 +324,7 @@ function PagesEspace({ espace, estCourante, aTraiter }: { espace: Espace; estCou
               className={cn("flex min-h-[38px] items-center gap-2 rounded-lg px-2.5 text-[14px] transition-colors",
                 estCourante(m) ? "bg-[#eef0f8] font-semibold text-marine shadow-[inset_3px_0_0_var(--color-marine)]" : "text-texte hover:bg-neutre-fond")}>
               <span className="flex-1">{m.label}</span>
-              <Pastille nb={aTraiter[m.id] || 0} />
+              <Pastille id={m.id} nb={aTraiter[m.id] || 0} />
             </Link>
           ))}
         </div>

@@ -417,6 +417,28 @@ public interface IFichiersLookup
 
     /// <summary>Empreinte des fichiers de plusieurs cibles : elle change dès qu'un fichier est ajouté ou retiré. Une cible sans fichier est absente.</summary>
     Task<IReadOnlyDictionary<Guid, EmpreinteFichiers>> EmpreintesAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
+
+    /// <summary>Fichiers complets de plusieurs cibles, dans l'ordre de leur dépôt. Les droits sont vérifiés par l'appelant.</summary>
+    Task<IReadOnlyList<FichierJoint>> JointsAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
+}
+
+public record FichierJoint(Guid Id, Guid CibleId, string Nom, long Taille, string ContentType);
+
+/// <summary>
+/// Contextes dont les fichiers appartiennent à quelques personnes : leurs dépôts ne s'annoncent pas à tous les écrans, leur contenu n'est gardé
+/// par aucun navigateur, et un dépôt commencé se vérifie de nouveau à chaque morceau.
+/// </summary>
+public static class ContextesReserves
+{
+    public const string Messagerie = "messagerie";
+    private static readonly string[] Tous = [Messagerie];
+    public static bool Contient(string contexte) => Tous.Contains(contexte);
+}
+
+/// <summary>Donnée réservée à quelques personnes : son enregistrement n'est pas annoncé à tous les écrans.</summary>
+public interface IDonneeReservee
+{
+    bool Reservee { get; }
 }
 
 /// <param name="Cle">Identifie l'ensemble exact des fichiers (64 caractères).</param>
@@ -440,6 +462,12 @@ public interface IFichiersContenu
     /// Les droits sont vérifiés par l'appelant.
     /// </summary>
     Task DeplacerAsync(string contexte, Guid cibleId, string nouveauContexte, Guid nouvelleCibleId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Efface pour de bon les fichiers d'une cible, noms et contenus, sans la conservation d'un mois. Rejouable : si le stockage ne répond pas,
+    /// les noms sont déjà effacés et la purge de la nuit efface les contenus.
+    /// </summary>
+    Task EffacerAsync(string contexte, Guid cibleId);
 }
 
 public record FichierResume(Guid Id, Guid CibleId, string? Categorie, string Nom, long Taille, DateTime Date);

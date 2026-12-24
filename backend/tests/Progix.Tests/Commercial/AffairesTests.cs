@@ -181,6 +181,8 @@ public class AffairesTests
             return Task.FromResult<(FichierResume, MemoryStream)?>(f is null ? null : (f, new MemoryStream([1, 2, 3])));
         }
 
+        public Task EffacerAsync(string contexte, Guid cibleId) => throw new NotSupportedException();
+
         public Task<FichierResume> DeposerAsync(string contexte, Guid cibleId, string? categorie, string nom, string contentType, MemoryStream contenu, ClaimsPrincipal par, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

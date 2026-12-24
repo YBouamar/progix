@@ -16,10 +16,10 @@ const abonnes = new Set<Abonne>();
 /** Événement de fenêtre : la cloche demande à la fiche affichée d'ouvrir sa messagerie. */
 export const OUVRIR_MESSAGERIE = "progix:ouvrir-messagerie";
 
-const TYPES_MESSAGERIE = ["type:Remarque", "type:RemarqueTrace", "type:RemarqueDalle"];
+const TYPES_MESSAGERIE = ["type:Remarque", "type:RemarqueTrace", "type:RemarqueDalle", "type:Conversation", "type:LectureConversation"];
 
 /**
- * Vrai si l'avis ne concerne que la messagerie, les remarques de dalle ou leur lecture (2026-12-22) : leurs composants les suivent eux-mêmes,
+ * Vrai si l'avis ne concerne que les messages (d'un projet ou entre utilisateurs), les remarques de dalle ou leur lecture (2026-12-22) : leurs composants les suivent eux-mêmes,
  * le reste de l'écran n'a pas à se recharger pour un message.
  */
 export function messagerieSeule(sujets: string[]) {

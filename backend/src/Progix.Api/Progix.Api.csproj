@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Modules\Progix.Modules.Commercial\Progix.Modules.Commercial.csproj" />
     <ProjectReference Include="..\Modules\Progix.Modules.Synthese\Progix.Modules.Synthese.csproj" />
     <ProjectReference Include="..\Modules\Progix.Modules.Taches\Progix.Modules.Taches.csproj" />
+    <ProjectReference Include="..\Modules\Progix.Modules.Messagerie\Progix.Modules.Messagerie.csproj" />
   </ItemGroup>
 
   <ItemGroup>

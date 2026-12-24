@@ -16,6 +16,7 @@ public class FichiersDbContext(DbContextOptions<FichiersDbContext> options) : Db
         builder.Entity<Fichier>(b =>
         {
             b.ToTable("fichiers");
+            b.Ignore(f => f.Reservee);
             b.Property(f => f.Contexte).HasMaxLength(30);
             b.Property(f => f.Categorie).HasMaxLength(30);
             b.Property(f => f.Nom).HasMaxLength(255);

@@ -1,12 +1,13 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Progix.Modules.Fichiers.Domain;
 using Progix.SharedKernel;
 
 namespace Progix.Modules.Fichiers.Infrastructure;
 
 /// <summary>Lecture et dépôt de contenus pour les autres modules (génération du fond de plan d'une étude).</summary>
-public class FichiersContenu(FichiersDbContext db, Stockage stockage) : IFichiersContenu
+public class FichiersContenu(FichiersDbContext db, Stockage stockage, ILogger<FichiersContenu> logger) : IFichiersContenu
 {
     private static FichierResume Resume(Fichier f) => new(f.Id, f.CibleId, f.Categorie, f.Nom, f.Taille, f.CreatedAt);
 
@@ -46,5 +47,29 @@ public class FichiersContenu(FichiersDbContext db, Stockage stockage) : IFichier
         // La clé du contenu ne change pas : seul le rattachement bouge.
         foreach (var f in fichiers) { f.Contexte = nouveauContexte; f.CibleId = nouvelleCibleId; }
         await db.SaveChangesAsync(ct);
+    }
+
+    public async Task EffacerAsync(string contexte, Guid cibleId)
+    {
+        var fichiers = await db.Fichiers.Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.PurgeLe == null).ToListAsync();
+        if (fichiers.Count == 0) return;
+        foreach (var f in fichiers)
+        {
+            f.Nom = "";
+            f.Supprime = true;
+            f.SupprimePar ??= f.AjoutePar;
+            // Délai de conservation déjà écoulé : la prochaine purge reprend ce que le stockage n'aurait pas effacé ici.
+            f.SupprimeLe = DateTime.UtcNow.AddDays(-PurgeFichiers.JoursDeConservation - 1);
+        }
+        await db.SaveChangesAsync();
+        foreach (var f in fichiers)
+            try
+            {
+                if (f.EnvoiId is not null) await stockage.AbandonnerEnvoiAsync(f.Cle, f.EnvoiId, CancellationToken.None);
+                else await stockage.SupprimerAsync(f.Cle, CancellationToken.None);
+                db.Fichiers.Remove(f);
+            }
+            catch (Exception ex) { logger.LogWarning("Contenu du fichier {Id} laissé à la purge : {Message}", f.Id, ex.Message); }
+        await db.SaveChangesAsync();
     }
 }

@@ -80,7 +80,7 @@ public sealed class IntercepteurChangements(BusChangements bus, IHttpContextAcce
         if (db is null) return;
         var sujets = enCours.GetOrCreateValue(db);
         foreach (var e in db.ChangeTracker.Entries())
-            if (e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && !e.Metadata.IsOwned())
+            if (e.Entity is not IDonneeReservee { Reservee: true } && (e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted) && !e.Metadata.IsOwned())
                 foreach (var s in Sujets(e)) sujets.Add(s);
     }
 

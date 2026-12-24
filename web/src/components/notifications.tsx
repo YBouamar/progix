@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { api } from "@/lib/api";
+import { avisALEcran } from "@/lib/messagerie";
 import { peutLire, useAuth } from "@/lib/auth";
 import { OUVRIR_MESSAGERIE, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure } from "@/lib/utils";
@@ -20,7 +21,7 @@ type Reponse = { maintenant: string; items: Avis[] };
 /** Intervalle de relecture, en millisecondes. */
 const PERIODE = 60_000;
 /** Sources des avis : /api/notifications/<nom>. */
-const SOURCES = ["etapes", "commercial", "ecarts", "messages", "planning", "informations", "taches"];
+const SOURCES = ["etapes", "commercial", "ecarts", "messages", "planning", "informations", "taches", "messagerie"];
 const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
@@ -73,10 +74,11 @@ export function Notifications({ userId }: { userId: string }) {
   const sources = useRef<Record<string, Avis[]>>({});
   const relire = useCallback(async (seule?: string) => {
     // Étapes des projets, activité commerciale, hausses de prix de la pré-exécution (2026-12-17), messages non lus des projets (2026-12-22),
-    // planning des demandes et informations reçues des clients (2026-12-23), tâches (2026-12-24).
+    // planning des demandes et informations reçues des clients (2026-12-23), tâches et messagerie (2026-12-24).
     const lues = await Promise.all((seule ? [seule] : SOURCES).map(async (nom) => {
       const r = await api<Reponse>(`/notifications/${nom}`).catch(() => null);
-      if (r) sources.current[nom] = nom === "commercial" ? r.items.map((a) => ({ ...a, commercial: true })) : r.items;
+      // La conversation ouverte à l'écran ne prévient pas : elle se lit déjà.
+      if (r) sources.current[nom] = nom === "commercial" ? r.items.map((a) => ({ ...a, commercial: true })) : r.items.filter((a) => !avisALEcran(a.lien));
       return r !== null;
     }));
     if (!lues.some(Boolean)) return;
@@ -114,6 +116,9 @@ export function Notifications({ userId }: { userId: string }) {
   const nonLus = avis.filter(nonLu).length;
   // Tâche confiée, commentée, terminée, ou ouverte dans une autre fenêtre (2026-12-24) : le serveur ne prévient que ses personnes.
   useActualisation(["type:Tache", "type:LectureTache"], () => void relire("taches"), { delai: 1200, forcer: true });
+
+  // Message entre utilisateurs, ou conversation lue ici ou ailleurs (2026-12-24) : le serveur ne prévient que les participants.
+  useActualisation(["type:Conversation", "type:LectureConversation"], () => void relire("messagerie"), { delai: 1000, forcer: true });
 
   const marquerVus = () => { const t = new Date().toISOString(); ecrire(cleVu(userId), t); setVu(t); };
   const ouvrirAvis = (a: Avis) => {
@@ -153,13 +158,13 @@ export function Notifications({ userId }: { userId: string }) {
                 <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
               )}
             </div>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; vos conversations non lues ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
               {permission === "default" && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-[180px] flex-1">Recevez un avis du navigateur à chaque étape qui vous revient et à chaque message de vos projets, tant que PROGIX est ouvert.</span>
+                  <span className="min-w-[180px] flex-1">Recevez un avis du navigateur à chaque étape qui vous revient et à chaque message, tant que PROGIX est ouvert.</span>
                   <Button size="sm" onClick={activer}>Activer</Button>
                 </div>
               )}

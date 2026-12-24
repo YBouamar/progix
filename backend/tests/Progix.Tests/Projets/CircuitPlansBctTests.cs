@@ -70,14 +70,15 @@ public class CircuitPlansBctTests
         Assert.Contains("validés", RefusBordereau(2, null));
     }
 
-    private static List<NotificationsEtapes.Avis> Avis(int faites, EnvoiBct[] envois, string role, bool concerne = false, bool rouverte = false) =>
-        NotificationsEtapes.PourBct(faites, envois, (T, "Autre"), rouverte, new[] { role }.Contains, concerne).ToList();
+    private static List<NotificationsEtapes.Avis> Avis(int faites, EnvoiBct[] envois, string role, bool concerne = false, bool rouverte = false, string plans = SituationPlans.AValider) =>
+        NotificationsEtapes.PourBct(faites, envois, (T, "Autre"), rouverte, new[] { role }.Contains, concerne, plans).ToList();
 
     [Fact]
     public void La_cloche_suit_le_circuit()
     {
-        // Plans terminés : le bordereau revient aux dessinateurs, plus aux fonctions de l'étape 2.
-        Assert.Contains("bordereau", Assert.Single(Avis(1, [], Roles.Dessinateur)).Texte);
+        // Plans terminés : ils attendent l'ingénieur d'exécution (2026-12-24) ; son avis donné, c'est lui qui prévient.
+        Assert.Contains("attendent la validation de l'ingénieur", Assert.Single(Avis(1, [], Roles.Dessinateur)).Texte);
+        foreach (var dit in new[] { SituationPlans.Bons, SituationPlans.Renvoyes }) Assert.Empty(Avis(1, [], Roles.Dessinateur, plans: dit));
         Assert.Empty(Avis(1, [], Roles.Ingenieur));
         Assert.Contains("rouverte", Assert.Single(Avis(1, [], Roles.DessinateurChef, rouverte: true)).Texte);
         // Envoi en attente : la réponse revient aux fonctions de l'étape 2.

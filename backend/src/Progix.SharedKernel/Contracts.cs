@@ -201,7 +201,14 @@ public interface IFichiersLookup
 
     /// <summary>Nombre de fichiers de plusieurs cibles, pour une liste ; une cible sans fichier est absente.</summary>
     Task<IReadOnlyDictionary<Guid, int>> NombresAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
+
+    /// <summary>Empreinte des fichiers de plusieurs cibles : elle change dès qu'un fichier est ajouté ou retiré. Une cible sans fichier est absente.</summary>
+    Task<IReadOnlyDictionary<Guid, EmpreinteFichiers>> EmpreintesAsync(string contexte, IReadOnlyCollection<Guid> cibleIds, CancellationToken ct = default);
 }
+
+/// <param name="Cle">Identifie l'ensemble exact des fichiers (64 caractères).</param>
+/// <param name="DernierLe">Dernier dépôt, et son auteur.</param>
+public record EmpreinteFichiers(string Cle, IReadOnlySet<string> Categories, DateTime DernierLe, string DernierPar);
 
 /// <summary>Contenu des fichiers pour les autres modules : lire une pièce déposée, déposer une pièce produite par l'application.</summary>
 public interface IFichiersContenu

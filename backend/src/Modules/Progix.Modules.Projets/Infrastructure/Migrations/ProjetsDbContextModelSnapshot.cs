@@ -302,6 +302,53 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("compteurs", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.ControlePlans", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Bons")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DalleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Fichiers")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<char>("Lettre")
+                        .HasColumnType("character(1)");
+
+                    b.Property<string>("Motif")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Par")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DalleId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("controles_plans", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Dalle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1846,6 +1893,21 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Navigation("Lignes");
 
                     b.Navigation("Modifications");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.ControlePlans", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
+                        .WithMany()
+                        .HasForeignKey("DalleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Progix.Modules.Projets.Domain.VersionPlan", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Progix.Modules.Projets.Domain.Dalle", b =>

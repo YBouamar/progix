@@ -12,13 +12,14 @@ import { BureauControle, type Bordereaux, type CircuitBct } from "./bureau-contr
 import { IngenieurExecution } from "./ingenieur-execution";
 import { RemarquesDalle, type RemarquesDuNiveau, useRemarquesDalles } from "./remarques-dalles";
 import { SuiviDalle } from "./suivi";
+import { type PlansDalle, TON_PLANS, ValidationPlans, ValiderPlusieurs } from "./validation-plans";
 import { VersionsPlans } from "./versions";
 
 export type DalleSuivie = { id: string; reference: string; bloc: string | null; immeuble: string | null; niveauLabel: string; surface: number; dessinateur: string | null; etapesFaites: number; etape: string };
 export const emplacement = (d: Pick<DalleSuivie, "bloc" | "immeuble" | "niveauLabel">) => [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · ");
 
-type Plans = { fichiersAValider: boolean; dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct };
-type Resume = { dossiers: boolean; dalles: Plans[] };
+type Plans = { fichiersAValider: boolean; dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct; plans: PlansDalle };
+type Resume = { dossiers: boolean; /** Ingénieur d'exécution du projet. */ ingenieur: string | null; dalles: Plans[] };
 
 /**
  * Onglet Exécution (décidé le 2026-12-22) : l'ingénieur d'exécution du projet puis, dalle par dalle, ses fichiers, ses plans d'exécution (étape 1),
@@ -41,16 +42,20 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
     <>
       <IngenieurExecution projetId={projetId} lectureSeule={lectureSeule} />
       <section className="mt-5 rounded-xl border border-bordure bg-white">
-        <div className="px-4 py-4 md:px-6">
-          <h3 className="text-[15px] font-bold">Plans d&apos;exécution par dalle</h3>
-          <p className="text-[13px] text-secondaire">Fichiers de la dalle, plans d&apos;exécution, envoi au bureau de contrôle et sa validation. Ouvrez une dalle pour y travailler.</p>
+        <div className="space-y-3 px-4 py-4 md:px-6">
+          <div>
+            <h3 className="text-[15px] font-bold">Plans d&apos;exécution par dalle</h3>
+            <p className="text-[13px] text-secondaire">Fichiers de la dalle, plans d&apos;exécution, validation de l&apos;ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler.</p>
+          </div>
+          {dalles && resume && <ValiderPlusieurs projetId={projetId} onChange={() => { charger(); onChange(); }}
+            dalles={dalles.flatMap((d) => { const p = resume.dalles.find((x) => x.dalleId === d.id)?.plans; return p ? [{ dalleId: d.id, reference: d.reference, emplacement: emplacement(d), plans: p }] : []; })} />}
         </div>
         {!dalles || !resume ? <AttenteLignes /> : dalles.length === 0 ? (
           <div className="border-t border-bordure px-6 py-10 text-center text-secondaire">Aucune dalle pour ce projet.</div>
         ) : (
           <ul className="divide-y divide-bordure border-t border-bordure">
             {dalles.map((d) => (
-              <LigneExecution key={d.id} projetId={projetId} dalle={d} plans={resume.dalles.find((x) => x.dalleId === d.id)} dossiers={resume.dossiers} bordereaux={bordereaux} remarques={remarques}
+              <LigneExecution key={d.id} projetId={projetId} dalle={d} plans={resume.dalles.find((x) => x.dalleId === d.id)} dossiers={resume.dossiers} ingenieur={resume.ingenieur} bordereaux={bordereaux} remarques={remarques}
                 ouverte={ouverte === d.id} onBascule={() => onOuvrir(ouverte === d.id ? null : d.id)} lectureSeule={lectureSeule} onChange={() => { charger(); onChange(); }} />
             ))}
           </ul>
@@ -60,8 +65,8 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
   );
 }
 
-function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remarques, ouverte, onBascule, lectureSeule, onChange }: {
-  projetId: string; dalle: DalleSuivie; plans?: Plans; dossiers: boolean; bordereaux: Bordereaux | null; remarques: RemarquesDuNiveau | null;
+function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, bordereaux, remarques, ouverte, onBascule, lectureSeule, onChange }: {
+  projetId: string; dalle: DalleSuivie; plans?: Plans; dossiers: boolean; ingenieur: string | null; bordereaux: Bordereaux | null; remarques: RemarquesDuNiveau | null;
   ouverte: boolean; onBascule: () => void; lectureSeule: boolean; onChange: () => void;
 }) {
   const nb = remarques?.remarques.filter((r) => r.dalleId === d.id).length ?? 0;
@@ -85,6 +90,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remar
           {nb > 0 && <Badge ton="orange"><MessageSquareText size={12} className="mr-1" aria-hidden />{nb} remarque{nb > 1 ? "s" : ""}</Badge>}
           {plans?.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
           {plans && <Badge ton={TON[plans.etat]}>{plans.dossier ? `${plans.dossier} : ${plans.etatLabel.toLowerCase()}` : plans.etatLabel}</Badge>}
+          {plans && plans.plans.code !== "partis" && plans.plans.code !== "en_preparation" && <Badge ton={TON_PLANS[plans.plans.code]}>{plans.plans.label}</Badge>}
           {plans && <Badge ton={TON_BCT[plans.bct.code]}>{plans.bct.label}</Badge>}
         </span>
         <span className="w-full pl-7 text-[12px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</span>
@@ -102,7 +108,9 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, bordereaux, remar
             ? <ContenuExecution dalleId={d.id} dansProjet cle={versionPlans} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />
             : <VersionsPlans key={versionPlans} projetId={projetId} dalleId={d.id} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />}
 
-          {plans && <BureauControle projetId={projetId} dalleId={d.id} reference={d.reference} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
+          {plans && <ValidationPlans projetId={projetId} dalleId={d.id} reference={d.reference} plans={plans.plans} ingenieur={ingenieur} onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
+
+          {plans && <BureauControle bons={plans.plans.code === "bons"} projetId={projetId} dalleId={d.id} reference={d.reference} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
             onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
           <section>

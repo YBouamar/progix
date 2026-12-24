@@ -21,7 +21,7 @@ public static class ATraiterEndpoints
 
         // Notifications du navigateur : avis de changement d'étape survenus depuis une date, pour la personne connectée.
         // Rien n'est stocké : les avis se déduisent de l'étape en cours de chaque dalle. Fenêtre limitée à sept jours.
-        app.MapGet("/api/notifications/etapes", async (DateTime? depuis, ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/notifications/etapes", async (DateTime? depuis, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             var maintenant = DateTime.UtcNow;
             var plancher = maintenant.AddDays(-7);
@@ -51,7 +51,12 @@ public static class ATraiterEndpoints
 
             var envois = (await db.EnvoisBct.AsNoTracking().Where(e => ids.Contains(e.DalleId)).ToListAsync()).ToLookup(e => e.DalleId);
             var mesDalles = (await db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.DalleId).ToListAsync()).ToHashSet();
-            var projetsIngenieur = (await db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi && a.Fonction == Fonctions.Ingenieur).Select(a => a.ProjetId).ToListAsync()).ToHashSet();
+            var projetsIngenieur = await db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi && a.Fonction == Fonctions.Ingenieur).GroupBy(a => a.ProjetId)
+                .Select(g => new { g.Key, Le = g.Max(a => a.CreatedAt) }).ToDictionaryAsync(x => x.Key, x => x.Le);
+            // Plans d'exécution : seules les dalles pas encore validées par le bureau de contrôle ont une suite à annoncer.
+            var enPlans = liste.Where(x => x.d.EtapesFaites < Etapes.ValidationBct).Select(x => x.d).ToList();
+            var plans = await DossierPlans.ChargerAsync(db, fichiers, enPlans);
+            var chefDessin = user.IsInRole(Roles.DessinateurChef);
 
             var items = new List<(DateTime Le, object Vue)>();
             foreach (var x in liste)
@@ -63,16 +68,19 @@ public static class ATraiterEndpoints
                 var trace = traces.Where(t => t.DalleId == x.d.Id && t.Numero == n).OrderByDescending(t => t.CreatedAt).FirstOrDefault();
                 var rouverte = trace is not null && trace.CreatedAt > debut.Item1;
                 if (rouverte) debut = (trace!.CreatedAt, trace.Par);
-                var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, aRole, mesDalles.Contains(x.d.Id) || projetsIngenieur.Contains(x.p.Id));
+                var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, aRole, mesDalles.Contains(x.d.Id) || projetsIngenieur.ContainsKey(x.p.Id),
+                    x.d.EtapesFaites < Etapes.ValidationBct ? plans.Situation(x.d.Id).Code : SituationPlans.Partis);
+                var avant = x.d.EtapesFaites >= Etapes.ValidationBct ? [] : NotificationsEtapes.PourPlans(plans.Situation(x.d.Id), plans.Version(x.d.Id), plans.Fichiers(x.d.Id), plans.Controles(x.d.Id).Count,
+                    envois[x.d.Id].Max(e => e.ReponseSaisieLe), projetsIngenieur.TryGetValue(x.p.Id, out var ingenieurDepuis) ? ingenieurDepuis : null, chefDessin || mesDalles.Contains(x.d.Id), aRole);
                 foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, aRole).Concat(circuit)
-                    .Concat(NotificationsEtapes.PourFichiers(x.d, etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == 1), aRole)))
+                    .Concat(NotificationsEtapes.PourFichiers(x.d, etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == 1), aRole)).Concat(avant))
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;
                     var reference = $"{x.p.Code}-{x.d.Suffixe}";
                     items.Add((a.Le, new
                     {
-                        id = $"{x.d.Id:N}-{a.Numero}-{a.Genre}-{a.Le.Ticks}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
+                        id = $"{x.d.Id:N}-{a.Cle ?? $"{a.Numero}-{a.Genre}-{a.Le.Ticks}"}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
                         par = a.Par, lien = LiensProjet.Dalle(x.p.Id, x.d.Id, a.Numero), projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
                     }));
                 }

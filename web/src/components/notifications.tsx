@@ -11,7 +11,7 @@ import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message" | "informations" | "tache"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning ou d'une tâche : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "plans_renvoyes" | "remarque" | "dessin" | "alerte" | "message" | "informations" | "tache"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning ou d'une tâche : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
@@ -95,6 +95,9 @@ export function Notifications({ userId }: { userId: string }) {
   }, [relire, userId]);
   // Un message arrive, ou le fil est lu ici ou ailleurs : la cloche suit aussitôt. Le délai laisse un fil ouvert à l'écran se marquer lu d'abord.
   useActualisation((s) => s.includes("type:Remarque") || s.some((x) => x.startsWith(`lecture:${userId}:`)), () => void relire("messages"), { delai: 1200, forcer: true });
+
+  // Fichiers ou plans validés, renvoyés, envoyés, dessinateur affecté, remarque de dalle (2026-12-24) : les avis d'étape suivent sans attendre la minute.
+  useActualisation(["type:Dalle", "type:EtapeDalle", "type:VersionPlan", "type:ControlePlans", "type:EnvoiBct", "type:AffectationExecution", "type:RemarqueDalle"], () => void relire("etapes"), { delai: 1500, forcer: true });
 
   // Demande du planning affectée, envoyée ou dont la date change : ses avis suivent aussitôt.
   useActualisation(["type:DemandePlanning"], () => void relire("planning"), { delai: 1200, forcer: true });

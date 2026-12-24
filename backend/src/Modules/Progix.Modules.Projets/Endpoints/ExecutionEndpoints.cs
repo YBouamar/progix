@@ -35,7 +35,7 @@ public static class ExecutionEndpoints
 
         // Onglet Exécution de la fiche projet (2026-12-22) : où en sont les plans de chaque dalle, pour tous ceux qui lisent le projet.
         // Les dossiers eux-mêmes (affectation, clôture) restent aux fonctions du menu Exécution ; les autres consultent les versions des plans.
-        app.MapGet("/api/projets/{id:guid}/execution", async (Guid id, ProjetsDbContext db, CircuitBct circuit, IBordereauxBct bordereaux, IHabilitations habilitations, ClaimsPrincipal user) =>
+        app.MapGet("/api/projets/{id:guid}/execution", async (Guid id, ProjetsDbContext db, CircuitBct circuit, IBordereauxBct bordereaux, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user) =>
         {
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (projet is null) return Results.NotFound();
@@ -45,8 +45,11 @@ public static class ExecutionEndpoints
             var bct = await DossierBct.ChargerAsync(db, bordereaux, dalles);
             var droits = await circuit.DroitsAsync(user, ids);
             var parId = dalles.ToDictionary(d => d.Id);
+            var plans = await DossierPlans.ChargerAsync(db, fichiers, dalles);
+            var peutValider = !projet.Supprime && !projet.Bloque && await DossierPlans.PeutValiderAsync(db, user, id);
             return Results.Ok(new
             {
+                ingenieur = await db.Affectations.Where(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null).Select(a => a.UserNom).FirstOrDefaultAsync(),
                 dossiers = Voit(user) && await habilitations.NiveauAsync(user, Habilitations.Execution) >= Habilitations.Lecture,
                 dalles = dalles.Select(d =>
                 {
@@ -56,7 +59,7 @@ public static class ExecutionEndpoints
                     {
                         fichiersAValider = FichiersAValider(d),
                         dalleId = d.Id, etat, etatLabel = ExecutionDalle.Labels[etat], dossier = dernier is null ? null : $"{ExecutionDalle.Types[ExecutionDalle.Type(versions[d.Id].Count() == 1)]} {dernier.Lettre}",
-                        bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId),
+                        bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId), plans = ControlePlansEndpoints.Vue(d, plans, peutValider),
                     };
                 }),
             });
@@ -278,8 +281,7 @@ public static class ExecutionEndpoints
             // Des plans partis au bureau de contrôle restent ceux qu'il a reçus : on les reprend dans une modification.
             if (await db.EnvoisBct.AnyAsync(e => e.DalleId == v.DalleId && e.Lettre == v.Lettre && e.AnnuleLe == null))
                 return ProjetsEndpoints.Conflit($"Les plans {v.Lettre} ont été envoyés au bureau de contrôle : ouvrez une modification pour les reprendre.");
-            v.Etat = ExecutionDalle.EnCours; v.TermineLe = null; v.TerminePar = null; v.Surface = null; v.DessinateursIds = null; v.DessinateursNoms = null;
-            v.UpdatedAt = DateTime.UtcNow;
+            Rouvrir(v);
             await db.SaveChangesAsync();
             return await DetailAsync(db, bordereaux, fichiers, dalle.Id, user);
         });
@@ -322,6 +324,12 @@ public static class ExecutionEndpoints
     private static void Clore(AffectationExecution a, ClaimsPrincipal user)
     {
         a.Fin = Jour(DateTime.UtcNow); a.RetirePar = user.UserName(); a.UpdatedAt = DateTime.UtcNow;
+    }
+
+    internal static void Rouvrir(VersionPlan v)
+    {
+        v.Etat = ExecutionDalle.EnCours; v.TermineLe = null; v.TerminePar = null; v.Surface = null; v.DessinateursIds = null; v.DessinateursNoms = null;
+        v.UpdatedAt = DateTime.UtcNow;
     }
 
     /// <summary>Relève sur le dossier la surface de la dalle et ses dessinateurs, et le clôt.</summary>

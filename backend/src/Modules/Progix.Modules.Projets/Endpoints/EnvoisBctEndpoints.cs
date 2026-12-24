@@ -49,6 +49,8 @@ public static class EnvoisBctEndpoints
             var dalles = await db.Dalles.Where(d => ids.Contains(d.Id) && d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync();
             if (dalles.Count < ids.Count) return ProjetsEndpoints.Conflit("Une dalle de ce bordereau n'est plus dans ce projet : générez un nouveau bordereau.");
             var envois = await db.EnvoisBct.Where(e => ids.Contains(e.DalleId)).ToListAsync();
+            var plans = await DossierPlans.ChargerAsync(db, fichiers, dalles);
+            var ingenieur = await db.Affectations.AnyAsync(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null);
             var refus = new List<string>();
             foreach (var d in dalles)
             {
@@ -56,7 +58,9 @@ public static class EnvoisBctEndpoints
                 var motif = CircuitPlansBct.RefusBordereau(d.EtapesFaites, siens.FirstOrDefault(e => e.EnAttente))
                     ?? (siens.Any(e => e.AnnuleLe is null && e.BordereauId == b.Id) ? "ce bordereau a déjà servi à un envoi, générez-en un nouveau" : null)
                     ?? (b.Plans.First(p => p.DalleId == d.Id).Lettre != d.Version ? $"ses plans sont passés à la version {d.Version} depuis ce bordereau, générez-en un nouveau" : null)
-                    ?? await TerminerPlansAsync(db, fichiers, d, user.UserName());
+                    ?? await TerminerPlansAsync(db, fichiers, d, user.UserName())
+                    // Rien ne part sans l'accord de l'ingénieur d'exécution (2026-12-24), quel que soit celui qui envoie.
+                    ?? SituationPlans.RefusEnvoi(plans.Situation(d.Id), d.Version, ingenieur);
                 if (motif is not null) refus.Add($"{projet.Code}-{d.Suffixe} : {motif.TrimEnd('.')}.");
                 else db.EnvoisBct.Add(new EnvoiBct
                 {

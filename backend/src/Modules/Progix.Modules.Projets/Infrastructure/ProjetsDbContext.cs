@@ -108,6 +108,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(v => v.Surface).HasPrecision(12, 2);
             b.Property(v => v.DessinateursIds).HasMaxLength(400);
             b.Property(v => v.DessinateursNoms).HasMaxLength(1000);
+            b.Property(v => v.RouvertPar).HasMaxLength(200);
             b.Property(v => v.ArretMotif).HasMaxLength(500);
             b.HasIndex(v => v.TermineLe);
             b.HasIndex(v => new { v.DalleId, v.Lettre }).IsUnique();

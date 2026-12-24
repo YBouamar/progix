@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, MessageSquareText } from "lucide-react";
 import { api } from "@/lib/api";
+import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatSurface } from "@/lib/utils";
 import { AttenteLignes } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,8 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
     api<Bordereaux>(`/projets/${projetId}/bordereau-bct`).then(setBordereaux).catch(() => setBordereaux(null));
   }, [projetId]);
   useEffect(() => { charger(); }, [charger]);
+  // Un fichier de plans déposé ou retiré change ce que l'ingénieur doit valider.
+  useActualisation(["type:Fichier", "type:ControlePlans"], charger, { forcer: true });
 
   return (
     <>

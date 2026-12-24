@@ -282,6 +282,7 @@ public static class ExecutionEndpoints
             if (await db.EnvoisBct.AnyAsync(e => e.DalleId == v.DalleId && e.Lettre == v.Lettre && e.AnnuleLe == null))
                 return ProjetsEndpoints.Conflit($"Les plans {v.Lettre} ont été envoyés au bureau de contrôle : ouvrez une modification pour les reprendre.");
             Rouvrir(v);
+            v.RouvertLe = DateTime.UtcNow; v.RouvertPar = user.UserName();
             await db.SaveChangesAsync();
             return await DetailAsync(db, bordereaux, fichiers, dalle.Id, user);
         });

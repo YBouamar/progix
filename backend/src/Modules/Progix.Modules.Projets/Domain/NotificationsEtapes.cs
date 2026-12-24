@@ -21,6 +21,12 @@ public static class NotificationsEtapes
     /// <summary>Plans renvoyés par l'ingénieur d'exécution avant leur envoi (2026-12-24).</summary>
     public const string PlansRenvoyes = "plans_renvoyes";
 
+    /// <summary>Suivi du bureau de dessin (2026-12-24) : dossier terminé ou rouvert, envoi et réponse du bureau de contrôle, dessinateur affecté.</summary>
+    public const string Dessin = "dessin";
+
+    /// <summary>Remarque ajoutée sur une dalle.</summary>
+    public const string Remarque = "remarque";
+
     /// <summary>Fonctions qui ne suivent que les projets ou les dalles où elles sont affectées ; les autres suivent tous les projets.</summary>
     public static readonly string[] RolesAffectes = [Roles.Ingenieur, Roles.Dessinateur, Roles.ChefChantier, Roles.ChefRegion];
 
@@ -144,6 +150,25 @@ public static class NotificationsEtapes
             yield return new(ATour, Etapes.ValidationBct, bons.CreatedAt, bons.Par, $"Plans {bons.Lettre} bons pour envoi : envoyez-les au bureau de contrôle avec leur bordereau.");
         else if (s is { Code: SituationPlans.Renvoyes, Dernier: { } renvoi } && dessin)
             yield return new(PlansRenvoyes, 1, renvoi.CreatedAt, renvoi.Par, $"Plans {renvoi.Lettre} renvoyés par l'ingénieur d'exécution : {renvoi.Motif}");
+    }
+
+    /// <summary>
+    /// Suivi des plans pour le dessinateur en chef, en plus des dessinateurs de la dalle (2026-12-24) : dossier terminé ou à reprendre, envoi, réponse favorable
+    /// ou étape 2 forcée. Le reste vient de Pour, PourFichiers, PourBct et PourPlans.
+    /// </summary>
+    public static IEnumerable<Avis> PourDessin(VersionPlan? v, EtapeDalle? etape1, EtapeDalle? etape2, IReadOnlyCollection<EnvoiBct> envois)
+    {
+        // Un dossier terminé avec l'étape 1 est déjà annoncé par elle : la clôture et l'étape se font d'un même geste.
+        if (v is { Etat: ExecutionDalle.Termine, TermineLe: { } fin } && !envois.Any(e => e.AnnuleLe is null && e.Lettre == v.Lettre) && (etape1?.FaitLe is not { } fait || fin > fait.AddMinutes(1)))
+            yield return new(Dessin, 1, fin, v.TerminePar, $"Dossier de plans {v.Lettre} terminé.");
+        if (v is { Etat: ExecutionDalle.EnCours, RouvertLe: { } rouvert })
+            yield return new(Dessin, 1, rouvert, v.RouvertPar, $"Dossier de plans {v.Lettre} rouvert : à reprendre.");
+        if (envois.FirstOrDefault(e => e.EnAttente) is { } parti)
+            yield return new(Dessin, Etapes.ValidationBct, parti.CreatedAt, parti.DeclarePar, $"Plans {parti.Lettre} envoyés au bureau de contrôle (envoi n° {parti.Numero}).");
+        if (etape2?.FaitLe is not { } deux) yield break;
+        var valide = envois.Where(e => e is { AnnuleLe: null, Reponse: EnvoiBct.Valide }).MaxBy(e => e.Numero);
+        yield return new(Dessin, Etapes.ValidationBct, deux, etape2.FaitPar, etape2.Forcee ? "Validation du bureau de contrôle forcée : les plans sont figés."
+            : valide is null ? "Plans validés par le bureau de contrôle." : $"Plans {valide.Lettre} validés par le bureau de contrôle (envoi n° {valide.Numero}).");
     }
 
     /// <summary>L'étape 2 est-elle l'affaire de la fonction ? Réponse attendue : les fonctions de l'étape ; envoi à faire : les dessinateurs.</summary>

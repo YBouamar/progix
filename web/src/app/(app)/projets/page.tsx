@@ -33,7 +33,8 @@ function Projets() {
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
   const [entite, setEntite] = useState("");
-  const [annee, setAnnee] = useState(String(ANNEE));
+  // Le dessinateur en chef voit tout ce qui attend des plans, quelle que soit l'année du projet.
+  const [annee, setAnnee] = useState(user?.role === "dessinateur_chef" ? "" : String(ANNEE));
   const [supprimes, setSupprimes] = useState(false);
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
@@ -59,7 +60,7 @@ function Projets() {
 
   const charger = useCallback(async () => {
     try {
-      const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE), supprimes: String(supprimes) });
+      const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE), liste: "true", supprimes: String(supprimes) });
       if (statut) p.set("statut", statut);
       if (entite) p.set("entite", entite);
       if (annee) p.set("annee", annee);
@@ -71,7 +72,7 @@ function Projets() {
     }
   }, [page, statut, entite, annee, q, supprimes]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle"), () => { charger(); }, { forcer: true });
+  useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle" || x === "type:VersionPlan"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -119,6 +120,10 @@ function Projets() {
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
+
+      {data?.limiteAuxPlans && (
+        <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent les projets qui attendent des plans d&apos;exécution, leur envoi au bureau de contrôle ou sa réponse. Les autres se trouvent par la recherche en haut de la page.</p>
+      )}
 
       {/* Téléphone : une carte par projet. */}
       <ul className="space-y-2 md:hidden">

@@ -26,12 +26,15 @@ public static class ProjetsEndpoints
         }));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, string? statut, string? entite,
-            int? annee, string? q, bool? supprimes, int page = 1, int pageSize = 20) =>
+            int? annee, string? q, bool? supprimes, bool? liste, ClaimsPrincipal user, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
             var query = db.Projets.AsNoTracking().Where(p => p.Supprime == del);
+            // Page « Projets » (liste=true) : le dessinateur en chef n'y voit que les projets de plans d'exécution. Les recherches ouvrent toujours tout projet.
+            var plans = liste == true && PerimetreDessin.Restreint(user);
+            if (plans) { var siens = PerimetreDessin.Projets(db).Select(p => p.Id); query = query.Where(p => siens.Contains(p.Id)); }
             if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(p => p.Entite == entite);
             if (annee is int a)
                 query = query.Where(p => p.DateCreation >= new DateOnly(a, 1, 1) && p.DateCreation <= new DateOnly(a, 12, 31));
@@ -63,7 +66,7 @@ public static class ProjetsEndpoints
                 ings.GetValueOrDefault(p.Id, ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0)).ToList();
             return Results.Ok(new
             {
-                items, total, page, pageSize,
+                items, total, page, pageSize, limiteAuxPlans = plans,
                 compteurs = StatutsProjet.Labels.Select(s => new { statut = s.Key, label = s.Value, nb = parStatut.FirstOrDefault(x => x.Statut == s.Key)?.Nb ?? 0 }),
             });
         });

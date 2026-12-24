@@ -1712,6 +1712,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Property<char>("Lettre")
                         .HasColumnType("character(1)");
 
+                    b.Property<DateTime?>("RouvertLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RouvertPar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<decimal?>("Surface")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");

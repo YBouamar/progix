@@ -14,6 +14,7 @@ import { TON_ETAT, type DevisDetail, type DevisListe } from "../../devis/types";
 import { SupprimerDevis } from "../../devis/suppression";
 import { type DalleSuivie, emplacement } from "./execution";
 import { DallesDuNiveau } from "./remarques-dalles";
+import { Partie } from "@/components/ui/partie";
 
 export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: string; dalles: DalleSuivie[] | null; lectureSeule: boolean }) {
   const router = useRouter();
@@ -56,11 +57,9 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
 
   return (
     <>
-    <div className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-[15px] font-bold">Devis</h3>
-        {peutCreer && <Button size="sm" variant="outline" disabled={envoi} onClick={creer}><Plus size={14} />Nouveau devis</Button>}
-      </div>
+    <Partie code="commercial/devis" titre="Devis" nb={liste.length} corps="px-4 pb-4 md:px-6 md:pb-6"
+      badges={sansPdf.length > 0 && <Badge ton="orange">{sansPdf.length} devis signé{sansPdf.length > 1 ? "s" : ""} à importer</Badge>}
+      actions={peutCreer && <Button size="sm" variant="outline" disabled={envoi} onClick={creer}><Plus size={14} />Nouveau devis</Button>}>
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
       {sansPdf.length > 0 && (
         <div role="status" className="mb-3 rounded-lg bg-orange-fond px-4 py-2.5 text-[13px] text-orange-texte">
@@ -97,8 +96,8 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
           ))}
         </ul>
       )}
-    </div>
-    <DallesDuNiveau projetId={projetId} niveau="devis" titre="Remarques sur les dalles, niveau devis" aide="Écrites par le chef de projet ou l'ingénieur en chef ; visibles aussi dans l'éditeur du devis."
+    </Partie>
+    <DallesDuNiveau code="commercial/remarques" projetId={projetId} niveau="devis" titre="Remarques sur les dalles, niveau devis" aide="Écrites par le chef de projet ou l'ingénieur en chef ; visibles aussi dans l'éditeur du devis."
       dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />
     </>
   );

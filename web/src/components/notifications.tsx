@@ -97,7 +97,7 @@ export function Notifications({ userId }: { userId: string }) {
   useActualisation((s) => s.includes("type:Remarque") || s.some((x) => x.startsWith(`lecture:${userId}:`)), () => void relire("messages"), { delai: 1200, forcer: true });
 
   // Fichiers ou plans validés, renvoyés, envoyés, dessinateur affecté, remarque de dalle (2026-12-24) : les avis d'étape suivent sans attendre la minute.
-  useActualisation(["type:Dalle", "type:EtapeDalle", "type:VersionPlan", "type:ControlePlans", "type:EnvoiBct", "type:AffectationExecution", "type:RemarqueDalle"], () => void relire("etapes"), { delai: 1500, forcer: true });
+  useActualisation(["type:Fichier", "type:Dalle", "type:EtapeDalle", "type:VersionPlan", "type:ControlePlans", "type:EnvoiBct", "type:AffectationExecution", "type:RemarqueDalle"], () => void relire("etapes"), { delai: 1500, forcer: true });
 
   // Demande du planning affectée, envoyée ou dont la date change : ses avis suivent aussitôt.
   useActualisation(["type:DemandePlanning"], () => void relire("planning"), { delai: 1200, forcer: true });
@@ -127,7 +127,7 @@ export function Notifications({ userId }: { userId: string }) {
         <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
             <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">

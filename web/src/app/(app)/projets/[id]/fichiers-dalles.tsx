@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 
 /** Fichiers d'une dalle dans la pré-exécution : leur nombre, et s'ils sont validés pour les plans d'exécution. */
 type FichiersDUneDalle = {
-  dalleId: string; fichiers: number; valides: boolean; repris: boolean; fige: boolean; valideLe: string | null; validePar: string | null; peutValider: boolean; peutReprendre: boolean;
+  dalleId: string; fichiers: number; valides: boolean; repris: boolean; /** Pas encore validés, et les plans en ont encore besoin. */ attendue: boolean; fige: boolean; valideLe: string | null; validePar: string | null; peutValider: boolean; peutReprendre: boolean;
 };
 export type ValidationFichiers = { de: (dalleId: string) => FichiersDUneDalle | undefined; relire: () => void; agir: (dalleId: string, geste: "valider" | "reprendre") => Promise<void> };
 
@@ -28,7 +28,7 @@ export function useFichiersDalles(projetId: string): ValidationFichiers {
 }
 
 export function EtatFichiers({ f }: { f: FichiersDUneDalle | undefined }) {
-  if (!f) return null;
+  if (!f || (!f.valides && !f.attendue)) return null;
   return f.repris ? <Badge ton="vert">Fichiers validés (repris)</Badge> : f.valides ? <Badge ton="vert">Fichiers validés</Badge> : <Badge ton="orange">Fichiers à valider</Badge>;
 }
 
@@ -43,8 +43,7 @@ export function GestesFichiers({ dalleId, reference, validation }: { dalleId: st
     try { await validation.agir(dalleId, geste); } catch (e) { setErreur(e instanceof ApiError ? e.message : "Enregistrement impossible."); validation.relire(); }
     finally { setEnvoi(false); }
   };
-  // Une dalle reprise à la mise en service est déjà considérée comme validée : rien à demander.
-  const aValider = f.peutValider && !f.repris;
+  const aValider = f.peutValider;
   if (!aValider && !f.peutReprendre && !f.valideLe) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">

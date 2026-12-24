@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
+import { Partie } from "@/components/ui/partie";
 
 export type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 /** Où en est une dalle avec le bureau de contrôle ; le libellé vient du serveur. */
@@ -70,6 +71,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
   const [cloture, setCloture] = useState<Dossier | null>(null);
   const [arret, setArret] = useState<Dossier | null>(null);
   const [motif, setMotif] = useState("");
+  const [etude, setEtude] = useState<number>();
   /** Jour prévu en cours d'enregistrement. */
   const [prevue, setPrevue] = useState<string | null>(null);
 
@@ -106,8 +108,8 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {!e ? (!erreur && <AttenteFiche className="border-0 p-0" />) : (
         <div className="space-y-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>
+          <div className={dansProjet && !e.fige ? "hidden" : "flex flex-wrap items-center gap-2"}>
+            {!dansProjet && <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>}
             {!dansProjet && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}
             {!dansProjet && e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
             {e.fige && <span className="text-[13px] text-secondaire">Plans figés depuis la validation du BCT.</span>}
@@ -117,8 +119,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
             </>}
           </div>
 
-          <section>
-            <h3 className="text-[15px] font-bold">Dessinateurs de la dalle</h3>
+          <Partie simple code="execution/dalle/dessinateurs" titre="Dessinateurs de la dalle" nb={e.dessinateurs.length} badges={e.dessinateurs.length === 0 && <Badge ton="orange">Aucun</Badge>}>
             {e.dessinateurs.length === 0 ? (
               <p className="mt-2 text-[13px] text-secondaire">
                 Aucun dessinateur n&apos;est affecté. {e.peutAffecter ? "Choisissez-en un ci-dessous." : "Le dessinateur en chef, le chef de projet ou le directeur affecte les dessinateurs."}
@@ -156,19 +157,16 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
               </div>
             )}
             {!e.peutAffecter && e.prevue && <p className="mt-2 text-[13px] text-secondaire">Jour prévu : {formatDate(e.prevue)}.</p>}
-          </section>
+          </Partie>
 
           {/* Fichiers d'étude joints à la pré-exécution du projet : la base des plans d'exécution. */}
-          <section>
-            <Documents compact contexte="pre_execution" cibleId={e.projetId} lectureSeule titre="Fichiers d'étude de la pré-exécution" aideVisible
-              aide="Déposés par le bureau d'études pendant la pré-exécution du projet : ce sont les fichiers à reprendre pour les plans d'exécution." />
-          </section>
+          <Partie simple code="execution/dalle/etude" titre="Fichiers d'étude de la pré-exécution" nb={etude} corps="mt-1"
+            aide="Déposés par le bureau d'études pendant la pré-exécution du projet : ce sont les fichiers à reprendre pour les plans d'exécution.">
+            <Documents compact sansCadre onNombre={setEtude} contexte="pre_execution" cibleId={e.projetId} lectureSeule />
+          </Partie>
 
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[15px] font-bold">{dansProjet ? "Plans d'exécution" : "Dossiers"}</h3>
-              {e.peutOuvrir && <Button size="sm" disabled={envoi} onClick={() => { setCommentaire(""); setOuverture(true); }}><Plus size={15} />Ouvrir {prochain}</Button>}
-            </div>
+          <Partie simple code="execution/dalle/plans" titre={dansProjet ? "Plans d'exécution" : "Dossiers"} nb={d.dossiers.length} badges={dansProjet && <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>}
+            actions={e.peutOuvrir && <Button size="sm" disabled={envoi} onClick={() => { setCommentaire(""); setOuverture(true); }}><Plus size={15} />Ouvrir {prochain}</Button>}>
             <p className="mt-1 text-[13px] text-secondaire">Chaque version des plans est un dossier : la première un EXE, les suivantes des MODIF. Un dossier se termine avec son plan et son modèle de calcul.</p>
             {d.dossiers.length === 0 && <p className="mt-3 rounded-lg border border-dashed border-bordure-forte px-4 py-6 text-center text-[13px] text-secondaire">Aucun dossier ouvert. {e.peutOuvrir ? "Ouvrez le dossier EXE pour déposer les plans." : "Un dessinateur affecté à la dalle ouvre le dossier EXE."}</p>}
             <ol className="mt-3 space-y-4">
@@ -207,11 +205,10 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
                 </li>
               ))}
             </ol>
-          </section>
+          </Partie>
 
           {d.historique.length > 0 && (
-            <section>
-              <h3 className="text-[15px] font-bold">Historique des affectations</h3>
+            <Partie simple code="execution/dalle/historique" titre="Historique des affectations" nb={d.historique.length}>
               <ul className="mt-2 divide-y divide-bordure text-[13px]">
                 {d.historique.map((h, i) => (
                   <li key={i} className="py-2">
@@ -220,7 +217,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
                   </li>
                 ))}
               </ul>
-            </section>
+            </Partie>
           )}
         </div>
       )}

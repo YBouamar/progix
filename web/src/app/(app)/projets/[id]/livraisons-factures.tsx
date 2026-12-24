@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Bon, CreationBon, FicheBon, type PreparationBon } from "../../livraisons/bon";
 import { CreationFacture, type Facture, FicheFacture, NumeroFacture, TON } from "../../facturation/facture";
+import { Partie } from "@/components/ui/partie";
 
 /**
  * Onglet Livraisons et factures (décidé le 2026-12-22) : les bons de livraison et les factures du projet, et leur création sans quitter la fiche,
@@ -40,11 +41,8 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
   return (
     <>
       {voitBons && prep && prep.dalles.length > 0 && (livre || facture) && (
-        <section className="mt-5 rounded-xl border border-bordure bg-white">
-          <div className="px-4 py-4 md:px-6">
-            <h3 className="text-[15px] font-bold">Livrer et facturer une dalle</h3>
-            <p className="text-[13px] text-secondaire">Une dalle devient livrable quand sa commande usine est préparée ; elle se facture une fois sur un bon de livraison.</p>
-          </div>
+        <Partie code="livraisons/dalles" titre="Livrer et facturer une dalle" nb={prep.dalles.length} aide="Une dalle devient livrable quand sa commande usine est préparée ; elle se facture une fois sur un bon de livraison."
+          badges={prep.dalles.some((d) => d.livrable) && <Badge ton="orange">{prep.dalles.filter((d) => d.livrable).length} prête{prep.dalles.filter((d) => d.livrable).length > 1 ? "s" : ""} à livrer</Badge>}>
           <ul className="divide-y divide-bordure border-t border-bordure">
             {prep.dalles.map((d) => {
               const b = bons?.find((x) => x.dalles.some((l) => l.dalleId === d.id));
@@ -61,15 +59,13 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
               );
             })}
           </ul>
-        </section>
+        </Partie>
       )}
 
       {voitBons && (
-        <section className="mt-5 rounded-xl border border-bordure bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-6">
-            <h3 className="text-[15px] font-bold">Bons de livraison <span className="font-display text-attenue">{bons?.length ?? ""}</span></h3>
-            {livre && <Button size="sm" className="max-md:h-11" onClick={() => setCreation({ quoi: "bon", dalles: [] })}><Plus size={14} />Nouveau bon de livraison</Button>}
-          </div>
+        <Partie code="livraisons/bons" titre="Bons de livraison" nb={bons?.length}
+          badges={bons?.some((b) => !b.signePar) && <Badge ton="orange">{bons.filter((b) => !b.signePar).length} à signer</Badge>}
+          actions={livre && <Button size="sm" onClick={() => setCreation({ quoi: "bon", dalles: [] })}><Plus size={14} />Nouveau bon de livraison</Button>}>
           {bons?.length === 0 ? <p className="border-t border-bordure px-6 py-8 text-center text-[13px] text-secondaire">Aucun bon de livraison pour ce projet.</p> : (
             <ul className="divide-y divide-bordure border-t border-bordure">
               {bons?.map((b) => (
@@ -86,15 +82,13 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
               ))}
             </ul>
           )}
-        </section>
+        </Partie>
       )}
 
       {voitFactures && (
-        <section className="mt-5 rounded-xl border border-bordure bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-6">
-            <h3 className="text-[15px] font-bold">Factures <span className="font-display text-attenue">{factures?.length ?? ""}</span></h3>
-            {facture && <Button size="sm" className="max-md:h-11" onClick={() => setCreation({ quoi: "facture", dalles: [] })}><Plus size={14} />Nouvelle facture</Button>}
-          </div>
+        <Partie code="livraisons/factures" titre="Factures" nb={factures?.length}
+          badges={factures?.some((f) => f.statut === "retard") && <Badge ton="rouge">{factures.filter((f) => f.statut === "retard").length} en retard de paiement</Badge>}
+          actions={facture && <Button size="sm" onClick={() => setCreation({ quoi: "facture", dalles: [] })}><Plus size={14} />Nouvelle facture</Button>}>
           {factures?.length === 0 ? <p className="border-t border-bordure px-6 py-8 text-center text-[13px] text-secondaire">Aucune facture pour ce projet.</p> : (
             <div className="overflow-x-auto border-t border-bordure"><table className="tableau-cartes w-full text-left text-[13px]">
               <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
@@ -118,7 +112,7 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
               </tbody>
             </table></div>
           )}
-        </section>
+        </Partie>
       )}
 
       {creation?.quoi === "bon" && <CreationBon projetId={projetId} dalles={creation.dalles} onClose={() => setCreation(null)} onEmis={(b) => { setCreation(null); setBon(b); maj(); }} />}

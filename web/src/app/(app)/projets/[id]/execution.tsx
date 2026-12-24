@@ -15,6 +15,7 @@ import { RemarquesDalle, type RemarquesDuNiveau, useRemarquesDalles } from "./re
 import { SuiviDalle } from "./suivi";
 import { type PlansDalle, TON_PLANS, ValidationPlans, ValiderPlusieurs } from "./validation-plans";
 import { VersionsPlans } from "./versions";
+import { Partie } from "@/components/ui/partie";
 
 export type DalleSuivie = { id: string; reference: string; bloc: string | null; immeuble: string | null; niveauLabel: string; surface: number; dessinateur: string | null; etapesFaites: number; etape: string };
 export const emplacement = (d: Pick<DalleSuivie, "bloc" | "immeuble" | "niveauLabel">) => [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · ");
@@ -41,15 +42,18 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
   // Un fichier de plans déposé ou retiré change ce que l'ingénieur doit valider.
   useActualisation(["type:Fichier", "type:ControlePlans"], charger, { forcer: true });
 
+  const nbPlans = (code: PlansDalle["code"]) => resume?.dalles.filter((d) => d.plans.code === code).length ?? 0;
+
   return (
     <>
       <IngenieurExecution projetId={projetId} lectureSeule={lectureSeule} />
-      <section className="mt-5 rounded-xl border border-bordure bg-white">
-        <div className="space-y-3 px-4 py-4 md:px-6">
-          <div>
-            <h3 className="text-[15px] font-bold">Plans d&apos;exécution par dalle</h3>
-            <p className="text-[13px] text-secondaire">Fichiers de la dalle, plans d&apos;exécution, validation de l&apos;ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler.</p>
-          </div>
+      <Partie code="execution/dalles" titre="Plans d'exécution par dalle" nb={dalles?.length} aide="Fichiers de la dalle, plans d'exécution, validation de l'ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler."
+        badges={<>
+          {nbPlans("a_valider") > 0 && <Badge ton="orange">{nbPlans("a_valider")} à valider</Badge>}
+          {nbPlans("renvoyes") + nbPlans("refuses_bct") > 0 && <Badge ton="rouge">{nbPlans("renvoyes") + nbPlans("refuses_bct")} à reprendre</Badge>}
+          {nbPlans("bons") > 0 && <Badge ton="vert">{nbPlans("bons")} à envoyer</Badge>}
+        </>}>
+        <div className="px-4 pb-4 empty:hidden md:px-6">
           {dalles && resume && <ValiderPlusieurs projetId={projetId} onChange={() => { charger(); onChange(); }}
             dalles={dalles.flatMap((d) => { const p = resume.dalles.find((x) => x.dalleId === d.id)?.plans; return p ? [{ dalleId: d.id, reference: d.reference, emplacement: emplacement(d), plans: p }] : []; })} />}
         </div>
@@ -63,7 +67,7 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
             ))}
           </ul>
         )}
-      </section>
+      </Partie>
     </>
   );
 }
@@ -76,6 +80,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
   // Chaque bloc relit la dalle quand l'autre vient de la modifier : terminer un dossier, valider une étape.
   const [versionPlans, setVersionPlans] = useState(0);
   const [versionEtapes, setVersionEtapes] = useState(0);
+  const [fichiers, setFichiers] = useState<number>();
   const ligne = useRef<HTMLLIElement>(null);
   // Dalle ouverte par un lien (menu Exécution, cloche) : elle vient à l'écran.
   useEffect(() => {
@@ -101,11 +106,10 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
 
       {ouverte && (
         <div className="space-y-7 border-t border-bordure px-4 py-5 md:px-6">
-          <section>
-            <h4 className="text-[15px] font-bold">Fichiers de la dalle</h4>
+          <Partie simple code="execution/dalle/fichiers" titre="Fichiers de la dalle" nb={fichiers} badges={plans?.fichiersAValider && <Badge ton="orange">Pas encore validés</Badge>}>
             {plans?.fichiersAValider && <p className="mt-1 text-[13px] text-orange-texte">L&apos;ingénieur n&apos;a pas encore validé ces fichiers dans la pré-exécution : ils peuvent changer.</p>}
-            <Documents compact contexte="dalle" cibleId={d.id} titre="Fichiers" lectureSeule={lectureSeule} />
-          </section>
+            <div className="mt-2"><Documents compact sansCadre onNombre={setFichiers} contexte="dalle" cibleId={d.id} lectureSeule={lectureSeule} /></div>
+          </Partie>
 
           {dossiers
             ? <ContenuExecution dalleId={d.id} dansProjet cle={versionPlans} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />
@@ -116,16 +120,14 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
           {plans && <BureauControle bons={plans.plans.code === "bons"} projetId={projetId} dalleId={d.id} reference={d.reference} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
             onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
-          <section>
-            <h4 className="mb-3 text-[15px] font-bold">Étapes 1 et 2</h4>
+          <Partie simple code="execution/dalle/etapes" titre="Étapes 1 et 2" nb={`${Math.min(d.etapesFaites, 2)}/2`} corps="mt-2">
             <SuiviDalle enLigne sansVersions etapes={[1, 2]} cle={versionEtapes} projetId={projetId} dalleId={d.id} onChange={() => { setVersionPlans((v) => v + 1); onChange(); }} />
-          </section>
+          </Partie>
 
           {remarques && (remarques.peutAjouter || nb > 0) && (
-            <section>
-              <h4 className="mb-2 text-[15px] font-bold">Remarques sur l&apos;exécution</h4>
+            <Partie simple code="execution/dalle/remarques" titre="Remarques sur l'exécution" nb={nb} corps="mt-1">
               <RemarquesDalle dalleId={d.id} reference={d.reference} niveau={remarques} />
-            </section>
+            </Partie>
           )}
         </div>
       )}

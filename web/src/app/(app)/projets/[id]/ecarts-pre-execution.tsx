@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { IconeRemarques, useRemarquesDalles } from "./remarques-dalles";
+import { Partie } from "@/components/ui/partie";
 
 type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number };
 type Motif = { le: string; par: string; texte: string; valeurDevis: number; valeurPreExecution: number };
@@ -103,13 +104,10 @@ export function EcartsPreExecution({ projetId, lectureSeule, cle }: { projetId: 
   };
 
   return (
-    <section className={cn("rounded-xl border bg-white", cheres.length > 0 ? "border-rouge-vif/60" : "border-bordure")} aria-label="Écarts entre le devis et la pré-exécution">
-      <div className="px-4 py-4 md:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[15px] font-bold">Écarts devis / pré-exécution</h3>
-          <Badge ton="violet">Écart = devis moins pré-exécution</Badge>
-        </div>
-        <p className="mt-1 text-[13px] text-secondaire">
+    <Partie code="preexecution/ecarts" titre="Écarts devis / pré-exécution" className={cn(cheres.length > 0 && "border-rouge-vif/60")}
+      badges={<>{cheres.length > 0 && <Badge ton="rouge">{cheres.length} dalle{cheres.length > 1 ? "s" : ""} plus chère{cheres.length > 1 ? "s" : ""}</Badge>}<Badge ton="violet">Écart = devis moins pré-exécution</Badge></>}>
+      <div className="px-4 pb-4 md:px-6">
+        <p className=" text-[13px] text-secondaire">
           Devis validé {c.devis.numero} v{c.devis.version} face à la pré-exécution enregistrée. Un montant négatif, en rouge : la pré-exécution coûte plus cher que le devis.
         </p>
         {cheres.length > 0 && (
@@ -201,6 +199,6 @@ export function EcartsPreExecution({ projetId, lectureSeule, cle }: { projetId: 
           {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
         </Modal>
       )}
-    </section>
+    </Partie>
   );
 }

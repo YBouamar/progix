@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Documents } from "@/components/documents";
 import { SignatureDoc } from "@/components/signature-doc";
 import { PropositionIngenieur } from "./ingenieur-execution";
+import { Partie } from "@/components/ui/partie";
 
 type Contrat = { id: string; numero: string; ancienNumero: string | null; devisNumero: string; dateContrat: string; lieu: string; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null;
   statut: "en_attente" | "envoye" | "valide_client"; statutLabel: string; envoyeLe: string | null; envoyePar: string | null; valideClientLe: string | null; valideClientPar: string | null; pieceSignee: boolean | null };
@@ -41,15 +42,11 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
   const etablir = () => agir(() => api(`/projets/${projetId}/contrats`, { method: "POST", body: JSON.stringify({ devisId: devisId || v.devis[0]?.id || null, dateContrat: date, lieu }) }), () => { setCreation(false); setIngenieur(true); });
 
   return (
-    <section className="mt-6 rounded-xl border border-bordure bg-white">
+    <Partie code="commercial/contrats" titre="Contrats" nb={v.contrats.filter((c) => !c.annule).length}
+      badges={v.contrats.some((c) => !c.annule && c.pieceSignee === false) && <Badge ton="orange">Contrat signé à importer</Badge>}
+      aide="Établi sur un devis validé, avec la maîtrise d'œuvre et les modalités de paiement du devis." corps="border-t border-bordure"
+      actions={!v.refus && !creation && <Button size="sm" variant="outline" onClick={() => { setCreation(true); setErreur(""); }}><Plus size={16} />Établir un contrat</Button>}>
       {ingenieur && <PropositionIngenieur projetId={projetId} onClose={() => setIngenieur(false)} />}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-6 py-4">
-        <div>
-          <h2 className="font-display text-[15px] font-bold">Contrats</h2>
-          <div className="text-[13px] text-secondaire">Établi sur un devis validé, avec la maîtrise d&apos;œuvre et les modalités de paiement du devis.</div>
-        </div>
-        {!v.refus && !creation && <Button variant="outline" onClick={() => { setCreation(true); setErreur(""); }}><Plus size={16} />Établir un contrat</Button>}
-      </div>
       {v.refus && <div className="border-b border-bordure bg-fond px-6 py-3 text-[13px] text-secondaire">{v.refus}</div>}
       {erreur && <div role="alert" className="mx-6 mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>}
       {creation && (
@@ -111,6 +108,6 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
           ))}
         </ul>
       )}
-    </section>
+    </Partie>
   );
 }

@@ -7,6 +7,7 @@ import { cn, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
+import { Partie } from "@/components/ui/partie";
 
 type Depense = { id: string; date: string; categorie: string | null; libelle: string; montant: number; modeLabel: string; reference: string | null; saisiPar: string; annule: boolean; motifAnnulation: string | null; annulePar: string | null };
 type Dalle = { id: string; reference: string; emplacement: string; total: number; depenses: Depense[] };
@@ -37,14 +38,8 @@ export function DepensesProjet({ projetId }: { projetId: string }) {
   const s = vue.synthese;
 
   return (
-    <section className="mt-6 rounded-xl border border-bordure bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-6 py-4">
-        <div>
-          <h2 className="font-display text-[15px] font-bold">Dépenses</h2>
-          <div className="text-[13px] text-secondaire">Chaque dépense se rattache à une dalle précise · total {formatDH(vue.total)}</div>
-        </div>
-        {vue.peutSaisir && vue.dalles.length > 0 && <Button variant="outline" onClick={() => setSaisie("")}><Plus size={16} />Ajouter une dépense</Button>}
-      </div>
+    <Partie code="paiements/depenses" titre="Dépenses" nb={formatDH(vue.total)} aide="Chaque dépense se rattache à une dalle précise." corps="border-t border-bordure"
+      actions={vue.peutSaisir && vue.dalles.length > 0 && <Button size="sm" variant="outline" onClick={() => setSaisie("")}><Plus size={16} />Ajouter une dépense</Button>}>
 
       {s && (
         <div className="grid gap-3 border-b border-bordure px-6 py-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -109,7 +104,7 @@ export function DepensesProjet({ projetId }: { projetId: string }) {
       )}
       {saisie !== null && <Saisie projetId={projetId} vue={vue} dalleInitiale={saisie} onClose={() => setSaisie(null)}
         onFaite={(dalleId) => { setSaisie(null); setOuvertes((o) => (o.includes(dalleId) ? o : [...o, dalleId])); charger(); }} />}
-    </section>
+    </Partie>
   );
 }
 

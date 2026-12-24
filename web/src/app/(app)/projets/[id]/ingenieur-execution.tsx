@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
+import { Partie } from "@/components/ui/partie";
 
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
 type Personne = { id: string; nom: string };
@@ -38,14 +40,12 @@ export function IngenieurExecution({ projetId, lectureSeule }: { projetId: strin
   if (!equipe) return null;
   const peut = equipe.droits.ingenieurs && !lectureSeule;
   return (
-    <section className="mt-5 rounded-xl border border-bordure bg-white px-4 py-4 md:px-6">
+    <Partie code="execution/ingenieur" titre="Ingénieur d'exécution" corps="px-4 pb-4 md:px-6"
+      badges={actuel ? <Badge ton="violet">{actuel.nom}</Badge> : <Badge ton="orange">Non affecté</Badge>}>
       {nouveau && <NouvellePersonne fonction="ingenieur" onClose={() => setNouveau(false)} onCree={async (p) => { setNouveau(false); await affecter(p.id); }} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-[200px] flex-1">
-          <h3 className="text-[12px] font-semibold text-attenue">Ingénieur d&apos;exécution</h3>
-          {actuel
-            ? <div><span className="text-[15px] font-bold">{actuel.nom}</span> <span className="text-[13px] text-secondaire">depuis le {formatDate(actuel.debut)}</span></div>
-            : <div className="text-[15px] font-semibold text-orange-texte">Non affecté</div>}
+          <p className="text-[13px] text-secondaire">{actuel ? `Affecté depuis le ${formatDate(actuel.debut)}. ` : ""}Il déclare les plans bons pour envoi au bureau de contrôle.</p>
         </div>
         {peut && (
           <div className="flex flex-wrap items-center gap-2 max-md:w-full">
@@ -60,7 +60,7 @@ export function IngenieurExecution({ projetId, lectureSeule }: { projetId: strin
         )}
       </div>
       {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
-    </section>
+    </Partie>
   );
 }
 

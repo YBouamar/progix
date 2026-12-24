@@ -14,10 +14,12 @@ type Liste = { peutDeposer: boolean; imagesSeulement?: boolean; tailleMax: numbe
 const extension = (nom: string) => (nom.includes(".") ? nom.split(".").pop()!.slice(0, 4).toUpperCase() : "?");
 
 /** Dépôt et liste de fichiers rattachés à un objet (projet, étape, version de plan). */
-export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents", aide, aideVisible, categorie, compact, onChange }: {
+export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents", aide, aideVisible, categorie, compact, sansCadre, onNombre, onChange }: {
   contexte: string; cibleId: string; lectureSeule?: boolean; titre?: string; aide?: string; categorie?: string; compact?: boolean;
   /** En mode compact, affiche quand même l'aide sous le titre (dossiers dont le rôle doit se lire d'un coup d'œil). */
   aideVisible?: boolean;
+  /** Dans une partie pliable qui porte déjà le cadre, le titre et le nombre de fichiers. */
+  sansCadre?: boolean; onNombre?: (n: number) => void;
   /** Appelé après un dépôt ou une suppression réussis. */
   onChange?: () => void;
 }) {
@@ -32,6 +34,10 @@ export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents"
   useEffect(() => {
     api<Liste>(`/fichiers?${requete}`).then((r) => { setListe(r.fichiers); setRegles(r); }).catch(() => undefined);
   }, [requete]);
+
+  const nombre = useRef(onNombre);
+  nombre.current = onNombre;
+  useEffect(() => { nombre.current?.(liste.length); }, [liste.length]);
 
   const envoyer = (fichier: File, suivi: (pct: number) => void) => envoyerFichier<Fichier>(contexte, cibleId, categorie, fichier, regles.tailleMorceau, suivi);
 
@@ -68,8 +74,8 @@ export function Documents({ contexte, cibleId, lectureSeule, titre = "Documents"
   }
 
   return (
-    <div className={compact ? "mt-3" : "mt-5 rounded-xl border border-bordure bg-white p-6"}>
-      <h3 className={compact ? "mb-1.5 text-[13px] font-semibold text-secondaire" : "mb-4 text-[15px] font-bold"}>{titre} <span className="font-display text-attenue">{liste.length}</span></h3>
+    <div className={sansCadre ? "" : compact ? "mt-3" : "mt-5 rounded-xl border border-bordure bg-white p-6"}>
+      {!sansCadre && <h3 className={compact ? "mb-1.5 text-[13px] font-semibold text-secondaire" : "mb-4 text-[15px] font-bold"}>{titre} <span className="font-display text-attenue">{liste.length}</span></h3>}
       {compact && aideVisible && aide && <p className="-mt-1 mb-1.5 text-[12px] text-attenue">{aide}</p>}
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
 

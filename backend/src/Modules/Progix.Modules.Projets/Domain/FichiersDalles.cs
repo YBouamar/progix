@@ -11,6 +11,9 @@ public static class FichiersDalles
     /// <summary>Validés par une personne : les fichiers ne changent plus. Une dalle reprise à la mise en service n'est pas figée.</summary>
     public static bool Fige(Dalle d) => d.FichiersValidesLe is not null && !d.FichiersRepris;
 
+    /// <summary>Validation attendue : tant que le bureau de contrôle n'a pas validé les plans, que ces fichiers servent à faire.</summary>
+    public static bool Attendue(Dalle d) => d.FichiersValidesLe is null && d.EtapesFaites < Etapes.ValidationBct;
+
     public static string? RefusValider(Dalle d, int fichiers) =>
         Fige(d) ? "Les fichiers de cette dalle sont déjà validés."
         : fichiers == 0 ? "Ajoutez au moins un fichier à la dalle avant de valider."

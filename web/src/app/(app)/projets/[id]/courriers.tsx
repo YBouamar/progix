@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SignatureDoc } from "@/components/signature-doc";
+import { Partie } from "@/components/ui/partie";
 
 type Courrier = { id: string; numero: string; ancienNumero: string | null; type: string; typeLabel: string; dateCourrier: string; objet: string; modification: boolean; nbLignes: number; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null; peutSigner: boolean };
 type Dalle = { id: string; reference: string; emplacement: string; surface: number; realisee: boolean; conforme: boolean | null; bordereauBct: boolean };
@@ -38,14 +39,10 @@ export function CourriersProjet({ projetId }: { projetId: string }) {
   };
 
   return (
-    <section className="mt-6 rounded-xl border border-bordure bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-6 py-4">
-        <div>
-          <h2 className="font-display text-[15px] font-bold">Bordereaux et attestations</h2>
-          <div className="text-[13px] text-secondaire">Envoi des plans au bureau de contrôle, dépôt au bureau d&apos;études, attestation de conformité des dalles réalisées.</div>
-        </div>
-        {!v.lectureSeule && <Button variant="outline" onClick={() => setCreation(true)}><Plus size={16} />Nouveau courrier</Button>}
-      </div>
+    <Partie code="courriers/courriers" titre="Bordereaux et attestations" nb={v.courriers.length} corps="border-t border-bordure"
+      aide="Envoi des plans au bureau de contrôle, dépôt au bureau d'études, attestation de conformité des dalles réalisées."
+      badges={v.courriers.some((c) => !c.annule && !c.signePar) && <Badge ton="orange">{v.courriers.filter((c) => !c.annule && !c.signePar).length} à signer</Badge>}
+      actions={!v.lectureSeule && <Button size="sm" variant="outline" onClick={() => setCreation(true)}><Plus size={16} />Nouveau courrier</Button>}>
       {v.courriers.length === 0 ? <div className="px-6 py-8 text-center text-[13px] text-secondaire">Aucun courrier pour ce projet.</div> : (
         <ul className="divide-y divide-bordure">
           {v.courriers.map((c) => (
@@ -75,7 +72,7 @@ export function CourriersProjet({ projetId }: { projetId: string }) {
         </ul>
       )}
       {creation && <Creation projetId={projetId} v={v} recharger={charger} onClose={() => setCreation(false)} onFait={() => { setCreation(false); charger(); }} />}
-    </section>
+    </Partie>
   );
 }
 

@@ -32,11 +32,15 @@ import { useFichiersDalles } from "./fichiers-dalles";
 import { SituationProjet } from "./situation";
 import { PaiementsProjet } from "./paiements";
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
+import { Partie, PlierTout } from "@/components/ui/partie";
+import { viserParties } from "@/lib/parties";
 
 type Action = "bloquer" | "supprimer";
 /** Une dalle est réalisée à la fin de ses 11 étapes. */
 const NB_ETAPES = 11;
 /** Anciennes ancres (avant le regroupement des onglets du 2026-12-22), encore présentes dans des courriels et des favoris. */
+/** Parties d'un onglet qu'une ancienne ancre visait : elles s'ouvrent, même pliées sur cet appareil. */
+const PARTIES_VISEES: Record<string, string> = { depenses: "paiements/depenses", factures: "livraisons/factures", equipe: "intervenants/equipe", devis: "commercial/devis", contrats: "commercial/contrats" };
 const ANCIENNES_ANCRES: Record<string, string> = { depenses: "paiements", factures: "livraisons", remarques: "documents", equipe: "intervenants", devis: "commercial", contrats: "commercial" };
 type Avancement = { nb: number; surface: number; realisees: number; etapes: number };
 
@@ -76,6 +80,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     const suivi = q.get("suivi"), fichiers = q.get("fichiers"), libre = !ancre || ancre === "dalles";
     setAncienneRemarque(ancre === "messages" || ancre === "remarques");
     setSuiviDe(suivi && libre ? suivi : null);
+    // Un lien vers une dalle montre tout ce qui la concerne, quel que soit le pli de l'appareil.
+    viserParties([...(suivi ? ["execution", "chantier"] : []), ...(fichiers ? ["execution", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);
     setChoix(suivi && libre ? "execution" : fichiers && libre ? "preexecution" : ANCIENNES_ANCRES[ancre] ?? ancre);
@@ -92,6 +98,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     : !choix && ["dessinateur", "dessinateur_chef"].includes(role) ? "execution" : "informations";
   const dalleExecution = dalleOuverte ?? (visible("preexecution") ? null : fichiersDe);
   const ouvrir = (code: string) => {
+    viserParties([]);
     setChoix(code); setDalleOuverte(null); setFichiersDe(null); setSuiviDe(null);
     window.history.replaceState(null, "", `${window.location.pathname}#${code}`);
   };
@@ -255,10 +262,11 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       <OngletsProjet onglets={onglets.map(([code, label]) => ({ code, label }))} ouvert={onglet} onOuvrir={ouvrir} description={`${p.code} · ${p.libelle}`}
         alerte={devisSansPdf > 0 ? { code: "commercial", texte: `${devisSansPdf} devis validé${devisSansPdf > 1 ? "s" : ""} sans le devis signé et cacheté par le client` } : null} />
 
+      <PlierTout key={onglet} />
+
       {onglet === "informations" && (
         <>
-        <div className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
-          <h3 className="mb-4 text-[15px] font-bold">Informations</h3>
+        <Partie code="informations/informations" titre="Informations" corps="px-4 pb-4 md:px-6 md:pb-6">
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {infos.map(([k, v]) => (
               <div key={k} className={k === "Description" ? "sm:col-span-2" : undefined}>
@@ -267,7 +275,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               </div>
             ))}
           </dl>
-        </div>
+        </Partie>
         <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
         </>
       )}
@@ -282,7 +290,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "preexecution" && (
         <>
           <div className="mt-5"><PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime} /></div>
-          <FichiersEtRemarques key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
+          <FichiersEtRemarques code="preexecution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
             titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques sur la pré-exécution. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut."
             dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />
         </>
@@ -305,7 +313,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </>
       )}
       {onglet === "documents" && (
-        <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={p.supprime} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+        <DocumentsProjet key={`documents-${version}`} projetId={p.id} lectureSeule={p.supprime} />
       )}
 
       <MessagerieProjet projetId={p.id} titre={`${p.code} · ${p.libelle}`} ecriture={!p.supprime} ouvertAuDepart={ancienneRemarque} />
@@ -357,6 +365,15 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
       </Modal>
     </div>
+  );
+}
+
+function DocumentsProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
+  const [nb, setNb] = useState<number>();
+  return (
+    <Partie code="documents/documents" titre="Documents" nb={nb} corps="px-4 pb-4 md:px-6 md:pb-6">
+      <Documents sansCadre onNombre={setNb} contexte="projet" cibleId={projetId} lectureSeule={lectureSeule} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+    </Partie>
   );
 }
 

@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/modal";
 import { PartenaireCombo } from "@/components/partenaire-combo";
 import { PartenaireSheet } from "../../clients/partenaire-sheet";
 import type { Compteur } from "../../clients/types";
+import { Partie } from "@/components/ui/partie";
 
 type Ligne = { role: string; label: string; partenaireId: string | null; nom: string | null; contact: string | null };
 
@@ -32,9 +33,8 @@ export function PartenairesProjet({ projetId, ecriture }: { projetId: string; ec
   const ouvrir = (l: Ligne) => { setChoix(l); setSel({ id: null, texte: "" }); setErreur(""); };
 
   return (
-    <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
-      <h3 className="mb-4 text-[15px] font-bold">Partenaires</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <Partie code="intervenants/partenaires" titre="Partenaires" nb={`${lignes.filter((l) => l.nom).length}/${lignes.length}`} corps="px-4 pb-4 md:px-6 md:pb-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {lignes.map((l) => (
           <div key={l.role} className="flex items-center justify-between gap-3 rounded-lg border border-bordure p-4">
             <div className="min-w-0">
@@ -75,6 +75,6 @@ export function PartenairesProjet({ projetId, ecriture }: { projetId: string; ec
         <PartenaireSheet id={null} ecriture types={creation} typeInitial={choix.role} onClose={() => setCreation(null)}
           onSaved={(c) => { setCreation(null); if (c) setSel({ id: c.id, texte: c.nom }); }} />
       )}
-    </div>
+    </Partie>
   );
 }

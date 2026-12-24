@@ -5,11 +5,13 @@ import { MessageSquareText, Paperclip } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure, formatSurface } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Documents } from "@/components/documents";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { EtatFichiers, GestesFichiers, type ValidationFichiers } from "./fichiers-dalles";
+import { Partie } from "@/components/ui/partie";
 
 /** Niveau d'une remarque de dalle : l'onglet où elle s'écrit et se lit. */
 export type NiveauRemarque = "devis" | "pre_execution" | "execution";
@@ -109,8 +111,9 @@ export type DalleSimple = { id: string; reference: string; emplacement: string; 
  * Dalles d'un onglet avec leurs remarques et, si demandé, leurs fichiers (contexte « dalle ») : une ligne par dalle, dépliable.
  * `fichiersOuverts` : dalle dont les fichiers s'ouvrent d'office (lien venu du menu Étude).
  */
-export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers, fichiersOuverts, onFermer, lectureSeule, validation }: {
-  projetId: string; niveau: NiveauRemarque; dalles: DalleSimple[]; titre: string; aide?: string;
+export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fichiers, fichiersOuverts, onFermer, lectureSeule, validation }: {
+  /** Partie de l'onglet, pour la plier. */
+  code: string; projetId: string; niveau: NiveauRemarque; dalles: DalleSimple[]; titre: string; aide?: string;
   fichiers?: boolean; fichiersOuverts?: string | null; onFermer?: () => void; lectureSeule?: boolean;
   /** Validation des fichiers pour les plans d'exécution (pré-exécution). */
   validation?: ValidationFichiers;
@@ -124,12 +127,13 @@ export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers
   // Rien à lire ni à écrire : la section ne s'affiche pas pour qui consulte seulement.
   if (!fichiers && remarques && !remarques.peutAjouter && remarques.remarques.length === 0) return null;
 
+  const aValider = validation && !lectureSeule ? dalles.filter((d) => validation.de(d.id)?.attendue).length : 0;
+
   return (
-    <section className="mt-5 rounded-xl border border-bordure bg-white">
-      <div className="px-4 py-4 md:px-6">
-        <h3 className="text-[15px] font-bold">{titre}</h3>
-        {aide && <p className="text-[13px] text-secondaire">{aide}</p>}
-      </div>
+    <Partie code={code} titre={titre} aide={aide} badges={<>
+      {(remarques?.remarques.length ?? 0) > 0 && <Badge ton="orange">{remarques!.remarques.length} remarque{remarques!.remarques.length > 1 ? "s" : ""}</Badge>}
+      {aValider > 0 && <Badge ton="orange">{aValider} dalle{aValider > 1 ? "s" : ""} à valider</Badge>}
+    </>}>
       <ul className="divide-y divide-bordure border-t border-bordure">
         {dalles.map((d) => {
           const nb = remarques?.remarques.filter((r) => r.dalleId === d.id).length ?? 0;
@@ -158,7 +162,7 @@ export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers
         })}
       </ul>
       {choisie && <FichiersDalle dalle={choisie} lectureSeule={lectureSeule || validation?.de(choisie.id)?.fige} onChange={validation?.relire} onClose={() => { setDepot(null); onFermer?.(); }} />}
-    </section>
+    </Partie>
   );
 }
 

@@ -150,6 +150,7 @@ public static class TachesEndpoints
                 c.Db.ChangeTracker.Clear();
                 return Results.Ok(await c.DetailAsync(await Existante()));
             }
+            c.Annoncer(t.Id, t.Concernes());
             return Results.Created($"/api/taches/{t.Id}", await c.DetailAsync(t.Id));
         });
 
@@ -189,12 +190,14 @@ public static class TachesEndpoints
         g.MapPost("/{id:guid}/commentaires", async (Guid id, CommentaireTacheInput input, Contexte c) =>
         {
             var moi = c.User.UserId();
-            if (!await c.Db.Visibles(moi).AnyAsync(t => t.Id == id)) return Results.NotFound();
+            var tache = await c.Db.Visibles(moi).AsNoTracking().Include(t => t.Acteurs).FirstOrDefaultAsync(t => t.Id == id);
+            if (tache is null) return Results.NotFound();
             var texte = input.Texte?.Trim() ?? "";
             if (texte.Length is 0 or > Tache.TexteMax)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["texte"] = [texte.Length == 0 ? "Écrivez un commentaire." : $"Au plus {Tache.TexteMax} caractères."] });
             c.Db.Commentaires.Add(new CommentaireTache { TacheId = id, AuteurId = moi, AuteurNom = c.User.UserName(), Texte = texte });
             await c.Db.SaveChangesAsync();
+            c.Annoncer(id, tache.Concernes());
             return Results.Ok(await c.DetailAsync(id));
         });
 
@@ -204,6 +207,7 @@ public static class TachesEndpoints
             var moi = c.User.UserId();
             if (!await c.Db.Visibles(moi).AnyAsync(t => t.Id == id)) return Results.NotFound();
             await c.Db.MarquerLueAsync(id, moi);
+            c.AnnoncerLecture(moi);
             return Results.NoContent();
         });
     }
@@ -227,16 +231,23 @@ public static class TachesEndpoints
     private static readonly IResult Inchangee = Results.Empty;
 
     /// <summary>Ce qu'il faut pour agir sur une tâche : elle est verrouillée, relue si la personne la voit, puis rendue à jour.</summary>
-    internal sealed record Contexte(TachesDbContext Db, IUtilisateursLookup Users, IProjetsLookup Projets, IProjetsConsultables Consultables, ClaimsPrincipal User)
+    internal sealed record Contexte(TachesDbContext Db, IUtilisateursLookup Users, IProjetsLookup Projets, IProjetsConsultables Consultables, BusChangements Bus, ClaimsPrincipal User, string? Fenetre)
     {
         /// <summary>Liaison des paramètres des routes : tout vient des services et de la requête.</summary>
         public static ValueTask<Contexte?> BindAsync(HttpContext http)
         {
             T S<T>() where T : notnull => (T)http.RequestServices.GetService(typeof(T))!;
-            return ValueTask.FromResult<Contexte?>(new(S<TachesDbContext>(), S<IUtilisateursLookup>(), S<IProjetsLookup>(), S<IProjetsConsultables>(), http.User));
+            return ValueTask.FromResult<Contexte?>(new(S<TachesDbContext>(), S<IUtilisateursLookup>(), S<IProjetsLookup>(), S<IProjetsConsultables>(), S<BusChangements>(), http.User, http.Request.Headers["X-Progix-Fenetre"].FirstOrDefault()));
         }
 
         public Task<object> DetailAsync(Guid id) => VuesTaches.DetailAsync(id, Db, Projets, Consultables, User);
+
+        /// <summary>Prévient en direct les seules personnes de la tâche. L'identifiant suffit : ni titre, ni projet.</summary>
+        public void Annoncer(Guid id, HashSet<Guid> personnes) =>
+            Bus.Publier(new Changement(["type:Tache", $"Tache:{id}"], User.UserId().ToString(), Fenetre) { Destinataires = personnes });
+
+        /// <summary>Tâche lue : la cloche de cette personne suit, sur toutes ses fenêtres.</summary>
+        public void AnnoncerLecture(Guid moi) => Bus.Publier(new Changement(["type:LectureTache"], moi.ToString()) { Destinataires = new HashSet<Guid> { moi } });
 
         /// <param name="appliquer">Modifie la tâche, ou renvoie la réponse du refus.</param>
         public async Task<IResult> AgirAsync(Guid id, Func<Tache, Task<IResult?>> appliquer)
@@ -245,12 +256,16 @@ public static class TachesEndpoints
             await Db.VerrouillerAsync(id);
             var t = await Db.Visibles(User.UserId()).Include(x => x.Acteurs).FirstOrDefaultAsync(x => x.Id == id);
             if (t is null) return Results.NotFound();
+            var personnes = t.Concernes();
             var refus = await appliquer(t);
             if (refus is not null) return ReferenceEquals(refus, Inchangee) ? Results.Ok(await DetailAsync(id)) : refus;
             t.Version++;
             t.UpdatedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
             await tx.CommitAsync();
+            // Une personne retirée est prévenue une dernière fois : son écran referme la tâche.
+            personnes.UnionWith(t.Concernes());
+            Annoncer(id, personnes);
             return Results.Ok(await DetailAsync(id));
         }
     }

@@ -19,7 +19,11 @@ public class TachesModule : IModule
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", TachesDbContext.Schema)));
 
-    public void MapEndpoints(IEndpointRouteBuilder app) => TachesEndpoints.Map(app);
+    public void MapEndpoints(IEndpointRouteBuilder app)
+    {
+        TachesEndpoints.Map(app);
+        AvisTachesEndpoints.Map(app);
+    }
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)
     {

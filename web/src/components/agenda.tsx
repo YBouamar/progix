@@ -11,7 +11,7 @@ const jourDe = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const isoDe = (d: Date) => d.toISOString().slice(0, 10);
 export const plusJours = (iso: string, n: number) => { const d = jourDe(iso); d.setUTCDate(d.getUTCDate() + n); return isoDe(d); };
 const lundi = (iso: string) => plusJours(iso, -((jourDe(iso).getUTCDay() + 6) % 7));
-const ecrire = (iso: string, options: Intl.DateTimeFormatOptions) => jourDe(iso).toLocaleDateString("fr-FR", { timeZone: "UTC", ...options });
+export const ecrire = (iso: string, options: Intl.DateTimeFormatOptions) => jourDe(iso).toLocaleDateString("fr-FR", { timeZone: "UTC", ...options });
 
 export type Periode = "mois" | "semaine";
 

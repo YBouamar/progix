@@ -15,10 +15,13 @@ public class AccesPlanning(ProjetsDbContext db)
     public static bool Voit(ClaimsPrincipal user) => user.Peut(Droits.Planning);
     public static bool Ecrit(ClaimsPrincipal user) => user.Peut(Droits.Planning, Droits.Modification);
 
-    /// <summary>Affecter, fixer la date limite, annuler, rétablir (à l'origine : chef de projet, et directeur par son accès complet).</summary>
+    /// <summary>Annuler, rétablir, annuler un envoi (à l'origine : chef de projet, et directeur par son accès complet).</summary>
     public static bool Dirige(ClaimsPrincipal user) => user.Peut(Droits.PlanningAffectation);
 
-    /// <summary>Commencer, envoyer, transformer : un ingénieur affecté, ou qui affecte.</summary>
+    /// <summary>Affecter les ingénieurs, fixer la date limite, voir toutes les demandes et recevoir leurs alertes : les mêmes et l'ingénieur en chef (2026-12-24).</summary>
+    public static bool Affecte(ClaimsPrincipal user) => Dirige(user) || user.Peut(Droits.PlanningIngenieurs);
+
+    /// <summary>Commencer, envoyer, transformer : un ingénieur affecté, ou qui dirige le planning.</summary>
     public static bool Travaille(ClaimsPrincipal user, DemandePlanning d) => Dirige(user) || d.Ingenieurs.Any(i => i.UserId == user.UserId());
 
     public IQueryable<DemandePlanning> Visibles(ClaimsPrincipal user)
@@ -27,7 +30,7 @@ public class AccesPlanning(ProjetsDbContext db)
         var q = db.DemandesPlanning.AsQueryable();
         if (user.EntiteImposee() is { } entite)
             q = q.Where(d => d.Entite == entite || (d.Entite == null && (d.CreeParId == moi || d.CommercialId == moi || d.Ingenieurs.Any(i => i.UserId == moi))));
-        return Dirige(user) ? q : q.Where(d => d.CreeParId == moi || d.CommercialId == moi || d.Ingenieurs.Any(i => i.UserId == moi));
+        return Affecte(user) ? q : q.Where(d => d.CreeParId == moi || d.CommercialId == moi || d.Ingenieurs.Any(i => i.UserId == moi));
     }
 
     public async Task<bool> VoitAsync(ClaimsPrincipal user, Guid demandeId, CancellationToken ct = default) =>

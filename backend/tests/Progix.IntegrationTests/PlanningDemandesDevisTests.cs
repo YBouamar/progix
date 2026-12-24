@@ -252,4 +252,61 @@ public class PlanningDemandesDevisTests(BaseDeTest bd) : TestIntegration(bd)
         await Refuse(cpApt.GetAsync($"{P}/{ligne.Id()}"), HttpStatusCode.NotFound, "ligne de l'autre société");
         await Refuse(cpApt.PostAsync($"{Demandes}/{id}/valider", new { }), HttpStatusCode.NotFound, "décision de l'autre société");
     }
+
+    /// <summary>Retours du 2026-12-24 : les demandes de devis suivent les mêmes groupes, filtres et date sur la ligne, sans contourner leur décision.</summary>
+    [FactIntegration]
+    public async Task Une_demande_de_devis_se_groupe_se_filtre_et_change_de_date_sur_la_ligne_apres_sa_validation()
+    {
+        var (com, _) = await CompteAsync(Roles.TechnicoCommercial, Entites.Bbr);
+        var (chef, _) = await CompteAsync(Roles.IngenieurChef);
+        var (_, ingId) = await CompteAsync(Roles.Ingenieur);
+        var libelle = $"Groupe {Preparation.Lettres(10)}";
+        var (id, _) = await DemandeAsync(com, libelle);
+        var saisie = (await Dir.PostOk(P, new { libelle = $"{libelle} saisie" })).Id();
+
+        // En attente : rangée avec les demandes sans date ; ni date ni fiche ne se changent ici, même pour l'ingénieur en chef qui voit tout.
+        var r = await chef.GetOk($"{P}?q={libelle}&quand=sans_date");
+        Assert.Equal(2, Assert.Single(r["groupes"]!.AsArray())!["nb"]!.GetValue<int>());
+        var ligne = await LigneAsync(chef, id, libelle);
+        Assert.Equal((false, false), (ligne["modifier"]!.GetValue<bool>(), ligne["affecter"]!.GetValue<bool>()));
+        Assert.False(ligne["demandeDevis"]!["visible"]!.GetValue<bool>());
+        Assert.True((await LigneAsync(com, id, libelle))["demandeDevis"]!["visible"]!.GetValue<bool>());
+        var url = $"{P}/{ligne.Id()}";
+        var attente = await chef.PutAsync($"{url}/date-limite", new { date = Jour });
+        await Session.Verifier(attente, HttpStatusCode.Conflict, "date d'une demande de devis en attente");
+        Assert.Contains("son écran", await Session.Message(attente));
+
+        // Validée : elle passe au jour de sa date, qui se change sur la ligne ; ses informations restent sur son écran.
+        await Dir.PostOk($"{Demandes}/{id}/valider", new { ingenieurDevisId = ingId, dateLimite = Jour });
+        r = await chef.GetOk($"{P}?q={libelle}&quand=aujourdhui");
+        Assert.Equal(ligne.Id(), Assert.Single(r["items"]!.AsArray())!.Id());
+        ligne = await LigneAsync(chef, id, libelle);
+        Assert.Equal((false, true), (ligne["modifier"]!.GetValue<bool>(), ligne["affecter"]!.GetValue<bool>()));
+        var apres = await chef.PutOk($"{url}/date-limite", new { date = Jour.AddDays(30), version = ligne["version"]!.GetValue<int>() });
+        Assert.Equal((Jour.AddDays(30).ToString("yyyy-MM-dd"), "en_cours", 1), (apres.Texte("dateLimite"), apres.Texte("etat"), apres["ingenieurs"]!.AsArray().Count));
+        await Refuse(chef.PutAsync(url, new { libelle = "x" }), HttpStatusCode.Conflict, "libellé d'une demande de devis");
+        var groupes = (await chef.GetOk($"{P}?q={libelle}"))["groupes"]!.AsArray();
+        Assert.Equal([null, Jour.AddDays(30).ToString("yyyy-MM-dd")], groupes.Select(g => g!["date"]?.GetValue<string>()));
+        Assert.NotEqual(Guid.Empty, saisie);
+    }
+
+    /// <summary>L'ingénieur en chef d'une seule société affecte dans la sienne ; les demandes de l'autre n'existent pas pour lui, groupes et avis compris.</summary>
+    [FactIntegration]
+    public async Task L_ingenieur_en_chef_d_une_societe_ne_voit_que_les_demandes_de_la_sienne()
+    {
+        var (chef, _) = await CompteAsync(Roles.IngenieurChef, Entites.Apt);
+        var m = $"Societe {Preparation.Lettres(10)}";
+        async Task<Guid> Creer(string? entite) => (await Dir.PostOk(P, new { libelle = $"{m} {entite}", entite })).Id();
+        var (apt, bbr, sans) = (await Creer(Entites.Apt), await Creer(Entites.Bbr), await Creer(null));
+        foreach (var id in new[] { apt, bbr, sans }) await Dir.PutOk($"{P}/{id}/date-limite", new { date = Jour });
+        var r = await chef.GetOk($"{P}?q={m}&quand=aujourdhui");
+        Assert.Equal(apt, Assert.Single(r["items"]!.AsArray())!.Id());
+        Assert.Equal((1, 1), (r["total"]!.GetValue<int>(), Assert.Single(r["groupes"]!.AsArray())!["nb"]!.GetValue<int>()));
+        await chef.PutOk($"{P}/{apt}/date-limite", new { date = Jour.AddDays(1) });
+        foreach (var id in new[] { bbr, sans }) await Refuse(chef.PutAsync($"{P}/{id}/date-limite", new { date = Jour }), HttpStatusCode.NotFound, "demande hors de sa société");
+        var liens = (await chef.GetOk("/api/notifications/planning"))["items"]!.AsArray().Select(a => a!.Texte("lien")).ToList();
+        Assert.Contains($"/planning?demande={apt}", liens);
+        Assert.DoesNotContain($"/planning?demande={bbr}", liens);
+        Assert.DoesNotContain($"/planning?demande={sans}", liens);
+    }
 }

@@ -6,14 +6,15 @@ export type Demande = {
   id: string; libelle: string; client: string | null; ville: string | null; commercial: string | null; entite: string | null;
   dateEntree: string; dateLimite: string | null; etat: Etat; etatLabel: string; alerte: Alerte; envoyeeLe: string | null; remarque: string | null;
   ingenieurs: { id: string; nom: string }[]; fichiers: number; projet: ProjetLie | null;
-  /** Demande de devis d'un commercial : elle se décide sur son écran tant qu'elle est en attente. */
-  demandeDevis: { id: string; code: string; enAttente: boolean } | null;
+  /** Demande de devis d'un commercial : elle se décide sur son écran tant qu'elle est en attente. `visible` : la personne peut ouvrir cet écran. */
+  demandeDevis: { id: string; code: string; enAttente: boolean; visible: boolean } | null;
+  /** Gestes permis sur la ligne : modifier la fiche, changer la date limite. */
+  modifier: boolean; affecter: boolean; version: number;
 };
 
-export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "demandeDevis"> & {
-  /** `visible` : la personne peut ouvrir l'écran de la demande de devis. */
-  demandeDevis: { id: string; code: string; enAttente: boolean; visible: boolean; contexteFichiers: string } | null;
-  version: number; description: string | null; commercialId: string | null; entiteLabel: string | null;
+export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "modifier" | "affecter" | "demandeDevis"> & {
+  demandeDevis: (NonNullable<Demande["demandeDevis"]> & { contexteFichiers: string }) | null;
+  description: string | null; commercialId: string | null; entiteLabel: string | null;
   ingenieurs: { id: string; nom: string; affecteLe: string; affectePar: string }[];
   /** Projet passé à l'autre société, que la personne ne voit pas : la demande garde la sienne. */
   projetCache: boolean;
@@ -23,7 +24,9 @@ export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "demandeDe
 };
 
 type Compteurs = { retard: number; proche: number; aAffecter: number };
-export type ListeDemandes = { items: Demande[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
+/** Jour de date limite montré sur la page : son vrai total, et combien restent à traiter. */
+export type GroupeDemandes = { date: string | null; nb: number; ouvertes: number };
+export type ListeDemandes = { items: Demande[]; groupes: GroupeDemandes[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
 export type AgendaDemandes = { items: Demande[]; sansDate: Demande[]; compteurs: Compteurs; aujourdhui: string };
 
 export type ReferentielPlanning = {

@@ -40,7 +40,7 @@ public class DemandePlanningTests
     [InlineData(EtatsDemande.AAffecter, false, false, false, true, false, true, false)]
     [InlineData(EtatsDemande.Affectee, true, false, false, true, false, true, false)]
     [InlineData(EtatsDemande.EnCours, false, true, false, true, false, true, true)]
-    [InlineData(EtatsDemande.Envoyee, false, false, true, false, false, false, true)]
+    [InlineData(EtatsDemande.Envoyee, false, false, true, false, false, true, true)]
     [InlineData(EtatsDemande.Annulee, false, false, false, false, true, false, false)]
     public void Chaque_etat_a_ses_gestes(string etat, bool commencer, bool envoyer, bool annulerEnvoi, bool annuler, bool retablir, bool modifier, bool transformer)
     {
@@ -60,13 +60,25 @@ public class DemandePlanningTests
             Assert.Equal(ecrivent.Contains(role), AccesPlanning.Voit(Personne(role)));
             Assert.Equal(ecrivent.Contains(role), AccesPlanning.Ecrit(Personne(role)));
             Assert.Equal(role is Roles.Directeur or Roles.ChefProjet, AccesPlanning.Dirige(Personne(role)));
+            Assert.Equal(role is Roles.Directeur or Roles.ChefProjet or Roles.IngenieurChef, AccesPlanning.Affecte(Personne(role)));
         }
         // Une fonction déjà réglée à la main reçoit les nouvelles fonctionnalités, au niveau d'origine.
-        Assert.True(Droits.VersionCatalogue >= 17);
-        Assert.Equal([(Droits.Planning, Droits.Modification), (Droits.PlanningAffectation, Droits.Autorise), (Droits.InformationsAvis, Droits.Autorise)], DroitsFonctions.Completements(Roles.ChefProjet, 16));
-        Assert.Equal([(Droits.Planning, Droits.Modification)], DroitsFonctions.Completements(Roles.Ingenieur, 16));
+        Assert.True(Droits.VersionCatalogue >= 18);
+        static bool DeLaVersion17((string Code, int Niveau) x) => Droits.FonctionnalitesCompletees[17].Contains(x.Code);
+        Assert.Equal([(Droits.Planning, Droits.Modification), (Droits.PlanningAffectation, Droits.Autorise), (Droits.InformationsAvis, Droits.Autorise)], DroitsFonctions.Completements(Roles.ChefProjet, 16).Where(DeLaVersion17));
+        Assert.Equal([(Droits.Planning, Droits.Modification)], DroitsFonctions.Completements(Roles.Ingenieur, 16).Where(DeLaVersion17));
+        Assert.Contains((Droits.PlanningIngenieurs, Droits.Autorise), DroitsFonctions.Completements(Roles.IngenieurChef, 17));
+        Assert.Equal([(Droits.FichiersDallesValidation, Droits.Autorise)], DroitsFonctions.Completements(Roles.Ingenieur, 17));
         Assert.Empty(DroitsFonctions.Completements(Roles.Dessinateur, 16));
     }
+
+    /// <summary>Ingénieurs et date limite : figés une fois la demande envoyée ou annulée, même si ses informations se modifient encore (2026-12-24).</summary>
+    [Theory]
+    [InlineData(EtatsDemande.AAffecter, true)]
+    [InlineData(EtatsDemande.EnCours, true)]
+    [InlineData(EtatsDemande.Envoyee, false)]
+    [InlineData(EtatsDemande.Annulee, false)]
+    public void L_affectation_s_arrete_a_l_envoi(string etat, bool permise) => Assert.Equal(permise, Demande(etat).RefusAffecter() is null);
 
     [Fact]
     public void Une_demande_ne_se_transforme_qu_une_fois()

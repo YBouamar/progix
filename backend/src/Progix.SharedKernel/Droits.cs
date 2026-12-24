@@ -30,8 +30,10 @@ public static class Droits
     /// 16 : avis de la cloche pour les messages de tous les projets (décidé le 2026-12-22) : chef de projet.
     /// 17 : planning des demandes (décidé le 2026-12-23) : le voir et y écrire, et affecter les ingénieurs avec la date limite ;
     ///      avis de la cloche pour les informations reçues de tous les clients (lien de saisie).
+    /// 18 : retours du 2026-12-24 : ingénieurs et date limite du planning par l'ingénieur en chef, fichiers d'une dalle validés dans la pré-exécution,
+    ///      plans d'exécution validés avant le bureau de contrôle.
     /// </summary>
-    public const int VersionCatalogue = 17;
+    public const int VersionCatalogue = 18;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -133,6 +135,10 @@ public static class Droits
     public const string ComDemandesDevis = "com_demandes_devis", DemandesDevisDecision = "demandes_devis_decision";
     /// <summary>Planning des demandes (version 17, décidé le 2026-12-23) : le voir et y écrire ; affecter, fixer la date limite, annuler et rétablir.</summary>
     public const string Planning = "planning", PlanningAffectation = "planning_affectation";
+    /// <summary>Version 18 (2026-12-24) : la part du planning ouverte à l'ingénieur en chef, sans annuler ni rétablir.</summary>
+    public const string PlanningIngenieurs = "planning_ingenieurs";
+    /// <summary>Version 18 (2026-12-24) : fichiers d'une dalle prêts pour les plans d'exécution ; plans bons pour envoi au bureau de contrôle.</summary>
+    public const string FichiersDallesValidation = "fichiers_dalles_validation", PlansValidation = "plans_validation";
     /// <summary>Lien de saisie (version 17) : avis pour toutes les réceptions, pas seulement celles de ses propres liens. Le reste suit le droit « Clients et partenaires ».</summary>
     public const string InformationsAvis = "informations_client_avis";
     /// <summary>Synthèse (version 12, décidée le 2026-12-17) : consultation, impression et export de tous les états de synthèse.</summary>
@@ -153,7 +159,8 @@ public static class Droits
     /// Fonctionnalités isolées apportées par une version du catalogue, complétées comme les groupes ci-dessus chez les fonctions d'origine réglées
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct], [15] = [MessagesSupprimes], [16] = [MessagesAvis], [17] = [Planning, PlanningAffectation, InformationsAvis] };
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct], [15] = [MessagesSupprimes], [16] = [MessagesAvis], [17] = [Planning, PlanningAffectation, InformationsAvis],
+        [18] = [PlanningIngenieurs, FichiersDallesValidation, PlansValidation] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -204,6 +211,8 @@ public static class Droits
         // Version 17 : dans le groupe commercial, pour qu'un commercial limité à son portefeuille puisse enregistrer ses demandes (les projets lui sont en consultation).
         N(Planning, "Planning des demandes (voir et enregistrer)", GroupeCommercial, Modification, Habilitations.Projets, M(CP, RA, ADM, COM, TCO, IC, ING)),
         A(PlanningAffectation, "Planning : voir toutes les demandes, affecter, fixer la date limite, annuler et rétablir", GroupeCommercial, Habilitations.Projets, CP),
+        // Version 18 : compris dans l'action précédente, accordé seul à l'ingénieur en chef.
+        A(PlanningIngenieurs, "Planning : voir toutes les demandes, affecter et fixer la date limite, sans annuler ni rétablir", GroupeCommercial, Habilitations.Projets, IC),
         A(Montants, "Voir les montants", GroupeCommercial, Habilitations.Devis, CP, RA, ADM, IC, ING, DCOM, MCOM, CCLI),
         N(Clients, "Clients et partenaires (et leur import)", GroupeCommercial, Suppression, Habilitations.Clients, S(CP, RA, ADM, IC, ING), M(DCOM), C(MCOM, CCLI, SEC)),
         A(InformationsAvis, "Être prévenu des informations reçues de tous les clients (lien de saisie)", GroupeCommercial, Habilitations.Clients, CP),
@@ -242,6 +251,10 @@ public static class Droits
         A(ExecutionAffectation, "Affecter les dessinateurs", GroupeTechnique, Habilitations.Execution, CP, DC),
         // Version 14 (décidé le 2026-12-22) : pour toute dalle ; le dessinateur affecté à une dalle le fait pour elle sans ce droit.
         A(BordereauBct, "Établir et envoyer le bordereau au bureau de contrôle (toute dalle)", GroupeTechnique, Habilitations.Execution, CP, RA, DC),
+        // Version 18 (2026-12-24) : à ne pas confondre avec la validation du chiffrage de la pré-exécution du projet.
+        A(FichiersDallesValidation, "Valider et reprendre les fichiers d'une dalle pour les plans d'exécution (pré-exécution)", GroupeTechnique, Habilitations.Projets, CP, RA, IC, ING),
+        // Version 18 : pour tout projet ; l'ingénieur d'exécution d'un projet le fait pour lui sans ce droit.
+        A(PlansValidation, "Valider ou renvoyer les plans d'exécution avant le bureau de contrôle (tout projet)", GroupeTechnique, Habilitations.Execution, CP),
         // La modification règle les paramètres de l'évaluation des dessinateurs.
         N(PerformanceDessinateurs, "Performance des dessinateurs", GroupeTechnique, Modification, Habilitations.PerformanceDessinateurs, M(CP), C(DC)),
         N(PerformanceIngenieurs, "Performance des ingénieurs", GroupeTechnique, Consultation, Habilitations.PerformanceIngenieurs, C(CP, IC)),

@@ -101,19 +101,20 @@ public class DemandePlanning : Entity
     public string? RefusSaisir() => DemandeDevisId is not null
         ? $"Ces informations viennent de la demande de devis {DemandeDevisCode} : elles se modifient sur son écran, dans les demandes de devis." : RefusModifier();
 
-    public string? RefusModifier() => RefusAttente() ?? Etat switch
-    {
-        EtatsDemande.Envoyee => "Cette demande est envoyée : elle ne se modifie plus. Le chef de projet ou le directeur peut annuler l'envoi.",
-        EtatsDemande.Annulee => "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir.",
-        _ => null,
-    };
+    /// <summary>Informations de la demande : modifiables même envoyée ou devenue un projet (2026-12-24), sans effet sur ce projet.</summary>
+    public string? RefusModifier() => RefusAttente()
+        ?? (Etat == EtatsDemande.Annulee ? "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir." : null);
+
+    /// <summary>Ingénieurs et date limite : tant que la demande n'est ni envoyée ni annulée. Une demande de devis les reçoit d'abord à sa validation.</summary>
+    public string? RefusAffecter() => RefusAttente()
+        ?? (Etat == EtatsDemande.Envoyee ? "Cette demande est envoyée : ses ingénieurs et sa date limite ne changent plus. Le chef de projet ou le directeur peut annuler l'envoi." : RefusModifier());
 
     public string? RefusCommencer() => RefusAttente() ?? Etat switch
     {
         EtatsDemande.Affectee => null,
         EtatsDemande.AAffecter => "Affectez un ingénieur avant de commencer.",
         EtatsDemande.EnCours => "Le travail sur cette demande a déjà commencé.",
-        _ => RefusModifier(),
+        _ => RefusAffecter(),
     };
 
     public string? RefusEnvoyer() => RefusAttente() ?? Etat switch
@@ -142,6 +143,13 @@ public class DemandePlanning : Entity
         : Etat is EtatsDemande.EnCours or EtatsDemande.Envoyee ? null
         : Etat == EtatsDemande.Annulee ? RefusModifier()
         : "Commencez la demande avant de la transformer en projet.");
+
+    public void FixerLimite(DateOnly? date)
+    {
+        if (DateLimite == date) return;
+        DateLimite = date;
+        DateLimiteFixeeLe = date is null ? null : DateTime.UtcNow;
+    }
 
     /// <summary>« À affecter » ou « Affectée » selon ses ingénieurs ; une demande commencée ne revient pas en arrière.</summary>
     public void SuivreAffectation()

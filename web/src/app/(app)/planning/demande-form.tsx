@@ -56,6 +56,7 @@ export function DemandeForm({ demande, referentiel, aujourdhui, onClose, onSaved
         <Button disabled={!!envoi} onClick={enregistrer} className="min-w-0"><span className="truncate">{envoi || (demande ? "Enregistrer" : "Créer la demande")}</span></Button>
       </>}>
       {message && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{message}</div>}
+      {demande?.projet && <p className="mb-4 rounded-lg bg-fond px-4 py-3 text-[13px] text-secondaire">Cette demande est devenue le projet {demande.projet.code} : vos changements restent sur la demande, le projet ne change pas.</p>}
       <div className="space-y-5">
         <Field label="Libellé" required error={err("libelle")}>
           <Input autoFocus maxLength={200} value={v.libelle} aria-invalid={!!err("libelle")} onChange={poser("libelle")} />

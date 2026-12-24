@@ -26,10 +26,10 @@ public static class AvisPlanningEndpoints
             var demain = jour.AddDays(1);
             var moi = user.UserId();
             var nom = user.UserName();
-            var dirige = AccesPlanning.Dirige(user);
+            var affecte = AccesPlanning.Affecte(user);
             var demandes = await acces.Visibles(user).AsNoTracking().Include(d => d.Ingenieurs)
                 .Where(d => EtatsDemande.Ouvertes.Contains(d.Etat) && (d.Ingenieurs.Any(i => i.UserId == moi && i.AffecteLe > plancher)
-                    || (d.DateLimite <= demain && (dirige || d.Ingenieurs.Any(i => i.UserId == moi))))).ToListAsync();
+                    || (d.DateLimite <= demain && (affecte || d.Ingenieurs.Any(i => i.UserId == moi))))).ToListAsync();
 
             var items = new List<(DateTime Le, object Vue)>();
             foreach (var d in demandes)
@@ -43,11 +43,11 @@ public static class AvisPlanningEndpoints
                     Avis($"affecte-{mienne.AffecteLe.Ticks}", "affecte", mienne.AffecteLe, d.DateLimite is { } l ? $"Demande affectée, à envoyer le {l:dd/MM/yyyy} au plus tard" : "Demande affectée, sans date limite", mienne.AffectePar);
 
                 var alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour);
-                if (alerte == AlerteDemande.Aucune || d.DateLimite is not { } limite || (!dirige && mienne is null)) continue;
+                if (alerte == AlerteDemande.Aucune || d.DateLimite is not { } limite || (!affecte && mienne is null)) continue;
                 // Début de l'alerte : le jour où elle commence, ou plus tard si la date ou l'affectation sont plus récentes.
                 var le = HeureMaroc.DebutUtc(alerte == AlerteDemande.Retard ? limite.AddDays(1) : limite.AddDays(-1));
                 if (d.DateLimiteFixeeLe > le) le = d.DateLimiteFixeeLe.Value;
-                if (!dirige && mienne!.AffecteLe > le) le = mienne.AffecteLe;
+                if (!affecte && mienne!.AffecteLe > le) le = mienne.AffecteLe;
                 var quand = alerte == AlerteDemande.Retard ? $"En retard : la date limite d'envoi était le {limite:dd/MM/yyyy}" : limite == jour ? "À envoyer aujourd'hui" : "À envoyer demain";
                 Avis($"{alerte}-{limite:yyyyMMdd}", "alerte", le, d.Ingenieurs.Count == 0 ? $"{quand}, aucun ingénieur affecté" : quand, null, alerte);
             }

@@ -87,7 +87,7 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
-    public async Task Seuls_le_chef_de_projet_et_le_directeur_affectent_des_ingenieurs_actifs()
+    public async Task Seuls_le_chef_de_projet_le_directeur_et_l_ingenieur_en_chef_affectent_des_ingenieurs_actifs()
     {
         var (cp, _) = await CompteAsync(Roles.ChefProjet);
         var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
@@ -114,6 +114,78 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task L_ingenieur_en_chef_voit_tout_affecte_et_fixe_la_date_sans_annuler()
+    {
+        var (chef, _) = await CompteAsync(Roles.IngenieurChef);
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        var (com, _) = await CompteAsync(Roles.TechnicoCommercial);
+        var libelle = $"Chef {Preparation.Lettres()}";
+        var id = (await DemandeAsync(com, libelle)).Id();
+        string U(string geste) => $"{P}/{id}/{geste}";
+        // Il voit une demande qui ne le concerne pas encore, et y propose ses gestes.
+        var ligne = (await chef.GetOk($"{P}?q={libelle}"))["items"]!.AsArray().Single()!;
+        Assert.Equal((true, true), (ligne["modifier"]!.GetValue<bool>(), ligne["affecter"]!.GetValue<bool>()));
+        await chef.PutOk(U("affectation"), new { ingenieurIds = new[] { ingId }, dateLimite = Jour.AddDays(-2) });
+        var avis = (await chef.GetOk("/api/notifications/planning"))["items"]!.AsArray().Where(a => a!.Texte("lien") == $"/planning?demande={id}").ToList();
+        Assert.Equal("retard", Assert.Single(avis)!.Texte("niveau"));
+        Assert.Equal(Jour.AddDays(3).ToString("yyyy-MM-dd"), (await chef.PutOk(U("date-limite"), new { date = Jour.AddDays(3) })).Texte("dateLimite"));
+        // Travailler la demande, l'annuler, la rétablir ou annuler son envoi ne lui reviennent pas.
+        await Refuse(chef.PostAsync(U("commencer")), HttpStatusCode.Forbidden, "commencer sans être affecté");
+        await ing.PostOk(U("commencer"));
+        await ing.PostOk(U("envoyer"));
+        await Refuse(chef.PostAsync(U("annuler-envoi")), HttpStatusCode.Forbidden, "annuler l'envoi");
+        await Dir.PostOk(U("annuler-envoi"));
+        await Refuse(chef.PostAsync(U("annuler"), new { motif = "x" }), HttpStatusCode.Forbidden, "annuler");
+        await Dir.PostOk(U("annuler"), new { motif = "x" });
+        await Refuse(chef.PostAsync(U("retablir")), HttpStatusCode.Forbidden, "rétablir");
+    }
+
+    [FactIntegration]
+    public async Task La_date_se_change_sur_la_ligne_sans_toucher_aux_ingenieurs()
+    {
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        var id = (await DemandeAsync(Dir)).Id();
+        await AffecterAsync(id, Jour, ingId);
+        var url = $"{P}/{id}/date-limite";
+        var d = await Dir.PutOk(url, new { date = Jour.AddDays(9), version = 2 });
+        Assert.Equal((Jour.AddDays(9).ToString("yyyy-MM-dd"), 3, 1), (d.Texte("dateLimite"), d["version"]!.GetValue<int>(), d["ingenieurs"]!.AsArray().Count));
+        await Refuse(Dir.PutAsync(url, new { date = Jour, version = 2 }), HttpStatusCode.Conflict, "version dépassée");
+        await Refuse(Dir.PutAsync(url, new { date = "0002-12-24" }), HttpStatusCode.BadRequest, "année impossible");
+        await Refuse(ing.PutAsync(url, new { date = Jour }), HttpStatusCode.Forbidden, "ingénieur affecté");
+        Assert.Null((await Dir.PutOk(url, new { date = (string?)null, version = 3 }))["dateLimite"]);
+    }
+
+    [FactIntegration]
+    public async Task La_liste_se_filtre_par_date_et_compte_ses_groupes_au_dela_de_la_page()
+    {
+        var m = Preparation.Lettres(10);
+        // Du lundi au dimanche de la semaine en cours ; « loin » est toujours au-delà.
+        var lundi = Jour.AddDays(-(((int)Jour.DayOfWeek + 6) % 7));
+        foreach (var (nom, date) in new (string, DateOnly?)[] { ("sans1", null), ("sans2", null), ("sans3", null), ("lundi", lundi), ("jour1", Jour), ("jour2", Jour), ("dimanche", lundi.AddDays(6)), ("loin", lundi.AddDays(20)) })
+            await AffecterAsync((await DemandeAsync(Dir, $"{m} {nom}")).Id(), date);
+        async Task<HashSet<string>> F(string filtre) => [.. Libelles(await Dir.GetOk($"{P}?q={m}&{filtre}")).Select(l => l[(m.Length + 1)..])];
+        Assert.Equal(["sans1", "sans2", "sans3"], (await F("quand=sans_date")).Order());
+        Assert.Equal(["jour1", "jour2"], (await F("quand=aujourdhui")).Order());
+        Assert.Equal(["dimanche", "jour1", "jour2", "lundi"], (await F("quand=semaine")).Order());
+        Assert.Equal(["loin"], await F($"limiteDu={lundi.AddDays(7):yyyy-MM-dd}"));
+        Assert.Equal(["lundi"], (await F($"limiteAu={lundi:yyyy-MM-dd}")));
+        Assert.Equal(["jour1", "jour2"], (await F($"limiteDu={Jour:yyyy-MM-dd}&limiteAu={Jour:yyyy-MM-dd}&etat=ouvertes")).Order());
+        Assert.Equal(lundi < Jour ? ["lundi"] : [], await F("alerte=retard"));
+
+        // Première page de deux : le groupe sans date, coupé, garde son vrai total ; il continue en tête de la seconde.
+        foreach (var page in new[] { 1, 2 })
+        {
+            var r = await Dir.GetOk($"{P}?q={m}&pageSize=2&page={page}");
+            var g = r["groupes"]!.AsArray()[0]!;
+            Assert.Null(g["date"]);
+            Assert.Equal((3, 8), (g["nb"]!.GetValue<int>(), r["total"]!.GetValue<int>()));
+        }
+        var tout = await Dir.GetOk($"{P}?q={m}");
+        Assert.Equal(tout["groupes"]!.AsArray().Select(g => g!["date"]?.GetValue<string>()), tout["items"]!.AsArray().Select(i => i!["dateLimite"]?.GetValue<string>()).Distinct());
+        Assert.Equal(8, tout["groupes"]!.AsArray().Sum(g => g!["nb"]!.GetValue<int>()));
+    }
+
+    [FactIntegration]
     public async Task Le_parcours_suit_ses_etats_et_l_annulation_exige_un_motif()
     {
         var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
@@ -127,7 +199,10 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         await Refuse(Dir.PutAsync(U("affectation"), new { ingenieurIds = Array.Empty<Guid>() }), HttpStatusCode.Conflict, "en cours sans ingénieur");
         Assert.Equal("envoyee", (await ing.PostOk(U("envoyer"))).Texte("etat"));
         await Refuse(Dir.PutAsync(U("affectation"), new { ingenieurIds = new[] { ingId } }), HttpStatusCode.Conflict, "affectation d'une demande envoyée");
-        await Refuse(com.PutAsync($"{P}/{id}", new { libelle = "x" }), HttpStatusCode.Conflict, "modification d'une demande envoyée");
+        await Refuse(Dir.PutAsync(U("date-limite"), new { date = Jour }), HttpStatusCode.Conflict, "date d'une demande envoyée");
+        // Ses informations restent modifiables une fois envoyée (2026-12-24) ; annulée, elle se rétablit d'abord.
+        var envoyee = await com.PutOk($"{P}/{id}", new { libelle = "Corrigée après l'envoi" });
+        Assert.Equal(("envoyee", true, false), (envoyee.Texte("etat"), envoyee["gestes"]!["modifier"]!.GetValue<bool>(), envoyee["gestes"]!["affecter"]!.GetValue<bool>()));
         await Refuse(ing.PostAsync(U("annuler-envoi")), HttpStatusCode.Forbidden, "annuler l'envoi, ingénieur");
         Assert.Equal("en_cours", (await Dir.PostOk(U("annuler-envoi"))).Texte("etat"));
 
@@ -135,6 +210,7 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         foreach (var motif in new[] { null, "  " }) await Refuse(Dir.PostAsync(U("annuler"), new { motif }), HttpStatusCode.BadRequest, "annulation sans motif");
         var annulee = await Dir.PostOk(U("annuler"), new { motif = "Client perdu" });
         Assert.Equal(("annulee", "Client perdu"), (annulee.Texte("etat"), annulee.Texte("annulationMotif")));
+        await Refuse(com.PutAsync($"{P}/{id}", new { libelle = "x" }), HttpStatusCode.Conflict, "modification d'une demande annulée");
         await Refuse(ing.PostAsync(U("retablir")), HttpStatusCode.Forbidden, "rétablir, ingénieur");
         Assert.Equal("en_cours", (await Dir.PostOk(U("retablir"))).Texte("etat"));
     }
@@ -153,9 +229,9 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         }
         string[] L(params string[] n) => [.. n.Select(x => $"{m} {x}")];
         var r = await Dir.GetOk($"{P}?q={m}");
-        Assert.Equal(L("hier", "jour", "demain", "loin", "sans"), Libelles(r));
+        Assert.Equal(L("sans", "hier", "jour", "demain", "loin"), Libelles(r));
         Assert.Equal((1, 2, 1), (r["compteurs"]!["retard"]!.GetValue<int>(), r["compteurs"]!["proche"]!.GetValue<int>(), r["compteurs"]!["aAffecter"]!.GetValue<int>()));
-        Assert.Equal(["retard", "proche", "proche", "aucune", "aucune"], r["items"]!.AsArray().Select(x => x!.Texte("alerte")));
+        Assert.Equal(["aucune", "retard", "proche", "proche", "aucune"], r["items"]!.AsArray().Select(x => x!.Texte("alerte")));
         Assert.Equal(L("hier"), Libelles(await Dir.GetOk($"{P}?q={m}&alerte=retard")));
         Assert.Equal(L("jour", "demain"), Libelles(await Dir.GetOk($"{P}?q={m}&alerte=proche")));
         Assert.Equal(L("sans"), Libelles(await Dir.GetOk($"{P}?q={m}&etat=a_affecter")));

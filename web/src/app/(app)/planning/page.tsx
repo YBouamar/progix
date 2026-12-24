@@ -84,7 +84,11 @@ function Planning() {
   useLayoutEffect(() => {
     const cle = focus.current;
     focus.current = null;
-    if (cle && document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>(`[data-cle="${cle}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
+    if (!cle || document.activeElement !== document.body) return;
+    const y = window.scrollY;
+    [...document.querySelectorAll<HTMLElement>(`[data-cle="${cle}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
+    // Chrome défile malgré « preventScroll » sur un champ date : la position est remise.
+    if (window.scrollY !== y) window.scrollTo(0, y);
   }, [liste]);
   useEffect(() => {
     const fin = () => setTimeout(() => { if (enAttente.current) montrer(enAttente.current); }, 0);

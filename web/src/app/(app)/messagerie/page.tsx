@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MessagesSquare } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -18,6 +18,20 @@ import { cleCible, FICHIERS_MAX, routeEnvoi, VIDE, type Brouillon, type Cible, t
 /** L'adresse porte la conversation ouverte (?c=...) ou la personne à qui l'on n'a pas encore écrit (?avec=...) : la cloche s'en sert. */
 export default function MessageriePage() {
   return <Suspense fallback={null}><Messagerie /></Suspense>;
+}
+
+/** Ordinateur : le cadre va jusqu'en bas de l'écran. Les barres du menu changent de hauteur avec la largeur et les droits : leur bas se mesure. */
+function useHauteurRestante() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const mesurer = () => { const n = ref.current; if (n) n.style.setProperty("--haut", `${Math.round(n.getBoundingClientRect().top + window.scrollY)}px`); };
+    mesurer();
+    const o = new ResizeObserver(mesurer);
+    const barres = document.querySelector("header");
+    if (barres) o.observe(barres);
+    return () => o.disconnect();
+  }, []);
+  return ref;
 }
 
 /**
@@ -155,9 +169,10 @@ function Messagerie() {
   const personne = avec ? personnes?.find((p) => p.id === avec) ?? null : null;
   const inconnue = !!avec && !!personnes && !!lignes && !personne && !existante;
   const clavier = useClavier(!!cible);
+  const cadre = useHauteurRestante();
 
   return (
-    <div data-sans-saisie className="md:grid md:h-[calc(100dvh-64px-2rem)] md:min-h-[420px] md:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] md:overflow-hidden md:rounded-xl md:border md:border-bordure md:bg-white lg:h-[calc(100dvh-64px-4rem)]">
+    <div ref={cadre} data-sans-saisie className="md:grid md:h-[calc(100dvh-var(--haut,153px)-1.5rem)] md:min-h-[420px] md:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] md:overflow-hidden md:rounded-xl md:border md:border-bordure md:bg-white">
       <aside aria-label="Conversations et utilisateurs" className={cn("flex min-h-0 flex-col border-bordure bg-white max-md:rounded-xl max-md:border md:border-r", cible && "max-md:invisible")}>
         <Liste lignes={lignes} personnes={personnes} ouverte={c} avec={avec} erreur={erreur}
           onConversation={(id) => ouvrir({ conversation: id })} onPersonne={(id) => ouvrir({ personne: id })} onGroupe={() => setGroupe(true)} />

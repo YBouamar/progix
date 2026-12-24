@@ -70,6 +70,8 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
   const [cloture, setCloture] = useState<Dossier | null>(null);
   const [arret, setArret] = useState<Dossier | null>(null);
   const [motif, setMotif] = useState("");
+  /** Jour prévu en cours d'enregistrement. */
+  const [prevue, setPrevue] = useState<string | null>(null);
 
   useEffect(() => {
     api<DetailExecution>(`/execution/${dalleId}`).then((r) => { setD(r); setVersion((v) => v + 1); onCharge?.(r.execution); })
@@ -146,8 +148,9 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
                   </Select>
                 )}
                 <Field label="Jour prévu" className="w-auto">
-                  <Input type="date" className="w-auto" disabled={envoi} value={e.prevue ?? ""}
-                    onChange={(ev) => agir(`${dalleId}/prevue`, { date: ev.target.value || null }, "PUT")} />
+                  {/* Enregistré à la sortie du champ ou à Entrée ; il reste utilisable pendant l'enregistrement. */}
+                  <Input type="date" auLacher className="w-auto" value={prevue ?? e.prevue ?? ""}
+                    onChange={async (ev) => { setPrevue(ev.target.value); await agir(`${dalleId}/prevue`, { date: ev.target.value || null }, "PUT"); setPrevue(null); }} />
                 </Field>
               </div>
             )}

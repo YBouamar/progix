@@ -39,6 +39,8 @@ builder.Services.AddSwaggerGen(o =>
     o.CustomSchemaIds(t => t.FullName!.Replace("Progix.Modules.", "").Replace("+", "."));
 });
 builder.Services.AddProblemDetails();
+// Une date enregistrée porte une année de 1900 à 2100 : une saisie incomplète (année 0002) est refusée partout.
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new DatePlausible()));
 // Modifications annoncées en direct aux écrans ouverts (flux /api/evenements).
 builder.Services.AddHttpContextAccessor().AddSingleton<BusChangements>().AddSingleton<IntercepteurChangements>();
 
@@ -64,6 +66,7 @@ for (var essai = 1; ; essai++)
 }
 
 app.UseExceptionHandler();
+app.UseDatesPlausibles();
 // La documentation de l'API n'est publiée qu'en développement.
 if (app.Environment.IsDevelopment())
 {

@@ -203,7 +203,7 @@ public static class DevisEtatsEndpoints
             {
                 Entite = d.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{d.Entite}:{jour.Year}"):00000}-{jour.Year}", Version = 1, ProjetId = d.ProjetId, DateDevis = jour,
                 DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom,
-                RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
+                RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 Evenements = [new EvenementDevis { Quoi = $"Dupliqué à partir du devis {d.Numero}, version {d.Version}", Qui = user.UserName() }],
@@ -215,11 +215,13 @@ public static class DevisEtatsEndpoints
                     {
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
+                        RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                     };
                 }).ToList(),
             };
             Calcul.Recalculer(n, prm.Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            ReprendreRemises(n, user);
             db.Devis.Add(n);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -243,7 +245,7 @@ public static class DevisEtatsEndpoints
             var n = new DevisEntete
             {
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
-                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseM2 = d.RemiseM2, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
+                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Evenements = [new EvenementDevis { Quoi = $"Version {d.Version + 1} créée à partir de la version {d.Version}", Qui = user.UserName() }],
@@ -254,11 +256,13 @@ public static class DevisEtatsEndpoints
                     {
                         DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
+                        RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
                     };
                 }).ToList(),
             };
             Calcul.Recalculer(n, (await db.ParametresAsync()).Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            ReprendreRemises(n, user);
             d.Etat = EtatsDevis.Remplace;
             d.RemplaceLe = DateTime.UtcNow;
             Tracer(db, d, user, $"Remplacé par la version {n.Version}");
@@ -268,6 +272,16 @@ public static class DevisEtatsEndpoints
             await ReleverEcartsAsync(ecarts, n.ProjetId);
             return Results.Ok(await DevisEndpoints.Detail(n, projets, partenaires, user, db, fichiers));
         });
+    }
+
+    /// <summary>
+    /// Remises d'une copie ou d'une nouvelle version : reprises dalle par dalle (celles d'un devis à l'ancien calcul aussi, qui passe ainsi au nouveau),
+    /// ramenées au prix de la dalle s'il a baissé ; une dalle ajoutée depuis n'en a pas. Sans aucune remise, le motif tombe.
+    /// </summary>
+    private static void ReprendreRemises(DevisEntete n, ClaimsPrincipal user)
+    {
+        if (Remises.Journal(Remises.Ramener(n)) is { } journal) n.Evenements.Add(new EvenementDevis { Quoi = journal, Qui = user.UserName() });
+        if (n.Lignes.All(l => l.RemiseM2 <= 0)) n.RemiseMotif = null;
     }
 
     // Ajout explicite au contexte : la clé étant déjà renseignée, un simple ajout à la collection serait pris pour une modification.

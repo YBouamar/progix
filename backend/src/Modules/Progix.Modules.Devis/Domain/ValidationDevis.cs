@@ -62,12 +62,12 @@ public static class ValidationDevis
         static decimal N(decimal v) => Math.Round(v, 4) / 1.0000000000000000000000000000m;
         return JsonSerializer.Serialize(new
         {
-            d.DateDevis, d.DureeValidite, d.Variante, d.CommercialId, d.CommercialNom, Ratio = N(d.RatioPassifSaisi ?? -1), Remise = N(d.RemiseM2), d.RemiseMotif, d.ModalitesContrat,
+            d.DateDevis, d.DureeValidite, d.Variante, d.CommercialId, d.CommercialNom, Ratio = N(d.RatioPassifSaisi ?? -1), d.RemiseMotif, d.ModalitesContrat,
             Echeances = d.Echeances.Select(e => new { e.Label, P = N(e.Pourcentage), e.Retenue }),
             Forfait = N(d.Forfait), d.ExonereTva, HT = N(d.NetHT), TTC = N(d.TotalTTC),
             Lignes = d.Lignes.OrderBy(l => l.Ordre).ThenBy(l => l.Id).Select(l => new
             {
-                l.Id, l.Reference, l.Emplacement, S = N(l.Surface), A = N(l.RatioActif), P = N(l.RatioPassif), M = N(l.RatioPassifMoyen ?? -1), l.EtageCommun, l.PrixM2, HT = N(l.MontantHT),
+                l.Id, l.Reference, l.Emplacement, S = N(l.Surface), A = N(l.RatioActif), P = N(l.RatioPassif), M = N(l.RatioPassifMoyen ?? -1), l.EtageCommun, l.PrixM2, HT = N(l.MontantHT), R = N(l.RemiseM2),
                 Systemes = l.Systemes.Select(s => new { s.Torons, s.Ancrages, G = N(s.Gaine) }),
             }),
         });

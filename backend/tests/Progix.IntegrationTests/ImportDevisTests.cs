@@ -34,7 +34,7 @@ public class ImportDevisTests(BaseDeTest bd) : TestIntegration(bd)
         // L'écran reporte la ligne dans la grille puis enregistre le brouillon.
         var apres = await Dir.PutOk(url, new
         {
-            dateDevis = devis.Texte("dateDevis"), dureeValidite = 30, remiseM2 = 0,
+            dateDevis = devis.Texte("dateDevis"), dureeValidite = 30,
             lignes = new[] { new { id = lue.Id(), surface = lue.Nombre("surface"), ratioActif = lue.Nombre("ratioActif"), ratioPassif = 0, systemes = Array.Empty<object>() } },
         });
         Assert.Equal(412.5m, apres["lignes"]![0]!.Nombre("surface"));

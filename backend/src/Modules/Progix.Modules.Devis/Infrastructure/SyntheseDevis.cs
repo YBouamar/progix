@@ -26,11 +26,11 @@ public class SyntheseDevis(DevisDbContext db) : ISyntheseDevis
             .Where(d => ids.Contains(d.ProjetId) && d.Etat == EtatsDevis.Valide).ToListAsync(ct);
         return valides.GroupBy(d => d.ProjetId).ToDictionary(g => g.Key, g =>
         {
-            // Prix net d'une dalle : celui du devis validé le plus récent qui la contient (règle de la facture), remise au m² déduite.
+            // Prix net d'une dalle : celui du devis validé le plus récent qui la contient (règle de la facture), remise de la dalle déduite.
             var prix = new Dictionary<Guid, decimal>();
             foreach (var d in g.OrderByDescending(d => d.ValideLe ?? d.CreatedAt))
                 foreach (var l in d.Lignes)
-                    prix.TryAdd(l.DalleId, Math.Max(0, l.PrixM2 - d.RemiseM2));
+                    prix.TryAdd(l.DalleId, l.PrixNet);
             return new CommandeProjet(g.Key, g.Sum(d => d.NetHT), g.Sum(d => d.TotalTTC), g.Min(d => d.ValideLe ?? d.CreatedAt), prix);
         });
     }

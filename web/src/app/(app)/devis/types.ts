@@ -23,6 +23,8 @@ export type Systeme = { torons: number; ancrages: number; gaine: number };
 export type Ligne = {
   id: string; dalleId: string; reference: string; emplacement: string; surface: number; ratioActif: number; ratioPassif: number; ratioPassifMoyen: number | null; etageCommun: boolean;
   prixM2: number; montantHT: number; systemes: Systeme[];
+  /** Remise de la dalle (DH/m²), prix net et montant remise déduite : ceux du devis imprimé et de la facture. */
+  remiseM2: number; prixNet: number; montantNet: number;
   /** Brouillon : la dalle a des fichiers ADAPT importés, que le devis peut reprendre. */
   adapt?: boolean;
 };
@@ -32,7 +34,8 @@ export type DevisDetail = {
   id: string; numero: string; variante: string | null; version: number; etat: string; etatLabel: string;
   projetId: string; projet: string; projetCode: string; entite: string; typeConstruction: string; typeLabel: string; client: string; exonereTva: boolean;
   dateDevis: string; dureeValidite: number; echeance: string; commercial: string | null; ingenieurId: string | null; ingenieur: string | null;
-  remiseM2: number; remiseMotif: string | null; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
+  /** Devis émis avant la remise par dalle (2026-12-24) : remise unique `remiseM2` retirée à la fin, montants figés. */
+  ancienCalcul: boolean; remiseM2: number; remiseMotif: string | null; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
   forfait: number; tranchesForfait: Tranche[]; typesAncrage: number[]; surfaceTotale: number; totalHT: number; remiseTotale: number; netHT: number; tva: number; totalTTC: number;
   signePar: string | null; signeLe: string | null; signable: boolean;
   creePar: string; lignes: Ligne[]; info: string; alerte: string | null; annuleMotif: string | null;

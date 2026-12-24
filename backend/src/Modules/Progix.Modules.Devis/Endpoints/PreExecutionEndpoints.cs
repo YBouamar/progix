@@ -169,7 +169,7 @@ public static class PreExecutionEndpoints
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour importer.");
             PreExecutions.Synchroniser(p, projet!.Dalles);
-            return DevisImportEndpoints.Analyser(fichier, CommeDevis(p).Lignes);
+            return DevisImportEndpoints.Analyser(fichier, CommeDevis(p).Lignes, avecRemise: false);
         }).DisableAntiforgery().RequireAuthorization(pol => pol.RequireAssertion(c => PeutModifier(c.User)));
     }
 

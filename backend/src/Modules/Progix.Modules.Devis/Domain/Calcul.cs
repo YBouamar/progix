@@ -31,6 +31,19 @@ public static class Calcul
         return (int)Math.Floor(brut) + 1;
     }
 
+    /// <summary>
+    /// Totaux d'un devis dont les prix sont connus. Remise par dalle (décidée le 2026-12-24) : le total hors taxe est la somme des montants nets
+    /// des lignes, les mêmes que ceux de la facture ; la remise totale n'est donnée que pour information.
+    /// </summary>
+    internal static void Totaliser(DevisEntete d)
+    {
+        d.TotalHT = d.Lignes.Sum(l => l.MontantHT);
+        d.NetHT = d.Lignes.Sum(l => l.MontantNet);
+        d.RemiseTotale = d.TotalHT - d.NetHT;
+        d.Tva = d.ExonereTva ? 0 : Math.Round(d.NetHT * TauxTva, 2);
+        d.TotalTTC = d.NetHT + d.Tva;
+    }
+
     /// <param name="forfaitPropre">Forfait propre au projet : s'il est renseigné (positif), il remplace la grille.</param>
     public static void Recalculer(DevisEntete d, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre = null)
     {
@@ -41,11 +54,10 @@ public static class Calcul
             l.PrixM2 = PrixM2(l, d.Forfait);
             l.MontantHT = Math.Round(l.PrixM2 * l.Surface, 2);
         }
-        d.TotalHT = d.Lignes.Sum(l => l.MontantHT);
-        d.RemiseTotale = Math.Min(d.TotalHT, Math.Round(d.RemiseM2 * d.SurfaceTotale, 2));
-        d.NetHT = d.TotalHT - d.RemiseTotale;
         d.ExonereTva = exonereTva;
-        d.Tva = exonereTva ? 0 : Math.Round(d.NetHT * TauxTva, 2);
-        d.TotalTTC = d.NetHT + d.Tva;
+        // Un devis au calcul d'avant le 2026-12-24 ne se recalcule qu'en revenant en brouillon : il passe alors à la remise par dalle.
+        d.AncienCalcul = false;
+        d.RemiseM2 = 0;
+        Totaliser(d);
     }
 }

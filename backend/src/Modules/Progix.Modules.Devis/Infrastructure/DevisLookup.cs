@@ -13,9 +13,9 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
     {
         var rows = await db.Devis.AsNoTracking().Include(d => d.Lignes)
             .Where(d => d.ProjetId == projetId && d.Etat == EtatsDevis.Valide).OrderByDescending(d => d.ValideLe).ToListAsync(ct);
-        // La remise finale au m² s'applique à toute la surface : le prix net d'une dalle est son prix moins la remise.
+        // Prix net de la dalle au devis : son prix au m² moins sa remise (un devis à l'ancien calcul porte sa remise unique sur chaque ligne).
         return rows.Select(d => new DevisValide(d.Id, d.Numero, d.Version, d.ValideLe ?? d.CreatedAt, d.NetHT,
-            d.Lignes.ToDictionary(l => l.DalleId, l => Math.Max(0, l.PrixM2 - d.RemiseM2)), d.TotalTTC)).ToList();
+            d.Lignes.ToDictionary(l => l.DalleId, l => l.PrixNet), d.TotalTTC)).ToList();
     }
 
     public async Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default) =>

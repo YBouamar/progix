@@ -43,6 +43,9 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AncienCalcul")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("AnnuleLe")
                         .HasColumnType("timestamp with time zone");
 
@@ -333,6 +336,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("RemiseM2")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
 
                     b.Property<decimal>("Surface")
                         .HasPrecision(12, 2)

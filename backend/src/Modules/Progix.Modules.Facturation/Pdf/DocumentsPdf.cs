@@ -138,14 +138,13 @@ public static class DocumentsPdf
         objet.Format.SpaceAfter = "0.3cm"; objet.Format.Font.Bold = true;
 
         // Les ratios d'acier (actif, passif) servent au chiffrage interne : ils ne figurent pas sur le devis remis au client.
-        var t = Tableau(s, [(4.0, "Réf.", false), (7.4, "Désignation", false), (1.8, "Surface (m²)", true), (1.6, "P.U. HT", true), (2.6, "Total HT", true)]);
-        foreach (var l in d.Lignes)
-            LigneTableau(t, l.Reference, l.Emplacement, Nb(l.Surface), Nb(l.PrixM2), Nb(l.MontantHT));
-
-        var totaux = new List<(string, string)> { ("Surface totale", Nb(d.SurfaceTotale) + " m²") };
-        if (d.RemiseTotale > 0) { totaux.Add(("Total HT avant remise", DH(d.TotalHT))); totaux.Add(($"Remise de {Nb(d.RemiseM2)} DH par m²", "- " + DH(d.RemiseTotale))); }
-        totaux.Add(("Total hors taxes (HT)", DH(d.NetHT)));
-        totaux.Add((d.ExonereTva ? "TVA (0 %, client exonéré)" : "Montant de la TVA (20 %)", DH(d.Tva)));
+        var (colonnes, lignes, totaux, remise) = ContenuDevis(d);
+        var t = Tableau(s, colonnes);
+        foreach (var l in lignes) LigneTableau(t, l);
+        if (remise is not null)
+        {
+            var info = s.AddParagraph(remise); info.Format.Font.Size = 7.5; info.Format.Font.Color = Gris; info.Format.SpaceBefore = "0.15cm"; info.Format.SpaceAfter = "0.1cm";
+        }
         Totaux(s, totaux, "Total toutes taxes comprises (TTC)", DH(d.TotalTTC));
         EnToutesLettres(s, "Arrêté le présent devis à la somme de : ", d.TotalTTC);
 
@@ -217,6 +216,27 @@ public static class DocumentsPdf
             "Essais d'écrasement sur éprouvettes cylindriques.",
         }) Puce(x);
         return Rendu(doc);
+    }
+
+    /// <summary>
+    /// Tableau et totaux d'un devis. Remise par dalle (décidée le 2026-12-24) : prix unitaire, remise et prix net de chaque dalle, puis son montant ;
+    /// le total hors taxe est la somme de ces montants, la remise totale est rappelée pour information. Sans remise, les colonnes de toujours ;
+    /// un devis à l'ancien calcul garde sa remise unique retirée à la fin.
+    /// </summary>
+    internal static ((double Largeur, string Titre, bool Droite)[] Colonnes, List<string[]> Lignes, List<(string, string)> Totaux, string? Remise) ContenuDevis(DevisDocument d)
+    {
+        var totaux = new List<(string, string)> { ("Surface totale", Nb(d.SurfaceTotale) + " m²") };
+        if (d.AncienCalcul && d.RemiseTotale > 0) { totaux.Add(("Total HT avant remise", DH(d.TotalHT))); totaux.Add(($"Remise de {Nb(d.RemiseM2)} DH par m²", "- " + DH(d.RemiseTotale))); }
+        totaux.Add(("Total hors taxes (HT)", DH(d.NetHT)));
+        totaux.Add((d.ExonereTva ? "TVA (0 %, client exonéré)" : "Montant de la TVA (20 %)", DH(d.Tva)));
+        // Une surface d'au moins 10 000 m² se coupait en deux lignes : sa colonne s'élargit alors, elle seule.
+        var ajout = d.Lignes.Any(l => l.Surface >= 10_000) ? 0.3 : 0;
+        if (!d.RemiseParDalle)
+            return ([(4.0, "Réf.", false), (7.4 - ajout, "Désignation", false), (1.8 + ajout, "Surface (m²)", true), (1.6, "P.U. HT", true), (2.6, "Total HT", true)],
+                d.Lignes.Select(l => new[] { l.Reference, l.Emplacement, Nb(l.Surface), Nb(l.PrixM2), Nb(l.MontantHT) }).ToList(), totaux, null);
+        return ([(3.6, "Réf.", false), (4.6, "Désignation", false), (1.9, "Surface (m²)", true), (1.6, "P.U. HT", true), (1.5, "Remise", true), (1.6, "P.U. net", true), (2.6, "Total HT", true)],
+            d.Lignes.Select(l => new[] { l.Reference, l.Emplacement, Nb(l.Surface), Nb(l.PrixM2), Nb(l.RemiseM2), Nb(l.PrixNet), Nb(l.MontantNet) }).ToList(), totaux,
+            $"Prix et remises en DH hors taxes par m². Remise totale accordée : {DH(d.RemiseTotale)} HT, déjà déduite.");
     }
 
     public static byte[] Livraison(BonLivraison b, ProjetResume p, PartenaireLegal client, ParametresEntite e, string lienVerification)

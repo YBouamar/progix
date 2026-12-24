@@ -16,12 +16,15 @@ public static class RetraitDalle
     /// Retire la dalle du devis et recalcule ses totaux. Un devis déjà envoyé ou expiré redevient brouillon : sa signature, son envoi
     /// et sa relecture ne valent plus, il faut le relire, le signer et le renvoyer. Renvoie vrai si le devis contenait la dalle.
     /// </summary>
-    public static bool Retirer(DevisEntete d, Guid dalleId, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre)
+    /// <param name="remisesRamenees">Reçoit les remises ramenées au nouveau prix de leur dalle, pour l'historique.</param>
+    public static bool Retirer(DevisEntete d, Guid dalleId, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre, List<string>? remisesRamenees = null)
     {
         if (d.Lignes.RemoveAll(l => l.DalleId == dalleId) == 0) return false;
         var ordre = 1;
         foreach (var l in d.Lignes.OrderBy(l => l.Ordre)) l.Ordre = ordre++;
         Calcul.Recalculer(d, grille, exonereTva, forfaitPropre);
+        var ramenees = Remises.Ramener(d);
+        remisesRamenees?.AddRange(ramenees);
         if (d.Etat != EtatsDevis.Brouillon)
         {
             d.Etat = EtatsDevis.Brouillon;

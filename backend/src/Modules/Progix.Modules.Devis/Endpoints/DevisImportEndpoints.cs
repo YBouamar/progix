@@ -57,7 +57,8 @@ public static partial class DevisImportEndpoints
     /// Lecture d'une trame Excel remplie : une ligne par dalle reconnue par sa référence parmi les lignes cibles (devis ou pré-exécution).
     /// Rien n'est enregistré : l'aperçu revient à l'écran, qui reporte les lignes valides dans sa grille.
     /// </summary>
-    internal static IResult Analyser(IFormFile fichier, IReadOnlyList<LigneDevis> cibles)
+    /// <param name="avecRemise">Lit la colonne facultative « Remise (DH/m²) » : un devis, pas une pré-exécution (chiffrée sans remise).</param>
+    internal static IResult Analyser(IFormFile fichier, IReadOnlyList<LigneDevis> cibles, bool avecRemise = true)
     {
         if (fichier.Length is 0 or > TailleMax) return DevisEndpoints.Conflit("Le fichier Excel pèse au plus 5 Mo.");
         XLWorkbook wb;
@@ -66,7 +67,7 @@ public static partial class DevisImportEndpoints
         using var _ = wb;
         var ws = wb.Worksheets.First();
         var derniere = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
-        int colRef = 0, colSurface = 0, colActif = 0, colPassif = 0, colNiveau = 0;
+        int colRef = 0, colSurface = 0, colActif = 0, colPassif = 0, colNiveau = 0, colRemise = 0;
         var colSystemes = new List<(int Col, int Torons, bool Ancrages)>();
         var inconnues = new List<string>();
         for (var c = 1; c <= derniere; c++)
@@ -79,6 +80,7 @@ public static partial class DevisImportEndpoints
             else if (t.StartsWith("surface")) colSurface = c;
             else if (t.StartsWith("ratio actif")) colActif = c;
             else if (t.StartsWith("ratio passif")) colPassif = c;
+            else if (avecRemise && t.StartsWith("remise")) colRemise = c;
             else if (Systeme().Match(t) is { Success: true } m) colSystemes.Add((c, int.Parse(m.Groups[1].Value), m.Groups[2].Value.StartsWith('a')));
             else if (t.StartsWith("prix") || t.StartsWith("montant")) continue; // colonnes calculées de la trame : PROGIX recalcule lui-même
             else inconnues.Add(brut.Trim());
@@ -100,7 +102,7 @@ public static partial class DevisImportEndpoints
 
         // Ligne sans référence dont aucune valeur n'est saisie (cases vides ou à 0) : reste de mise en forme ou de recopie, ignorée.
         // Les colonnes calculées et inconnues ne comptent pas : une formule recopiée trop bas ne fait pas une dalle.
-        int[] colSaisie = [colNiveau, colSurface, colActif, colPassif, .. colSystemes.Select(x => x.Col)];
+        int[] colSaisie = [colNiveau, colSurface, colActif, colPassif, colRemise, .. colSystemes.Select(x => x.Col)];
         bool LigneVide(IXLRow row) => colSaisie.Where(c => c > 0).All(c => Nombre(row.Cell(c), out var ko) is null or 0 && !ko);
 
         var vues = new HashSet<Guid>();
@@ -129,6 +131,14 @@ public static partial class DevisImportEndpoints
                 else if (saisie > SurfaceMax) erreurs.Add("Surface trop grande : au plus 1 000 000 m².");
                 else if (saisie is decimal sf && Math.Round(sf, 2) > 0) surface = Math.Round(sf, 2);
             }
+            // Remise de la dalle : sans la colonne, celle du devis ne change pas (null) ; case vide dans la colonne : plus de remise.
+            // Son plafond (le prix de la dalle) dépend de la surface totale : il se contrôle dans la grille et à l'enregistrement.
+            decimal? remise = null;
+            if (colRemise > 0)
+            {
+                remise = Math.Round(Nombre(row.Cell(colRemise), out var ko4) ?? 0, 2);
+                if (ko4) erreurs.Add("Remise illisible."); else if (remise < 0) erreurs.Add("Remise négative.");
+            }
             var systemes = new List<object>();
             foreach (var grp in colSystemes.GroupBy(x => x.Torons).OrderBy(x => x.Key))
             {
@@ -150,7 +160,7 @@ public static partial class DevisImportEndpoints
             {
                 ligne = row.RowNumber(), id = l?.Id, reference, niveau = l?.Emplacement ?? (colNiveau > 0 ? row.Cell(colNiveau).GetString() : ""), surface,
                 surfaceDalle = l?.Surface, surfaceModifiee = l is not null && surface != l.Surface,
-                ratioActif = actif, ratioPassif = passif, systemes, valide = erreurs.Count == 0, message = string.Join(" ", erreurs),
+                ratioActif = actif, ratioPassif = passif, remiseM2 = remise, systemes, valide = erreurs.Count == 0, message = string.Join(" ", erreurs),
             });
         }
         return Results.Ok(new { fichier = fichier.FileName, colonnesIgnorees = inconnues, lignes });
@@ -160,6 +170,16 @@ public static partial class DevisImportEndpoints
     internal static IReadOnlyList<int> SystemesTrame => SystemesAncrage.Torons;
 
     private const string FeuilleSynthese = "Synthèse";
+
+    /// <summary>
+    /// Arrondi au centime dans la trame, identique à celui du devis et de la facture : un demi-centime exact va au centime pair,
+    /// alors que ROUND d'Excel l'arrondit toujours vers le haut.
+    /// </summary>
+    private static string Centime(string x)
+    {
+        var n = $"ROUND(({x})*10000,0)/200";
+        return $"ROUND(ROUND({x},2)-IF({n}-INT({n})=0.25,0.01,0),2)";
+    }
 
     /// <summary>
     /// Trame de calcul du devis : onglet « Dalles » (une ligne par dalle, à remplir, avec prix au m² et montant calculés),
@@ -180,7 +200,12 @@ public static partial class DevisImportEndpoints
         var titres = new List<string> { "Référence", "Niveau", "Surface", "Ratio actif", "Ratio passif" };
         foreach (var t in systemes) { titres.Add($"S{t} ancrages"); titres.Add($"S{t} gaine"); }
         var colPrix = titres.Count + 1;
-        titres.Add("Prix au m² (calculé)"); titres.Add("Montant HT (calculé)");
+        // Remise par dalle : une colonne à remplir et le prix net. Un devis à l'ancien calcul garde sa remise unique, une pré-exécution n'en a pas.
+        var parDalle = forfaitFige is null && !d.AncienCalcul;
+        titres.Add("Prix au m² (calculé)");
+        if (parDalle) { titres.Add("Remise (DH/m²)"); titres.Add("Prix net (calculé)"); }
+        titres.Add("Montant HT (calculé)");
+        var (colRemise, colNet, colMontant) = parDalle ? (colPrix + 1, colPrix + 2, colPrix + 3) : (0, colPrix, colPrix + 1);
         for (var c = 0; c < titres.Count; c++) ws.Cell(1, c + 1).Value = titres[c];
         var entete = ws.Range(1, 1, 1, titres.Count);
         entete.Style.Font.Bold = true; entete.Style.Fill.BackgroundColor = XLColor.FromHtml("#1B2A6B"); entete.Style.Font.FontColor = XLColor.White;
@@ -203,12 +228,23 @@ public static partial class DevisImportEndpoints
             }
             var forfait = $"'{FeuilleSynthese}'!$B$8";
             ws.Cell(r, colPrix).FormulaA1 = $"IF(C{r}>0,INT(({string.Join("+", termes)})/C{r}+D{r}*12*1.05+{forfait})+1,0)";
-            ws.Cell(r, colPrix + 1).FormulaA1 = $"ROUND({Col(colPrix)}{r}*C{r},2)";
+            if (parDalle)
+            {
+                ws.Cell(r, colRemise).Value = l.RemiseM2;
+                ws.Cell(r, colNet).FormulaA1 = $"MAX(0,{Col(colPrix)}{r}-{Col(colRemise)}{r})";
+                ws.Cell(r, colMontant).FormulaA1 = Centime($"{Col(colNet)}{r}*C{r}");
+            }
+            else ws.Cell(r, colMontant).FormulaA1 = $"ROUND({Col(colPrix)}{r}*C{r},2)";
         }
         // Repères : référence, niveau et colonnes calculées en fond gris, à ne pas modifier.
         ws.Range(2, 1, derniere, 2).Style.Fill.BackgroundColor = calcule;
-        ws.Range(2, colPrix, derniere, colPrix + 1).Style.Fill.BackgroundColor = calcule;
-        ws.Range(2, colPrix + 1, derniere, colPrix + 1).Style.NumberFormat.Format = "#,##0.00";
+        ws.Range(2, colPrix, derniere, colMontant).Style.Fill.BackgroundColor = calcule;
+        ws.Range(2, colMontant, derniere, colMontant).Style.NumberFormat.Format = "#,##0.00";
+        if (parDalle)
+        {
+            ws.Range(2, colRemise, derniere, colRemise).Style.Fill.BackgroundColor = XLColor.NoColor;
+            ws.Range(2, colRemise, derniere, colNet).Style.NumberFormat.Format = "#,##0.00";
+        }
         ws.Columns().AdjustToContents();
         ws.SheetView.FreezeRows(1);
         ws.SheetView.FreezeColumns(1);
@@ -222,7 +258,7 @@ public static partial class DevisImportEndpoints
 
         // Onglet Synthèse : totaux du devis, calculés comme dans PROGIX.
         var sy = wb.AddWorksheet(FeuilleSynthese);
-        var montant = $"Dalles!{Col(colPrix + 1)}2:{Col(colPrix + 1)}{derniere}";
+        var montant = $"Dalles!{Col(colMontant)}2:{Col(colMontant)}{derniere}";
         var taux = d.ExonereTva ? 0 : Calcul.TauxTva;
         (string Libelle, Action<IXLCell> Valeur)[] lignesSynthese =
         [
@@ -234,10 +270,21 @@ public static partial class DevisImportEndpoints
             ("", _ => { }),
             ("Surface totale (m²)", c => c.FormulaA1 = $"SUM(Dalles!C2:C{derniere})"),
             (forfaitFige is not null ? "Forfait (DH/m²), repris du devis validé" : projet?.ForfaitPropre is > 0 ? "Forfait (DH/m²), propre au projet" : projet?.ForfaitType is > 0 ? "Forfait (DH/m²), fixe pour ce type de construction" : "Forfait (DH/m²), selon la grille", c => { if ((forfaitFige ?? projet?.ForfaitImpose) is { } fp) c.Value = fp; else c.FormulaA1 = $"VLOOKUP(MAX(B7,{tranches[0].APartirDe.ToString(CultureInfo.InvariantCulture)}),Forfaits!$A$2:$B${tranches.Count + 1},2,TRUE)"; }),
-            ("Total HT (DH)", c => c.FormulaA1 = $"SUM({montant})"),
-            ("Remise au m² (DH)", c => c.Value = d.RemiseM2),
-            ("Remise totale (DH)", c => c.FormulaA1 = "MIN(B9,ROUND(B10*B7,2))"),
-            ("Net HT (DH)", c => c.FormulaA1 = "B9-B11"),
+            .. parDalle
+                ? new (string, Action<IXLCell>)[]
+                {
+                    ("Total HT avant remise (DH)", c => c.FormulaA1 = $"ROUND(SUMPRODUCT(Dalles!{Col(colPrix)}2:{Col(colPrix)}{derniere},Dalles!C2:C{derniere}),2)"),
+                    ("", _ => { }),
+                    ("Remise totale, déjà déduite (DH)", c => c.FormulaA1 = "ROUND(B9-B12,2)"),
+                    ("Total HT (DH), somme des dalles", c => c.FormulaA1 = $"ROUND(SUM({montant}),2)"),
+                }
+                :
+                [
+                    ("Total HT (DH)", c => c.FormulaA1 = $"SUM({montant})"),
+                    ("Remise au m² (DH)", c => c.Value = d.RemiseM2),
+                    ("Remise totale (DH)", c => c.FormulaA1 = "MIN(B9,ROUND(B10*B7,2))"),
+                    ("Net HT (DH)", c => c.FormulaA1 = "B9-B11"),
+                ],
             ($"TVA {(taux * 100).ToString("0", CultureInfo.InvariantCulture)} % (DH)", c => c.FormulaA1 = $"ROUND(B12*{taux.ToString(CultureInfo.InvariantCulture)},2)"),
             ("Total TTC (DH)", c => c.FormulaA1 = "B12+B13"),
         ];
@@ -249,6 +296,7 @@ public static partial class DevisImportEndpoints
         sy.Range(1, 1, lignesSynthese.Length, 1).Style.Font.Bold = true;
         sy.Range(7, 2, 14, 2).Style.NumberFormat.Format = "#,##0.00";
         sy.Range(7, 2, 14, 2).Style.Fill.BackgroundColor = calcule;
+        // Ligne 10 : la remise unique à saisir (ancien calcul), ou rien.
         sy.Cell(10, 2).Style.Fill.BackgroundColor = XLColor.NoColor;
         sy.Columns().AdjustToContents();
 
@@ -261,7 +309,8 @@ public static partial class DevisImportEndpoints
             "Le type d'ancrage S4 compte 4 torons, S12 en compte 12 : ce nombre entre dans le calcul du prix. Aucun autre type n'est accepté à l'import.",
             "Les colonnes sur fond gris sont calculées : prix au m² = ENT((Σ ancrages × 100 × torons + Σ gaines × 3 × torons) / surface + ratio actif × 12 × 1,05 + forfait) + 1.",
             "Le forfait vient de la grille de l'onglet « Forfaits » (Paramétrage de PROGIX), selon la surface totale du devis. L'onglet « Synthèse » donne les totaux du devis.",
-            "À l'import, PROGIX relit les surfaces, les ratios et les systèmes et recalcule lui-même les prix : les colonnes calculées ne sont pas importées.",
+            $"À l'import, PROGIX relit les surfaces, les ratios{(parDalle ? ", les remises" : "")} et les systèmes et recalcule lui-même les prix : les colonnes calculées ne sont pas importées.",
+            .. parDalle ? ["Remise (DH/m²), facultative : elle se déduit du prix au m² de la dalle, sans le dépasser. Case vidée : plus de remise. Colonne supprimée : les remises du devis ne changent pas. Le motif se saisit sur la fiche du devis."] : Array.Empty<string>(),
         ];
         for (var i = 0; i < textes.Length; i++) aide.Cell(i + 1, 1).Value = textes[i];
         aide.Column(1).Width = 150;

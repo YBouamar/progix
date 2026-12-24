@@ -234,9 +234,9 @@ class Demo:
         dv = adm.post("/devis", {"projetId": d["id"]})
         age = max(d["age"] - 3, 0)
         corps = {"dateDevis": jour(age), "dureeValidite": age + 30, "ingenieurId": self.users[["ingenieur", "yasmine.cherkaoui", "ingenieur.chef"][i % 3]],
-                 "remiseM2": [0, 3, 5, 0][i % 4], "remiseMotif": [None, "Volume du projet", "Client fidèle", None][i % 4],
+                 "remiseMotif": [None, "Volume du projet", "Client fidèle", None][i % 4],
                  "echeances": dv["echeances"], "modalitesContrat": dv["modalitesContrat"],
-                 "lignes": [{"id": l["id"], "surface": l["surface"], "ratioActif": round(3.6 + 0.2 * (k % 4), 2), "ratioPassif": round(7.5 + 0.5 * (k % 3), 2),
+                 "lignes": [{"id": l["id"], "surface": l["surface"], "remiseM2": [0, 3, 5, 0][i % 4], "ratioActif": round(3.6 + 0.2 * (k % 4), 2), "ratioPassif": round(7.5 + 0.5 * (k % 3), 2),
                              "systemes": [{"torons": 4, "ancrages": 2 * (20 + 3 * k), "gaine": round(l["surface"] * 0.9, 1)},
                                           {"torons": 7, "ancrages": 2 * (8 + k), "gaine": round(l["surface"] * 0.35, 1)}]} for k, l in enumerate(dv["lignes"])]}
         etat = d.get("devis", "valide")
@@ -248,8 +248,8 @@ class Demo:
         sig.post(f"/devis/{dv['id']}/signer", {"motDePasse": MDP})
         if etat == "version2":
             v2 = adm.post(f"/devis/{dv['id']}/nouvelle-version")
-            corps["remiseM2"], corps["remiseMotif"], corps["dateDevis"], corps["lignes"] = 6, "Négociation après la première offre", jour(20), [
-                {**l, "id": n["id"]} for l, n in zip(corps["lignes"], v2["lignes"])]
+            corps["remiseMotif"], corps["dateDevis"], corps["lignes"] = "Négociation après la première offre", jour(20), [
+                {**l, "id": n["id"], "remiseM2": 6} for l, n in zip(corps["lignes"], v2["lignes"])]
             adm.put(f"/devis/{v2['id']}", corps)
             self.de("chef.projet").post(f"/devis/{v2['id']}/relecture", {"valide": True})
             adm.post(f"/devis/{v2['id']}/envoyer"); sig.post(f"/devis/{v2['id']}/signer", {"motDePasse": MDP})

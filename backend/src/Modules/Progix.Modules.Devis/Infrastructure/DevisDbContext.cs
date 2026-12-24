@@ -66,6 +66,9 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.RatioPassifMoyen).HasPrecision(8, 2);
             b.Property(l => l.EtageCommun).HasDefaultValue(true);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
+            b.Property(l => l.RemiseM2).HasPrecision(14, 2);
+            b.Ignore(l => l.PrixNet);
+            b.Ignore(l => l.MontantNet);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<EvenementDevis>(b =>

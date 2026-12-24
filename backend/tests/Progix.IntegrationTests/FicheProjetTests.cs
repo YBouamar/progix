@@ -28,7 +28,7 @@ public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
         var d = await Dir.GetOk($"/api/devis/{devis}");
         object Corps(Guid? ingenieur, int duree) => new
         {
-            dateDevis = d["dateDevis"], dureeValidite = duree, ingenieurId = ingenieur, variante = d["variante"], remiseM2 = d["remiseM2"], remiseMotif = d["remiseMotif"], ratioPassifSaisi = d["ratioPassifSaisi"],
+            dateDevis = d["dateDevis"], dureeValidite = duree, ingenieurId = ingenieur, variante = d["variante"], remiseMotif = d["remiseMotif"], ratioPassifSaisi = d["ratioPassifSaisi"],
             echeances = d["echeances"], modalitesContrat = d["modalitesContrat"], lignes = d["lignes"],
         };
         var validite = d["dureeValidite"]!.GetValue<int>();

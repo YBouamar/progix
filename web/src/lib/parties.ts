@@ -29,7 +29,10 @@ function poser(codes: string[], pliee: boolean) {
   annoncer();
 }
 
-export function viserParties(codes: string[]) { visees = codes; annoncer(); }
+/** Parties regroupées depuis : un lien vers l'ancien code ouvre le panneau qui les reprend. */
+const REGROUPEES: Record<string, string> = { "preexecution/adapt": "preexecution/ecarts" };
+
+export function viserParties(codes: string[]) { visees = codes.map((c) => REGROUPEES[c] ?? c); annoncer(); }
 
 export function usePartie(code: string) {
   const ouvert = useSyncExternalStore(abonner, () => ouverte(code), () => true);

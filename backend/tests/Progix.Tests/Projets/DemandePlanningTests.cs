@@ -36,7 +36,7 @@ public class DemandePlanningTests
     [InlineData(EtatsDemande.AAffecter, false, false, false, true, false, true, false)]
     [InlineData(EtatsDemande.Affectee, true, false, false, true, false, true, false)]
     [InlineData(EtatsDemande.EnCours, false, true, false, true, false, true, true)]
-    [InlineData(EtatsDemande.Envoyee, false, false, true, false, false, false, true)]
+    [InlineData(EtatsDemande.Envoyee, false, false, true, false, false, true, true)]
     [InlineData(EtatsDemande.Annulee, false, false, false, false, true, false, false)]
     public void Chaque_etat_a_ses_gestes(string etat, bool commencer, bool envoyer, bool annulerEnvoi, bool annuler, bool retablir, bool modifier, bool transformer)
     {
@@ -44,6 +44,14 @@ public class DemandePlanningTests
         Assert.Equal((commencer, envoyer, annulerEnvoi, annuler, retablir, modifier, transformer),
             (d.RefusCommencer() is null, d.RefusEnvoyer() is null, d.RefusAnnulerEnvoi() is null, d.RefusAnnuler() is null, d.RefusRetablir() is null, d.RefusModifier() is null, d.RefusTransformer() is null));
     }
+
+    /// <summary>Ingénieurs et date limite : figés une fois la demande envoyée ou annulée, même si ses informations se modifient encore (2026-12-24).</summary>
+    [Theory]
+    [InlineData(EtatsDemande.AAffecter, true)]
+    [InlineData(EtatsDemande.EnCours, true)]
+    [InlineData(EtatsDemande.Envoyee, false)]
+    [InlineData(EtatsDemande.Annulee, false)]
+    public void L_affectation_s_arrete_a_l_envoi(string etat, bool permise) => Assert.Equal(permise, Demande(etat).RefusAffecter() is null);
 
     [Fact]
     public void Une_demande_ne_se_transforme_qu_une_fois()

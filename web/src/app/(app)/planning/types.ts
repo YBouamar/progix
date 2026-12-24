@@ -6,10 +6,12 @@ export type Demande = {
   id: string; libelle: string; client: string | null; ville: string | null; commercial: string | null; entite: string | null;
   dateEntree: string; dateLimite: string | null; etat: Etat; etatLabel: string; alerte: Alerte; envoyeeLe: string | null; remarque: string | null;
   ingenieurs: { id: string; nom: string }[]; fichiers: number; projet: ProjetLie | null;
+  /** Gestes permis sur la ligne : modifier la fiche, changer la date limite. */
+  modifier: boolean; affecter: boolean; version: number;
 };
 
-export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers"> & {
-  version: number; description: string | null; commercialId: string | null; entiteLabel: string | null;
+export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "modifier" | "affecter"> & {
+  description: string | null; commercialId: string | null; entiteLabel: string | null;
   ingenieurs: { id: string; nom: string; affecteLe: string; affectePar: string }[];
   creePar: string; creeLe: string; commenceLe: string | null; commencePar: string | null; envoyeePar: string | null; envoyeeParDevis: boolean;
   annuleeLe: string | null; annuleePar: string | null; annulationMotif: string | null; transformeeLe: string | null; transformeePar: string | null;
@@ -17,7 +19,9 @@ export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers"> & {
 };
 
 type Compteurs = { retard: number; proche: number; aAffecter: number };
-export type ListeDemandes = { items: Demande[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
+/** Jour de date limite montré sur la page : son vrai total, et combien restent à traiter. */
+export type GroupeDemandes = { date: string | null; nb: number; ouvertes: number };
+export type ListeDemandes = { items: Demande[]; groupes: GroupeDemandes[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
 export type AgendaDemandes = { items: Demande[]; sansDate: Demande[]; compteurs: Compteurs; aujourdhui: string };
 
 export type ReferentielPlanning = {

@@ -21,13 +21,15 @@ export const ChampDate = React.forwardRef<HTMLInputElement, ChampDateProps>(({ v
   const [depart] = React.useState(valeur);
   /** Le champ montre une saisie que l'écran n'a pas encore reçue. */
   const enSaisie = React.useRef(false);
+  /** Repère lisible par l'écran : une liste attend la fin de la frappe pour se remettre à jour. */
+  const marquer = (oui: boolean) => { enSaisie.current = oui; champ.current?.toggleAttribute("data-en-saisie", oui); };
   const touche = React.useRef(false);
   const transmise = React.useRef(valeur);
   const lue = React.useRef(valeur);
 
-  const remettre = () => { enSaisie.current = false; if (champ.current) champ.current.value = valeur; };
+  const remettre = () => { marquer(false); if (champ.current) champ.current.value = valeur; };
   const transmettre = (e: React.SyntheticEvent<HTMLInputElement>) => {
-    enSaisie.current = false;
+    marquer(false);
     transmise.current = champ.current!.value;
     onChange?.(e as React.ChangeEvent<HTMLInputElement>);
   };
@@ -40,7 +42,7 @@ export const ChampDate = React.forwardRef<HTMLInputElement, ChampDateProps>(({ v
     lue.current = valeur;
     if (dAilleurs) transmise.current = valeur;
     const occupe = document.activeElement === n && (enSaisie.current || n.validity.badInput);
-    if (n.value !== valeur && (dAilleurs || !occupe)) { enSaisie.current = false; n.value = valeur; }
+    if (n.value !== valeur && (dAilleurs || !occupe)) { marquer(false); n.value = valeur; }
   });
 
   /** Fin de saisie : transmet ce qui est complet, reprend la valeur de l'écran sinon. */
@@ -48,18 +50,20 @@ export const ChampDate = React.forwardRef<HTMLInputElement, ChampDateProps>(({ v
     const n = champ.current!;
     if (incomplete(n)) remettre();
     else if (enSaisie.current && n.value !== valeur) transmettre(e);
-    else enSaisie.current = false;
+    else marquer(false);
   };
 
   return (
     <input {...props} ref={champ} type="date" max={max || "2100-12-31"} defaultValue={depart}
       onChange={(e) => {
-        enSaisie.current = true;
+        marquer(true);
         if (!incomplete(e.target) && !(auLacher && touche.current)) transmettre(e);
       }}
       onKeyDown={(e) => {
         touche.current = true;
         onKeyDown?.(e);
+        // Un champ vide dont on tape le jour n'annonce encore rien : la frappe suffit à le savoir en saisie.
+        if (auLacher && /^([0-9]|Backspace|Delete|ArrowUp|ArrowDown)$/.test(e.key) && !e.ctrlKey && !e.metaKey) marquer(true);
         if (e.key === "Enter" && !incomplete(e.currentTarget)) finir(e);
         else if (e.key === "Escape" && auLacher && (enSaisie.current || incomplete(e.currentTarget))) { e.stopPropagation(); remettre(); }
       }}

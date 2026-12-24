@@ -17,11 +17,16 @@ public record DemandeInput(string? Libelle, string? Description, string? Ville, 
 /// <param name="IngenieurIds">Tous les ingénieurs de la demande, dans l'ordre : le premier est proposé comme ingénieur du devis.</param>
 public record AffectationDemandeInput(List<Guid>? IngenieurIds, DateOnly? DateLimite, int? Version);
 
+public record DateLimiteInput(DateOnly? Date, int? Version);
+
 /// <summary>Planning des demandes (décidé le 2026-12-23) : une demande s'enregistre avec son seul libellé, s'affecte, se travaille, puis s'envoie.</summary>
 public static class PlanningEndpoints
 {
     private const int AgendaMax = 1000;
     private const string VersionDepassee = "Cette demande vient d'être modifiée par une autre personne : fermez-la et rouvrez-la avant d'enregistrer.";
+
+    private const string LigneDepassee = "Cette demande vient d'être modifiée par une autre personne. Vérifiez la ligne, puis recommencez.";
+    private const string AffectationReservee = "Seuls le chef de projet, le directeur et l'ingénieur en chef affectent les ingénieurs et fixent la date limite.";
 
     private static IResult Interdit(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
 
@@ -44,9 +49,10 @@ public static class PlanningEndpoints
             });
         });
 
-        // Liste triée par date limite ; avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
+        // Liste groupée par date limite, celles sans date d'abord, filtrée par limiteDu, limiteAu ou quand (retard, aujourdhui, semaine, sans_date).
+        // Avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
         g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
-            DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
+            string? quand, DateOnly? limiteDu, DateOnly? limiteAu, DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
@@ -72,10 +78,12 @@ public static class PlanningEndpoints
             if (etat == "ouvertes") query = query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat));
             else if (!string.IsNullOrWhiteSpace(etat)) query = query.Where(d => d.Etat == etat);
 
-            // Demandes ouvertes d'abord, par date limite (sans date à la fin) ; puis les envoyées et annulées, les plus récentes d'abord.
-            IOrderedQueryable<DemandePlanning> Trier(IQueryable<DemandePlanning> x) => x.OrderBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? 0 : 1)
-                .ThenBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? d.DateLimite : null).ThenByDescending(d => d.DateEntree).ThenByDescending(d => d.CreatedAt);
-            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers);
+            // Dans un jour : les demandes ouvertes d'abord, puis les envoyées et annulées, les plus récentes en tête.
+            IOrderedQueryable<DemandePlanning> Trier(IQueryable<DemandePlanning> x) => x.OrderBy(d => d.DateLimite != null).ThenBy(d => d.DateLimite)
+                .ThenBy(d => EtatsDemande.Ouvertes.Contains(d.Etat) ? 0 : 1).ThenByDescending(d => d.DateEntree).ThenByDescending(d => d.CreatedAt).ThenBy(d => d.Id);
+            var ecrit = await acces.NiveauAsync(user) >= Habilitations.Ecriture;
+            var affecte = ecrit && AccesPlanning.Affecte(user);
+            async Task<List<object>> Lire(IQueryable<DemandePlanning> x) => await LignesAsync(await x.Include(d => d.Ingenieurs).ToListAsync(), db, fichiers, ecrit, affecte);
 
             if (du is DateOnly debut && au is DateOnly fin)
                 return Results.Ok(new
@@ -84,7 +92,25 @@ public static class PlanningEndpoints
                     sansDate = await Lire(Trier(query.Where(d => d.DateLimite == null && EtatsDemande.Ouvertes.Contains(d.Etat))).Take(AgendaMax)),
                     compteurs, aujourdhui = jour,
                 });
-            return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
+
+            var lundi = jour.AddDays(-(((int)jour.DayOfWeek + 6) % 7));
+            var dimanche = lundi.AddDays(6);
+            query = quand switch
+            {
+                AlerteDemande.Retard => query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat) && d.DateLimite < jour),
+                "aujourdhui" => query.Where(d => d.DateLimite == jour),
+                "semaine" => query.Where(d => d.DateLimite >= lundi && d.DateLimite <= dimanche),
+                "sans_date" => query.Where(d => d.DateLimite == null),
+                _ => query,
+            };
+            if (limiteDu is DateOnly d1) query = query.Where(d => d.DateLimite >= d1);
+            if (limiteAu is DateOnly d2) query = query.Where(d => d.DateLimite <= d2);
+            var ligne = await Trier(query).Skip((page - 1) * pageSize).Take(pageSize).Select(d => d.DateLimite).ToListAsync();
+            // Jours montrés sur la page, avec leur vrai total : un groupe coupé par la page le garde.
+            var (dates, sans) = (ligne.OfType<DateOnly>().Distinct().ToList(), ligne.Contains(null));
+            var groupes = (await query.Where(d => d.DateLimite == null ? sans : dates.Contains(d.DateLimite.Value)).GroupBy(d => d.DateLimite)
+                .Select(x => new { date = x.Key, nb = x.Count(), ouvertes = x.Count(d => EtatsDemande.Ouvertes.Contains(d.Etat)) }).ToListAsync()).OrderBy(x => x.date is not null).ThenBy(x => x.date);
+            return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), groupes, total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
         });
 
         g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IHabilitations habilitations, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -114,12 +140,12 @@ public static class PlanningEndpoints
             return erreurs.Count > 0 ? Results.ValidationProblem(erreurs) : null;
         }));
 
-        // Ingénieurs et date limite : le chef de projet et le directeur, tant que la demande n'est ni envoyée ni annulée.
+        // Ingénieurs et date limite : le chef de projet, le directeur et l'ingénieur en chef, tant que la demande n'est ni envoyée ni annulée.
         g.MapPut("/{id:guid}/affectation", (Guid id, AffectationDemandeInput input, Contexte c, ProjetsDbContext db, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
         {
-            if (!AccesPlanning.Dirige(c.User)) return Interdit("Seuls le chef de projet et le directeur affectent les ingénieurs et fixent la date limite.");
+            if (!AccesPlanning.Affecte(c.User)) return Interdit(AffectationReservee);
             if (input.Version is int v && v != d.Version) return ProjetsEndpoints.Conflit(VersionDepassee);
-            if (d.RefusModifier() is { } refus) return ProjetsEndpoints.Conflit(refus);
+            if (d.RefusAffecter() is { } refus) return ProjetsEndpoints.Conflit(refus);
             var voulus = (input.IngenieurIds ?? []).Distinct().ToList();
             if (voulus.Count == 0 && d.Etat == EtatsDemande.EnCours) return ProjetsEndpoints.Conflit("Une demande en cours garde au moins un ingénieur.");
             var nouveaux = voulus.Where(x => d.Ingenieurs.All(i => i.UserId != x)).ToList();
@@ -129,13 +155,19 @@ public static class PlanningEndpoints
             db.IngenieursDemandes.AddRange(nouveaux.Select(x => new IngenieurDemande { DemandeId = d.Id, UserId = x, UserNom = proposes.First(u => u.Id == x).Nom, AffectePar = c.User.UserName() }));
             d.Ingenieurs.RemoveAll(i => !voulus.Contains(i.UserId));
             foreach (var i in d.Ingenieurs) i.Ordre = voulus.IndexOf(i.UserId);
-            if (d.DateLimite != input.DateLimite)
-            {
-                d.DateLimite = input.DateLimite;
-                d.DateLimiteFixeeLe = input.DateLimite is null ? null : DateTime.UtcNow;
-            }
+            d.FixerLimite(input.DateLimite);
             d.SuivreAffectation();
             return null;
+        }));
+
+        // Date limite seule, changée sur la ligne de la liste ; vide, elle est retirée.
+        g.MapPut("/{id:guid}/date-limite", (Guid id, DateLimiteInput input, Contexte c) => c.AgirAsync(id, d =>
+        {
+            if (!AccesPlanning.Affecte(c.User)) return Task.FromResult<IResult?>(Interdit(AffectationReservee));
+            if (input.Version is int v && v != d.Version) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit(LigneDepassee));
+            if (d.RefusAffecter() is { } refus) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit(refus));
+            d.FixerLimite(input.Date);
+            return Task.FromResult<IResult?>(null);
         }));
 
         Geste("commencer", AccesPlanning.Travaille, "Seuls un ingénieur affecté, le chef de projet et le directeur commencent une demande.", d => d.RefusCommencer(), (d, par) => d.Commencer(par));
@@ -256,7 +288,7 @@ public static class PlanningEndpoints
         return e;
     }
 
-    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers)
+    private static async Task<List<object>> LignesAsync(IReadOnlyCollection<DemandePlanning> demandes, ProjetsDbContext db, IFichiersLookup fichiers, bool ecrit, bool affecte)
     {
         var projetIds = demandes.Select(d => d.ProjetId).OfType<Guid>().ToList();
         var projets = await db.Projets.AsNoTracking().Where(p => projetIds.Contains(p.Id)).Select(p => new ProjetLie(p.Id, p.Code, p.Libelle, p.Supprime)).ToDictionaryAsync(p => p.Id);
@@ -266,6 +298,8 @@ public static class PlanningEndpoints
         var jour = HeureMaroc.Aujourdhui;
         return demandes.Select(d => (object)new
         {
+            // Gestes proposés sur la ligne : modifier la fiche, changer la date limite.
+            modifier = ecrit && d.RefusModifier() is null, affecter = affecte && d.RefusAffecter() is null, version = d.Version,
             id = d.Id, libelle = d.Libelle, client = d.Client, ville = d.Ville, commercial = d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
             etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, remarque = d.Remarque,
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
@@ -294,7 +328,7 @@ public static class PlanningEndpoints
             // Gestes proposés à l'écran ; l'API les contrôle de toute façon.
             gestes = new
             {
-                modifier = ecrit && d.RefusModifier() is null, affecter = dirige && d.RefusModifier() is null,
+                modifier = ecrit && d.RefusModifier() is null, affecter = ecrit && AccesPlanning.Affecte(user) && d.RefusAffecter() is null,
                 commencer = travaille && d.RefusCommencer() is null, envoyer = travaille && d.RefusEnvoyer() is null, annulerEnvoi = dirige && d.RefusAnnulerEnvoi() is null,
                 annuler = dirige && d.RefusAnnuler() is null, retablir = dirige && d.RefusRetablir() is null,
                 transformer = travaille && d.RefusTransformer() is null && await habilitations.NiveauAsync(user, SharedKernel.Habilitations.GestionProjets) >= SharedKernel.Habilitations.Ecriture,

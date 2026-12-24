@@ -1,21 +1,21 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, List, Paperclip, Plus, Search } from "lucide-react";
+import { CalendarDays, List, Paperclip, Pencil, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate } from "@/lib/utils";
-import { Agenda, BarrePeriode, bornes, type EvenementAgenda, type Periode } from "@/components/agenda";
+import { Agenda, BarrePeriode, bornes, ecrire, plusJours, type EvenementAgenda, type Periode } from "@/components/agenda";
 import { AttenteLignes } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
 import { Bascule } from "@/components/ui/bascule";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
+import { Field, Input, Select } from "@/components/ui/input";
 import { DemandeForm } from "./demande-form";
 import { DemandeSheet } from "./demande-sheet";
-import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type ListeDemandes, type ReferentielPlanning } from "./types";
+import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type DemandeDetail, type GroupeDemandes, type ListeDemandes, type ReferentielPlanning } from "./types";
 
 const PAGE = 50;
 /** Vue et période choisies : gardées sur l'appareil. */
@@ -42,6 +42,9 @@ function Planning() {
   const [ref, setRef] = useState<ReferentielPlanning | null>(null);
   const [etat, setEtat] = useState("ouvertes");
   const [alerte, setAlerte] = useState("");
+  /** Filtre de la liste sur la date limite ; « En retard » est le même choix que le compteur du haut. */
+  const [quand, setQuand] = useState("");
+  const [entre, setEntre] = useState({ du: "", au: "" });
   const [ingenieur, setIngenieur] = useState("");
   const [entite, setEntite] = useState("");
   const [saisie, setSaisie] = useState("");
@@ -51,6 +54,8 @@ function Planning() {
   const [agenda, setAgenda] = useState<AgendaDemandes | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
+  const [erreursDates, setErreursDates] = useState<Record<string, string>>({});
+  const [edition, setEdition] = useState<DemandeDetail | null>(null);
   /** Fichiers choisis à la création qui n'ont pas pu être déposés : dit dans la demande ouverte. */
   const [manques, setManques] = useState<{ id: string; noms: string[] } | null>(null);
 
@@ -64,19 +69,39 @@ function Planning() {
 
   const { du, au } = bornes(ancre, periode);
   const lecture = useRef(0);
+  /** Liste relue pendant qu'une date se tape sur une ligne : montrée à la fin de la frappe. */
+  const enAttente = useRef<ListeDemandes | null>(null);
+  const focus = useRef<string | null>(null);
+  const montrer = useCallback((r: ListeDemandes) => {
+    if (document.querySelector("[data-en-saisie]")) { enAttente.current = r; return; }
+    enAttente.current = null;
+    focus.current = (document.activeElement as HTMLElement | null)?.dataset.cle ?? null;
+    setListe(r);
+  }, []);
+  // Une ligne qui change de groupe se déplace dans la page : le champ où l'on se trouvait reprend le focus, sans défilement.
+  useLayoutEffect(() => {
+    const cle = focus.current;
+    focus.current = null;
+    if (cle && document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>(`[data-cle="${cle}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
+  }, [liste]);
+  useEffect(() => {
+    const fin = () => setTimeout(() => { if (enAttente.current) montrer(enAttente.current); }, 0);
+    document.addEventListener("focusout", fin);
+    return () => document.removeEventListener("focusout", fin);
+  }, [montrer]);
   const charger = useCallback(async () => {
     if (!vue) return;
     // Seule la dernière lecture demandée s'affiche, quel que soit l'ordre des réponses.
     const n = ++lecture.current;
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, q, ...(vue === "agenda" ? { du, au } : { page: String(page), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, q, ...(vue === "agenda" ? { du, au } : { quand: quand === "periode" ? "" : quand, limiteDu: quand === "periode" ? entre.du : "", limiteAu: quand === "periode" ? entre.au : "", page: String(page), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
     try {
       const r = await api<ListeDemandes | AgendaDemandes>(`/planning?${p}`);
       if (n !== lecture.current) return;
-      if (vue === "agenda") setAgenda(r as AgendaDemandes); else setListe(r as ListeDemandes);
+      if (vue === "agenda") setAgenda(r as AgendaDemandes); else montrer(r as ListeDemandes);
       setErreur("");
     } catch (e) { if (n === lecture.current) setErreur(e instanceof ApiError ? e.message : "Chargement impossible."); }
-  }, [vue, etat, alerte, ingenieur, entite, q, page, du, au]);
+  }, [vue, etat, alerte, quand, entre, ingenieur, entite, q, page, du, au, montrer]);
   useEffect(() => { void charger(); }, [charger]);
   useEffect(() => { const t = setInterval(() => void charger(), RELECTURE); return () => clearInterval(t); }, [charger]);
   useActualisation((s) => s.includes("type:DemandePlanning") || s.includes("type:Fichier"), () => { void charger(); void chargerRef(); }, { forcer: true });
@@ -89,12 +114,14 @@ function Planning() {
   const choisirPeriode = (v: Periode) => { garder(CLE_PERIODE, v); setPeriode(v); };
   const ouvrir = (id: string) => router.push(`/planning?demande=${id}`, { scroll: false });
   const pages = liste ? Math.max(1, Math.ceil(liste.total / PAGE)) : 1;
-  const filtree = !!(q || ingenieur || entite || alerte || etat !== "ouvertes");
+  const filtree = !!(q || ingenieur || entite || alerte || quand || etat !== "ouvertes");
+  const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("ouvertes"); setPage(1); };
+  const modifier = (id: string) => { api<DemandeDetail>(`/planning/${id}`).then(setEdition).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible.")); };
 
   // Compteurs : un clic ne garde que ces demandes, un second clic les rend toutes.
   const puces = [
-    { cle: "retard", label: "En retard", nb: compteurs?.retard ?? 0, actif: alerte === "retard", ton: "border-rouge-vif/40 bg-rouge-fond text-rouge-texte", choix: () => { filtre(alerte === "retard" ? "" : "retard", setAlerte); setEtat("ouvertes"); } },
-    { cle: "proche", label: "Dans les 24 h", nb: compteurs?.proche ?? 0, actif: alerte === "proche", ton: "border-gaine/60 bg-orange-fond text-orange-texte", choix: () => { filtre(alerte === "proche" ? "" : "proche", setAlerte); setEtat("ouvertes"); } },
+    { cle: "retard", label: "En retard", nb: compteurs?.retard ?? 0, actif: alerte === "retard", ton: "border-rouge-vif/40 bg-rouge-fond text-rouge-texte", choix: () => { filtre(alerte === "retard" ? "" : "retard", setAlerte); setQuand(""); setEtat("ouvertes"); } },
+    { cle: "proche", label: "Dans les 24 h", nb: compteurs?.proche ?? 0, actif: alerte === "proche", ton: "border-gaine/60 bg-orange-fond text-orange-texte", choix: () => { filtre(alerte === "proche" ? "" : "proche", setAlerte); setQuand(""); setEtat("ouvertes"); } },
     { cle: "a_affecter", label: "À affecter", nb: compteurs?.aAffecter ?? 0, actif: etat === "a_affecter", ton: "border-violet-texte/30 bg-violet-fond text-violet-texte", choix: () => { filtre(etat === "a_affecter" ? "ouvertes" : "a_affecter", setEtat); setAlerte(""); } },
   ];
   const enEvenement = (d: Demande): EvenementAgenda => ({
@@ -132,10 +159,26 @@ function Planning() {
           <option value="">Société : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
-        <Select className="max-md:col-span-2 md:w-auto md:max-w-64" aria-label="Filtrer par ingénieur" value={ingenieur} onChange={(e) => filtre(e.target.value, setIngenieur)}>
+        {vue === "liste" && (
+          <Select className="max-md:pl-2 max-md:pr-5 md:w-auto" aria-label="Filtrer par date limite" value={alerte === "retard" ? "retard" : quand} onChange={(e) => choisirQuand(e.target.value)}>
+            <option value="">Date limite : toutes</option>
+            <option value="retard">En retard</option>
+            <option value="aujourdhui">Aujourd&apos;hui</option>
+            <option value="semaine">Cette semaine</option>
+            <option value="sans_date">Sans date</option>
+            <option value="periode">Du... au...</option>
+          </Select>
+        )}
+        <Select className={cn("max-md:pl-2 max-md:pr-5 md:w-auto md:max-w-64", vue === "agenda" && "max-md:col-span-2")} aria-label="Filtrer par ingénieur" value={ingenieur} onChange={(e) => filtre(e.target.value, setIngenieur)}>
           <option value="">Ingénieur : tous</option>
           {ref?.ingenieurs.map((i) => <option key={i.id} value={i.id}>{i.nom}{i.actif ? "" : " (inactif)"}</option>)}
         </Select>
+        {vue === "liste" && quand === "periode" && (
+          <div className="col-span-2 grid grid-cols-2 gap-3 md:flex md:w-full" data-sans-saisie>
+            <Field label="Date limite du" className="md:w-44"><Input type="date" value={entre.du} onChange={(e) => { setEntre({ ...entre, du: e.target.value }); setPage(1); }} /></Field>
+            <Field label="au" className="md:w-44"><Input type="date" value={entre.au} onChange={(e) => { setEntre({ ...entre, au: e.target.value }); setPage(1); }} /></Field>
+          </div>
+        )}
       </div>
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
@@ -151,8 +194,8 @@ function Planning() {
       {vue === "liste" && !liste && !erreur && <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>}
       {vue === "liste" && liste && (
         <>
-          <Cartes items={liste.items} onOuvrir={ouvrir} />
-          <Tableau items={liste.items} onOuvrir={ouvrir} />
+          <Cartes liste={liste} onOuvrir={ouvrir} onModifier={modifier} onDate={charger} erreurs={erreursDates} onErreur={(id, m) => setErreursDates((x) => ({ ...x, [id]: m }))} />
+          <Tableau liste={liste} onOuvrir={ouvrir} onModifier={modifier} onDate={charger} erreurs={erreursDates} onErreur={(id, m) => setErreursDates((x) => ({ ...x, [id]: m }))} />
           {liste.items.length === 0 && (
             <div className="rounded-xl border border-bordure bg-white px-6 py-14 text-center">
               <div className="font-display font-bold">{filtree ? "Aucune demande ne correspond" : "Aucune demande à traiter"}</div>
@@ -178,6 +221,7 @@ function Planning() {
             setCreation(false); setManques(manques.length > 0 ? { id: d.id, noms: manques } : null); void charger(); ouvrir(d.id);
           }} />
       )}
+      {edition && ref && <DemandeForm demande={edition} referentiel={ref} aujourdhui={aujourdhui} onClose={() => setEdition(null)} onSaved={() => { setEdition(null); void charger(); }} />}
       {ouverte && ref && <DemandeSheet key={ouverte} id={ouverte} referentiel={ref} aujourdhui={aujourdhui} manques={manques?.id === ouverte ? manques.noms : []} onClose={() => router.replace("/planning", { scroll: false })} />}
     </div>
   );
@@ -194,58 +238,130 @@ function Situation({ d }: { d: Demande }) {
 
 const TEINTE = { aucune: "", proche: "font-bold text-orange-texte", retard: "font-bold text-rouge-texte" };
 
-/** Téléphone : une carte par demande. */
-function Cartes({ items, onOuvrir }: { items: Demande[]; onOuvrir: (id: string) => void }) {
+type ActionsListe = { liste: ListeDemandes; onOuvrir: (id: string) => void; onModifier: (id: string) => void; onDate: () => Promise<void>;
+  /** Refus d'une date, par demande : gardé ici, la ligne pouvant changer de groupe entre-temps. */
+  erreurs: Record<string, string>; onErreur: (id: string, message: string) => void };
+
+/** Titre d'un jour : le retard, aujourd'hui et demain se disent en toutes lettres. */
+function titreJour({ date, ouvertes }: GroupeDemandes, aujourdhui: string) {
+  if (!date) return "Sans date limite";
+  const jour = ecrire(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const jours = Math.round((Date.parse(aujourdhui) - Date.parse(date)) / 86_400_000);
+  const quand = jours > 0 && ouvertes > 0 ? `En retard de ${jours} jour${jours > 1 ? "s" : ""}` : jours === 0 ? "Aujourd'hui" : date === plusJours(aujourdhui, 1) ? "Demain" : "";
+  return quand ? `${quand} · ${jour}` : jour;
+}
+
+/** Les demandes de la page, jour par jour : celles sans date d'abord. */
+const parJour = (l: ListeDemandes) => l.groupes.map((g) => ({ g, items: l.items.filter((d) => d.dateLimite === g.date) }));
+
+function TitreGroupe({ g, montrees, aujourdhui }: { g: GroupeDemandes; montrees: number; aujourdhui: string }) {
   return (
-    <ul className="space-y-2 md:hidden">
-      {items.map((d) => (
-        <li key={d.id}>
-          <button type="button" onClick={() => onOuvrir(d.id)}
-            className={cn("block w-full cursor-pointer rounded-xl border border-l-4 border-bordure bg-white px-4 py-3 text-left", d.alerte === "retard" ? "border-l-rouge-vif" : d.alerte === "proche" ? "border-l-gaine" : "border-l-bordure")}>
-            <Situation d={d} />
-            <span className="mt-1 block font-semibold break-words">{d.libelle}</span>
-            <span className="block text-[13px] text-secondaire">{[d.client, d.ville, d.entite, d.projet?.code].filter(Boolean).join(" · ")}</span>
-            <span className={cn("mt-1 block text-[13px]", TEINTE[d.alerte])}>{d.envoyeeLe ? `Envoyée le ${formatDate(d.envoyeeLe)}` : d.dateLimite ? `À envoyer le ${formatDate(d.dateLimite)}` : "Sans date limite"}</span>
-            <span className="flex items-center gap-2 text-[13px] text-secondaire">
-              <span className="min-w-0 flex-1">{d.ingenieurs.map((i) => i.nom).join(", ") || "Aucun ingénieur"}</span>
-              {d.fichiers > 0 && <span className="flex shrink-0 items-center gap-1"><Paperclip size={13} aria-hidden />{d.fichiers}<span className="sr-only"> fichier(s)</span></span>}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <span className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
+      <span className={cn("inline-block font-bold first-letter:uppercase", g.date && g.date < aujourdhui && g.ouvertes > 0 ? "text-rouge-texte" : g.date === aujourdhui ? "text-marine" : "text-texte")}>{titreJour(g, aujourdhui)}</span>
+      <span className="font-normal text-secondaire">{g.nb} demande{g.nb > 1 ? "s" : ""}{montrees < g.nb && `, dont ${montrees} sur cette page`}</span>
+    </span>
   );
 }
 
-/** Les colonnes du fichier Excel de planning. */
-function Tableau({ items, onOuvrir }: { items: Demande[]; onOuvrir: (id: string) => void }) {
-  if (items.length === 0) return null;
+/** Date limite changée sur la ligne : enregistrée à la sortie du champ, à Entrée ou au choix dans le calendrier. */
+function DateLigne({ d, onDate, erreurs, onErreur, className }: { d: Demande; className?: string } & Pick<ActionsListe, "onDate" | "erreurs" | "onErreur">) {
+  const [saisie, setSaisie] = useState<string | null>(null);
+  const erreur = erreurs[d.id];
+  // Version rendue par le dernier enregistrement : deux changements de suite n'attendent pas la relecture de la liste.
+  const version = useRef(d.version);
+  version.current = Math.max(version.current, d.version);
+  useEffect(() => { setSaisie(null); }, [d.version]);
+
+  async function enregistrer(date: string) {
+    setSaisie(date); onErreur(d.id, "");
+    try { version.current = (await api<DemandeDetail>(`/planning/${d.id}/date-limite`, { method: "PUT", body: JSON.stringify({ date: date || null, version: version.current }) })).version; }
+    catch (e) { setSaisie(null); onErreur(d.id, e instanceof ApiError ? e.message : "Enregistrement impossible."); }
+    await onDate();
+  }
+  return (
+    <span className="block">
+      <Input type="date" auLacher aria-label={`Date limite, ${d.libelle}`} data-cle={`date-${d.id}`} aria-invalid={!!erreur} value={saisie ?? d.dateLimite ?? ""} onChange={(e) => void enregistrer(e.target.value)}
+        className={cn("h-9 w-[8.75rem] px-2 font-display text-[13px]", TEINTE[d.alerte], className)} />
+      {erreur && <span role="alert" className="mt-1 block max-w-[220px] whitespace-normal font-sans text-[12px] font-normal text-rouge-texte">{erreur}</span>}
+    </span>
+  );
+}
+
+/** Téléphone : une carte par demande. */
+function Cartes({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
+  return (
+    <div className="space-y-5 md:hidden">
+      {parJour(liste).map(({ g, items }) => (
+        <section key={g.date ?? "sans"}>
+          <h2 className="mb-2"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} /></h2>
+          <ul className="space-y-2">
+            {items.map((d) => (
+              <li key={d.id} className={cn("rounded-xl border border-l-4 border-bordure bg-white", d.alerte === "retard" ? "border-l-rouge-vif" : d.alerte === "proche" ? "border-l-gaine" : "border-l-bordure")}>
+                <button type="button" onClick={() => onOuvrir(d.id)} className="block w-full cursor-pointer px-4 pb-2 pt-3 text-left">
+                  <Situation d={d} />
+                  <span className="mt-1 block font-semibold break-words">{d.libelle}</span>
+                  <span className="block text-[13px] text-secondaire">{[d.client, d.ville, d.entite, d.projet?.code].filter(Boolean).join(" · ")}</span>
+                  {d.envoyeeLe && <span className="mt-1 block text-[13px] text-vert-texte">Envoyée le {formatDate(d.envoyeeLe)}</span>}
+                  <span className="flex items-center gap-2 text-[13px] text-secondaire">
+                    <span className="min-w-0 flex-1">{d.ingenieurs.map((i) => i.nom).join(", ") || "Aucun ingénieur"}</span>
+                    {d.fichiers > 0 && <span className="flex shrink-0 items-center gap-1"><Paperclip size={13} aria-hidden />{d.fichiers}<span className="sr-only"> fichier(s)</span></span>}
+                  </span>
+                </button>
+                {(d.affecter || d.modifier) && (
+                  <div className="flex items-end justify-between gap-3 px-4 pb-3">
+                    {d.affecter ? <div><span aria-hidden className="mb-1 block text-[12px] font-semibold text-secondaire">Date limite</span><DateLigne d={d} {...date} className="h-11 w-44 text-[16px]" /></div> : <span />}
+                    {d.modifier && <Button variant="outline" className="h-11" aria-label={`Modifier ${d.libelle}`} onClick={() => onModifier(d.id)}><Pencil size={15} />Modifier</Button>}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Les colonnes du fichier Excel de planning, jour par jour. */
+function Tableau({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
+  if (liste.items.length === 0) return null;
   return (
     <div className="overflow-x-auto rounded-xl border border-bordure bg-white max-md:hidden">
       <table className="w-full text-left text-[13px]">
         <thead className="whitespace-nowrap border-b border-bordure bg-fond text-[12px] text-secondaire">
-          <tr>{["Projet", "Situation", "Client", "Commercial", "Entrée", "Envoi", "Société", "Ingénieurs", "Remarque", "Fichiers"].map((c) => <th key={c} className="px-3 py-3 font-semibold">{c}</th>)}</tr>
+          <tr>
+            {["Projet", "Situation", "Client", "Commercial", "Entrée", "Envoi", "Société", "Ingénieurs", "Remarque", "Fichiers"].map((c) => <th key={c} className="px-3 py-3 font-semibold">{c}</th>)}
+            <th className="px-2 py-3"><span className="sr-only">Modifier</span></th>
+          </tr>
         </thead>
         <tbody className="divide-y divide-bordure">
-          {items.map((d) => (
-            <tr key={d.id} onClick={() => onOuvrir(d.id)} className="cursor-pointer align-top hover:bg-fond">
-              <td className="min-w-[180px] px-3 py-3">
-                <button type="button" onClick={(e) => { e.stopPropagation(); onOuvrir(d.id); }} className="cursor-pointer text-left font-semibold break-words hover:underline">{d.libelle}</button>
-                {(d.ville || d.projet) && <div className="text-[12px] text-secondaire">{[d.ville, d.projet?.code].filter(Boolean).join(" · ")}</div>}
-              </td>
-              <td className="px-3 py-3"><Situation d={d} /></td>
-              <td className="px-3 py-3">{d.client}</td>
-              <td className="px-3 py-3 text-secondaire">{d.commercial}</td>
-              <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(d.dateEntree)}</td>
-              <td className={cn("whitespace-nowrap px-3 py-3 font-display", TEINTE[d.alerte])}>
-                {d.dateLimite ? formatDate(d.dateLimite) : <span className="text-attenue">Sans date</span>}
-                {d.envoyeeLe && <div className="text-[12px] font-normal text-vert-texte">envoyée le {formatDate(d.envoyeeLe)}</div>}
-              </td>
-              <td className="px-3 py-3 font-display">{d.entite}</td>
-              <td className="px-3 py-3">{d.ingenieurs.length > 0 ? d.ingenieurs.map((i) => <div key={i.id}>{i.nom}</div>) : <span className="text-attenue">Aucun</span>}</td>
-              <td className="max-w-[220px] px-3 py-3 text-secondaire"><span className="line-clamp-2" title={d.remarque ?? undefined}>{d.remarque}</span></td>
-              <td className="px-3 py-3 font-display">{d.fichiers > 0 && <span className="flex items-center gap-1"><Paperclip size={13} aria-hidden />{d.fichiers}</span>}</td>
-            </tr>
+          {parJour(liste).map(({ g, items }) => (
+            <Fragment key={g.date ?? "sans"}>
+              <tr className="bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} /></th></tr>
+              {items.map((d) => (
+                <tr key={d.id} onClick={() => onOuvrir(d.id)} className="cursor-pointer align-top hover:bg-fond">
+                  <td className="min-w-[180px] px-3 py-3">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); onOuvrir(d.id); }} className="cursor-pointer text-left font-semibold break-words hover:underline">{d.libelle}</button>
+                    {(d.ville || d.projet) && <div className="text-[12px] text-secondaire">{[d.ville, d.projet?.code].filter(Boolean).join(" · ")}</div>}
+                  </td>
+                  <td className="px-3 py-3"><Situation d={d} /></td>
+                  <td className="px-3 py-3">{d.client}</td>
+                  <td className="px-3 py-3 text-secondaire">{d.commercial}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-display text-secondaire">{formatDate(d.dateEntree)}</td>
+                  <td className={cn("whitespace-nowrap px-3 font-display", d.affecter ? "py-1.5" : "py-3", TEINTE[d.alerte])} onClick={d.affecter ? (e) => e.stopPropagation() : undefined}>
+                    {d.affecter ? <DateLigne d={d} {...date} /> : d.dateLimite ? formatDate(d.dateLimite) : <span className="text-attenue">Sans date</span>}
+                    {d.envoyeeLe && <div className="text-[12px] font-normal text-vert-texte">envoyée le {formatDate(d.envoyeeLe)}</div>}
+                  </td>
+                  <td className="px-3 py-3 font-display">{d.entite}</td>
+                  <td className="px-3 py-3">{d.ingenieurs.length > 0 ? d.ingenieurs.map((i) => <div key={i.id}>{i.nom}</div>) : <span className="text-attenue">Aucun</span>}</td>
+                  <td className="max-w-[220px] px-3 py-3 text-secondaire"><span className="line-clamp-2" title={d.remarque ?? undefined}>{d.remarque}</span></td>
+                  <td className="px-3 py-3 font-display">{d.fichiers > 0 && <span className="flex items-center gap-1"><Paperclip size={13} aria-hidden />{d.fichiers}</span>}</td>
+                  <td className="px-2 py-1.5">
+                    {d.modifier && <Button variant="ghost" size="icon" title="Modifier la demande" aria-label={`Modifier ${d.libelle}`} onClick={(e) => { e.stopPropagation(); onModifier(d.id); }}><Pencil size={15} /></Button>}
+                  </td>
+                </tr>
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>

@@ -6,12 +6,16 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Infrastructure;
 
 /// <summary>
-/// Qui voit quelle demande du planning (décidé le 2026-12-23) : le directeur et le chef de projet voient tout, un ingénieur celles où il est affecté,
-/// et chacun celles qu'il a créées ou dont il est le commercial.
+/// Qui voit quelle demande du planning (décidé le 2026-12-23) : le directeur, le chef de projet et l'ingénieur en chef (2026-12-24) voient tout,
+/// un ingénieur celles où il est affecté, et chacun celles qu'il a créées ou dont il est le commercial.
 /// </summary>
 public class AccesPlanning(ProjetsDbContext db, IHabilitations habilitations)
 {
+    /// <summary>Annuler, rétablir, annuler un envoi : le chef de projet et le directeur.</summary>
     public static bool Dirige(ClaimsPrincipal user) => user.AUnRole(Policies.RolesDirection);
+
+    /// <summary>Affecter les ingénieurs, fixer la date limite, voir toutes les demandes et recevoir leurs alertes : les mêmes et l'ingénieur en chef.</summary>
+    public static bool Affecte(ClaimsPrincipal user) => user.AUnRole(Policies.RolesAffectationPlanning);
 
     /// <summary>Commencer, envoyer, transformer : l'ingénieur affecté, le chef de projet et le directeur.</summary>
     public static bool Travaille(ClaimsPrincipal user, DemandePlanning d) => Dirige(user) || d.Ingenieurs.Any(i => i.UserId == user.UserId());
@@ -20,7 +24,7 @@ public class AccesPlanning(ProjetsDbContext db, IHabilitations habilitations)
 
     public IQueryable<DemandePlanning> Visibles(ClaimsPrincipal user)
     {
-        if (Dirige(user)) return db.DemandesPlanning;
+        if (Affecte(user)) return db.DemandesPlanning;
         var moi = user.UserId();
         return db.DemandesPlanning.Where(d => d.CreeParId == moi || d.CommercialId == moi || d.Ingenieurs.Any(i => i.UserId == moi));
     }

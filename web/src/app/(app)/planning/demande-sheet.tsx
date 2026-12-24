@@ -67,6 +67,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
   return (
     <>
       <Sheet open onOpenChange={(o) => !o && onClose()} title={d?.libelle ?? "Demande"} description={d ? [d.client, d.ville].filter(Boolean).join(" · ") || "Client non renseigné" : undefined}
+        actions={g?.modifier && <Button variant="outline" size="sm" className="max-md:h-10" onClick={() => setEdition(true)}><Pencil size={14} />Modifier</Button>}
         footer={g && (g.annuler || g.retablir || g.annulerEnvoi || g.transformer || g.envoyer || g.commencer) ? <>
           {g.annuler && <Button variant="outline" disabled={envoi} className="sm:mr-auto" onClick={() => { setErreur(""); setAnnulation(true); }}><X size={15} />Annuler la demande</Button>}
           {g.retablir && <Button disabled={envoi} onClick={() => agir("retablir")}><RotateCcw size={15} />Rétablir</Button>}
@@ -109,10 +110,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
             <Affectation key={`affectation-${d.version}`} d={d} referentiel={referentiel} onModifie={setAffectationModifiee} onSaved={(x) => { setAffectationModifiee(false); setD(x); }} />
 
             <section>
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h3 className="text-[15px] font-bold">Informations</h3>
-                {d.gestes.modifier && <Button variant="outline" size="sm" onClick={() => setEdition(true)}><Pencil size={14} />Modifier</Button>}
-              </div>
+              <h3 className="mb-3 text-[15px] font-bold">Informations</h3>
               <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {infos.map(([k, val]) => (
                   <div key={k} className={k === "Description" || k === "Remarque" ? "sm:col-span-2" : undefined}>
@@ -152,7 +150,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
   );
 }
 
-/** Ingénieurs et date limite : en lecture, ou modifiables par le chef de projet et le directeur. */
+/** Ingénieurs et date limite : en lecture, ou modifiables par le chef de projet, le directeur et l'ingénieur en chef. */
 function Affectation({ d, referentiel, onModifie, onSaved }: { d: DemandeDetail; referentiel: ReferentielPlanning; onModifie: (m: boolean) => void; onSaved: (d: DemandeDetail) => void }) {
   const [choisis, setChoisis] = useState(d.ingenieurs.map((i) => ({ id: i.id, nom: i.nom })));
   const [limite, setLimite] = useState(d.dateLimite ?? "");

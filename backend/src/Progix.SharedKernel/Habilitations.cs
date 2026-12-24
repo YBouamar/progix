@@ -76,7 +76,7 @@ public static class Habilitations
     public static readonly IReadOnlyList<Module> Modules =
     [
         new(Projets, "Projets", "Fiches de projet, dalles et suivi du chantier. La création des projets a son module ; qui valide une étape ou signe reste fixé par la fonction de référence.", false, false, Tous.Except(Chantiers).ToArray(), [], Chantiers),
-        new(Planning, "Planning", "Demandes reçues avant d'être des projets : enregistrement, suivi des dates d'envoi, passage en projet. L'affectation des ingénieurs et l'annulation restent au directeur et au chef de projet.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs, Roles.AgentCommercial], []),
+        new(Planning, "Planning", "Demandes reçues avant d'être des projets : enregistrement, suivi des dates d'envoi, passage en projet. L'affectation des ingénieurs reste au directeur, au chef de projet et à l'ingénieur en chef, l'annulation aux deux premiers.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs, Roles.AgentCommercial], []),
         new(Devis, "Devis", "Devis, leurs versions et leurs imports.", false, true, Policies.RolesDevis, []),
         new(Clients, "Clients et partenaires", "Fiches des clients et des partenaires.", false, true, [.. Policies.RolesCommercial, .. Ingenieurs], []),
         new(Livraisons, "Livraisons", "Bons de livraison.", false, true, Policies.RolesCommercial, []),

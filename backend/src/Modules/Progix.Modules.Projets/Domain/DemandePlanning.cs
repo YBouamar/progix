@@ -83,19 +83,20 @@ public class DemandePlanning : Entity
     /// <summary>Avance à chaque modification : une saisie faite sur une version dépassée est refusée.</summary>
     public int Version { get; set; } = 1;
 
-    public string? RefusModifier() => Etat switch
-    {
-        EtatsDemande.Envoyee => "Cette demande est envoyée : elle ne se modifie plus. Le chef de projet ou le directeur peut annuler l'envoi.",
-        EtatsDemande.Annulee => "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir.",
-        _ => null,
-    };
+    /// <summary>Informations de la demande : modifiables même envoyée ou devenue un projet (2026-12-24), sans effet sur ce projet.</summary>
+    public string? RefusModifier() =>
+        Etat == EtatsDemande.Annulee ? "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir." : null;
+
+    /// <summary>Ingénieurs et date limite : tant que la demande n'est ni envoyée ni annulée.</summary>
+    public string? RefusAffecter() =>
+        Etat == EtatsDemande.Envoyee ? "Cette demande est envoyée : ses ingénieurs et sa date limite ne changent plus. Le chef de projet ou le directeur peut annuler l'envoi." : RefusModifier();
 
     public string? RefusCommencer() => Etat switch
     {
         EtatsDemande.Affectee => null,
         EtatsDemande.AAffecter => "Affectez un ingénieur avant de commencer.",
         EtatsDemande.EnCours => "Le travail sur cette demande a déjà commencé.",
-        _ => RefusModifier(),
+        _ => RefusAffecter(),
     };
 
     public string? RefusEnvoyer() => Etat switch
@@ -122,6 +123,13 @@ public class DemandePlanning : Entity
         : Etat is EtatsDemande.EnCours or EtatsDemande.Envoyee ? null
         : Etat == EtatsDemande.Annulee ? RefusModifier()
         : "Commencez la demande avant de la transformer en projet.";
+
+    public void FixerLimite(DateOnly? date)
+    {
+        if (DateLimite == date) return;
+        DateLimite = date;
+        DateLimiteFixeeLe = date is null ? null : DateTime.UtcNow;
+    }
 
     /// <summary>« À affecter » ou « Affectée » selon ses ingénieurs ; une demande commencée ne revient pas en arrière.</summary>
     public void SuivreAffectation()

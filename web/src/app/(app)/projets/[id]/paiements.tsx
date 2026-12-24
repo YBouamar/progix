@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { envoyerFichier } from "@/lib/fichiers";
+import { Partie } from "@/components/ui/partie";
 
 export type DallePaiement = {
   dalleId: string; reference: string; emplacement: string; montantTTC: number; avoirs: number; du: number;
@@ -84,14 +85,11 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
   if (!vue) return null;
   const t = vue.totaux;
   return (
-    <section className="mt-6 rounded-xl border border-bordure bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-6 py-4">
-        <div>
-          <h2 className="font-display text-[15px] font-bold">Paiements par dalle</h2>
-          <div className="text-[13px] text-secondaire">Taux de paiement = payé sur le montant TTC de la dalle au devis validé. Les factures sont réglées par imputation des paiements de leurs dalles.</div>
-        </div>
-        {vue.peutSaisir && vue.dalles.length > 0 && <Button size="sm" onClick={() => setSaisie({})}><Plus size={14} />Saisir un paiement</Button>}
-      </div>
+    <>
+    <Partie code="paiements/dalles" titre="Paiements par dalle" nb={vue.dalles.length} corps="border-t border-bordure"
+      aide="Taux de paiement = payé sur le montant TTC de la dalle au devis validé. Les factures sont réglées par imputation des paiements de leurs dalles."
+      badges={vue.dalles.some((d) => d.tropPercu > 0) && <Badge ton="rouge">Trop-perçu</Badge>}
+      actions={vue.peutSaisir && vue.dalles.length > 0 && <Button size="sm" onClick={() => setSaisie({})}><Plus size={14} />Saisir un paiement</Button>}>
 
       {vue.dalles.length === 0 ? (
         <div className="px-6 py-8 text-center text-secondaire">Aucune dalle chiffrée dans un devis validé : pas de paiement à suivre.</div>
@@ -140,10 +138,10 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
           </tbody>
         </table></div>
       )}
-      {vue.horsDevis.length > 0 && <p className="px-6 pt-3 text-[12px] text-secondaire">Hors de tout devis validé, sans taux : {vue.horsDevis.join(", ")}.</p>}
-
-      <div className="px-6 py-4">
-        <h3 className="mb-2 text-[14px] font-bold">Règlements reçus</h3>
+      {vue.horsDevis.length > 0 && <p className="px-6 py-3 text-[12px] text-secondaire">Hors de tout devis validé, sans taux : {vue.horsDevis.join(", ")}.</p>}
+    </Partie>
+    <Partie code="paiements/reglements" titre="Règlements reçus" nb={vue.paiements.length} corps="px-4 pb-4 md:px-6 md:pb-6"
+      badges={vue.paiements.some((e) => e.enAttente && !e.annule) && <Badge ton="orange">Effets en attente</Badge>}>
         {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
         {vue.paiements.length === 0 ? <p className="text-[13px] text-secondaire">Aucun règlement enregistré.</p> : (
           <ul className="divide-y divide-bordure rounded-lg border border-bordure">
@@ -201,11 +199,11 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
             ))}
           </ul>
         )}
-      </div>
+    </Partie>
 
       {saisie && <SaisiePaiement projetId={projetId} vue={vue} dalleInitiale={saisie.dalle} onClose={() => setSaisie(null)} onFait={fait} />}
       {rembourser && <Remboursement projetId={projetId} dalle={rembourser} onClose={() => setRembourser(null)} onFait={fait} />}
-    </section>
+    </>
   );
 }
 

@@ -70,6 +70,10 @@ public class FichiersDallesTests(BaseDeTest bd) : TestIntegration(bd)
             await s.PostOk(U("valider"));
             await s.PostOk(U("reprendre"));
         }
+        // Plans validés par le bureau de contrôle : cette validation n'est plus demandée.
+        await Bd.FixerEtapesAsync(pid, 2);
+        v = await VueAsync(Dir, pid, dalle);
+        Assert.Equal((false, false), (v["attendue"]!.GetValue<bool>(), v["peutValider"]!.GetValue<bool>()));
         await Dir.PostOk($"/api/projets/{pid}/supprimer", new { motif = "Essai" });
         await Session.Verifier(await Dir.PostAsync(U("valider")), HttpStatusCode.Conflict, "projet supprimé");
     }

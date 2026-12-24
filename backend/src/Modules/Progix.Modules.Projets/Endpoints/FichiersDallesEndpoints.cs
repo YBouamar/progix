@@ -55,8 +55,8 @@ public static class FichiersDallesEndpoints
 
     internal static object Vue(Dalle d, int fichiers, bool peut) => new
     {
-        dalleId = d.Id, fichiers, valides = d.FichiersValidesLe is not null, repris = d.FichiersRepris, fige = FichiersDalles.Fige(d),
+        dalleId = d.Id, fichiers, valides = d.FichiersValidesLe is not null, repris = d.FichiersRepris, attendue = FichiersDalles.Attendue(d), fige = FichiersDalles.Fige(d),
         valideLe = d.FichiersRepris ? null : d.FichiersValidesLe, validePar = d.FichiersRepris ? null : d.FichiersValidesPar,
-        peutValider = peut && !FichiersDalles.Fige(d), peutReprendre = peut && FichiersDalles.Fige(d),
+        peutValider = peut && FichiersDalles.Attendue(d), peutReprendre = peut && FichiersDalles.Fige(d),
     };
 }

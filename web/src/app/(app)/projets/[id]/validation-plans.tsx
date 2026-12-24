@@ -7,6 +7,7 @@ import { formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { Partie } from "@/components/ui/partie";
 
 type Avis = { id: string; lettre: string; bons: boolean; motif: string | null; par: string; le: string };
 /** Où en sont les plans d'une dalle avec l'ingénieur d'exécution, avant le bureau de contrôle. */
@@ -46,11 +47,7 @@ export function ValidationPlans({ projetId, dalleId, reference, plans: p, ingeni
     finally { setEnvoi(false); }
   };
   return (
-    <section>
-      <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-[15px] font-bold">Validation de l&apos;ingénieur d&apos;exécution</h4>
-        <Badge ton={TON_PLANS[p.code]}>{p.label}</Badge>
-      </div>
+    <Partie simple code="execution/dalle/validation" titre="Validation de l'ingénieur d'exécution" badges={<Badge ton={TON_PLANS[p.code]}>{p.label}</Badge>}>
       <Explication p={p} ingenieur={ingenieur} />
       {!ingenieur && p.code !== "bons" && p.code !== "partis" && <p className="mt-1 text-[13px] font-semibold text-orange-texte">Aucun ingénieur d&apos;exécution n&apos;est affecté au projet : affectez-le en tête de cet onglet.</p>}
       {(p.peutValider || p.peutRenvoyer) && (
@@ -79,7 +76,7 @@ export function ValidationPlans({ projetId, dalleId, reference, plans: p, ingeni
         </label>
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
       </Modal>
-    </section>
+    </Partie>
   );
 }
 

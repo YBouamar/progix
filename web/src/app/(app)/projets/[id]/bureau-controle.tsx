@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { SignatureDoc } from "@/components/signature-doc";
 import { type SituationBct, TON_BCT } from "../../execution/fiche";
 import { CreationBordereauBct, type PreparationCourrier } from "./courriers";
+import { Partie } from "@/components/ui/partie";
 
 type Envoi = {
   id: string; numero: number; version: string; envoyeLe: string; declarePar: string; declareLe: string; repris: boolean;
@@ -51,12 +52,8 @@ export function BureauControle({ projetId, dalleId, reference, circuit: c, donne
   const peutGenerer = donnees?.preparation.dalles.some((d) => d.id === dalleId && d.bordereauBct);
 
   return (
-    <section>
-      <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-[15px] font-bold">Bureau de contrôle</h4>
-        <Badge ton={TON_BCT[c.code]}>{c.label}</Badge>
-        {peutGenerer && <Button size="sm" variant={enPreparation.length > 0 ? "outline" : "default"} className="ml-auto max-md:h-11 max-md:w-full" onClick={() => setFenetre({ genre: "bordereau" })}><FileText size={15} />Générer le bordereau</Button>}
-      </div>
+    <Partie simple code="execution/dalle/bureau" titre="Bureau de contrôle" badges={<Badge ton={TON_BCT[c.code]}>{c.label}</Badge>}
+      actions={peutGenerer && <Button size="sm" variant={enPreparation.length > 0 ? "outline" : "default"} onClick={() => setFenetre({ genre: "bordereau" })}><FileText size={15} />Générer le bordereau</Button>}>
       {donnees && <p className="mt-1 text-[13px] text-secondaire">Bureau de contrôle du projet : {donnees.preparation.bct ?? <span className="font-semibold text-orange-texte">non renseigné, à ajouter dans l&apos;onglet Équipe et partenaires</span>}</p>}
 
       {enPreparation.map((b) => {
@@ -100,7 +97,7 @@ export function BureauControle({ projetId, dalleId, reference, circuit: c, donne
       {fenetre?.genre === "envoi" && <DeclarerEnvoi projetId={projetId} bordereau={fenetre.bordereau} onClose={() => setFenetre(null)} onFait={fait} />}
       {fenetre?.genre === "reponse" && c.attente && <SaisirReponse projetId={projetId} reference={reference} attente={c.attente} onClose={() => setFenetre(null)} onFait={fait} />}
       {fenetre?.genre === "annuler" && c.attente && <AnnulerEnvoi projetId={projetId} attente={c.attente} onClose={() => setFenetre(null)} onFait={fait} />}
-    </section>
+    </Partie>
   );
 }
 

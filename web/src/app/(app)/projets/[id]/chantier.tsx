@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatSurface } from "@/lib/utils";
 import { type DalleSuivie, emplacement } from "./execution";
 import { SuiviDalle } from "./suivi";
+import { Partie } from "@/components/ui/partie";
 
 /** Étapes du chantier : de la réception du coffrage à la réception finale. */
 const PREMIERE = 3, DERNIERE = 11;
@@ -18,11 +19,8 @@ export function ChantierProjet({ projetId, dalles, ouverte, onOuvrir, onChange }
 }) {
   const total = DERNIERE - PREMIERE + 1;
   return (
-    <section className="mt-5 rounded-xl border border-bordure bg-white">
-      <div className="px-4 py-4 md:px-6">
-        <h3 className="text-[15px] font-bold">Suivi du chantier</h3>
-        <p className="text-[13px] text-secondaire">De la réception du coffrage à la réception finale, dalle par dalle. Ouvrez une dalle pour réaliser ou valider son étape en cours.</p>
-      </div>
+    <Partie code="chantier/suivi" titre="Suivi du chantier" nb={dalles?.length} aide="De la réception du coffrage à la réception finale, dalle par dalle. Ouvrez une dalle pour réaliser ou valider son étape en cours."
+      badges={dalles?.some((d) => d.etapesFaites >= PREMIERE - 1 && d.etapesFaites < DERNIERE) && <Badge ton="orange">{dalles.filter((d) => d.etapesFaites >= PREMIERE - 1 && d.etapesFaites < DERNIERE).length} en cours</Badge>}>
       {!dalles ? <AttenteLignes /> : dalles.length === 0 ? (
         <div className="border-t border-bordure px-6 py-10 text-center text-secondaire">Aucune dalle pour ce projet.</div>
       ) : (
@@ -57,6 +55,6 @@ export function ChantierProjet({ projetId, dalles, ouverte, onOuvrir, onChange }
       {ouverte && dalles?.some((d) => d.id === ouverte) && (
         <SuiviDalle projetId={projetId} dalleId={ouverte} etapes={[PREMIERE, DERNIERE]} onClose={() => onOuvrir(null)} onChange={onChange} />
       )}
-    </section>
+    </Partie>
   );
 }

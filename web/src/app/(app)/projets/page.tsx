@@ -194,7 +194,7 @@ function Projets() {
       )}
 
       {data?.limiteAuxPlans && (
-        <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent les projets qui attendent des plans d&apos;exécution, leur envoi au bureau de contrôle ou sa réponse. Les autres se trouvent par la recherche en haut de la page.</p>
+        <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent les projets qui attendent des plans d&apos;exécution, leur envoi au bureau de contrôle ou sa réponse. Les autres s&apos;ouvrent par la recherche générale, la loupe de l&apos;en-tête.</p>
       )}
 
       {/* Téléphone : une carte par projet. */}

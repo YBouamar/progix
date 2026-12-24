@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, initiales } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge, type Charges } from "@/lib/charge";
 import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
 import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
+import { Partie } from "@/components/ui/partie";
 
 /** `lancement` : date de lancement du travail (planification, décidée le 2026-12-14), point de départ du délai moyen. */
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null; lancement: string };
@@ -111,17 +113,15 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { p
   );
 
   return (
-    <div className="mt-5 rounded-xl border border-bordure bg-white p-6">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-[15px] font-bold">Équipe</h3>
-        {/* Ajout rapide d'un ingénieur ou d'un dessinateur (technicien) : administrateur et direction. */}
-        {peutAjouterPersonnel(user) && !lectureSeule && (
+    <Partie code="intervenants/equipe" titre="Équipe" nb={[...equipe.ingenieurs, ...equipe.chefsChantier].filter((m) => !m.fin).length} corps="px-4 pb-4 md:px-6 md:pb-6"
+      badges={!equipe.ingenieurs.some((m) => !m.fin) && <Badge ton="orange">Ingénieur d&apos;exécution non affecté</Badge>}
+      /* Ajout rapide d'un ingénieur ou d'un dessinateur (technicien) : administrateur et direction. */
+      actions={peutAjouterPersonnel(user) && !lectureSeule && (
           <>
             <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("ingenieur"); }}>Nouvel ingénieur</Button>
             <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("dessinateur"); }}>Nouveau dessinateur</Button>
           </>
-        )}
-      </div>
+        )}>
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
       {info && <div role="status" className="mb-3 rounded-lg bg-vert-fond px-4 py-2 text-vert-texte">{info}</div>}
       {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
@@ -145,6 +145,6 @@ export function EquipeProjet({ projetId, lectureSeule, prestation = false }: { p
           </div>
         )}
       </div>
-    </div>
+    </Partie>
   );
 }

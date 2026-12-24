@@ -5,11 +5,13 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, useCharge } from "@/lib/charge";
 import { formatDate } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
 import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
+import { Partie } from "@/components/ui/partie";
 
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null; lancement: string };
 type Personne = { id: string; nom: string };
@@ -42,8 +44,10 @@ function useIngenieur(projetId: string, role: Role, cle?: unknown) {
  * Ingénieur du projet, affecté dans l'onglet de son rôle (décidé le 2026-12-22) : celui du devis dans Devis et contrats, celui d'exécution dans Exécution.
  * Date de lancement et charge des candidats comme ailleurs (décidées le 2026-12-14).
  */
-export function IngenieurProjet({ projetId, role, lectureSeule, cle, onChange }: {
+export function IngenieurProjet({ projetId, role, lectureSeule, horsPlans, cle, onChange }: {
   projetId: string; role: Role; lectureSeule: boolean;
+  /** Autre activité : ses plans ne passent pas par la validation avant le bureau de contrôle. */
+  horsPlans?: boolean;
   /** Change de valeur pour relire l'affectation (l'ingénieur vient d'être choisi sur un devis). */
   cle?: unknown; onChange?: () => void;
 }) {
@@ -57,17 +61,14 @@ export function IngenieurProjet({ projetId, role, lectureSeule, cle, onChange }:
   const choisir = async (id: string) => { if (await affecter(id, lancement)) { recharger(); onChange?.(); } };
   const candidats = trierParCharge(equipe.candidats.ingenieurs.filter((c) => c.id !== actuel?.userId), charges);
   return (
-    <section className="mt-5 rounded-xl border border-bordure bg-white px-4 py-4 md:px-6">
+    <Partie code={role === "ingenieur" ? "execution/ingenieur" : "commercial/ingenieur"} titre={TITRES[role]} corps="px-4 pb-4 md:px-6"
+      badges={actuel ? <Badge ton="violet">{actuel.nom}</Badge> : <Badge ton="orange">Non affecté</Badge>}>
       {nouveau && <NouvellePersonne fonction="ingenieur" onClose={() => setNouveau(false)} onCree={async (p) => { setNouveau(false); await choisir(p.id); }} />}
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-        <div className="min-w-[220px] flex-1 self-center">
-          <h3 className="text-[12px] font-semibold text-attenue">{TITRES[role]}</h3>
-          {actuel
-            ? <div>
-                <span className="text-[15px] font-bold">{actuel.nom}</span>{" "}
-                <span className="text-[13px] text-secondaire">depuis le {formatDate(actuel.debut)} · <Lancement date={actuel.lancement} modifiable={peut} onEnregistrer={async (d) => { await lancer(actuel, d); recharger(); }} /></span>
-              </div>
-            : <div className="text-[15px] font-semibold text-orange-texte">Non affecté</div>}
+        <div className="min-w-[220px] flex-1 self-center text-[13px] text-secondaire">
+          {actuel && <div>Affecté depuis le {formatDate(actuel.debut)} · <Lancement date={actuel.lancement} modifiable={peut} onEnregistrer={async (d) => { await lancer(actuel, d); recharger(); }} /></div>}
+          {role === "ingenieur" && !horsPlans && <div>Il déclare les plans bons pour envoi au bureau de contrôle.</div>}
+          {!actuel && !peut && <div>Aucun ingénieur n&apos;est affecté.</div>}
         </div>
         {peut && (
           <div className="flex flex-wrap items-end gap-2 max-md:w-full">
@@ -84,7 +85,7 @@ export function IngenieurProjet({ projetId, role, lectureSeule, cle, onChange }:
       </div>
       {peut && charges && <p className="mt-2 text-[12px] text-attenue md:text-right">{AIDE_CHARGE}</p>}
       {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
-    </section>
+    </Partie>
   );
 }
 

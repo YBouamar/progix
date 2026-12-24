@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { cn, formatDH } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Partie } from "@/components/ui/partie";
 
 type Situation = { commande: number; facture: number; avoirs: number; encaisse: number; effetsEnAttente: number; resteDu: number; resteAFacturer: number; resteSurFactures: number };
 
@@ -20,11 +22,8 @@ export function SituationProjet({ projetId }: { projetId: string }) {
     ["Reste dû", s.resteDu, s.resteDu > 0 ? "text-orange-texte" : ""],
   ];
   return (
-    <section className="mt-6 rounded-xl border border-bordure bg-white">
-      <div className="border-b border-bordure px-6 py-4">
-        <h2 className="font-display text-[15px] font-bold">Situation financière</h2>
-        <div className="text-[13px] text-secondaire">Reste dû = commandé (devis validés, TTC) moins avoirs moins encaissé.</div>
-      </div>
+    <Partie code="paiements/situation" titre="Situation financière" aide="Reste dû = commandé (devis validés, TTC) moins avoirs moins encaissé." corps="border-t border-bordure"
+      badges={s.resteDu > 0 && <Badge ton="orange">Reste dû {formatDH(s.resteDu)}</Badge>}>
       <div className="grid gap-4 px-6 py-4 sm:grid-cols-5">
         {cases.map(([label, montant, ton]) => (
           <div key={label}>
@@ -38,6 +37,6 @@ export function SituationProjet({ projetId }: { projetId: string }) {
         {s.effetsEnAttente > 0 && ` · effets en attente d'échéance : ${formatDH(s.effetsEnAttente)}`}
         {s.commande === 0 && " · aucun devis validé."}
       </div>
-    </section>
+    </Partie>
   );
 }

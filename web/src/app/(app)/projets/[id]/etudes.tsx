@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useCharge } from "@/lib/charge";
+import { Partie } from "@/components/ui/partie";
 import { EtudeDalleBloc, type Etude, type Personne } from "../../etudes/etude-dalle";
 
 type Dossier = { etudes: Etude[]; ingenieurs: Personne[] };
@@ -25,8 +26,7 @@ export function EtudesProjet({ projetId }: { projetId: string }) {
   if (!d && !erreur) return null;
 
   return (
-    <div className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
-      <h3 className="mb-3 text-[15px] font-bold">Études des dalles</h3>
+    <Partie code="commercial/etudes" titre="Études des dalles" nb={d?.etudes.length} corps="px-4 pb-4 md:px-6 md:pb-6">
       {erreur && <div role="alert" className="rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
       {d && (d.etudes.length === 0
         ? <div className="text-[13px] text-attenue">Aucune dalle : chaque dalle créée dans le projet a son étude.</div>
@@ -35,6 +35,6 @@ export function EtudesProjet({ projetId }: { projetId: string }) {
             {d.etudes.map((e) => <EtudeDalleBloc key={e.dalleId} initiale={e} ingenieurs={d.ingenieurs} charges={charges} onChange={rechargerCharges} />)}
           </div>
         ))}
-    </div>
+    </Partie>
   );
 }

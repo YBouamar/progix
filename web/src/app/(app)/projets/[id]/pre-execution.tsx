@@ -13,6 +13,7 @@ import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
 import { FichiersAdapt } from "../../devis/[id]/fichiers-adapt";
 import { EcartsPreExecution, signeEcart } from "./ecarts-pre-execution";
+import { Partie } from "@/components/ui/partie";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
 type Ligne = {
@@ -64,6 +65,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [nouveauSys, setNouveauSys] = useState("");
   const [importOuvert, setImportOuvert] = useState(false);
+  const [fichiersEtude, setFichiersEtude] = useState<number>();
   // On commence par importer PTTotal et RebarTotal, le calcul se fait, puis les écarts se lisent. Une pré-exécution validée s'ouvre sur ses écarts.
   const [choixEtape, setEtape] = useState<"fichiers" | "chiffrage" | null>(null);
   // Relit la comparaison avec le devis après chaque enregistrement.
@@ -185,6 +187,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       </div>
 
       {etape === "fichiers" && (
+        <Partie simple code="preexecution/adapt" titre="Exports ADAPT (PTTotal et RebarTotal)" badges={!p.fichiersLus && <Badge ton="orange">Aucun fichier lu</Badge>}>
         <FichiersAdapt devis={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }} phase="pre_execution" modifiable={!lecture} occupe={envoi}
           verrou={valide ? "La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT." : undefined}
           bloque={modifie ? "Enregistrez d'abord les modifications du chiffrage" : null}
@@ -192,25 +195,26 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
           onSaisir={() => setEtape("chiffrage")}
           // Le calcul se fait dès l'import, pour les seules dalles dont les fichiers viennent d'arriver ; une saisie non enregistrée n'est jamais écrasée.
           onImporte={(dalles) => { setEtape("fichiers"); if (!modifie) void action("POST", "/adapt", { dalles }, "Calcul fait depuis les fichiers importés : les écarts avec le devis sont à jour."); }} />
+        </Partie>
       )}
       {/* Écarts devis / pré-exécution, sous les fichiers puis en tête du calcul. */}
       <EcartsPreExecution projetId={projetId} lectureSeule={lectureSeule} cle={version} />
 
       {etape === "chiffrage" && <>
       {/* Comparaison avec le devis validé : même forfait, l'écart vient des seules quantités. */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Partie simple code="preexecution/synthese" titre="Pré-exécution face au devis" corps="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        badges={<Badge ton={calcul.ecart < -0.005 ? "rouge" : "vert"}>Écart {signe(calcul.ecart)}</Badge>}>
         <Kpi titre="Devis validé" valeur={p.devis ? formatDH(p.devis.totalHT) : "Introuvable"}>
           {p.devis && <Link href={`/devis/${p.devis.id}?depuis=projet`} className="font-semibold text-marine hover:underline">{p.devis.numero} v{p.devis.version}</Link>}
         </Kpi>
         <Kpi titre="Pré-exécution" valeur={formatDH(calcul.total)}>{ent(calcul.surface, 2)} m² · forfait {ent(p.forfait, 2)} DH/m²</Kpi>
         <Kpi titre="Écart, devis moins pré-exécution" valeur={signe(calcul.ecart)} ton={tonEcart(calcul.ecart)}>{calcul.pct === null ? "Sans montant de devis" : `${calcul.pct > 0 ? "+" : ""}${ent(calcul.pct, 1)} % du devis`}</Kpi>
         <Kpi titre="Ratio actif moyen" valeur={`${ent(calcul.ratioActif, 2)} kg/m²`}>Pondéré par la surface</Kpi>
-      </div>
+      </Partie>
 
-      <div className="rounded-xl border border-bordure bg-white">
-        <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
+      <Partie code="preexecution/chiffrage" titre="Chiffrage par dalle" nb={p.lignes.length} badges={modifie && <Badge ton="orange">Non enregistré</Badge>}>
+        <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-4 md:px-6">
           <div>
-            <h3 className="text-[15px] font-bold">Chiffrage par dalle</h3>
             <p className="text-[13px] text-secondaire">Comme sur un devis : surface, ratios, types d&apos;ancrage, ancrages et gaines des nouveaux plans et modèles d&apos;exécution. La surface part de celle de la dalle du projet ; les dalles s&apos;ajoutent dans l&apos;onglet « Dalles ». Les valeurs du devis validé sont rappelées pour comparaison.</p>
           </div>
           {!lecture && typesLibres.length > 0 && (
@@ -302,12 +306,14 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
         <p className="border-t border-bordure px-6 py-3 text-[12px] text-attenue">
           Même formule que le devis, avec le forfait du devis validé ({ent(p.forfait, 2)} DH/m²) : l&apos;écart vient des seules quantités. Écart = devis moins pré-exécution : positif quand le devis dépasse la pré-exécution, négatif sinon. Les cases en orange s&apos;écartent du devis, dont la valeur est rappelée dessous.
         </p>
-      </div>
+      </Partie>
 
       </>}
 
-      <Documents compact key={`etude-${p.etat}`} contexte="pre_execution" cibleId={projetId} lectureSeule={lecture} titre="Fichiers d'étude" aideVisible
-        aide="Plans et notes d'étude de la pré-exécution. Ce sont les fichiers que les dessinateurs reprennent pour les plans d'exécution. Figés à la validation." />
+      <Partie code="preexecution/etude" titre="Fichiers d'étude" nb={fichiersEtude} corps="px-4 pb-4 md:px-6 md:pb-6"
+        aide="Plans et notes d'étude de la pré-exécution, communs à tout le projet. Ce sont les fichiers que les dessinateurs reprennent pour les plans d'exécution. Figés à la validation du chiffrage.">
+        <Documents compact sansCadre onNombre={setFichiersEtude} key={`etude-${p.etat}`} contexte="pre_execution" cibleId={projetId} lectureSeule={lecture} />
+      </Partie>
 
       {importOuvert && <ImportDevis base={`/api${base}/import`} onClose={() => setImportOuvert(false)} onImporter={importer} />}
     </div>

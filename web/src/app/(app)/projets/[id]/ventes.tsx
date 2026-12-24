@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { LABEL_STATUT_FACTURE, MODES_PAIEMENT, tonEtatVente, tonStatutFacture } from "@/lib/negoce";
 import { formatDate, formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Partie } from "@/components/ui/partie";
 import { DetailDevis, DetailCommandeVente } from "../../ventes-directes/devis/detail";
 import { DetailLivraison } from "../../ventes-directes/livraisons/detail";
 import { DetailFacture } from "../../ventes-directes/factures/detail";
@@ -34,7 +35,7 @@ export function VentesDirectesProjet({ projetId }: { projetId: string }) {
       <Bloc titre="Commandes" docs={v.commandes} ouvrir={(d) => setOuvert({ type: "commande", id: d.id })} />
       <Bloc titre="Bons de livraison" docs={v.livraisons} ouvrir={(d) => setOuvert({ type: "livraison", id: d.id })} />
       {v.factures && v.factures.length > 0 && (
-        <Section titre="Factures">
+        <Section titre="Factures" nb={v.factures.length}>
           {v.factures.map((f) => (
             <Ligne key={f.resume.id} onOuvrir={() => setOuvert({ type: "facture", id: f.resume.id })} numero={f.resume.numero} date={f.resume.date} note={f.resume.parentNumero ? `Issue de ${f.resume.parentNumero}` : null}>
               {f.resume.etat === "annule" ? <Badge ton="rouge">Annulée</Badge> : <Badge ton={tonStatutFacture(f.statut)}>{LABEL_STATUT_FACTURE[f.statut] ?? f.statut}</Badge>}
@@ -46,7 +47,7 @@ export function VentesDirectesProjet({ projetId }: { projetId: string }) {
       )}
       <Bloc titre="Avoirs" docs={v.avoirs} ouvrir={(d) => d.parentId && setOuvert({ type: "facture", id: d.parentId })} />
       {v.paiements && v.paiements.length > 0 && (
-        <Section titre="Paiements">
+        <Section titre="Paiements" nb={v.paiements.length}>
           {v.paiements.map((p) => (
             <Ligne key={p.id} onOuvrir={() => setOuvert({ type: "facture", id: p.factureId })} numero={p.facture} date={p.date} note={`${MODES_PAIEMENT[p.mode] ?? p.mode}${p.reference ? ` · ${p.reference}` : ""}`}>
               {p.annule && <Badge ton="rouge">Annulé</Badge>}
@@ -66,7 +67,7 @@ export function VentesDirectesProjet({ projetId }: { projetId: string }) {
 function Bloc({ titre, docs, ouvrir }: { titre: string; docs: Doc[] | null; ouvrir: (d: Doc) => void }) {
   if (!docs || docs.length === 0) return null;
   return (
-    <Section titre={titre}>
+    <Section titre={titre} nb={docs.length}>
       {docs.map((d) => (
         <Ligne key={d.id} onOuvrir={() => ouvrir(d)} numero={d.numero} date={d.date} note={d.parentNumero ? `Issu de ${d.parentNumero}` : null}>
           <Badge ton={tonEtatVente(d.etat)}>{d.etatLabel}</Badge>
@@ -77,12 +78,11 @@ function Bloc({ titre, docs, ouvrir }: { titre: string; docs: Doc[] | null; ouvr
   );
 }
 
-function Section({ titre, children }: { titre: string; children: React.ReactNode }) {
+function Section({ titre, nb, children }: { titre: string; nb: number; children: React.ReactNode }) {
   return (
-    <section>
-      <h3 className="mb-2 font-display text-[15px] font-bold">{titre}</h3>
+    <Partie simple code={`livraisons/ventes/${titre.toLowerCase().replaceAll(" ", "-")}`} titre={titre} nb={nb} corps="mt-2">
       <ul className="divide-y divide-bordure rounded-lg border border-bordure bg-white">{children}</ul>
-    </section>
+    </Partie>
   );
 }
 

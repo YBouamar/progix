@@ -42,6 +42,8 @@ import { ParcoursProjet, type PreExecutionResume, type DevisResume } from "./par
 import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
 import { POST_TENSION, estPrestation, libelleActivite, useActivites } from "@/lib/activites";
 import { ZonesActivite } from "./zones";
+import { Partie, PlierTout } from "@/components/ui/partie";
+import { viserParties } from "@/lib/parties";
 
 type Action = "bloquer" | "supprimer";
 /** Suivi des zones d'une autre activité : `onglet` dit où se suit chaque étape, l'exécution ou le chantier. */
@@ -55,6 +57,8 @@ const NB_ETAPES = 11;
 const ETAPE_COULAGE = 7;
 /** Avancement des dalles (post-tension, 11 étapes) ou des zones (autres activités, étapes de l'activité : `total`). */
 type Avancement = { nb: number; surface: number; realisees: number; etapes: number; coulees: number; total?: number };
+/** Parties d'un onglet qu'une ancienne ancre visait : elles s'ouvrent, même pliées sur cet appareil. */
+const PARTIES_VISEES: Record<string, string> = { depenses: "paiements/depenses", factures: "livraisons/factures", equipe: "intervenants/equipe", devis: "commercial/devis", contrat: "commercial/contrats", contrats: "commercial/contrats", equipes: "intervenants/equipe", ventes: "livraisons/ventes" };
 
 export default function ProjetFiche({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -82,6 +86,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     const suivi = q.get("suivi"), fichiers = q.get("fichiers"), libre = !ancre || ancre === "dalles";
     setAncienneRemarque(estAncreMessagerie(ancre));
     setSuiviDe(suivi && libre ? suivi : null);
+    // Un lien vers une dalle montre tout ce qui la concerne, quel que soit le pli de l'appareil.
+    viserParties([...(suivi ? ["execution", "chantier"] : []), ...(fichiers ? ["execution", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);
     setChoix(suivi && libre ? "execution" : fichiers && libre ? "preexecution" : sectionDepuisAncre(ancre));
@@ -97,6 +103,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const dalleExecution = dalleOuverte ?? (visible("preexecution") ? null : fichiersDe);
   /** Change d'onglet ; le retour du navigateur ramène au précédent. */
   const ouvrir = useCallback((code: string) => {
+    viserParties([]);
     setChoix(code); setDalleOuverte(null); setFichiersDe(null); setSuiviDe(null);
     window.history.pushState(null, "", `${window.location.pathname}#${code}`);
   }, []);
@@ -341,10 +348,11 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </div>
       </Sheet>
 
+      <PlierTout key={onglet} />
+
       {onglet === "informations" && (
         <>
-        <div className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
-          <h3 className="mb-4 text-[15px] font-bold">Informations</h3>
+        <Partie code="informations/informations" titre="Informations" corps="px-4 pb-4 md:px-6 md:pb-6">
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {infos.map(([k, v]) => (
               <div key={k} className={k === "Description" ? "sm:col-span-2" : undefined}>
@@ -353,7 +361,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               </div>
             ))}
           </dl>
-        </div>
+        </Partie>
         <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
         </>
       )}
@@ -372,7 +380,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "preexecution" && (
         <>
           <div className="mt-5"><PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf} /></div>
-          <FichiersEtRemarques key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
+          <FichiersEtRemarques code="preexecution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
             titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques sur la pré-exécution. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut." dalles={simples} />
         </>
       )}
@@ -381,9 +389,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "execution" && zonesActivite && (
         <>
-          <IngenieurProjet key={`ingenieur-${version}`} projetId={p.id} role="ingenieur" lectureSeule={lecture} />
+          <IngenieurProjet key={`ingenieur-${version}`} projetId={p.id} role="ingenieur" horsPlans lectureSeule={lecture} />
           <ZonesActivite key={`execution-${version}`} vue="execution" projetId={p.id} ouverte={dalleOuverte} onOuvrir={setDalleOuverte} ecriture={false} lectureSeule={lecture} onChange={charger} />
-          <DallesDuNiveau key={`fichiers-${version}`} projetId={p.id} niveau="execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
+          <DallesDuNiveau code="execution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
             titre="Fichiers et remarques par zone" aide="Plans et pièces propres à chaque zone, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur l'exécution." dalles={simples} />
         </>
       )}
@@ -394,10 +402,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         <>
           <LivraisonsFactures key={`livraisons-${version}`} projetId={p.id} livraisons={peutLire(user, "livraisons")} factures={voitFactures(user)} prestation={estPrestation(activites, p.activite)} lectureSeule={lecture} onChange={charger} />
           {voitVentesDirectes(user) && (
-            <section className="mt-5 rounded-xl border border-bordure bg-white p-4 md:p-6">
-              <h3 className="mb-3 text-[15px] font-bold">Ventes directes rattachées au projet</h3>
+            <Partie code="livraisons/ventes" titre="Ventes directes rattachées au projet" corps="px-4 pb-4 md:px-6 md:pb-6">
               <VentesDirectesProjet key={`ventes-${version}`} projetId={p.id} />
-            </section>
+            </Partie>
           )}
         </>
       )}
@@ -416,7 +423,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         </>
       )}
       {onglet === "documents" && (
-        <Documents key={`documents-${version}`} contexte="projet" cibleId={p.id} lectureSeule={lecture} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+        <DocumentsProjet key={`documents-${version}`} projetId={p.id} lectureSeule={lecture} />
       )}
 
       <MessagerieProjet projetId={p.id} titre={`${p.code} · ${p.libelle}`} ecriture={!lecture && peut(user, "projets", 2)} ouvertAuDepart={ancienneRemarque} />
@@ -468,6 +475,15 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
       </Modal>
     </div>
+  );
+}
+
+function DocumentsProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
+  const [nb, setNb] = useState<number>();
+  return (
+    <Partie code="documents/documents" titre="Documents" nb={nb} corps="px-4 pb-4 md:px-6 md:pb-6">
+      <Documents sansCadre onNombre={setNb} contexte="projet" cibleId={projetId} lectureSeule={lectureSeule} aide="Plans d'architecte, courriers, photos. Plusieurs fichiers à la fois." />
+    </Partie>
   );
 }
 

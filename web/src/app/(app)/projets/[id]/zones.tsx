@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { LienPdf } from "@/components/lien-pdf";
+import { Partie } from "@/components/ui/partie";
 import { BordereauBct, type Bordereaux } from "./bureau-controle";
 
 /** `onglet` : où se suit l'étape dans la fiche du projet (décidé le 2026-12-22), l'exécution avant la fabrication, la livraison ou la pose, le chantier ensuite. */
@@ -82,17 +83,15 @@ export function ZonesActivite({ projetId, vue, ecriture, lectureSeule, ouverte =
   const defs = vue === "zones" ? suivi.etapes : suivi.etapes.filter((e) => e.onglet === vue);
   const siennes = (z: Zone) => z.etapes.filter((e) => defs.some((x) => x.id === e.etapeId));
   return (
-    <section className="mt-5 rounded-xl border border-bordure bg-white">
-      <div className="flex flex-wrap items-center gap-3 border-b border-bordure px-5 py-4">
-        <div className="mr-auto">
-          <h3 className="text-[15px] font-bold">{TEXTES[vue].titre}</h3>
-          <p className="text-[13px] text-secondaire">{TEXTES[vue].aide || `${suivi.activite.libelle} : ${defs.map((e) => e.libelle).join(", ")}.`}</p>
-        </div>
+    <Partie code={vue === "zones" ? "dalles/zones" : `${vue}/zones`} titre={TEXTES[vue].titre} nb={suivi.zones.length} corps="border-t border-bordure"
+      aide={TEXTES[vue].aide || `${suivi.activite.libelle} : ${defs.map((e) => e.libelle).join(", ")}.`}
+      badges={vue === "execution" && suivi.activite.prestation && aFacturer(suivi).length > 0 && <Badge ton="orange">{aFacturer(suivi).length} à livrer par un bon</Badge>}
+      actions={((vue === "execution" && suivi.activite.prestation && suivi.peutEmettreBon && !lectureSeule && aFacturer(suivi).length > 0) || ecriture) && <>
         {vue === "execution" && suivi.activite.prestation && suivi.peutEmettreBon && !lectureSeule && aFacturer(suivi).length > 0 && (
           <Button onClick={() => setBon(true)}>Émettre un bon d&apos;intervention</Button>
         )}
         {ecriture && <Button variant="outline" onClick={() => setAjout(true)}><Plus size={15} />Ajouter une zone</Button>}
-      </div>
+      </>}>
       {erreur && <div role="alert" className="mx-5 mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {suivi.zones.length === 0 ? (
         <p className="px-5 py-10 text-center text-secondaire">Aucune zone. {vue === "zones" ? "Ajoutez les zones ou niveaux du projet" : "Les zones ou niveaux du projet s'ajoutent dans l'onglet Zones"} : chacune avancera dans les étapes de l&apos;activité.</p>
@@ -125,7 +124,7 @@ export function ZonesActivite({ projetId, vue, ecriture, lectureSeule, ouverte =
       {zone && vue !== "zones" && <SuiviZone projetId={projetId} suivi={suivi} zone={zone} onglet={vue} bordereaux={bordereaux} lectureSeule={lectureSeule} onFermer={() => setOuverte(null)} onChange={maj} />}
       {bon && <BonIntervention projetId={projetId} zones={aFacturer(suivi)} onFermer={() => setBon(false)} onFait={() => { setBon(false); maj(); }} />}
       {ajout && <NouvelleZone projetId={projetId} niveaux={niveaux.filter((n) => n.actif)} onFermer={() => setAjout(false)} onFait={() => { setAjout(false); maj(); }} />}
-    </section>
+    </Partie>
   );
 }
 
@@ -376,7 +375,7 @@ function DatePrevue({ projetId, zone, modifiable, onErreur, onChange }: { projet
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
       <Field label="Intervention prévue le" className="w-52">
-        <Input type="date" disabled={!modifiable} value={date} onChange={(e) => enregistrer(e.target.value)} />
+        <Input type="date" auLacher disabled={!modifiable} value={date} onChange={(e) => enregistrer(e.target.value)} />
       </Field>
     </div>
   );

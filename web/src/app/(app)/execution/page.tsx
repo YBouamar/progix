@@ -274,7 +274,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
         <Button variant="outline" size="sm" onClick={() => setAu(decale(au, -7))} aria-label="Semaine précédente"><ChevronLeft size={16} />Précédente</Button>
         <div className="font-display text-[15px] font-bold">Du {formatDate(du)} au {formatDate(au)}</div>
         <Button variant="outline" size="sm" disabled={!!data && au >= data.aujourdhui} onClick={() => setAu(decale(au, 7))} aria-label="Semaine suivante">Suivante<ChevronRight size={16} /></Button>
-        <Input type="date" className="w-auto" aria-label="Dernier jour affiché" value={au} onChange={(e) => e.target.value && setAu(e.target.value)} />
+        <Input type="date" auLacher className="w-auto" aria-label="Dernier jour affiché" value={au} onChange={(e) => e.target.value && setAu(e.target.value)} />
         {data && lignes.length > 0 && (
           <div className="ml-auto text-[13px] text-secondaire">
             {lignes.filter((l) => l.dossierId && l.type === "exe").length} EXE, {formatSurface(total("exe"))} · {lignes.filter((l) => l.dossierId && l.type === "modif").length} MODIF, {formatSurface(total("modif"))}

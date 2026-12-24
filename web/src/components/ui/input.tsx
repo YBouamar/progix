@@ -1,11 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { ChampDate, type ChampDateProps } from "./champ-date";
 
 const base =
   "h-10 w-full rounded-lg border border-bordure-forte bg-white px-3 text-sm text-texte placeholder:text-attenue hover:border-attenue focus:border-marine focus:outline-none focus:ring-2 focus:ring-marine/15 disabled:bg-fond aria-[invalid=true]:border-rouge-vif";
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => <input ref={ref} className={cn(base, className)} {...props} />,
+export const Input = React.forwardRef<HTMLInputElement, ChampDateProps>(({ className, auLacher, ...props }, ref) =>
+  props.type === "date" ? <ChampDate ref={ref} className={cn(base, className)} auLacher={auLacher} {...props} /> : <input ref={ref} className={cn(base, className)} {...props} />,
 );
 Input.displayName = "Input";
 

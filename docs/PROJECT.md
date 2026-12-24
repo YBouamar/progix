@@ -53,6 +53,7 @@ La liste de rôles du cadrage du 2026-10-22 ne cite pas les dessinateurs, le res
 - Commandes usine (tendons, accessoires, import JSON / Excel / CSV), suivi logistique, stock par entité.
 - Planning des demandes reçues avant d'être des projets : affectation des ingénieurs, dates limites d'envoi, alertes, passage en projet.
 - Mes tâches : tâches personnelles ou confiées, visibles de leurs seules personnes, avec échéances, commentaires, avis et calendrier.
+- Messagerie entre utilisateurs : conversations à deux et groupes, fichiers joints, réception en direct, lues de leurs seuls participants.
 - Tableaux de bord (direction, commercial, logistique, personnel), répartition, performance.
 - Documents PDF signés électroniquement, vérification publique par QR code.
 - Courriels aux directeurs, PWA tablette en lecture seule hors ligne.

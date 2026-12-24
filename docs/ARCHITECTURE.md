@@ -16,6 +16,7 @@ web/ (Next.js 15, port 3000)  -- /api/* -->  backend/src/Progix.Api (ASP.NET Cor
                                                |-- Fichiers     schéma fichiers
                                                |-- Facturation  schéma facturation
                                                |-- Taches       schéma taches
+                                               |-- Messagerie   schéma messagerie
                                                |
                         PostgreSQL 16 (+ schéma hangfire)   Redis   MinIO (bucket progix)   SMTP
 ```
@@ -43,6 +44,7 @@ Monolithe modulaire : un seul processus API ; chaque module a son Domain, son Db
 | Fichiers | `fichiers` | 3 | `/api/fichiers` (dépôt par morceaux, catégories, suppression logique) |
 | Facturation | `bons_livraison`, `lignes_livraison`, `factures`, `lignes_facture`, `avoirs`, `encaissements`, `depenses`, `categories_depense`, `entites`, `contrats`, `courriers`, `signatures_fiches`, `compteurs` | 19 | `/api/factures`, `/api/livraisons`, `/api/avoirs`, `/api/encaissements`, `/api/tresorerie`, `/api/depenses`, `/api/tableau-de-bord/finances`, contrats, courriers, fiches, PDF, `/api/parametres/{entites,categories-depense}` |
 | Taches | `taches`, `taches_acteurs`, `taches_commentaires`, `taches_lectures` | 1 | `/api/taches` (liste, aujourdhui, a-traiter, referentiel, projets, etat, annuler-realisation, commentaires, lue), `/api/notifications/taches` |
+| Messagerie | `conversations`, `participants`, `messages`, `depots` | 1 | `/api/conversations` (liste, personnes, non-lus, depots, directes, messages, lue, nom, participants, sourdine, quitter), `/api/notifications/messagerie` ; `/api/messagerie` est le chat de projet (module Projets) |
 
 Toutes les entités héritent de `Entity` (`Id` Guid, `CreatedAt`, `UpdatedAt`). Les listes imbriquées (lignes de commande, échéances, systèmes, points de contrôle, câbles d'injection) sont stockées en JSON dans leur ligne parente (**À confirmer** sur le mapping exact, non relu pour chaque cas).
 
@@ -77,7 +79,7 @@ Facture 1--n LigneFacture, Encaissement, Avoir ; BonLivraison n--1 Facture
 - Écrans : tableau de bord (direction, commercial, logistique, personnel), projets (liste, fiche à onglets : informations, dalles et suivi, commercial, courriers, dépenses, intervenants, documents...), devis, clients, livraisons, facturation, trésorerie, logistique (et fiche `logistique/[dalleId]`), répartition des ingénieurs et des dessinateurs, performance, paramétrage.
 - `[...slug]/page.tsx` affiche « Écran en cours de développement » pour toute route inconnue.
 - Actualisation automatique : `IntercepteurChangements` (SharedKernel/Changements.cs), ajouté à chaque DbContext, publie après chaque enregistrement réussi les sujets touchés (`projet:{id}`, `dalle:{id}`, `devis:{id}`, `client:{id}`, `cible:{id}`, `type:{Classe}`) sur `BusChangements` (mémoire : à remplacer par Redis si l'API passe à plusieurs instances). `/api/evenements` les diffuse en SSE avec l'auteur et la fenêtre d'origine. Côté web, `lib/temps-reel.tsx` : `TempsReel` (connexion SSE dans la coque, relecture générale après reconnexion, contrôle de `/version`), `useActualisation(sujets, recharger, { retenir, forcer })` pour un écran, `useRelecture()` pour les tableaux de bord, `AvisActualisation` (bandeau quand une saisie est en cours, suivie par `lib/saisie.ts`). Le proxy de production doit laisser passer le flux sans le mettre en tampon (Caddy le fait par défaut pour `text/event-stream`).
-- Données qui ne sont pas visibles de tous (tâches) : pas d'intercepteur sur leur DbContext ; le module publie un `Changement` avec `Destinataires`, et le bus ne le remet qu'à eux.
+- Données qui ne sont pas visibles de tous (tâches, messagerie) : pas d'intercepteur sur leur DbContext ; le module publie un `Changement` avec `Destinataires`, et le bus ne le remet qu'à eux. Un fichier d'un contexte réservé (`ContextesReserves`) échappe de même à l'annonce générale du module Fichiers.
 - `lib/api.ts` (fetch `/api` avec cookie, `ApiError`, en-tête `X-Progix-Fenetre`), `lib/auth.tsx`, `lib/nav.ts`, `lib/utils.ts`. PWA : `public/sw.js`, `components/hors-ligne.tsx`.
 
 ## 7. Environnement Docker

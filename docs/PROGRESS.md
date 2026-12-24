@@ -1,10 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-24 (retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Messagerie entre utilisateurs (2026-12-24, branche `prod-messagerie`, non déployée)
+
+- Fait : page `/messagerie` (conversations à deux, groupes, fichiers, réception en direct, « Vu », sourdine), cloche et pastille. Règles et points « À confirmer » : BUSINESS_RULES.md, section 16 ; conception : `docs/superpowers/specs/2026-12-24-messagerie-design.md`.
+- Migration : `Initial` du module Messagerie, schéma `messagerie`, quatre tables nouvelles, aucune reprise de données.
+- Vérifié : 667 tests unitaires et 106 tests d'intégration passés, dont la confidentialité route par route ; types, lint et build web ; parcours dans Chromium à 1440 et 390 px, deux personnes en direct, fil de 160 messages, stockage de fichiers simulé, clavier de téléphone simulé.
+- Non vérifié : vrais téléphones et leur clavier, Safari et Firefox, vrai stockage MinIO, données de production, notification du navigateur (bloquée dans l'essai).
+- Reste : report sur `refonte-interface`.
 
 ## Retours du 24 décembre : planning, circuit d'exécution, dates (2026-12-24, branche `prod-bct`, non déployé)
 

@@ -23,6 +23,19 @@ public class BusChangementsTests
     }
 
     [Fact]
+    public void Un_changement_adresse_n_atteint_que_ses_destinataires()
+    {
+        var bus = new BusChangements();
+        var moi = Guid.NewGuid();
+        var (_, mien) = bus.Abonner(moi);
+        var (_, autre) = bus.Abonner(Guid.NewGuid());
+        var (_, inconnu) = bus.Abonner();
+        bus.Publier(new Changement(["type:Tache"], null) { Destinataires = new HashSet<Guid> { moi } });
+        Assert.True(mien.TryRead(out _));
+        Assert.False(autre.TryRead(out _) || inconnu.TryRead(out _));
+    }
+
+    [Fact]
     public void Un_abonne_qui_ne_lit_pas_ne_bloque_pas_les_autres()
     {
         var bus = new BusChangements();

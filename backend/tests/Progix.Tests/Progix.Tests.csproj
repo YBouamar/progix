@@ -36,6 +36,7 @@
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Identity\Progix.Modules.Identity.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Fichiers\Progix.Modules.Fichiers.csproj" />
     <ProjectReference Include="..\..\src\Modules\Progix.Modules.Synthese\Progix.Modules.Synthese.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Progix.Modules.Taches\Progix.Modules.Taches.csproj" />
   </ItemGroup>
 
 </Project>

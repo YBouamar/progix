@@ -11,8 +11,8 @@ import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message" | "informations"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean;
-  /** Date limite du planning : proche ou dépassée. */
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "alerte" | "message" | "informations" | "tache"; le: string; titre: string; texte: string; par: string | null; lien: string; lu?: boolean; commercial?: boolean;
+  /** Date limite du planning ou d'une tâche : proche ou dépassée. */
   niveau?: "proche" | "retard" | null;
 };
 type Reponse = { maintenant: string; items: Avis[] };
@@ -20,7 +20,7 @@ type Reponse = { maintenant: string; items: Avis[] };
 /** Intervalle de relecture, en millisecondes. */
 const PERIODE = 60_000;
 /** Sources des avis : /api/notifications/<nom>. */
-const SOURCES = ["etapes", "commercial", "ecarts", "messages", "planning", "informations"];
+const SOURCES = ["etapes", "commercial", "ecarts", "messages", "planning", "informations", "taches"];
 const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
@@ -73,7 +73,7 @@ export function Notifications({ userId }: { userId: string }) {
   const sources = useRef<Record<string, Avis[]>>({});
   const relire = useCallback(async (seule?: string) => {
     // Étapes des projets, activité commerciale, hausses de prix de la pré-exécution (2026-12-17), messages non lus des projets (2026-12-22),
-    // planning des demandes et informations reçues des clients (2026-12-23).
+    // planning des demandes et informations reçues des clients (2026-12-23), tâches (2026-12-24).
     const lues = await Promise.all((seule ? [seule] : SOURCES).map(async (nom) => {
       const r = await api<Reponse>(`/notifications/${nom}`).catch(() => null);
       if (r) sources.current[nom] = nom === "commercial" ? r.items.map((a) => ({ ...a, commercial: true })) : r.items;
@@ -109,6 +109,9 @@ export function Notifications({ userId }: { userId: string }) {
   // Un avis commercial lu (ouvert ou « tout lu ») ne compte plus, même s'il est plus récent que la dernière ouverture de la cloche.
   const nonLu = (a: Avis) => (!vu || a.le > vu) && !a.lu;
   const nonLus = avis.filter(nonLu).length;
+  // Tâche confiée, commentée, terminée, ou ouverte dans une autre fenêtre (2026-12-24) : le serveur ne prévient que ses personnes.
+  useActualisation(["type:Tache", "type:LectureTache"], () => void relire("taches"), { delai: 1200, forcer: true });
+
   const marquerVus = () => { const t = new Date().toISOString(); ecrire(cleVu(userId), t); setVu(t); };
   const ouvrirAvis = (a: Avis) => {
     if (a.commercial && !a.lu) {
@@ -147,7 +150,7 @@ export function Notifications({ userId }: { userId: string }) {
                 <button type="button" onClick={toutLu} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline">Tout marquer comme lu</button>
               )}
             </div>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes et validations qui attendent votre fonction, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
@@ -175,7 +178,7 @@ export function Notifications({ userId }: { userId: string }) {
               </li>
             ))}
           </ul>
-          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours, aucune date d&apos;envoi à surveiller et aucune information client à traiter.</p>}
+          {avis.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-secondaire">Aucune étape, affectation ni message nouveau depuis sept jours, aucune date d&apos;envoi à surveiller, aucune information client à traiter et aucune tâche à signaler.</p>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

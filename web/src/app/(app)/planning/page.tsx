@@ -2,17 +2,18 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, List, Paperclip, Plus, Search } from "lucide-react";
+import { CalendarDays, List, Paperclip, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate } from "@/lib/utils";
+import { Agenda, BarrePeriode, bornes, type EvenementAgenda, type Periode } from "@/components/agenda";
 import { AttenteLignes } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
+import { Bascule } from "@/components/ui/bascule";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { BadgeEntite } from "@/components/badge-entite";
-import { Agenda, bornes, decaler, titrePeriode, type Periode } from "./agenda";
 import { DemandeForm } from "./demande-form";
 import { DemandeSheet } from "./demande-sheet";
 import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type ListeDemandes, type ReferentielPlanning } from "./types";
@@ -97,20 +98,16 @@ function Planning() {
     { cle: "proche", label: "Dans les 24 h", nb: compteurs?.proche ?? 0, actif: alerte === "proche", ton: "border-gaine/60 bg-orange-fond text-orange-texte", choix: () => { filtre(alerte === "proche" ? "" : "proche", setAlerte); setEtat("ouvertes"); } },
     { cle: "a_affecter", label: "À affecter", nb: compteurs?.aAffecter ?? 0, actif: etat === "a_affecter", ton: "border-violet-texte/30 bg-violet-fond text-violet-texte", choix: () => { filtre(etat === "a_affecter" ? "ouvertes" : "a_affecter", setEtat); setAlerte(""); } },
   ];
-  const bascule = <T extends string>(valeur: T, courant: T | null, label: string, choisir: (v: T) => void, icone?: React.ReactNode) => (
-    <button key={valeur} type="button" aria-pressed={courant === valeur} onClick={() => choisir(valeur)}
-      className={cn("flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3 text-[13px] font-semibold", courant === valeur ? "bg-marine text-white" : "text-secondaire hover:text-texte")}>
-      {icone}{label}
-    </button>
-  );
+  const enEvenement = (d: Demande): EvenementAgenda => ({
+    cle: d.id, jour: d.dateLimite, titre: d.libelle, detail: [d.demandeDevis?.code, TEXTE_ALERTE[d.alerte] || d.etatLabel, d.ingenieurs.map((i) => i.nom).join(", ")].filter(Boolean).join(" · "),
+    ton: d.alerte !== "aucune" ? d.alerte : d.etat === "envoyee" || d.etat === "annulee" ? d.etat : "autre", barre: d.etat === "annulee", onOuvrir: () => ouvrir(d.id),
+  });
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-lg border border-bordure-forte bg-white p-0.5" role="group" aria-label="Affichage">
-          {bascule("liste", vue, "Liste", choisirVue, <List size={15} aria-hidden />)}
-          {bascule("agenda", vue, "Agenda", choisirVue, <CalendarDays size={15} aria-hidden />)}
-        </div>
+        <Bascule label="Affichage" valeur={vue} onChange={choisirVue}
+          options={[{ code: "liste", label: "Liste", icone: <List size={15} aria-hidden /> }, { code: "agenda", label: "Agenda", icone: <CalendarDays size={15} aria-hidden /> }]} />
         <div className="bande flex flex-wrap gap-2 max-md:order-last max-md:w-[calc(100%+2rem)]">
           {puces.map((x) => (
             <button key={x.cle} type="button" aria-pressed={x.actif} onClick={x.choix}
@@ -146,17 +143,9 @@ function Planning() {
 
       {vue === "agenda" && (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="icon" aria-label={periode === "mois" ? "Mois précédent" : "Semaine précédente"} onClick={() => setAncre(decaler(ancre, periode, -1))}><ChevronLeft size={17} /></Button>
-            <Button variant="outline" size="icon" aria-label={periode === "mois" ? "Mois suivant" : "Semaine suivante"} onClick={() => setAncre(decaler(ancre, periode, 1))}><ChevronRight size={17} /></Button>
-            <Button variant="outline" className="h-9" onClick={() => setAncre(aujourdhui)}>Aujourd&apos;hui</Button>
-            <h2 aria-live="polite" className="text-[16px] font-bold first-letter:uppercase max-md:order-last max-md:w-full md:ml-2">{titrePeriode(ancre, periode)}</h2>
-            <div className="ml-auto inline-flex rounded-lg border border-bordure-forte bg-white p-0.5" role="group" aria-label="Période">
-              {bascule("mois", periode, "Mois", choisirPeriode)}
-              {bascule("semaine", periode, "Semaine", choisirPeriode)}
-            </div>
-          </div>
-          {agenda ? <Agenda ancre={ancre} periode={periode} items={agenda.items} sansDate={agenda.sansDate} aujourdhui={aujourdhui} onOuvrir={ouvrir} /> : !erreur && <AttenteLignes />}
+          <BarrePeriode ancre={ancre} periode={periode} aujourdhui={aujourdhui} onAncre={setAncre} onPeriode={choisirPeriode} />
+          {agenda ? <Agenda ancre={ancre} periode={periode} items={agenda.items.map(enEvenement)} sansDate={agenda.sansDate.map(enEvenement)} aujourdhui={aujourdhui}
+            textes={{ jourVide: "Aucune demande à envoyer.", periodeVide: "Aucune demande à envoyer sur cette période.", sansDate: "Demandes sans date limite", toutSansDate: (n) => `Voir les ${n} demandes sans date` }} /> : !erreur && <AttenteLignes />}
         </>
       )}
 

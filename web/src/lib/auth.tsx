@@ -79,7 +79,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [sansSession]);
 
   const login = useCallback(async (identifiant: string, password: string) => {
-    setUser(recue(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) })));
+    const u = recue(await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ login: identifiant, password }) }));
+    // Session précédente expirée sans déconnexion : ses données ne restent pas pour la personne suivante.
+    viderCacheHorsLigne();
+    setUser(u);
   }, []);
 
   const logout = useCallback(async () => {

@@ -94,6 +94,9 @@ public interface IUtilisateursLookup
     /// <summary>Utilisateurs actifs dont la fonction a la fonctionnalité au niveau demandé (l'accès complet compris).</summary>
     Task<IReadOnlyList<UtilisateurFiche>> AvecDroitAsync(string fonctionnalite, int niveau = Droits.Consultation, CancellationToken ct = default);
 
+    /// <summary>Tous les comptes actifs, toutes fonctions, triés par nom, avec le libellé de leur fonction : pour taguer une personne.</summary>
+    Task<IReadOnlyList<UtilisateurActif>> ActifsAsync(CancellationToken ct = default);
+
     /// <summary>Vérifie le mot de passe d'un utilisateur, pour les signatures.</summary>
     Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse);
 
@@ -115,6 +118,9 @@ public interface IUtilisateursLookup
 public record FonctionResume(string Code, string Label);
 
 public record UtilisateurFiche(Guid Id, string Nom, string Role);
+
+/// <param name="Fonction">Libellé de la fonction, y compris une fonction créée.</param>
+public record UtilisateurActif(Guid Id, string Nom, string Fonction);
 
 /// <summary>Présence d'une personne dans l'entreprise : sert au calcul des mois travaillés.</summary>
 public record Presence(Guid Id, string Nom, string Role, bool Actif, DateOnly? Arrivee, DateOnly? Depart);
@@ -317,6 +323,21 @@ public interface IProjetsLookup
 }
 
 public record TypeConstructionResume(string Code, string Libelle, bool Actif);
+
+/// <summary>
+/// Projets qu'une personne peut consulter, selon ses droits et sa société : tous avec le droit Projets (ceux de son portefeuille pour un commercial limité) ;
+/// avec le seul droit Chantier, tous aussi, sauf pour une personne limitée à ses affectations, qui n'a que ses chantiers.
+/// </summary>
+public interface IProjetsConsultables
+{
+    /// <summary>Parmi ces projets, ceux que la personne peut consulter, supprimés exclus.</summary>
+    Task<IReadOnlySet<Guid>> ParmiAsync(ClaimsPrincipal user, IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>Projets consultables et non supprimés dont le code ou le libellé contient le texte, les plus récents d'abord.</summary>
+    Task<IReadOnlyList<ProjetChoix>> ChercherAsync(ClaimsPrincipal user, string? texte, int max, CancellationToken ct = default);
+}
+
+public record ProjetChoix(Guid Id, string Code, string Libelle);
 
 public record Intervenant(string Role, string RoleLabel, Guid PartenaireId);
 

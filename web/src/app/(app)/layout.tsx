@@ -72,10 +72,11 @@ function Cadre({ children }: { children: React.ReactNode }) {
     let actuel = true;
     Promise.all([
       api<Record<string, number>>("/a-traiter").catch(() => ({} as Record<string, number>)),
+      api<{ taches: number }>("/taches/a-traiter").catch(() => ({})),
       voitDevis ? api<{ nb: number }>("/devis/a-traiter").then((r) => ({ devis: r.nb })).catch(() => ({})) : Promise.resolve({}),
       // Activité commerciale : validations à traiter et réclamations hors délai (clés des entrées du menu).
       api<Record<string, number>>("/commercial/a-traiter").catch(() => ({} as Record<string, number>)),
-    ]).then(([a, b, c]) => { if (actuel) setATraiter({ ...a, ...b, ...c }); });
+    ]).then(([a, t, b, c]) => { if (actuel) setATraiter({ ...a, ...t, ...b, ...c }); });
     return () => { actuel = false; };
   }, [pathname, connecte, voitDevis, relecture]);
   // Activités du paramétrage : une page de chantier (ou de Technique, pour l'inspection) par activité (décidé le 2026-12-14).
@@ -236,7 +237,7 @@ function Cadre({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Barre du bas sur téléphone : l'accueil, trois entrées de la fonction et « Plus » pour le menu complet. */}
+      {/* Barre du bas sur téléphone : l'accueil, deux entrées de la fonction, « Mes tâches » et « Plus » pour le menu complet. */}
       <nav aria-label="Navigation rapide" style={{ gridTemplateColumns: `repeat(${raccourcisPour(user).length + 1}, minmax(0, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-30 grid border-t border-bordure bg-white px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] md:hidden">
         {raccourcisPour(user).map((m) => (

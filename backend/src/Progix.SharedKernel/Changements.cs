@@ -17,30 +17,35 @@ namespace Progix.SharedKernel;
 /// Les sujets ne portent que des identifiants (« projet:…, dalle:…, devis:…, client:…, type:Facture ») : jamais de données.
 /// </summary>
 /// <param name="Origine">Fenêtre du navigateur à l'origine de l'enregistrement (en-tête X-Progix-Fenetre) : elle a déjà son écran à jour.</param>
-public record Changement(IReadOnlyList<string> Sujets, string? Auteur, string? Origine = null);
+public record Changement(IReadOnlyList<string> Sujets, string? Auteur, string? Origine = null)
+{
+    /// <summary>Personnes à prévenir, elles seules ; null : tous les écrans. À remplir dès qu'une donnée n'est pas visible de tous (tâches).</summary>
+    public IReadOnlySet<Guid>? Destinataires { get; init; }
+}
 
 /// <summary>Diffusion en mémoire des modifications à chaque écran abonné. L'API tourne en une seule instance.</summary>
 public sealed class BusChangements
 {
-    private readonly ConcurrentDictionary<Guid, Channel<Changement>> abonnes = new();
+    private readonly ConcurrentDictionary<Guid, (Channel<Changement> Canal, Guid? UserId)> abonnes = new();
 
-    public (Guid Id, ChannelReader<Changement> Lecteur) Abonner()
+    public (Guid Id, ChannelReader<Changement> Lecteur) Abonner(Guid? userId = null)
     {
         // File bornée : un écran trop lent perd les plus anciens avis, il se recharge de toute façon au suivant.
         var canal = Channel.CreateBounded<Changement>(new BoundedChannelOptions(200) { FullMode = BoundedChannelFullMode.DropOldest });
         var id = Guid.NewGuid();
-        abonnes[id] = canal;
+        abonnes[id] = (canal, userId);
         return (id, canal.Reader);
     }
 
     public void Desabonner(Guid id)
     {
-        if (abonnes.TryRemove(id, out var c)) c.Writer.TryComplete();
+        if (abonnes.TryRemove(id, out var c)) c.Canal.Writer.TryComplete();
     }
 
     public void Publier(Changement c)
     {
-        foreach (var a in abonnes.Values) a.Writer.TryWrite(c);
+        foreach (var a in abonnes.Values)
+            if (c.Destinataires is null || (a.UserId is Guid u && c.Destinataires.Contains(u))) a.Canal.Writer.TryWrite(c);
     }
 }
 
@@ -136,7 +141,7 @@ public static class ChangementsEndpoints
             http.Response.Headers.ContentType = "text/event-stream";
             http.Response.Headers.CacheControl = "no-cache, no-transform";
             http.Response.Headers["X-Accel-Buffering"] = "no";
-            var (id, lecteur) = bus.Abonner();
+            var (id, lecteur) = bus.Abonner(http.User.UserId());
             var ct = http.RequestAborted;
             try
             {

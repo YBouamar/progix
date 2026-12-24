@@ -17,6 +17,9 @@ public static class HeureMaroc
     /// <summary>Premier instant d'un jour au Maroc, en temps universel : borne d'une recherche sur des dates enregistrées.</summary>
     public static DateTime DebutUtc(DateOnly jour) => TimeZoneInfo.ConvertTimeToUtc(jour.ToDateTime(TimeOnly.MinValue), Fuseau);
 
+    /// <summary>Instant d'un jour et d'une heure donnés au Maroc, en temps universel.</summary>
+    public static DateTime InstantUtc(DateOnly jour, TimeOnly heure) => TimeZoneInfo.ConvertTimeToUtc(jour.ToDateTime(heure), Fuseau);
+
     public static DateTime Maintenant => Locale(DateTime.UtcNow);
 
     public static DateOnly Aujourdhui => Jour(DateTime.UtcNow);

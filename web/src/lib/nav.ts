@@ -4,6 +4,8 @@ export type NavItem = { id: string; label: string; href: string; icon: string; p
 
 const ITEMS: Record<string, NavItem> = {
   tdb: { id: "tdb", label: "Tableau de bord", href: "/", icon: "M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z", pret: true },
+  // Mes tâches (décidé le 2026-12-24) : ouvert à toute personne connectée, sans droit à cocher.
+  taches: { id: "taches", label: "Mes tâches", href: "/taches", pret: true, icon: "M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" },
   projets: { id: "projets", label: "Tous les projets", href: "/projets", pret: true, icon: "M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4" },
   planning: { id: "planning", label: "Planning", href: "/planning", pret: true, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" },
   devis: { id: "devis", label: "Devis", href: "/devis", pret: true, icon: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6" },
@@ -51,7 +53,7 @@ const ITEMS: Record<string, NavItem> = {
 /** Pages proposées comme page d'arrivée d'une fonction (écran « Fonctions et droits »). */
 export const pagesArrivee = () => Object.values(ITEMS).map((i) => ({ href: i.href, label: i.id === "tdb" ? "Tableau de bord (accueil)" : i.label }));
 
-/** Module d'habilitation de chaque entrée du menu. Le tableau de bord n'en dépend pas. */
+/** Module d'habilitation de chaque entrée du menu. Le tableau de bord et « Mes tâches » n'en dépendent pas. */
 const MODULES: Record<string, string> = {
   projets: "projets", planning: "planning", interventions: "interventions", devis: "devis", clients: "clients", livraisons: "livraisons", facturation: "facturation", tresorerie: "tresorerie",
   etude: "etude", execution: "execution", chantier: "chantier", logistique: "logistique", repIng: "repartition_ingenieurs", perfDes: "performance_dessinateurs", perfIng: "performance_ingenieurs",
@@ -104,7 +106,7 @@ export type Espace = { id: string; label: string; icon: string; groupes: { titre
  * Un nouveau module se range dans un espace existant, la barre ne s'allonge pas.
  */
 const ESPACES: { id: string; label: string; icon: string; groupes: { titre: string; ids: string[] }[] }[] = [
-  { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb"] }] },
+  { id: "accueil", label: "Accueil", icon: ITEMS.tdb.icon, groupes: [{ titre: "", ids: ["tdb", "taches"] }] },
   // Les interventions des services se lisent par activité (décidé le 2026-12-14) : inspection sous Technique, travaux sous Chantier.
   { id: "projets", label: "Projets", icon: ITEMS.projets.icon, groupes: [{ titre: "", ids: ["projets", "planning", "demandesDevis"] }] },
   {
@@ -201,7 +203,7 @@ export function espaceCourant(espaces: Espace[], pathname: string, activites: Ac
 const RACCOURCIS_PAR_DEFAUT = ["projets", "chantier", "devis", "facturation", "etude", "logistique"];
 
 /**
- * Barre du bas sur téléphone : l'accueil puis trois entrées utiles à la fonction, parmi celles qu'elle voit ;
+ * Barre du bas sur téléphone : l'accueil, les deux premières entrées utiles à la fonction parmi celles qu'elle voit, puis « Mes tâches » ;
  * le reste du menu s'ouvre par « Plus ».
  */
 export function raccourcisPour(u: Droits & { pageArrivee?: string | null; seulementAffectations?: boolean }): NavItem[] {
@@ -209,8 +211,8 @@ export function raccourcisPour(u: Droits & { pageArrivee?: string | null; seulem
   const arrivee = u.pageArrivee ? itemPour(u.pageArrivee)?.id : undefined;
   // Ingénieur ou commercial : le planning porte ses demandes et leurs dates d'envoi.
   const voulus = [...(arrivee ? [arrivee] : []), ...(u.seulementAffectations ? ["planning"] : []), ...RACCOURCIS_PAR_DEFAUT, ...Object.keys(ITEMS)];
-  const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && i !== "param" && visible(u, i)).slice(0, 3);
-  return [ITEMS.tdb, ...ids.map((i) => ITEMS[i])];
+  const ids = [...new Set(voulus)].filter((i) => i !== "tdb" && i !== "param" && i !== "taches" && visible(u, i)).slice(0, 2);
+  return [ITEMS.tdb, ...ids.map((i) => ITEMS[i]), ITEMS.taches];
 }
 
 /** Page d'arrivée après la connexion : celle réglée sur la fonction, si la personne la voit ; sinon le tableau de bord. */

@@ -52,6 +52,7 @@ La liste de rôles du cadrage du 2026-10-22 ne cite pas les dessinateurs, le res
 - Suivi de chantier en 11 étapes par dalle, avec validations, photos, fiches (auto-contrôle, mise en tension, injection), rapports d'écrasement, versions de plans.
 - Commandes usine (tendons, accessoires, import JSON / Excel / CSV), suivi logistique, stock par entité.
 - Planning des demandes reçues avant d'être des projets : affectation des ingénieurs, dates limites d'envoi, alertes, passage en projet.
+- Mes tâches : tâches personnelles ou confiées, visibles de leurs seules personnes, avec échéances, commentaires, avis et calendrier.
 - Tableaux de bord (direction, commercial, logistique, personnel), répartition, performance.
 - Documents PDF signés électroniquement, vérification publique par QR code.
 - Courriels aux directeurs, PWA tablette en lecture seule hors ligne.

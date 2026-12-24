@@ -1,10 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-24 (mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Mes tâches (2026-12-24, branche `prod-bct`, non déployé)
+
+- Fait : page `/taches` (aujourd'hui, liste, calendrier), tag d'un responsable et d'acteurs, commentaires, cloche et mises à jour en direct réservées aux personnes de la tâche. Règles et points « À confirmer » : BUSINESS_RULES.md, section 15 ; conception : `docs/superpowers/specs/2026-12-24-mes-taches-design.md`.
+- Migration : `Initial` du module Taches (`20261224121259_Initial`), schéma `taches`, quatre tables nouvelles, aucune reprise de données.
+- Vérifié : 653 tests unitaires et 82 tests d'intégration passés ; types, lint et build web ; parcours dans Chromium à 1440 et 390 px avec cinq fonctions, dont le directeur non concerné, le cache hors ligne après changement de personne, et l'agenda du Planning.
+- Non vérifié : vrais téléphones, Safari et Firefox, données de production, notification du navigateur (bloquée dans l'essai).
+- Reste : report sur `refonte-interface`.
 
 ## Informations client : import Word et lien de saisie (2026-12-23, branche `prod-bct`, non déployé)
 

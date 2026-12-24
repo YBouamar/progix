@@ -44,6 +44,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<LectureRemarques> LecturesRemarques => Set<LectureRemarques>();
     public DbSet<RemarqueDalle> RemarquesDalles => Set<RemarqueDalle>();
     public DbSet<EnvoiBct> EnvoisBct => Set<EnvoiBct>();
+    public DbSet<ControlePlans> ControlesPlans => Set<ControlePlans>();
     public DbSet<DemandePlanning> DemandesPlanning => Set<DemandePlanning>();
     public DbSet<IngenieurDemande> IngenieursDemandes => Set<IngenieurDemande>();
 
@@ -80,6 +81,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
         {
             b.ToTable("dalles");
             b.Ignore(d => d.Suffixe);
+            b.Property(d => d.FichiersValidesPar).HasMaxLength(200);
             b.Ignore(d => d.AncragesParTendon);
             b.Property(d => d.Bloc).HasMaxLength(60);
             b.Property(d => d.Immeuble).HasMaxLength(60);
@@ -113,6 +115,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(v => v.Surface).HasPrecision(12, 2);
             b.Property(v => v.DessinateursIds).HasMaxLength(400);
             b.Property(v => v.DessinateursNoms).HasMaxLength(1000);
+            b.Property(v => v.RouvertPar).HasMaxLength(200);
             b.Property(v => v.ArretMotif).HasMaxLength(500);
             b.HasIndex(v => v.TermineLe);
             b.HasIndex(v => new { v.DalleId, v.Lettre }).IsUnique();
@@ -411,6 +414,16 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             // Un seul envoi en attente de réponse à la fois par dalle.
             b.HasIndex(x => x.DalleId).IsUnique().HasFilter("\"Reponse\" IS NULL AND \"AnnuleLe\" IS NULL").HasDatabaseName("IX_envois_bct_en_attente");
             b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ControlePlans>(b =>
+        {
+            b.ToTable("controles_plans");
+            b.Property(x => x.Motif).HasMaxLength(ControlePlans.MotifMax);
+            b.Property(x => x.Par).HasMaxLength(200);
+            b.Property(x => x.Fichiers).HasMaxLength(64);
+            b.HasIndex(x => x.DalleId);
+            b.HasOne<Dalle>().WithMany().HasForeignKey(x => x.DalleId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<VersionPlan>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<DemandePlanning>(b =>
         {

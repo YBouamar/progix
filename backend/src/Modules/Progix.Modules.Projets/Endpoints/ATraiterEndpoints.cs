@@ -21,7 +21,7 @@ public static class ATraiterEndpoints
 
         // Notifications du navigateur : avis de changement d'étape survenus depuis une date, pour la personne connectée.
         // Rien n'est stocké : les avis se déduisent de l'étape en cours de chaque dalle. Fenêtre limitée à sept jours.
-        app.MapGet("/api/notifications/etapes", async (DateTime? depuis, ProjetsDbContext db, ClaimsPrincipal user) =>
+        app.MapGet("/api/notifications/etapes", async (DateTime? depuis, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
         {
             var maintenant = DateTime.UtcNow;
             var plancher = maintenant.AddDays(-7);
@@ -51,7 +51,13 @@ public static class ATraiterEndpoints
 
             var envois = (await db.EnvoisBct.AsNoTracking().Where(e => ids.Contains(e.DalleId)).ToListAsync()).ToLookup(e => e.DalleId);
             var mesDalles = (await db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.DalleId).ToListAsync()).ToHashSet();
-            var projetsIngenieur = (await db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi && a.Fonction == Fonctions.Ingenieur).Select(a => a.ProjetId).ToListAsync()).ToHashSet();
+            var projetsIngenieur = await db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi && a.Fonction == Fonctions.Ingenieur).GroupBy(a => a.ProjetId)
+                .Select(g => new { g.Key, Le = g.Max(a => a.CreatedAt) }).ToDictionaryAsync(x => x.Key, x => x.Le);
+            // Plans d'exécution : seules les dalles pas encore validées par le bureau de contrôle ont une suite à annoncer. Les autres activités ont leur propre contrôle.
+            bool EnPlans(Projet p, Dalle d) => p.Activite == Activites.PostTension && d.EtapesFaites < Etapes.ValidationBct;
+            var enPlans = liste.Where(x => EnPlans(x.p, x.d)).Select(x => x.d).ToList();
+            var plans = await DossierPlans.ChargerAsync(db, fichiers, enPlans);
+            var chefDessin = user.DirigeLeDessin();
 
             var items = new List<(DateTime Le, object Vue)>();
             foreach (var x in liste)
@@ -63,25 +69,31 @@ public static class ATraiterEndpoints
                 var trace = traces.Where(t => t.DalleId == x.d.Id && t.Numero == n).OrderByDescending(t => t.CreatedAt).FirstOrDefault();
                 var rouverte = trace is not null && trace.CreatedAt > debut.Item1;
                 if (rouverte) debut = (trace!.CreatedAt, trace.Par);
-                var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, peut, mesDalles.Contains(x.d.Id) || projetsIngenieur.Contains(x.p.Id));
-                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, peut).Concat(circuit))
+                var circuit = NotificationsEtapes.PourBct(x.d.EtapesFaites, envois[x.d.Id].ToList(), debut, rouverte && n == Etapes.ValidationBct, peut, chefDessin || mesDalles.Contains(x.d.Id) || projetsIngenieur.ContainsKey(x.p.Id),
+                    EnPlans(x.p, x.d) ? plans.Situation(x.d.Id).Code : SituationPlans.Partis);
+                var avant = !EnPlans(x.p, x.d) ? [] : NotificationsEtapes.PourPlans(plans.Situation(x.d.Id), plans.Version(x.d.Id), plans.Fichiers(x.d.Id), plans.Controles(x.d.Id).Count,
+                    envois[x.d.Id].Max(e => e.ReponseSaisieLe), projetsIngenieur.TryGetValue(x.p.Id, out var ingenieurDepuis) ? ingenieurDepuis : null, chefDessin || mesDalles.Contains(x.d.Id), peut);
+                foreach (var a in NotificationsEtapes.Pour(n, etape, debut, rouverte, peut).Concat(circuit)
+                    .Concat(NotificationsEtapes.PourFichiers(x.d, etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == 1), peut)).Concat(avant)
+                    .Concat(chefDessin || mesDalles.Contains(x.d.Id) ? NotificationsEtapes.PourDessin(EnPlans(x.p, x.d) ? plans.Version(x.d.Id) : null,
+                        etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == 1), etapes.FirstOrDefault(e => e.DalleId == x.d.Id && e.Numero == Etapes.ValidationBct), envois[x.d.Id].ToList()) : []))
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;
                     var reference = $"{x.p.Code}-{x.d.Suffixe}";
                     items.Add((a.Le, new
                     {
-                        id = $"{x.d.Id:N}-{a.Numero}-{a.Genre}-{a.Le.Ticks}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
+                        id = $"{x.d.Id:N}-{a.Cle ?? $"{a.Numero}-{a.Genre}-{a.Le.Ticks}"}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
                         par = a.Par, lien = LiensProjet.Dalle(x.p.Id, x.d.Id, a.Numero), projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
                     }));
                 }
             }
             // Affectations reçues : étude ou exécution d'une dalle, équipe d'un projet. On n'est pas prévenu de s'être affecté soi-même.
-            var mesEtudes = await (from a in db.AffectationsEtude.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+            var mesEtudes = await (from a in db.AffectationsEtude.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                                    where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.AffectePar, d, p }).ToListAsync();
-            var mesExecutions = await (from a in db.AffectationsExecution.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+            var mesExecutions = await (from a in db.AffectationsExecution.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                                        where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.AffectePar, d, p }).ToListAsync();
-            var mesProjets = await (from a in db.Affectations.AsNoTracking() join p in db.Projets.AsNoTracking() on a.ProjetId equals p.Id
+            var mesProjets = await (from a in db.Affectations.AsNoTracking() join p in db.Projets.AsNoTracking().DeLaSociete(user) on a.ProjetId equals p.Id
                                     where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.Fonction, p }).ToListAsync();
             object Affectation(Guid id, DateTime le, string titre, string texte, string? par, string lien) =>
                 new { id = $"{id:N}-affectation", genre = NotificationsEtapes.Affecte, le, titre, texte, par, lien };
@@ -92,7 +104,25 @@ public static class ATraiterEndpoints
             items.AddRange(mesProjets.Select(x => (x.CreatedAt,
                 Affectation(x.Id, x.CreatedAt, $"{x.p.Code} · {x.p.Libelle}", Fonctions.Labels.TryGetValue(x.Fonction, out var role) ? $"Vous êtes affecté à ce projet comme {role.ToLowerInvariant()}." : "Vous êtes affecté à ce projet.", null, $"/projets/{x.p.Id}"))));
 
+            // Dessinateur en chef : l'affectation des autres dessinateurs, tant que les plans ne sont pas validés.
+            if (chefDessin)
+                items.AddRange((await (from a in db.AffectationsExecution.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
+                                       where a.UserId != moi && a.AffectePar != nom && a.Fin == null && a.CreatedAt > apres && !p.Supprime && !p.Bloque && d.EtapesFaites < Etapes.ValidationBct
+                                       select new { a.Id, a.CreatedAt, a.AffectePar, a.UserNom, d, p }).ToListAsync())
+                    .Select(x => (x.CreatedAt, AvisDalle($"{x.Id:N}-dessinateur", NotificationsEtapes.Dessin, x.CreatedAt, x.p, x.d, $"{x.UserNom} est affecté à l'exécution de cette dalle.", x.AffectePar, 1))));
+
+            // Remarques sur une dalle : son dessinateur, et le dessinateur en chef pour les projets de plans d'exécution ; seulement aux niveaux qu'ils peuvent lire, jamais ceux du devis.
+            var niveaux = new[] { NiveauxRemarque.PreExecution, NiveauxRemarque.Execution }.Where(n => user.Peut(NiveauxRemarque.Fonctionnalite(n))).ToList();
+            var dessin = PerimetreDessin.Projets(db, user).Select(p => p.Id);
+            var remarques = await (from r in db.RemarquesDalles.AsNoTracking() join d in db.Dalles.AsNoTracking() on r.DalleId equals d.Id join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
+                                   where r.AuteurId != moi && r.CreatedAt > apres && niveaux.Contains(r.Niveau) && !p.Supprime && (mesDalles.Contains(d.Id) || (chefDessin && dessin.Contains(p.Id)))
+                                   select new { r, d, p }).ToListAsync();
+            items.AddRange(remarques.Select(x => (x.r.CreatedAt, AvisDalle($"{x.r.Id:N}-remarque", NotificationsEtapes.Remarque, x.r.CreatedAt, x.p, x.d, $"Remarque : {AvisMessagesEndpoints.Extrait(x.r.Texte)}", x.r.AuteurNom, 1))));
+
             return Results.Ok(new { maintenant, items = items.OrderByDescending(i => i.Le).Take(50).Select(i => i.Vue) });
+
+            static object AvisDalle(string id, string genre, DateTime le, Projet p, Dalle d, string texte, string? par, int etape) =>
+                new { id, genre, le, titre = $"{p.Code}-{d.Suffixe} · {p.Libelle}", texte, par, lien = LiensProjet.Dalle(p.Id, d.Id, etape), projetId = p.Id, dalleId = d.Id };
         }).WithTags("Tableau de bord").RequireAuthorization();
     }
 

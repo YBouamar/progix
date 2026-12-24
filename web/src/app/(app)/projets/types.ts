@@ -11,6 +11,8 @@ export type ProjetListItem = {
 export type ProjetListe = {
   items: ProjetListItem[]; total: number; page: number; pageSize: number;
   compteurs: { statut: string; label: string; nb: number }[];
+  /** Dessinateur en chef : la liste ne montre que les projets de plans d'exécution. */
+  limiteAuxPlans?: boolean;
 };
 
 export type ProjetDetail = {

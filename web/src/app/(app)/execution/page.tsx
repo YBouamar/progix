@@ -210,7 +210,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                 <td className="whitespace-nowrap px-4 py-3">
                   {e.dossier ? <span className="font-semibold">{e.dossier.typeLabel} {e.dossier.lettre}</span> : <span className="text-secondaire">Aucun</span>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>{e.bct && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}</span></td>
+                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>{e.bct && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}{e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}</span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                   <Button variant="outline" size="sm" onClick={() => onOuvrir(e.dalleId)}>Affectation et dossiers</Button>
                 </td>

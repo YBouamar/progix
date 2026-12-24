@@ -22,7 +22,9 @@ public class NotificationsEtapesTests
         Assert.Single(Avis(3, null, Roles.ChefChantier));
         // L'étape 2 suit les envois au bureau de contrôle (2026-12-22) : voir CircuitPlansBctTests.
         Assert.Empty(Avis(2, null, Roles.Ingenieur));
-        Assert.Single(Avis(1, null, Roles.Dessinateur));
+        // Les plans d'exécution attendent la validation des fichiers (2026-12-24) ; déverrouillés, ils reviennent aussitôt au bureau de dessin.
+        Assert.Empty(Avis(1, null, Roles.Dessinateur));
+        Assert.Contains("rouverte", Assert.Single(Avis(1, null, Roles.DessinateurChef, rouverte: true)).Texte);
     }
 
     [Fact]
@@ -80,6 +82,37 @@ public class NotificationsEtapesTests
     {
         Assert.Contains("rouverte", Assert.Single(Avis(5, null, Roles.ChefChantier, rouverte: true)).Texte);
         Assert.Empty(Avis(5, new EtapeDalle { Numero = 5, FaitLe = T }, Roles.ChefChantier));
+    }
+
+    [Fact]
+    public void Les_fichiers_valides_previennent_le_bureau_de_dessin()
+    {
+        static List<NotificationsEtapes.Avis> F(Dalle d, string role, EtapeDalle? e = null) => NotificationsEtapes.PourFichiers(d, e, Role(role)).ToList();
+        var d = new Dalle { Surface = 300 };
+        Assert.Contains("au moins un fichier", FichiersDalles.RefusValider(d, 0));
+        Assert.Null(FichiersDalles.RefusValider(d, 1));
+        Assert.Empty(F(d, Roles.DessinateurChef));
+        FichiersDalles.Valider(d, "Salma");
+        Assert.True(FichiersDalles.Fige(d));
+        Assert.Contains("déjà", FichiersDalles.RefusValider(d, 1));
+        var a = Assert.Single(F(d, Roles.DessinateurChef));
+        Assert.Equal((d.FichiersValidesLe, "Salma"), (a.Le, a.Par));
+        Assert.Single(F(d, Roles.Dessinateur));
+        Assert.Empty(F(d, Roles.Ingenieur));
+        // Plans faits depuis : plus rien à annoncer, sauf une nouvelle validation.
+        d.EtapesFaites = 1;
+        Assert.Empty(F(d, Roles.DessinateurChef, new EtapeDalle { Numero = 1, FaitLe = DateTime.UtcNow.AddMinutes(1) }));
+        Assert.Single(F(d, Roles.DessinateurChef, new EtapeDalle { Numero = 1, FaitLe = DateTime.UtcNow.AddMinutes(-1) }));
+        d.EtapesFaites = 2;
+        Assert.Empty(F(d, Roles.DessinateurChef));
+        // Reprise à la mise en service : validée, sans avis ni fichiers figés, et validable pour de bon.
+        d = new Dalle { FichiersValidesLe = T, FichiersRepris = true };
+        Assert.Empty(F(d, Roles.DessinateurChef));
+        Assert.False(FichiersDalles.Fige(d));
+        Assert.Null(FichiersDalles.RefusValider(d, 1));
+        FichiersDalles.Reprendre(d);
+        Assert.Null(d.FichiersValidesLe);
+        Assert.Contains("pas validés", FichiersDalles.RefusReprendre(d));
     }
 
     [Fact]

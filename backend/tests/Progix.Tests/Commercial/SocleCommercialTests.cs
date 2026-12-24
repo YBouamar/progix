@@ -61,11 +61,11 @@ public class SocleCommercialTests
     [Fact]
     public void Une_fonction_d_origine_reglee_a_la_main_recoit_seulement_les_fonctionnalites_commerciales()
     {
-        // Le forçage des étapes (version 11), la synthèse (version 12), le bordereau BCT (version 14) et le planning (version 17) sont complétés à part : ils ne sont pas regardés ici.
-        var ajouts = DroitsFonctions.Completements(Roles.ResponsableAdministratif, 8).Where(x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct or Droits.Planning)).ToDictionary(x => x.Code, x => x.Niveau);
+        // Le forçage des étapes (version 11), la synthèse (version 12), le bordereau BCT (version 14), le planning (version 17) et les fichiers des dalles (version 18) sont complétés à part : ils ne sont pas regardés ici.
+        var ajouts = DroitsFonctions.Completements(Roles.ResponsableAdministratif, 8).Where(x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct or Droits.Planning or Droits.FichiersDallesValidation)).ToDictionary(x => x.Code, x => x.Niveau);
         Assert.Contains(Droits.ComOuvertureRevue, ajouts.Keys);
         Assert.All(ajouts.Keys, code => Assert.StartsWith("com_", code));
-        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ResponsableAdministratif, 9), x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct or Droits.Planning));
+        Assert.DoesNotContain(DroitsFonctions.Completements(Roles.ResponsableAdministratif, 9), x => x.Code is not (Droits.EtapeForcage or Droits.Synthese or Droits.BordereauBct or Droits.Planning or Droits.FichiersDallesValidation));
         Assert.Empty(DroitsFonctions.Completements(Roles.Dessinateur, 8));
     }
 

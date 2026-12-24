@@ -170,7 +170,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
           <div className="flex flex-wrap gap-2">
             {!valide && p.peutModifier && <Button variant="outline" disabled={envoi} onClick={() => setImportOuvert(true)}><FileSpreadsheet size={15} />Importer depuis Excel</Button>}
             {!valide && p.peutModifier && <Button variant="outline" disabled={envoi || !modifie} onClick={enregistrer}>Enregistrer</Button>}
-            {!valide && p.peutValider && <Button disabled={envoi || modifie} title={modifie ? "Enregistrez d'abord vos modifications" : undefined} onClick={() => action("POST", "/valider", {}, "Pré-exécution validée.")}><Check size={15} />Valider</Button>}
+            {!valide && p.peutValider && <Button disabled={envoi || modifie} title={modifie ? "Enregistrez d'abord vos modifications" : undefined} onClick={() => action("POST", "/valider", {}, "Chiffrage de la pré-exécution validé.")}><Check size={15} />Valider le chiffrage</Button>}
             {valide && p.peutValider && <Button variant="outline" disabled={envoi} onClick={() => action("POST", "/rouvrir", {}, "Pré-exécution rouverte.")}><LockOpen size={15} />Rouvrir</Button>}
           </div>
         )}

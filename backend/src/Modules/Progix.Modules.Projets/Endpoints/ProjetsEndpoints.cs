@@ -26,13 +26,16 @@ public static class ProjetsEndpoints
         }));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, IDevisLookup devis, IPortefeuilleCommercial portefeuille, ClaimsPrincipal user,
-            string? statut, string? entite, int? annee, string? q, bool? supprimes, string? activite, [AsParameters] FiltresProjets f, int page = 1, int pageSize = 20) =>
+            string? statut, string? entite, int? annee, string? q, bool? supprimes, bool? liste, string? activite, [AsParameters] FiltresProjets f, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
             // Société du compte, et pour un commercial limité, seulement les projets qui le concernent (décidé le 2026-12-14).
             var query = await PerimetreCommercial.FiltrerAsync(db.Projets.AsNoTracking().DeLaSociete(user).Where(p => p.Supprime == del), user, db, devis, portefeuille);
+            // Page « Projets » (liste=true) : le dessinateur en chef n'y voit que les projets de plans d'exécution. Les recherches ouvrent toujours tout projet.
+            var plans = liste == true && PerimetreDessin.Restreint(user);
+            if (plans) { var siens = PerimetreDessin.Projets(db, user).Select(p => p.Id); query = query.Where(p => siens.Contains(p.Id)); }
             // Société et activité : choix multiples (« APT,BBR »), une seule valeur reste acceptée.
             if (FiltresListe.Valeurs(entite) is { Length: > 0 } ents) query = query.Where(p => ents.Contains(p.Entite));
             if (FiltresListe.Valeurs(activite) is { Length: > 0 } acts) query = query.Where(p => acts.Contains(p.Activite));
@@ -69,7 +72,7 @@ public static class ProjetsEndpoints
                 ings.GetValueOrDefault(p.Id, ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, p.Activite)).ToList();
             return Results.Ok(new
             {
-                items, total, page, pageSize,
+                items, total, page, pageSize, limiteAuxPlans = plans,
                 compteurs = StatutsProjet.Labels.Select(s => new { statut = s.Key, label = s.Value, nb = parStatut.FirstOrDefault(x => x.Statut == s.Key)?.Nb ?? 0 }),
             });
         });

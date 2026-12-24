@@ -26,6 +26,7 @@ public class ProjetsModule : IModule
         RemarquesEndpoints.Map(app);
         AvisMessagesEndpoints.Map(app);
         RemarquesDallesEndpoints.Map(app);
+        FichiersDallesEndpoints.Map(app);
         DallesEndpoints.Map(app);
         EquipeEndpoints.Map(app);
         SuiviEndpoints.Map(app);
@@ -51,6 +52,7 @@ public class ProjetsModule : IModule
         EtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         EnvoisBctEndpoints.Map(app);
+        ControlePlansEndpoints.Map(app);
         ChantierEndpoints.Map(app);
         RegionsEndpoints.Map(app);
         FondPlanEndpoints.Map(app);

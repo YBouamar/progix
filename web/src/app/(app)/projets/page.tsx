@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { peutGererProjets, peutSupprimerEngage, peutSupprimerProjet, useAuth } from "@/lib/auth";
+import { dirigeLeDessin, peutGererProjets, peutSupprimerEngage, peutSupprimerProjet, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,8 @@ function Projets() {
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
   const activites = useActivites();
   const { lisere } = useThemesEntite();
-  const [annee, setAnnee] = useState(String(ANNEE));
+  // Le dessinateur en chef voit tout ce qui attend des plans, quelle que soit l'année du projet.
+  const [annee, setAnnee] = useState(dirigeLeDessin(user) ? "" : String(ANNEE));
   const [supprimes, setSupprimes] = useState(false);
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
@@ -124,7 +125,7 @@ function Projets() {
 
   const charger = useCallback(async () => {
     try {
-      const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE), supprimes: String(supprimes) }));
+      const p = versApi(new URLSearchParams({ page: String(page), pageSize: String(PAGE), liste: "true", supprimes: String(supprimes) }));
       if (statut) p.set("statut", statut);
       if (annee) p.set("annee", annee);
       if (q) p.set("q", q);
@@ -135,7 +136,7 @@ function Projets() {
     }
   }, [page, statut, versApi, annee, q, supprimes]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle"), () => { charger(); }, { forcer: true });
+  useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle" || x === "type:VersionPlan"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
 
@@ -190,6 +191,10 @@ function Projets() {
             <button type="button" className="cursor-pointer underline" onClick={() => setLienEchoue(null)}>Fermer</button>
           </p>
         </div>
+      )}
+
+      {data?.limiteAuxPlans && (
+        <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent les projets qui attendent des plans d&apos;exécution, leur envoi au bureau de contrôle ou sa réponse. Les autres se trouvent par la recherche en haut de la page.</p>
       )}
 
       {/* Téléphone : une carte par projet. */}

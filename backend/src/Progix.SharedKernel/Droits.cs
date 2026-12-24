@@ -475,6 +475,12 @@ public static class DroitsUtilisateur
     /// </summary>
     public static bool CommercialLimite(this ClaimsPrincipal u) => u.SeulementAffectations() && u.AQualite(Droits.QualiteCommercial);
 
+    /// <summary>
+    /// Vrai pour un dessinateur en chef : proposé comme dessinateur, et affecte les dessinateurs. Il suit les plans de toutes les dalles (2026-12-24).
+    /// Le directeur et le chef de projet, qui affectent aussi, ne sont pas dessinateurs.
+    /// </summary>
+    public static bool DirigeLeDessin(this ClaimsPrincipal u) => u.AQualite(Droits.QualiteDessinateur) && u.Peut(Droits.ExecutionAffectation);
+
     /// <summary>Société imposée à la personne (elle ne travaille que pour elle), ou null si elle voit les deux.</summary>
     public static string? EntiteImposee(this ClaimsPrincipal u) => u.FindFirst(Droits.ClaimEntite)?.Value;
 

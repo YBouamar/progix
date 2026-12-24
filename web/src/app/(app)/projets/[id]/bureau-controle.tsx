@@ -37,8 +37,10 @@ const message = (e: unknown) => e instanceof ApiError ? e.message : "Enregistrem
  * Bureau de contrôle technique (décidé le 2026-12-22) : le bordereau signé, son envoi déclaré, puis la réponse avec son rapport. Non validés, les plans
  * se reprennent et repartent avec un nouveau bordereau ; validés, l'étape 2 est faite et les plans figés.
  */
-export function BureauControle({ projetId, dalleId, reference, circuit: c, donnees, modification, onChange }: {
-  projetId: string; dalleId: string; reference: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean; onChange: () => void;
+export function BureauControle({ projetId, dalleId, reference, circuit: c, donnees, modification, bons, onChange }: {
+  projetId: string; dalleId: string; reference: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean;
+  /** Plans déclarés bons pour envoi par l'ingénieur d'exécution : sans cela, rien ne part. */
+  bons: boolean; onChange: () => void;
 }) {
   const [fenetre, setFenetre] = useState<{ genre: "bordereau" | "reponse" | "annuler" } | { genre: "envoi"; bordereau: Bordereau } | null>(null);
   const fait = () => { setFenetre(null); onChange(); };
@@ -69,7 +71,8 @@ export function BureauControle({ projetId, dalleId, reference, circuit: c, donne
               {b.dalles.length > 1 && <Badge>{b.dalles.length} dalles</Badge>}
             </div>
             <SignatureDoc signePar={b.courrier.signePar} signeLe={b.courrier.signeLe} quoi="le bordereau" url={`/projets/${projetId}/bordereau-bct/${b.courrier.id}`} peutSigner={b.peutSigner} onSigne={onChange} />
-            {pret && <Button size="sm" className="mt-3 max-md:h-11 max-md:w-full" onClick={() => setFenetre({ genre: "envoi", bordereau: b })}><Send size={15} />Envoyé au bureau de contrôle</Button>}
+            {pret && <Button size="sm" className="mt-3 max-md:h-11 max-md:w-full" disabled={!bons} onClick={() => setFenetre({ genre: "envoi", bordereau: b })}><Send size={15} />Envoyé au bureau de contrôle</Button>}
+            {pret && !bons && <p className="mt-2 text-[12px] text-orange-texte">L&apos;envoi attend que l&apos;ingénieur d&apos;exécution déclare les plans bons, ci-dessus.</p>}
             {perime && <p className="mt-2 text-[12px] text-orange-texte">Les plans ont changé de version depuis ce bordereau : générez-en un nouveau pour l&apos;envoi.</p>}
           </div>
         );

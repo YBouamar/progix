@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Documents } from "@/components/documents";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
+import { EtatFichiers, GestesFichiers, type ValidationFichiers } from "./fichiers-dalles";
 
 /** Niveau d'une remarque de dalle : l'onglet où elle s'écrit et se lit. */
 export type NiveauRemarque = "devis" | "pre_execution" | "execution";
@@ -108,9 +109,11 @@ export type DalleSimple = { id: string; reference: string; emplacement: string; 
  * Dalles d'un onglet avec leurs remarques et, si demandé, leurs fichiers (contexte « dalle ») : une ligne par dalle, dépliable.
  * `fichiersOuverts` : dalle dont les fichiers s'ouvrent d'office (lien venu du menu Étude).
  */
-export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers, fichiersOuverts, onFermer, lectureSeule }: {
+export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers, fichiersOuverts, onFermer, lectureSeule, validation }: {
   projetId: string; niveau: NiveauRemarque; dalles: DalleSimple[]; titre: string; aide?: string;
   fichiers?: boolean; fichiersOuverts?: string | null; onFermer?: () => void; lectureSeule?: boolean;
+  /** Validation des fichiers pour les plans d'exécution (pré-exécution). */
+  validation?: ValidationFichiers;
 }) {
   const remarques = useRemarquesDalles(projetId, niveau);
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -130,13 +133,15 @@ export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers
       <ul className="divide-y divide-bordure border-t border-bordure">
         {dalles.map((d) => {
           const nb = remarques?.remarques.filter((r) => r.dalleId === d.id).length ?? 0;
+          const f = validation?.de(d.id);
           return (
             <li key={d.id} className="px-4 py-3 md:px-6">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="font-display font-bold text-marine">{d.reference}</span>
                 <span className="text-[13px] text-secondaire">{d.emplacement}{d.surface ? ` · ${formatSurface(d.surface)}` : ""}</span>
+                <EtatFichiers f={f} />
                 <span className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:h-11 max-md:[&>button]:flex-1">
-                  {fichiers && <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${d.reference}`}><Paperclip size={14} />{lectureSeule ? "Voir les fichiers" : "Ajouter des fichiers"}</Button>}
+                  {fichiers && <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${d.reference}`}><Paperclip size={14} />{lectureSeule || f?.fige ? "Voir les fichiers" : "Ajouter des fichiers"}{f && <span className="font-display text-[12px] text-secondaire">{f.fichiers}</span>}</Button>}
                   {remarques && (remarques.peutAjouter || nb > 0) && (
                     <Button size="sm" variant="outline" aria-expanded={ouverte === d.id} onClick={() => setOuverte(ouverte === d.id ? null : d.id)}>
                       <MessageSquareText size={14} />Remarques
@@ -145,23 +150,24 @@ export function DallesDuNiveau({ projetId, niveau, dalles, titre, aide, fichiers
                   )}
                 </span>
               </div>
+              {validation && !lectureSeule && <GestesFichiers dalleId={d.id} reference={d.reference} validation={validation} />}
               {/* Une dalle commentée montre ses remarques sans qu'on ait à les chercher. */}
               {remarques && (ouverte === d.id || (nb > 0 && ouverte === null)) && <div className="mt-3"><RemarquesDalle dalleId={d.id} reference={d.reference} niveau={remarques} /></div>}
             </li>
           );
         })}
       </ul>
-      {choisie && <FichiersDalle dalle={choisie} lectureSeule={lectureSeule} onClose={() => { setDepot(null); onFermer?.(); }} />}
+      {choisie && <FichiersDalle dalle={choisie} lectureSeule={lectureSeule || validation?.de(choisie.id)?.fige} onChange={validation?.relire} onClose={() => { setDepot(null); onFermer?.(); }} />}
     </section>
   );
 }
 
 /** Fichiers propres à une dalle (plans, notes, pièces diverses). */
-export function FichiersDalle({ dalle, lectureSeule, onClose }: { dalle: DalleSimple; lectureSeule?: boolean; onClose: () => void }) {
+export function FichiersDalle({ dalle, lectureSeule, onClose, onChange }: { dalle: DalleSimple; lectureSeule?: boolean; onClose: () => void; onChange?: () => void }) {
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} title={`Fichiers de la dalle ${dalle.reference}`}
       description="Plans et autres pièces propres à cette dalle. Tous les rôles peuvent en déposer ; le dépositaire, le chef de projet et le directeur peuvent les supprimer.">
-      <Documents compact contexte="dalle" cibleId={dalle.id} titre="Fichiers" lectureSeule={lectureSeule} />
+      <Documents compact contexte="dalle" cibleId={dalle.id} titre="Fichiers" lectureSeule={lectureSeule} onChange={onChange} />
     </Sheet>
   );
 }

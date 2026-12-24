@@ -33,6 +33,9 @@ public class VersionPlan : Entity
     /// <summary>Dessinateurs affectés à la clôture : identifiants séparés par des virgules, et leurs noms.</summary>
     public string? DessinateursIds { get; set; }
     public string? DessinateursNoms { get; set; }
+    /// <summary>Dossier terminé puis rouvert par un responsable : à reprendre.</summary>
+    public DateTime? RouvertLe { get; set; }
+    public string? RouvertPar { get; set; }
     public string? ArretMotif { get; set; }
     /// <summary>Ancienne date d'envoi des plans, notée sur le dossier avant le 2026-12-22. Gardée telle quelle : les envois sont depuis dans <see cref="EnvoiBct"/>.</summary>
     public DateOnly? EnvoyeLe { get; set; }

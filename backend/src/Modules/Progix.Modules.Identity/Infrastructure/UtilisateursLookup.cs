@@ -1,16 +1,24 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Identity.Domain;
 using Progix.SharedKernel;
 
 namespace Progix.Modules.Identity.Infrastructure;
 
-public class UtilisateursLookup(UserManager<AppUser> users, RoleManager<AppRole> fonctions) : IUtilisateursLookup
+public class UtilisateursLookup(UserManager<AppUser> users, RoleManager<AppRole> fonctions, IdentityModuleDbContext db) : IUtilisateursLookup
 {
     public async Task<bool> VerifierMotDePasseAsync(Guid userId, string motDePasse)
     {
         var u = await users.FindByIdAsync(userId.ToString());
         return u is { IsActive: true } && await users.CheckPasswordAsync(u, motDePasse);
     }
+
+    public async Task<IReadOnlyList<UtilisateurActif>> ActifsAsync(CancellationToken ct = default) =>
+        (await (from u in db.Users.AsNoTracking()
+                join ur in db.UserRoles on u.Id equals ur.UserId
+                join r in db.Roles on ur.RoleId equals r.Id
+                where u.IsActive
+                select new UtilisateurActif(u.Id, u.FullName, r.Label)).ToListAsync(ct)).DistinctBy(u => u.Id).OrderBy(u => u.Nom).ToList();
 
     public async Task<IReadOnlyList<UtilisateurFiche>> ParRolesAsync(IEnumerable<string> roles, CancellationToken ct = default)
     {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Progix.Modules.Taches.Endpoints;
 using Progix.Modules.Taches.Infrastructure;
 using Progix.SharedKernel;
 
@@ -18,7 +19,7 @@ public class TachesModule : IModule
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", TachesDbContext.Schema)));
 
-    public void MapEndpoints(IEndpointRouteBuilder app) { }
+    public void MapEndpoints(IEndpointRouteBuilder app) => TachesEndpoints.Map(app);
 
     public async Task InitializeAsync(IServiceProvider services, CancellationToken ct)
     {

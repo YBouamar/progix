@@ -1,8 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-23 (planning et informations client, section suivante) ; 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
+**Dernière mise à jour** : 2026-12-24 (mes tâches, retours du 24 décembre et messagerie, section suivante) ; 2026-12-23 (planning et informations client, section suivante) ; 2026-12-14, branche `refonte-interface` (dernier commit poussé : ce handoff, après `167db42` ; reste la correction d'affichage de la colonne « Devis signé » en cours par un agent au moment du handoff).
 
 Remplace la version du 2026-12-12. Les anciens suivis `TODO.md` et `docs/AVANCEMENT.md` (2026-10-06) restent comme historique.
+
+## Mes tâches, retours du 24 décembre et messagerie, report sur la refonte (2026-12-24, branche `refonte-bct`, non poussée, non déployée)
+
+- Fait : les trois ensembles de production (commits fea439c à 4af13c1), avec les demandes de devis, les autres activités et les comptes limités à une société. Règles et points « À confirmer » : BUSINESS_RULES.md, sections 1, 4, 5, 17 et 18.
+- Migrations : `Initial` (Taches et Messagerie, tables nouvelles), `PlansValidesAvantEnvoi` (Projets, remplace les trois de production). Catalogue des droits en version 18 : `planning_ingenieurs`, `fichiers_dalles_validation`, `plans_validation`.
+- À la mise en service : une dalle de post-tension déjà engagée est « validée (repris) » ; les fichiers des autres restent à valider par l'ingénieur ; toute dalle pas encore envoyée au bureau de contrôle attend la validation de l'ingénieur d'exécution, à affecter s'il manque.
+- Corrigé au passage : les avis d'affectation passaient d'une société à l'autre ; la création d'une dalle ou d'une zone annonçait des plans à faire avant que ses fichiers soient validés ; le planning défilait après une date changée sur la ligne (défaut présent aussi en production).
+- Vérifié : 1169 tests unitaires et 276 d'intégration réussis, 0 échec ; types, lint et build web ; parcours dans Chromium à 1440 et 390 px, avec un stockage de fichiers simulé.
+- Non vérifié : vrais téléphones, Safari et Firefox, vrai stockage MinIO, données de progixx, notification du navigateur (bloquée dans l'essai).
+- À savoir : une fonction créée à la main et déjà réglée ne reçoit pas d'office les nouveaux droits.
 
 ## Planning des demandes, import Word et lien client, report sur la refonte (2026-12-23, branche `refonte-bct`, non poussée, non déployée)
 

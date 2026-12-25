@@ -23,7 +23,7 @@ import { arrondir, chiffrer, montantDe } from "@/lib/calcul-devis";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
-import { IconeRemarques, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
+import { IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }>; px: string; un: string; qt: string };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -492,7 +492,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
               </thead>
               <tbody>
                 {f.lignes.map((l, i) => (
-                  <tr key={l.id} className="border-t border-bordure">
+                  <Fragment key={l.id}>
+                  <tr className="border-t border-bordure">
                     <td className="whitespace-nowrap px-4 py-2">
                       <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
                       <div className="text-[12px] text-secondaire">{l.emplacement}</div>
@@ -511,6 +512,14 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                     <td className="w-32 px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Prix unitaire, zone ${l.reference}`} value={l.px} onChange={(e) => majLigne(l.id, { px: filtrerDecimal(e.target.value) })} /></td>
                     <td className="whitespace-nowrap px-4 py-2 text-right font-display font-bold">{formatDH(calcul.rows[i].montant)}</td>
                   </tr>
+                  {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
+                    <tr>
+                      <td colSpan={5} className="px-4 pb-2.5">
+                        <div className="sticky left-4 w-[min(40rem,calc(100vw-5rem))]"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
               <tfoot>
@@ -615,6 +624,14 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                           className="cursor-pointer rounded-md p-1.5 text-secondaire hover:bg-neutre-fond">{estOuvert ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>}
                       </td>
                     </tr>
+                    {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
+                      <tr>
+                        <td colSpan={nbCols} className="px-4 pb-2.5">
+                          {/* Reste à l'écran quand le tableau défile en largeur. */}
+                          <div className="sticky left-4 w-[min(40rem,calc(100vw-5rem))]"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                        </td>
+                      </tr>
+                    )}
                     {estOuvert && voitFormules && (
                       <tr className="bg-fond">
                         <td colSpan={nbCols} className="px-4 py-3">

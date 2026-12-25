@@ -80,6 +80,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const [fichiersDe, setFichiersDe] = useState<string | null>(null);
   // Lien vers le suivi d'une dalle sans onglet précis : il s'ouvre selon l'étape de la dalle, une fois les dalles lues.
   const [suiviDe, setSuiviDe] = useState<string | null>(null);
+  // Pré-exécution : dalles dont le panneau des écarts montre les remarques ; les autres les gardent dans « Fichiers par dalle ».
+  const [dallesEcarts, setDallesEcarts] = useState<string[] | null>(null);
   const [ancienneRemarque, setAncienneRemarque] = useState(false);
   const lireAdresse = useCallback(() => {
     const ancre = window.location.hash.slice(1), q = new URLSearchParams(window.location.search);
@@ -87,7 +89,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     setAncienneRemarque(estAncreMessagerie(ancre));
     setSuiviDe(suivi && libre ? suivi : null);
     // Un lien vers une dalle montre tout ce qui la concerne, quel que soit le pli de l'appareil.
-    viserParties([...(suivi ? ["execution", "chantier"] : []), ...(fichiers ? ["execution", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
+    viserParties([...(suivi ? ["execution", "chantier"] : []), ...(fichiers ? ["execution", "preexecution/ecarts", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);
     setChoix(suivi && libre ? "execution" : fichiers && libre ? "preexecution" : sectionDepuisAncre(ancre));
@@ -379,9 +381,9 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "preexecution" && (
         <>
-          <div className="mt-5"><PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf} /></div>
-          <FichiersEtRemarques code="preexecution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
-            titre="Fichiers et remarques par dalle" aide="Plans et pièces propres à chaque dalle, et remarques sur la pré-exécution. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut." dalles={simples} />
+          <div className="mt-5"><PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf} onDallesEcarts={setDallesEcarts} /></div>
+          <FichiersEtRemarques code="preexecution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" ailleurs={dallesEcarts} fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
+            titre="Fichiers par dalle" aide="Plans et pièces propres à chaque dalle. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut." dalles={simples} />
         </>
       )}
       {onglet === "execution" && !zonesActivite && (
@@ -391,8 +393,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         <>
           <IngenieurProjet key={`ingenieur-${version}`} projetId={p.id} role="ingenieur" horsPlans lectureSeule={lecture} />
           <ZonesActivite key={`execution-${version}`} vue="execution" projetId={p.id} ouverte={dalleOuverte} onOuvrir={setDalleOuverte} ecriture={false} lectureSeule={lecture} onChange={charger} />
-          <DallesDuNiveau code="execution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="execution" fichiers fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
-            titre="Fichiers et remarques par zone" aide="Plans et pièces propres à chaque zone, et remarques du directeur, du chef de projet ou de l'ingénieur en chef sur l'exécution." dalles={simples} />
+          <DallesDuNiveau code="execution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="execution" fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
+            titre="Fichiers par zone" aide="Plans et pièces propres à chaque zone." dalles={simples} />
         </>
       )}
       {onglet === "chantier" && (zonesActivite
@@ -487,7 +489,7 @@ function DocumentsProjet({ projetId, lectureSeule }: { projetId: string; lecture
   );
 }
 
-/** Fichiers et remarques de la pré-exécution, avec la validation des fichiers de chaque dalle. */
+/** Fichiers des dalles de la pré-exécution, avec la validation des fichiers de chaque dalle. */
 function FichiersEtRemarques(props: React.ComponentProps<typeof DallesDuNiveau>) {
   return <DallesDuNiveau {...props} validation={useFichiersDalles(props.projetId)} />;
 }

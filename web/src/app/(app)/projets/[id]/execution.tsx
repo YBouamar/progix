@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, MessageSquareText } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatSurface } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { Documents } from "@/components/documents";
 import { ContenuExecution, type Etat, TON, TON_BCT } from "../../execution/fiche";
 import { BureauControle, type Bordereaux, type CircuitBct } from "./bureau-controle";
 import { IngenieurProjet } from "./ingenieur-execution";
-import { RemarquesDalle, type RemarquesDuNiveau, useRemarquesDalles } from "./remarques-dalles";
+import { IconeRemarques, RemarquesCompactes, type RemarquesDuNiveau, useRemarquesDalles } from "./remarques-dalles";
 import { SuiviDalle } from "./suivi";
 import { type PlansDalle, TON_PLANS, ValidationPlans, ValiderPlusieurs } from "./validation-plans";
 import { VersionsPlans } from "./versions";
@@ -76,7 +76,8 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
   projetId: string; dalle: DalleSuivie; plans?: Plans; dossiers: boolean; ingenieur: string | null; bordereaux: Bordereaux | null; remarques: RemarquesDuNiveau | null;
   ouverte: boolean; onBascule: () => void; lectureSeule: boolean; onChange: () => void;
 }) {
-  const nb = remarques?.remarques.filter((r) => r.dalleId === d.id).length ?? 0;
+  // L'icône des remarques est à côté du titre dépliable, pas dedans : la cliquer ne plie ni ne déplie la dalle.
+  const icone = !!remarques && (remarques.peutAjouter || remarques.remarques.some((r) => r.dalleId === d.id));
   // Chaque bloc relit la dalle quand l'autre vient de la modifier : terminer un dossier, valider une étape.
   const [versionPlans, setVersionPlans] = useState(0);
   const [versionEtapes, setVersionEtapes] = useState(0);
@@ -90,12 +91,12 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
 
   return (
     <li ref={ligne} data-dalle={d.id} className="scroll-mt-32">
-      <button type="button" aria-expanded={ouverte} onClick={onBascule} className={cn("flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3.5 text-left hover:bg-fond md:px-6", ouverte && "bg-fond")}>
+      <div className={cn("flex items-start hover:bg-fond", ouverte && "bg-fond")}>
+      <button type="button" aria-expanded={ouverte} onClick={onBascule} className={cn("flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 py-3.5 pl-4 text-left md:pl-6", icone ? "pr-2" : "pr-4 md:pr-6")}>
         <ChevronDown size={17} aria-hidden className={cn("shrink-0 text-secondaire transition-transform", !ouverte && "-rotate-90")} />
         <span className="font-display font-bold text-marine">{d.reference}</span>
         <span className="text-[13px] text-secondaire">{emplacement(d)}{d.surface > 0 ? ` · ${formatSurface(d.surface)}` : ""}</span>
         <span className="flex flex-wrap items-center gap-1.5 md:ml-auto">
-          {nb > 0 && <Badge ton="orange"><MessageSquareText size={12} className="mr-1" aria-hidden />{nb} remarque{nb > 1 ? "s" : ""}</Badge>}
           {plans?.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
           {plans && <Badge ton={TON[plans.etat]}>{plans.dossier ? `${plans.dossier} : ${plans.etatLabel.toLowerCase()}` : plans.etatLabel}</Badge>}
           {plans && plans.plans.code !== "partis" && plans.plans.code !== "en_preparation" && <Badge ton={TON_PLANS[plans.plans.code]}>{plans.plans.label}</Badge>}
@@ -103,9 +104,12 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
         </span>
         <span className="w-full pl-7 text-[12px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</span>
       </button>
+      {icone && <span className="shrink-0 py-3 pr-4 md:pr-6"><IconeRemarques dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} niveau={remarques} /></span>}
+      </div>
 
       {ouverte && (
         <div className="space-y-7 border-t border-bordure px-4 py-5 md:px-6">
+          <RemarquesCompactes dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} niveau={remarques} />
           <Partie simple code="execution/dalle/fichiers" titre="Fichiers de la dalle" nb={fichiers} badges={plans?.fichiersAValider && <Badge ton="orange">Pas encore validés</Badge>}>
             {plans?.fichiersAValider && <p className="mt-1 text-[13px] text-orange-texte">L&apos;ingénieur n&apos;a pas encore validé ces fichiers dans la pré-exécution : ils peuvent changer.</p>}
             <div className="mt-2"><Documents compact sansCadre onNombre={setFichiers} contexte="dalle" cibleId={d.id} lectureSeule={lectureSeule} /></div>
@@ -123,12 +127,6 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
           <Partie simple code="execution/dalle/etapes" titre="Étapes 1 et 2" nb={`${Math.min(d.etapesFaites, 2)}/2`} corps="mt-2">
             <SuiviDalle enLigne sansVersions etapes={[1, 2]} cle={versionEtapes} projetId={projetId} dalleId={d.id} onChange={() => { setVersionPlans((v) => v + 1); onChange(); }} />
           </Partie>
-
-          {remarques && (remarques.peutAjouter || nb > 0) && (
-            <Partie simple code="execution/dalle/remarques" titre="Remarques sur l'exécution" nb={nb} corps="mt-1">
-              <RemarquesDalle dalleId={d.id} reference={d.reference} niveau={remarques} />
-            </Partie>
-          )}
         </div>
       )}
     </li>

@@ -56,7 +56,11 @@ function versForm(p: PreExec) {
  * Pré-exécution du projet : le chiffrage du devis refait sur les plans d'étude, comparé au devis validé.
  * Sans impression, remise, modalités ni envoi. Les fichiers d'étude joints sont repris par les dessinateurs.
  */
-export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { projetId: string; lectureSeule?: boolean; onChange?: () => void }) {
+export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesEcarts }: {
+  projetId: string; lectureSeule?: boolean; onChange?: () => void;
+  /** Dalles affichées par le panneau des écarts : leurs remarques s'y lisent. */
+  onDallesEcarts?: (ids: string[] | null) => void;
+}) {
   const [p, setP] = useState<PreExec | Absente | null>(null);
   const [f, setF] = useState<{ systemes: number[]; lignes: LigneForm[] } | null>(null);
   const [modifie, setModifie] = useState(false);
@@ -75,6 +79,10 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
   useEffect(() => {
     api<PreExec | Absente>(base).then(recevoir).catch(() => setMessage({ ok: false, texte: "Chargement de la pré-exécution impossible." }));
   }, [base, recevoir]);
+
+  // Sans pré-exécution (ou non chargée), le panneau des écarts ne montre aucune dalle.
+  const sansPanneau = p ? !p.existe : !!message;
+  useEffect(() => { if (sansPanneau) onDallesEcarts?.([]); }, [sansPanneau, onDallesEcarts]);
 
   async function action(methode: "POST" | "PUT", chemin = "", corps?: object, ok?: string) {
     setEnvoi(true); setMessage(null);
@@ -189,6 +197,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange }: { proje
       </div>
 
       <FichiersEtEcarts visible={etape === "fichiers"} chiffrage={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }}
+        onDalles={onDallesEcarts}
         lecture={lecture} lectureSeule={lectureSeule} valide={valide} modifie={modifie} occupe={envoi} cle={version}
         onGenerer={() => action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution.")}
         onSaisir={() => setEtape("chiffrage")}

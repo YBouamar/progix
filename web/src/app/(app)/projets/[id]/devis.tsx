@@ -14,7 +14,7 @@ import { TON_ETAT, type DevisDetail, type DevisListe } from "../../devis/types";
 import { SupprimerDevis } from "../../devis/suppression";
 import { type DalleSuivie, emplacement } from "./execution";
 import { IngenieurProjet } from "./ingenieur-execution";
-import { DallesDuNiveau } from "./remarques-dalles";
+import { RemarquesDuDevis, useRemarquesDalles } from "./remarques-dalles";
 import { Partie } from "@/components/ui/partie";
 
 export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: string; dalles: DalleSuivie[] | null; lectureSeule: boolean }) {
@@ -27,6 +27,8 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const sansPdf = liste.filter((d) => d.pdfSigne === false);
+  const remarques = useRemarquesDalles(projetId, "devis");
+  const nbRemarques = remarques?.remarques.length ?? 0;
 
   const charger = useCallback(() => {
     api<DevisListe>(`/devis?projetId=${projetId}&pageSize=100`).then((r) => setListe(r.items)).catch(() => undefined);
@@ -62,7 +64,10 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
     <>
     <IngenieurProjet projetId={projetId} role="ingenieur_devis" lectureSeule={lectureSeule} cle={cleIngenieur} onChange={charger} />
     <Partie code="commercial/devis" titre="Devis" nb={liste.length} corps="px-4 pb-4 md:px-6 md:pb-6"
-      badges={sansPdf.length > 0 && <Badge ton="orange">{sansPdf.length} devis signé{sansPdf.length > 1 ? "s" : ""} à importer</Badge>}
+      badges={<>
+        {sansPdf.length > 0 && <Badge ton="orange">{sansPdf.length} devis signé{sansPdf.length > 1 ? "s" : ""} à importer</Badge>}
+        {nbRemarques > 0 && <Badge ton="orange">{nbRemarques} remarque{nbRemarques > 1 ? "s" : ""}</Badge>}
+      </>}
       actions={peutCreer && <Button size="sm" variant="outline" disabled={envoi} onClick={creer}><Plus size={14} />Nouveau devis</Button>}>
       {erreur && <div role="alert" className="mb-3 rounded-lg bg-rouge-fond px-4 py-2 text-rouge-texte">{erreur}</div>}
       {sansPdf.length > 0 && (
@@ -100,9 +105,8 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
           ))}
         </ul>
       )}
+      {remarques && <RemarquesDuDevis niveau={remarques} dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d) }))} />}
     </Partie>
-    <DallesDuNiveau code="commercial/remarques" projetId={projetId} niveau="devis" titre="Remarques sur les dalles, niveau devis" aide="Écrites par le chef de projet ou l'ingénieur en chef ; visibles aussi dans l'éditeur du devis."
-      dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />
     </>
   );
 }

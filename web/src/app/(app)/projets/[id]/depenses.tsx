@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Partie } from "@/components/ui/partie";
+import { NomDalle, optionDalle } from "@/components/dalle";
 
 type Depense = { id: string; date: string; categorie: string | null; libelle: string; montant: number; modeLabel: string; reference: string | null; saisiPar: string; annule: boolean; motifAnnulation: string | null; annulePar: string | null };
 type Dalle = { id: string; reference: string; emplacement: string; total: number; depenses: Depense[] };
@@ -58,10 +59,9 @@ export function DepensesProjet({ projetId }: { projetId: string }) {
               <li key={d.id}>
                 <button className="flex w-full cursor-pointer items-center gap-3 px-6 py-3 text-left hover:bg-fond max-md:flex-wrap max-md:gap-y-1 max-md:px-4" aria-expanded={ouvert}
                   onClick={() => setOuvertes(ouvert ? ouvertes.filter((x) => x !== d.id) : [...ouvertes, d.id])}>
-                  {ouvert ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className="whitespace-nowrap font-display font-bold text-marine">{d.reference}</span>
-                  <span className="text-[13px] text-secondaire max-md:w-full max-md:pl-7">{d.emplacement}</span>
-                  <span className="text-[13px] text-secondaire max-md:mr-auto max-md:pl-7 md:ml-auto">{d.depenses.filter((x) => !x.annule).length} dépense(s)</span>
+                  {ouvert ? <ChevronDown size={16} className="shrink-0" /> : <ChevronRight size={16} className="shrink-0" />}
+                  <NomDalle enLigne className="max-md:max-w-[calc(100%-2rem)]" reference={d.reference} emplacement={d.emplacement} />
+                  <span className="whitespace-nowrap text-[13px] text-secondaire max-md:mr-auto max-md:pl-7 md:ml-auto">{d.depenses.filter((x) => !x.annule).length} dépense(s)</span>
                   <span className="whitespace-nowrap text-right font-display font-bold md:w-36">{formatDH(d.total)}</span>
                 </button>
                 {ouvert && (
@@ -131,7 +131,7 @@ function Saisie({ projetId, vue, dalleInitiale, onClose, onFaite }: { projetId: 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Dalle" required className="col-span-2">
           <Select value={dalleId} onChange={(e) => setDalleId(e.target.value)}>
-            <option value="">Choisir une dalle</option>{vue.dalles.map((d) => <option key={d.id} value={d.id}>{d.reference} · {d.emplacement}</option>)}
+            <option value="">Choisir une dalle</option>{vue.dalles.map((d) => <option key={d.id} value={d.id}>{optionDalle(d)}</option>)}
           </Select>
         </Field>
         <Field label="Catégorie" required className="col-span-2">

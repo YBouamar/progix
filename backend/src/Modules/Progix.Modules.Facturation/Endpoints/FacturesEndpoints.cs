@@ -170,14 +170,14 @@ public static class FacturesEndpoints
                 foreach (var l in lignesBons)
                 {
                     var c = Chiffrer(ctx, l);
-                    if (c.Prix is null) return Conflit($"La dalle {l.Reference} ne figure dans aucun devis validé : son prix est inconnu.");
+                    if (c.Prix is null) return Conflit($"La dalle {NomDalle.Citer(l.Reference, l.Emplacement)} ne figure dans aucun devis validé : son prix est inconnu.");
                     decimal? origine = null;
                     if (reaj.TryGetValue(l.DalleId, out var r))
                     {
                         // Réajustement de la surface facturée : seulement sur une ligne au m² ; le montant et l'acompte déduit suivent la surface réajustée.
-                        if (c.Unite is not null) return Conflit($"La dalle {l.Reference} est facturée à l'unité « {c.Unite} » : seule une surface au m² se réajuste.");
+                        if (c.Unite is not null) return Conflit($"La dalle {NomDalle.Citer(l.Reference, l.Emplacement)} est facturée à l'unité « {c.Unite} » : seule une surface au m² se réajuste.");
                         var surface = Math.Round(r.Surface, 2);
-                        if (surface == c.Quantite) return Conflit($"La surface réajustée de la dalle {l.Reference} est égale à celle du bon ({FormatFr.Nombre(c.Quantite)} m²).");
+                        if (surface == c.Quantite) return Conflit($"La surface réajustée de la dalle {NomDalle.Citer(l.Reference, l.Emplacement)} est égale à celle du bon ({FormatFr.Nombre(c.Quantite)} m²).");
                         origine = c.Quantite;
                         c = Chiffrer(ctx, l, surface);
                         f.Reajustements.Add(new ReajustementSurface
@@ -294,7 +294,12 @@ public static class FacturesEndpoints
 
     /// <summary>Réponse détaillée d'une facture, avec le mode de numérotation de sa société.</summary>
     internal static async Task<IResult> ReponseAsync(FacturationDbContext db, Facture f) =>
-        Results.Ok(Dto(f, true, await PaiementsDe(db, f), await db.Entites.AsNoTracking().AnyAsync(e => e.Code == f.Entite && e.FacturesSansNumero)));
+        Results.Ok(Dto(f, true, await PaiementsDe(db, f), await db.Entites.AsNoTracking().AnyAsync(e => e.Code == f.Entite && e.FacturesSansNumero), await EmplacementsAsync(db, f.ProjetId)));
+
+    /// <summary>Emplacement des dalles livrées d'un projet, pour les nommer par leur niveau à l'écran (2026-12-25).</summary>
+    private static async Task<Dictionary<Guid, string>> EmplacementsAsync(FacturationDbContext db, Guid projetId) =>
+        (await db.BonsLivraison.AsNoTracking().Include(b => b.Lignes).Where(b => b.ProjetId == projetId).ToListAsync())
+        .SelectMany(b => b.Lignes).GroupBy(l => l.DalleId).ToDictionary(g => g.Key, g => g.First().Emplacement);
 
     private static IResult Conflit(string message) => Results.Conflict(new { message });
 
@@ -349,7 +354,7 @@ public static class FacturesEndpoints
     }
 
     /// <param name="numerotationManuelle">La société numérote à la main : « Saisir le numéro » au lieu de « Attribuer le numéro ».</param>
-    internal static object Dto(Facture f, bool detail, IEnumerable<Encaissement>? paiements = null, bool numerotationManuelle = false) => new
+    internal static object Dto(Facture f, bool detail, IEnumerable<Encaissement>? paiements = null, bool numerotationManuelle = false, IReadOnlyDictionary<Guid, string>? emplacements = null) => new
     {
         id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero,
         sansNumero = f.SansNumero, referenceInterne = f.ReferenceInterne, numeroteLe = f.NumeroteLe, numerotePar = f.NumerotePar, numerotationManuelle,
@@ -361,14 +366,14 @@ public static class FacturesEndpoints
         lignes = detail ? f.Lignes.OrderBy(l => l.Ordre).Select(l => new { libelle = l.Libelle, surface = l.Surface, surfaceOrigine = l.SurfaceOrigine, prixM2 = l.PrixM2, montantHT = l.MontantHT }) : null,
         reajustements = detail ? f.Reajustements.OrderBy(r => r.Reference).Select(r => new
         {
-            reference = r.Reference, surfaceOrigine = r.SurfaceOrigine, surfaceReajustee = r.SurfaceReajustee, ecart = r.Ecart,
+            reference = r.Reference, emplacement = emplacements?.GetValueOrDefault(r.DalleId), surfaceOrigine = r.SurfaceOrigine, surfaceReajustee = r.SurfaceReajustee, ecart = r.Ecart,
             type = r.Type, typeLabel = TypesReajustement.Libelles.GetValueOrDefault(r.Type, r.Type), motif = r.Motif, par = r.Par, le = r.Le,
         }) : null,
         encaissements = detail ? (paiements ?? []).OrderBy(e => e.DatePaiement).ThenBy(e => e.CreatedAt).Select(e => new
         {
             id = e.Id, datePaiement = e.DatePaiement, mode = e.Mode, modeLabel = ModesPaiement.Libelles.GetValueOrDefault(e.Mode, e.Mode), montant = e.Montant,
             reference = e.Reference, banque = e.Banque, numeroRecu = e.NumeroRecu, echeanceEffet = e.EcheanceEffet, enAttente = e.EnAttente(Aujourdhui), remboursement = e.Remboursement, saisiPar = e.SaisiPar, annule = e.Annule, motifAnnulation = e.MotifAnnulation, annulePar = e.AnnulePar,
-            dalles = e.Dalles.Select(x => new { reference = x.Reference, montant = x.Montant }),
+            dalles = e.Dalles.Select(x => new { reference = x.Reference, emplacement = emplacements?.GetValueOrDefault(x.DalleId), montant = x.Montant }),
         }) : null,
         avoirs = detail ? f.Avoirs.OrderBy(a => a.DateAvoir).ThenBy(a => a.Numero).Select(a => new
         {

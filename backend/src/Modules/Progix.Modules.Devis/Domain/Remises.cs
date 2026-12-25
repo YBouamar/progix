@@ -1,4 +1,5 @@
 using System.Globalization;
+using Progix.SharedKernel;
 
 namespace Progix.Modules.Devis.Domain;
 
@@ -18,7 +19,7 @@ public static class Remises
 
     private static string Nb(decimal v) => v.ToString("N2", Fr).Replace('\u202f', ' ').Replace('\u00a0', ' ');
 
-    private static string Dalle(LigneDevis l) => string.IsNullOrWhiteSpace(l.Emplacement) ? l.Reference : $"{l.Reference} ({l.Emplacement})";
+    private static string Dalle(LigneDevis l) => NomDalle.Citer(l.Reference, l.Emplacement);
 
     private static bool Depasse(LigneDevis l) => l.PrixM2 > 0 && l.RemiseM2 > l.PrixM2;
 
@@ -38,7 +39,7 @@ public static class Remises
         var ramenees = new List<string>();
         foreach (var l in d.Lignes.OrderBy(l => l.Ordre).Where(Depasse))
         {
-            ramenees.Add($"{l.Reference}, de {Nb(l.RemiseM2)} à {Nb(l.PrixM2)} DH/m²");
+            ramenees.Add($"{Dalle(l)}, de {Nb(l.RemiseM2)} à {Nb(l.PrixM2)} DH/m²");
             l.RemiseM2 = l.PrixM2;
         }
         if (ramenees.Count > 0) Calcul.Totaliser(d);

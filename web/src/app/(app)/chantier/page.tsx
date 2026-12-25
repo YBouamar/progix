@@ -24,11 +24,12 @@ import { ParChantier } from "./par-chantier";
 import { TitreActivite } from "@/components/badge-activite";
 import { POST_TENSION } from "@/lib/activites";
 import { useThemesEntite } from "@/lib/themes-entite";
+import { NomDalle } from "@/components/dalle";
 
 type Etat = "a_affecter" | "preparation" | "a_realiser" | "commande" | "terminee";
 type Ligne = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null; bloque: boolean;
-  reference: string; niveauLabel: string; surface: number; etat: Etat; etatLabel: string;
+  reference: string; niveauLabel: string; emplacement: string; surface: number; etat: Etat; etatLabel: string;
   etapesFaites: number; etape: number; etapeLabel: string; attente: string | null; chefs: { userId: string; nom: string }[];
 };
 type Personne = { id: string; nom: string };
@@ -151,12 +152,12 @@ function Chantier() {
             <div className="rounded-xl border border-bordure bg-white" style={lisere(l.projetCode)}>
               <button type="button" onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })}
                 className="block w-full cursor-pointer px-4 pt-3 pb-2 text-left">
-                <span className="flex items-center gap-2">
-                  <span className="flex-1 font-display font-bold text-marine">{l.reference}</span>
+                <span className="flex items-start gap-2">
+                  <NomDalle className="flex-1" reference={l.reference} emplacement={l.emplacement} suite={l.surface > 0 && formatSurface(l.surface)} />
                   <Badge ton={TON[l.etat]}>{l.etatLabel}</Badge>
                 </span>
                 <span className="mt-0.5 block font-semibold">{l.projetLibelle}</span>
-                <span className="block text-[13px] text-secondaire">{[l.niveauLabel, l.surface > 0 ? formatSurface(l.surface) : null, l.ville].filter(Boolean).join(" · ")}</span>
+                {l.ville && <span className="block text-[13px] text-secondaire">{l.ville}</span>}
                 <span className="mt-2 flex items-center gap-2">
                   <Avancement faites={l.etapesFaites} large />
                   <span className="font-display text-[12px] font-bold text-secondaire">{l.etapesFaites}/11</span>
@@ -184,7 +185,6 @@ function Chantier() {
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>
               <th className="px-4 py-3 font-semibold">Projet</th>
-              <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 font-semibold">Étape en cours</th>
               <th className="px-4 py-3 font-semibold">Chefs de chantier</th>
               <th className="px-4 py-3 font-semibold">État</th>
@@ -196,13 +196,10 @@ function Chantier() {
               <tr key={l.dalleId} tabIndex={0} onClick={() => setSuivi({ projetId: l.projetId, dalleId: l.dalleId })} style={lisere(l.projetCode)}
                 onKeyDown={(ev) => { if (ev.key === "Enter" && ev.target === ev.currentTarget) setSuivi({ projetId: l.projetId, dalleId: l.dalleId }); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{l.reference}</td>
+                <td className="px-4 py-3 md:min-w-[190px]"><NomDalle reference={l.reference} emplacement={l.emplacement} suite={l.surface > 0 && formatSurface(l.surface)} /></td>
                 <td className="min-w-[200px] px-4 py-3">
                   <div className="font-semibold">{l.projetLibelle}</div>
                   {l.ville && <div className="text-[13px] text-secondaire">{l.ville}</div>}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-secondaire">
-                  {l.niveauLabel}{l.surface > 0 && <div className="text-[12px]">{formatSurface(l.surface)}</div>}
                 </td>
                 <td className="min-w-[220px] px-4 py-3">
                   <div className="flex items-center gap-2">

@@ -16,6 +16,7 @@ import { SuiviDalle } from "./suivi";
 import { type PlansDalle, TON_PLANS, ValidationPlans, ValiderPlusieurs } from "./validation-plans";
 import { VersionsPlans } from "./versions";
 import { Partie } from "@/components/ui/partie";
+import { NomDalle } from "@/components/dalle";
 
 export type DalleSuivie = { id: string; reference: string; bloc: string | null; immeuble: string | null; niveauLabel: string; surface: number; dessinateur: string | null; etapesFaites: number; etape: string };
 export const emplacement = (d: Pick<DalleSuivie, "bloc" | "immeuble" | "niveauLabel">) => [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · ");
@@ -94,8 +95,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
       <div className={cn("flex items-start hover:bg-fond", ouverte && "bg-fond")}>
       <button type="button" aria-expanded={ouverte} onClick={onBascule} className={cn("flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 py-3.5 pl-4 text-left md:pl-6", icone ? "pr-2" : "pr-4 md:pr-6")}>
         <ChevronDown size={17} aria-hidden className={cn("shrink-0 text-secondaire transition-transform", !ouverte && "-rotate-90")} />
-        <span className="font-display font-bold text-marine">{d.reference}</span>
-        <span className="text-[13px] text-secondaire">{emplacement(d)}{d.surface > 0 ? ` · ${formatSurface(d.surface)}` : ""}</span>
+        <NomDalle enLigne className="max-w-[calc(100%-2rem)]" reference={d.reference} emplacement={emplacement(d)} suite={d.surface > 0 && formatSurface(d.surface)} />
         <span className="flex flex-wrap items-center gap-1.5 md:ml-auto">
           {plans?.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
           {plans && <Badge ton={TON[plans.etat]}>{plans.dossier ? `${plans.dossier} : ${plans.etatLabel.toLowerCase()}` : plans.etatLabel}</Badge>}
@@ -121,7 +121,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
 
           {plans && <ValidationPlans projetId={projetId} dalleId={d.id} reference={d.reference} plans={plans.plans} ingenieur={ingenieur} onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
-          {plans && <BureauControle bons={plans.plans.code === "bons"} projetId={projetId} dalleId={d.id} reference={d.reference} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
+          {plans && <BureauControle bons={plans.plans.code === "bons"} projetId={projetId} dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
             onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
           <Partie simple code="execution/dalle/etapes" titre="Étapes 1 et 2" nb={`${Math.min(d.etapesFaites, 2)}/2`} corps="mt-2">

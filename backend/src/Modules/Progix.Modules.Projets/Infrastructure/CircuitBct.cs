@@ -55,7 +55,7 @@ public class CircuitBct(ProjetsDbContext db) : ICircuitBct
         var attentes = await db.EnvoisBct.AsNoTracking().Where(e => dalleIds.Contains(e.DalleId) && e.Reponse == null && e.AnnuleLe == null).ToListAsync(ct);
         foreach (var r in rows)
             if (CircuitPlansBct.RefusBordereau(r.d.EtapesFaites, attentes.FirstOrDefault(e => e.DalleId == r.d.Id)) is { } motif)
-                return $"Dalle {r.Code}-{r.d.Suffixe} : {motif}.";
+                return $"Dalle {r.d.Citer(r.Code)} : {motif}.";
         return null;
     }
 

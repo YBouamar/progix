@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Adapt, ecartSurfaceAdapt } from "../../projets/[id]/adapt";
 import { type ChiffrageAdapt, FichierAdapt, FichiersEnAttente, MessagesImport, useImportAdapt, ZoneDepot } from "./import-adapt";
+import { NomDalle } from "@/components/dalle";
 
 const avecPt = (a: Adapt | null) => !!a?.fichierPt;
 const avecRebar = (a: Adapt | null) => !!a?.fichierRebar;
@@ -44,7 +45,7 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
       <FichiersEnAttente imp={imp} />
 
       <section className="overflow-x-auto rounded-xl border border-bordure bg-white">
-        <table className="tableau-cartes w-full min-w-[980px] text-left">
+        <table className="tableau-cartes w-full md:min-w-[980px] text-left">
           <thead className="bg-fond text-[12px] text-secondaire">
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>
@@ -71,8 +72,7 @@ export function FichiersAdapt({ devis, modifiable, occupe, bloque, onGenerer, on
               return (
                 <tr key={l.id} className="border-t border-bordure">
                   <td className="whitespace-nowrap px-4 py-3.5 align-top">
-                    <div className="font-display font-bold text-marine">{l.reference}</div>
-                    <div className="text-[13px] text-secondaire">{l.emplacement}</div>
+                    <NomDalle reference={l.reference} emplacement={l.emplacement} />
                   </td>
                   {fichier("pt")}
                   {fichier("rebar")}

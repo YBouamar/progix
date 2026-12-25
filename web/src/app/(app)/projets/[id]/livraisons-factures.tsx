@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { type Bon, CreationBon, FicheBon, type PreparationBon } from "../../livraisons/bon";
 import { CreationFacture, type Facture, FicheFacture, NumeroFacture, TON } from "../../facturation/facture";
 import { Partie } from "@/components/ui/partie";
+import { NomDalle, NomsDalles } from "@/components/dalle";
 
 /**
  * Onglet Livraisons et factures (décidé le 2026-12-22) : les bons de livraison et les factures du projet, et leur création sans quitter la fiche,
@@ -51,8 +52,7 @@ export function LivraisonsFactures({ projetId, livraisons: voitBons, factures: v
               const b = bons?.find((x) => x.dalles.some((l) => l.dalleId === d.id));
               return (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-[13px] md:px-6">
-                  <span className="font-display font-bold text-marine">{d.reference}</span>
-                  <span className="text-secondaire">{d.emplacement} · {formatSurface(d.surfaceExecution)}</span>
+                  <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} suite={formatSurface(d.surfaceExecution)} />
                   <span className="ml-auto flex items-center gap-2 max-md:w-full max-md:justify-between">
                     <Badge ton={b?.facture ? "vert" : b ? "violet" : d.livrable ? "orange" : "neutre"}>{b?.facture ? `Facturée · ${b.facture}` : d.livrable ? "Prête à livrer" : d.etat}</Badge>
                     {livre && d.livrable && !prep.refus && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setCreation({ quoi: "bon", dalles: [d.id] })}>Livrer cette dalle</Button>}
@@ -76,7 +76,7 @@ export function LivraisonsFactures({ projetId, livraisons: voitBons, factures: v
                   <button type="button" onClick={() => setBon(b)} className="flex w-full cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left text-[13px] hover:bg-fond md:px-6">
                     <span className="font-display text-[14px] font-bold text-marine">{b.numero}</span>
                     <span className="text-secondaire">{formatDate(b.dateLivraison)}</span>
-                    <span className="font-display">{b.dalles.map((d) => d.reference.split("-").pop()).join(", ")}</span>
+                    <NomsDalles enLigne dalles={b.dalles} />
                     <span className="ml-auto font-display">{formatSurface(b.surface)}</span>
                     {!b.signePar && <Badge ton="orange">À signer</Badge>}
                     <Badge ton={b.facture ? "vert" : "neutre"}>{b.facture ? `Facturé · ${b.facture}` : "Non facturé"}</Badge>

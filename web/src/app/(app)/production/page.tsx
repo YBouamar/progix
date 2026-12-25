@@ -17,6 +17,7 @@ import { Alerte, TABLE_BOITE, TD, TH, THEAD, Vide, messageErreur, useArticles } 
 import { Annulation } from "@/components/negoce/annulation";
 import { LienPdf } from "@/components/lien-pdf";
 import { EditeurFabrication, type Article, type Zone } from "../projets/[id]/zones";
+import { niveauDalle, NomDalle } from "@/components/dalle";
 
 type Ligne = { id: string; nom: string; actif: boolean; declarations: number };
 type Declaration = {
@@ -480,7 +481,7 @@ function EditionType({ type, categories, onFermer, onFait }: { type: TypeEssai |
 }
 
 type ZoneAFabriquer = {
-  projetId: string; projet: string; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; surface: number;
+  projetId: string; projet: string; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; lieu: string; detail: string | null; surface: number;
   etat: "a_prevoir" | "en_cours" | "fabriquee"; besoins: { designation: string; unite: string; quantite: number; rattache: number }[];
 };
 const ETAT_ZONE: Record<ZoneAFabriquer["etat"], [string, "neutre" | "orange" | "vert"]> = {
@@ -523,7 +524,7 @@ function ZonesAFabriquer() {
             <tbody>
               {zonesVues.map((z) => (
                 <tr key={z.dalleId} className="cursor-pointer border-t border-bordure hover:bg-fond" onClick={() => setOuverte(z)}>
-                  <td className={TD}><div className="font-display font-bold text-marine">{z.reference}</div><div className="text-[12px] text-secondaire">{[z.emplacement, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}</div></td>
+                  <td className={TD}><NomDalle reference={z.reference} emplacement={z.lieu} suite={[z.detail, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")} /></td>
                   <td className={TD}><div>{z.projet}</div><div className="text-[12px] text-secondaire">{z.activite}{z.bloque ? " · projet bloqué" : ""}</div></td>
                   <td className={TD}>{z.besoins.length === 0 ? <span className="text-attenue">Non prévues</span> : z.besoins.map((b) => (
                     <div key={b.designation}>{b.designation} : {formatQuantite(b.rattache)} / {formatQuantite(b.quantite)} {b.unite}</div>
@@ -549,8 +550,8 @@ function FabricationDeZone({ z, onFermer, onChange }: { z: ZoneAFabriquer; onFer
   useEffect(() => { charger(); }, [charger]);
   const zone = suivi?.zones.find((x) => x.dalleId === z.dalleId);
   return (
-    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Fabrication · zone ${z.reference}`}
-      description={`${z.projet} · ${z.activite} · ${[z.emplacement, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}`}
+    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Fabrication · ${niveauDalle({ reference: z.reference, emplacement: z.lieu })}`}
+      description={`${z.projet} · ${z.activite} · ${[z.reference, z.detail, `${formatQuantite(z.surface)} m²`].filter(Boolean).join(" · ")}`}
       footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
       <Alerte message={erreur} />
       {zone?.fabrication ? (

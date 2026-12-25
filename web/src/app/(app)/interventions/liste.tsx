@@ -12,9 +12,10 @@ import { Input, Select } from "@/components/ui/input";
 import { BadgeActivite } from "@/components/badge-activite";
 import { useActivites } from "@/lib/activites";
 import { useThemesEntite } from "@/lib/themes-entite";
+import { NomDalle } from "@/components/dalle";
 
 type Intervention = {
-  projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; activiteCode: string; dalleId: string; reference: string; emplacement: string;
+  projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; activiteCode: string; dalleId: string; reference: string; emplacement: string; lieu: string; detail: string | null; 
   datePrevue: string | null; faites: number; total: number; courante: string | null; equipe: string[];
 };
 
@@ -123,10 +124,10 @@ export function ListeInterventions({ activite }: { activite?: string }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-display font-bold text-marine">{z.reference}</span>
+                      <NomDalle enLigne reference={z.reference} emplacement={z.lieu} suite={z.detail} />
                       {!activite && activites.length > 0 && <BadgeActivite code={z.activiteCode} activites={activites} />}
                     </span>
-                    <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.ville, z.emplacement].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.ville].filter(Boolean).join(" · ")}</span>
                     <span className="block text-[12px] text-attenue">Équipe : {z.equipe.join(", ") || "aucun ingénieur ni technicien affecté"}</span>
                   </span>
                   <span className="flex items-center gap-2 text-[13px]">

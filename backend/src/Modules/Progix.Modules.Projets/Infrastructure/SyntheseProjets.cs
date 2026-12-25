@@ -31,7 +31,7 @@ public class SyntheseProjets(ProjetsDbContext db) : ISyntheseProjets
             var zones = dalles.Where(d => d.ProjetId == p.Id).Select(d =>
             {
                 var reference = $"{p.Code}-{d.Suffixe}";
-                var emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                var emplacement = d.Emplacement;
                 if (p.Activite == Activites.PostTension)
                     return new ZoneSynthese(d.Id, reference, emplacement, d.Surface, d.EtapesFaites, Etapes.Total,
                         d.EtapesFaites >= Etapes.Total ? null : Etapes.Get(Math.Max(1, d.EtapesFaites + 1)).Label);

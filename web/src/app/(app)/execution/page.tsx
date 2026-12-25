@@ -15,6 +15,7 @@ import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 import { useThemesEntite } from "@/lib/themes-entite";
 import { type Etat, type Execution as DalleExecution, FicheExecution, type Personne, type SituationBct, TON, TON_BCT } from "./fiche";
+import { NomDalle } from "@/components/dalle";
 
 type Liste = {
   items: DalleExecution[]; total: number; page: number; pageSize: number;
@@ -22,7 +23,7 @@ type Liste = {
 };
 type Ligne = {
   jour: string; dalleId: string; projetId: string; dossierId: string | null; reference: string; projet: string; ville: string | null;
-  client: string | null; bct: string | null; bet: string | null; niveauLabel: string; surface: number;
+  client: string | null; bct: string | null; bet: string | null; niveauLabel: string; emplacement: string; surface: number;
   type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; dessinateurs: string; ingenieurs: string;
   circuitBct: SituationBct | null; arretMotif: string | null; enRetard: boolean;
 };
@@ -157,11 +158,10 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
             carte={(e) => (
               <Carte key={e.dalleId} onClick={() => onOuvrir(e.dalleId)} alerte={e.enRetard} style={lisere(e.projetCode)}>
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
+                  <NomDalle reference={e.reference} emplacement={e.emplacement} suite={e.surface > 0 && formatSurface(e.surface)} />
                   {e.dossier && <span className="shrink-0 text-[12px] font-semibold text-secondaire">{e.dossier.typeLabel} {e.dossier.lettre}</span>}
                 </span>
                 <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
-                <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null].filter(Boolean).join(" · ")}</span>
                 <span className={cn("text-[12px]", e.enRetard ? "font-semibold text-rouge-texte" : "text-secondaire")}>
                   {e.etat === "termine" && e.bct ? e.bct.label
                     : e.etat === "termine" ? `Terminé${e.dossier?.termineLe ? ` le ${formatDate(e.dossier.termineLe)}` : ""}`
@@ -180,7 +180,6 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>
               <th className="px-4 py-3 font-semibold">Projet</th>
-              <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th>
               <th className="px-4 py-3 font-semibold">Dessinateurs</th>
               <th className="px-4 py-3 font-semibold">Prévue le</th>
@@ -194,12 +193,11 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
               <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`)} style={lisere(e.projetCode)}
                 onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?suivi=${e.dalleId}#execution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
+                <td className="px-4 py-3 md:min-w-[180px]"><NomDalle reference={e.reference} emplacement={e.emplacement} /></td>
                 <td className="min-w-[220px] px-4 py-3">
                   <div className="font-semibold">{e.projetLibelle}</div>
                   {e.ville && <div className="text-[13px] text-secondaire">{e.ville}</div>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-secondaire">{e.niveauLabel}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-display">{e.surface > 0 ? formatSurface(e.surface) : "À renseigner"}</td>
                 <td className="px-4 py-3">
                   {e.dessinateurs.length === 0 ? <span className="text-secondaire">Aucun</span> : e.dessinateurs.map((i) => i.nom).join(" + ")}
@@ -302,10 +300,9 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
             <table className="tableau-cartes w-full text-left text-[13px]">
               <thead className="whitespace-nowrap border-b border-bordure text-[12px] text-secondaire">
                 <tr>
-                  <th className="px-4 py-2 font-semibold">Référence</th>
+                  <th className="px-4 py-2 font-semibold">Dalle</th>
                   <th className="px-4 py-2 font-semibold">Projet</th>
                   <th className="px-4 py-2 font-semibold">Client, BCT, BET</th>
-                  <th className="px-4 py-2 font-semibold">Niveau</th>
                   <th className="px-4 py-2 text-right font-semibold">Surface EXE</th>
                   <th className="px-4 py-2 text-right font-semibold">Surface MODIF</th>
                   <th className="px-4 py-2 font-semibold">Dessinateurs</th>
@@ -319,13 +316,12 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                   <tr key={l.dossierId ?? l.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`)} style={lisere(l.reference)}
                     onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${l.projetId}?suivi=${l.dalleId}#execution`); }}
                     className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-display font-bold text-marine">{l.reference}</td>
+                    <td className="px-4 py-2.5 md:min-w-[170px]"><NomDalle reference={l.reference} emplacement={l.emplacement} /></td>
                     <td className="min-w-[180px] px-4 py-2.5">
                       <div className="font-semibold">{l.projet}</div>
                       {l.ville && <div className="text-secondaire">{l.ville}</div>}
                     </td>
                     <td className="min-w-[160px] px-4 py-2.5 text-secondaire">{[l.client, l.bct, l.bet].filter(Boolean).join(", ") || "Non renseignés"}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-secondaire">{l.niveauLabel}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "exe" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "modif" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="px-4 py-2.5">{l.dessinateurs || <span className="text-secondaire">Aucun</span>}</td>

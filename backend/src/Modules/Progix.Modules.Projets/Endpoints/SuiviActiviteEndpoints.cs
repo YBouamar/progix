@@ -81,7 +81,7 @@ public static class SuiviActiviteEndpoints
                 }
                 zones.Add(new
                 {
-                    dalleId = d.Id, fabrication, datePrevue = d.DatePrevue, reference = $"{p.Code}-{d.Suffixe}", emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))),
+                    dalleId = d.Id, fabrication, datePrevue = d.DatePrevue, reference = $"{p.Code}-{d.Suffixe}", emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), lieu = d.Emplacement, detail = d.Detail,
                     surface = d.Surface, faites = etapes.Count(e => faites.Contains(e.Id)), total = etapes.Count, courante = prochaine?.Libelle, etapes = detail,
                 });
             }
@@ -187,7 +187,7 @@ public static class SuiviActiviteEndpoints
             db.Remarques.Add(new Remarque
             {
                 ProjetId = id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
-                Texte = $"Lot {lz.NumeroLot} ({lz.Quantite:0.####} {lz.Unite} de {lz.Designation}) retiré de la zone {c.Projet!.Code}-{dalle.Suffixe}.",
+                Texte = $"Lot {lz.NumeroLot} ({lz.Quantite:0.####} {lz.Unite} de {lz.Designation}) retiré de la zone {dalle.Citer(c.Projet!.Code)}.",
             });
             db.LotsZone.Remove(lz);
             await db.SaveChangesAsync();
@@ -257,7 +257,7 @@ public static class SuiviActiviteEndpoints
             db.Remarques.Add(new Remarque
             {
                 ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
-                Texte = $"Étape « {etape.Libelle} » défaite sur {p.Code}-{dalle.Suffixe} (faite le {ez.FaitLe:dd/MM/yyyy} par {ez.FaitPar}). Motif : {input.Motif.Trim()}",
+                Texte = $"Étape « {etape.Libelle} » défaite sur {dalle.Citer(p.Code)} (faite le {ez.FaitLe:dd/MM/yyyy} par {ez.FaitPar}). Motif : {input.Motif.Trim()}",
             });
             ez.FaitLe = null; ez.FaitPar = null; ez.Remarque = null; ez.ForceeLe = null; ez.ForceePar = null; ez.MotifForcage = null; ez.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();

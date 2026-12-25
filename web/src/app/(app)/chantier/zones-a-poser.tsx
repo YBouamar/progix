@@ -10,9 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { useThemesEntite } from "@/lib/themes-entite";
+import { niveauDalle, NomDalle } from "@/components/dalle";
 
 type ZonePose = {
-  projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; surface: number;
+  projetId: string; projet: string; ville: string | null; bloque: boolean; activite: string; dalleId: string; reference: string; emplacement: string; lieu: string; detail: string | null; surface: number;
   etat: "en_attente" | "a_poser" | "posee"; attente: string | null; chefs: string[];
   pose: { etapeZoneId: string | null; libelle: string; documentExige: string; faitPar: string | null; faitLe: string | null; remarque: string | null; documents: number; peutPoser: boolean };
 };
@@ -64,10 +65,10 @@ export function ZonesAPoser({ activite, vide }: { activite: string; vide?: strin
             <button type="button" onClick={() => setOuverte(z.dalleId)} style={lisere(z.reference)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <span className="flex-1 font-display font-bold text-marine md:flex-none">{z.reference}</span>
+                  <NomDalle className="flex-1 md:flex-none" enLigne reference={z.reference} emplacement={z.lieu} suite={[z.detail, surface(z.surface)].filter(Boolean).join(" · ")} />
                   <span className="md:hidden"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
                 </span>
-                <span className="block text-[13px] text-secondaire">{[z.projet.split(" · ").slice(1).join(" · "), z.emplacement, surface(z.surface)].filter(Boolean).join(" · ")}</span>
+                <span className="block text-[13px] font-semibold">{z.projet.split(" · ").slice(1).join(" · ")}</span>
               </span>
               <span className="text-[13px] text-secondaire">{z.etat === "en_attente" ? `En attente : ${z.attente}` : z.etat === "posee" ? `Posée le ${formatDate(z.pose.faitLe!)}` : z.chefs.join(", ") || "Aucun chef de chantier"}</span>
               <span className="hidden md:inline"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
@@ -92,8 +93,8 @@ function PoseZone({ zone, onFermer, onChange }: { zone: ZonePose; onFermer: () =
     finally { setOccupe(false); }
   };
   return (
-    <Sheet open onOpenChange={(o) => !o && onFermer()} title={`Zone ${zone.reference}`}
-      description={[zone.projet, zone.ville, zone.activite, zone.emplacement, surface(zone.surface)].filter(Boolean).join(" · ")}
+    <Sheet open onOpenChange={(o) => !o && onFermer()} title={`Zone · ${niveauDalle({ reference: zone.reference, emplacement: zone.lieu })}`}
+      description={[zone.projet, zone.ville, zone.activite, zone.reference, zone.detail, surface(zone.surface)].filter(Boolean).join(" · ")}
       footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       <div className="mb-4 flex items-center gap-2">

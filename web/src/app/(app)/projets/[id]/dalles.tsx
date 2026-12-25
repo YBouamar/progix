@@ -19,10 +19,11 @@ import { ExtraireDalles, peutExtraire } from "./extraction";
 import { CaseDoublerAncrages } from "./doubler-ancrages";
 import type { Ref } from "../types";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, NomDalle, optionDalle } from "@/components/dalle";
 
 type Dalle = {
   id: string; reference: string; numero: number; version: string; produit: string;
-  bloc: string | null; immeuble: string | null; niveau: number; niveauLabel: string; detail: string | null; surface: number;
+  bloc: string | null; immeuble: string | null; niveau: number; niveauLabel: string; emplacement: string; detail: string | null; surface: number;
   dessinateurId: string | null; dessinateur: string | null; etapesFaites: number; etape: string; adapt: Adapt | null; doublerAncrages?: boolean;
 };
 type Personne = { id: string; nom: string };
@@ -65,7 +66,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
     if (!montants) return;
     api<VuePaiements>(`/projets/${projetId}/paiements`).then((v) => setTaux(Object.fromEntries(v.dalles.map((d) => [d.dalleId, d.taux])))).catch(() => setTaux(null));
   }, [projetId, montants]);
-  const colonnes = 8 + (ecriture ? 1 : 0) + (montants ? 1 : 0);
+  const colonnes = 7 + (ecriture ? 1 : 0) + (montants ? 1 : 0);
 
   useEffect(() => {
     api<{ dalles: Dalle[]; niveaux: Niveau[]; peutImporterAdapt: boolean }>(base)
@@ -173,10 +174,11 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
   const groupe = dalles.some((d) => d.bloc || d.immeuble);
   const set = (k: keyof Form, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
+  const nommee = (f: Form) => dalles.find((d) => d.id === f.id) ?? f;
   const SousTotal = ({ label, liste, fond }: { label: string; liste: Dalle[]; fond: string }) => (
     <tr className={fond}>
-      <td colSpan={4} className="px-5 py-2.5 text-[13px] font-semibold">{label} · {pluriel(liste.length)}</td>
-      <td className="px-5 py-2.5 text-right font-display font-bold">{formatSurface(somme(liste))}</td>
+      <td colSpan={3} className="px-5 py-2.5 text-[13px] font-semibold">{label} · {pluriel(liste.length)}</td>
+      <td className="whitespace-nowrap px-5 py-2.5 text-right font-display font-bold">{formatSurface(somme(liste))}</td>
       <td />
       <td />
       <td className="px-5 py-2.5 text-[13px] text-secondaire">{liste.filter((d) => d.etapesFaites >= 11).length} réalisée(s) sur {liste.length}</td>
@@ -209,7 +211,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
       }} />}
         {extraire && extraction && (
           <ExtraireDalles projet={extraction.projet} entites={extraction.entites} onClose={() => setExtraire(false)}
-            dalles={dalles.map((d) => ({ id: d.id, reference: d.reference, emplacement: [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · "), etapesFaites: d.etapesFaites }))} />
+            dalles={dalles.map((d) => ({ id: d.id, reference: d.reference, emplacement: d.emplacement, etapesFaites: d.etapesFaites }))} />
         )}
       {dalles.length === 0 ? (
         <div className="border-t border-bordure px-6 py-10 text-center text-secondaire">Aucune dalle pour ce projet.</div>
@@ -224,10 +226,9 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                 {i.dalles.map((d) => (
                   <li key={d.id} className="px-4 py-3">
                     <div className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate font-display font-bold text-marine">{d.reference}</span>
+                      <NomDalle className="flex-1" reference={d.reference} emplacement={d.emplacement} suite={[d.detail, d.produit].filter(Boolean).join(" · ")} />
                       <span className="shrink-0 font-display text-[13px]">{d.surface > 0 ? formatSurface(d.surface) : <span className="font-sans text-orange-texte">Surface à renseigner</span>}</span>
                     </div>
-                    <div className="text-[13px] text-secondaire">{[d.niveauLabel, d.detail, d.produit].filter(Boolean).join(" · ")}</div>
                     <div className="mt-2">
                       <span className="flex items-center gap-[3px]" aria-hidden>
                         {Array.from({ length: 11 }, (_, k) => (
@@ -246,7 +247,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                       {montants && taux && <TauxPaiement taux={taux[d.id] ?? null} />}
                     </div>
                     {peutDessin ? (
-                      <Select className="mt-2 h-11 w-full text-[16px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
+                      <Select className="mt-2 h-11 w-full text-[16px]" aria-label={`Dessinateur de la dalle ${citerDalle(d)}`}
                         value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                         <option value="">Dessinateur : non assigné</option>
                         {dessinateursTries.map((u) => optionDessinateur(u, d.dessinateurId ?? null))}
@@ -267,9 +268,8 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
         <div className="overflow-x-auto border-t border-bordure max-md:hidden"><table className="w-full text-left">
           <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
             <tr>
-              <th className="px-5 py-3 font-semibold">Référence</th>
+              <th className="px-5 py-3 font-semibold">Dalle</th>
               <th className="px-5 py-3 font-semibold">Produit</th>
-              <th className="px-5 py-3 font-semibold">Niveau</th>
               <th className="px-5 py-3 font-semibold">Détail</th>
               <th className="px-5 py-3 text-right font-semibold">Surface</th>
               <th className="px-5 py-3 font-semibold">ADAPT</th>
@@ -293,9 +293,8 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                     )}
                     {i.dalles.map((d) => (
                       <tr key={d.id} className="border-b border-bordure">
-                        <td className="whitespace-nowrap px-5 py-3 font-display font-bold text-marine">{d.reference}</td>
+                        <td className="min-w-[180px] px-5 py-3"><NomDalle reference={d.reference} emplacement={d.emplacement} /></td>
                         <td className="whitespace-nowrap px-5 py-3 text-secondaire">{d.produit}</td>
-                        <td className="whitespace-nowrap px-5 py-3">{d.niveauLabel}</td>
                         <td className="px-5 py-3 text-secondaire">{d.detail}</td>
                         <td className="whitespace-nowrap px-5 py-3 text-right font-display">
                           {d.surface > 0 ? formatSurface(d.surface) : <span className="font-sans text-[13px] text-orange-texte">À renseigner</span>}
@@ -311,7 +310,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                         </td>
                         <td className="px-5 py-2">
                           {peutDessin ? (
-                            <Select className="h-8 w-44 text-[13px]" aria-label={`Dessinateur de la dalle ${d.reference}`}
+                            <Select className="h-8 w-44 text-[13px]" aria-label={`Dessinateur de la dalle ${citerDalle(d)}`}
                               value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                               <option value="">Non assigné</option>
                               {dessinateursTries.map((u) => optionDessinateur(u, d.dessinateurId ?? null))}
@@ -398,11 +397,11 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
       {form && (
         <Sheet open onOpenChange={(o) => !o && setForm(null)}
           title={form.id ? "Modifier la dalle" : "Ajouter une dalle"}
-          description={form.id ? form.reference : "La référence est attribuée à la création : numéro suivant du projet, version A."}
+          description={form.id ? optionDalle(nommee(form)) : "La référence est attribuée à la création : numéro suivant du projet, version A."}
           footer={
             <>
               {form.id && (
-                <Button variant="outline" className="mr-auto text-rouge-texte" onClick={() => { setErreurSuppression(""); setSuppression({ id: form.id!, reference: form.reference }); }}>
+                <Button variant="outline" className="mr-auto text-rouge-texte" onClick={() => { setErreurSuppression(""); setSuppression({ id: form.id!, reference: citerDalle(nommee(form)) }); }}>
                   <Trash2 size={15} aria-hidden />Supprimer la dalle
                 </Button>
               )}

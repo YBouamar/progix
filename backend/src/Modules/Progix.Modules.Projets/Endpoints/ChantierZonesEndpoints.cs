@@ -57,7 +57,7 @@ public static class ChantierZonesEndpoints
                     zones.Add(new
                     {
                         projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = a.Libelle, activiteCode = p.Activite, dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
-                        emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), surface = d.Surface,
+                        emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), lieu = d.Emplacement, detail = d.Detail, surface = d.Surface,
                         etat, attente = etat == "en_attente" ? prochaine?.Libelle : null,
                         pose = new
                         {

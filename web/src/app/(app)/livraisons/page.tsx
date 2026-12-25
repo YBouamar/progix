@@ -11,6 +11,7 @@ import { Input, Select } from "@/components/ui/input";
 import { useActualisation } from "@/lib/temps-reel";
 import { BadgeEntite } from "@/components/badge-entite";
 import { type Bon, CreationBon, FicheBon } from "./bon";
+import { NomsDalles } from "@/components/dalle";
 
 const PAGE = 20;
 const ANNEE = new Date().getFullYear();
@@ -93,7 +94,7 @@ function Livraisons() {
                 <td className="whitespace-nowrap px-5 py-3"><div className="font-display font-bold text-marine">{b.numero}</div><div className="mt-0.5 text-[12px] text-attenue"><BadgeEntite entite={b.entite} className="align-middle" />{b.intervention ? " · bon d'intervention" : ""}</div></td>
                 <td className="whitespace-nowrap px-5 py-3 font-display text-secondaire">{formatDate(b.dateLivraison)}</td>
                 <td className="px-5 py-3"><div className="font-semibold">{b.projet}</div><div className="text-[13px] text-secondaire">{b.client}</div></td>
-                <td className="px-5 py-3 font-display text-[13px]">{b.dalles.length === 1 ? b.dalles[0].reference : `${b.dalles.length} dalles : ${b.dalles.map((d) => d.reference.split("-").pop()).join(", ")}`}</td>
+                <td className="px-5 py-3 md:min-w-[180px]"><NomsDalles dalles={b.dalles} /></td>
                 <td className="whitespace-nowrap px-5 py-3 text-right font-display">{formatSurface(b.surface)}</td>
                 <td className="px-5 py-3"><Badge ton={b.facture ? "vert" : "neutre"}>{b.facture ? `Facturé · ${b.facture}` : "Non facturé"}</Badge>{!b.signePar && <div className="mt-1 text-[12px] text-orange-texte">À signer</div>}</td>
               </tr>

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Partie } from "@/components/ui/partie";
+import { NomDalle } from "@/components/dalle";
 
 type Avis = { id: string; lettre: string; bons: boolean; motif: string | null; par: string; le: string };
 /** Où en sont les plans d'une dalle avec l'ingénieur d'exécution, avant le bureau de contrôle. */
@@ -104,7 +105,7 @@ export function ValiderPlusieurs({ projetId, dalles, onChange }: { projetId: str
             <li key={d.dalleId}>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
                 <input type="checkbox" className="h-4 w-4 shrink-0 accent-marine" checked={!!choix?.includes(d.dalleId)} onChange={(e) => setChoix((c) => e.target.checked ? [...(c ?? []), d.dalleId] : (c ?? []).filter((x) => x !== d.dalleId))} />
-                <span><span className="font-display font-bold text-marine">{d.reference}</span> <span className="text-[13px] text-secondaire">{d.emplacement} · plans {d.plans.lettre}</span></span>
+                <NomDalle reference={d.reference} emplacement={d.emplacement} suite={`plans ${d.plans.lettre}`} />
               </label>
             </li>
           ))}

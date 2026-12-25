@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { AttenteLignes } from "@/components/ui/attente";
+import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
 type Ligne = { libelle: string; surface: number | null; surfaceOrigine?: number | null; prixM2: number | null; montantHT: number };
-type Reajustement = { reference: string; surfaceOrigine: number; surfaceReajustee: number; ecart: number; type: string; typeLabel: string; motif: string; par: string; le: string };
+type Reajustement = { reference: string; emplacement?: string | null; surfaceOrigine: number; surfaceReajustee: number; ecart: number; type: string; typeLabel: string; motif: string; par: string; le: string };
 export type Facture = {
   id: string; numero: string; ancienNumero: string | null;
   /** Facture émise sans numéro (société réglée ainsi, BECOMAR) : « numero » porte sa référence interne SN-… jusqu'à l'attribution du numéro. */
@@ -33,7 +34,7 @@ type Avoir = {
 };
 type Encaissement = {
   id: string; datePaiement: string; mode: string; modeLabel: string; montant: number; reference: string | null; banque: string | null; numeroRecu: string | null; echeanceEffet: string | null; enAttente: boolean; remboursement: boolean;
-  saisiPar: string; annule: boolean; motifAnnulation: string | null; annulePar: string | null; dalles?: { reference: string; montant: number }[];
+  saisiPar: string; annule: boolean; motifAnnulation: string | null; annulePar: string | null; dalles?: { reference: string; emplacement?: string | null; montant: number }[];
 };
 export const TON: Record<string, "neutre" | "orange" | "vert" | "rouge" | "violet"> = { impayee: "neutre", partielle: "orange", retard: "rouge", payee: "vert", annulee: "violet" };
 /** Ligne d'un bon à facturer : « surface » est celle du bon (exécution), facturée par défaut ; « surfaceDalle » celle de la dalle (et du devis au chiffrage). */
@@ -226,7 +227,7 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
                           <label className={cn("flex items-center gap-3 px-3 py-2.5", b.facturable ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
                             <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!b.facturable} checked={coche} onChange={(e) => setChoix(e.target.checked ? [...choix, b.id] : choix.filter((x) => x !== b.id))} />
                             <span className="font-display font-bold">{b.numero}</span>
-                            <span className="flex-1 truncate text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => l.reference.split("-").pop()).join(", ")} · {formatNombre(b.surface)} m²{b.surfaceDalle !== b.surface ? ` (dalles ${formatNombre(b.surfaceDalle)} m²)` : ""}</span>
+                            <span className="min-w-0 flex-1 text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => niveauDalle(l)).join(", ")} · {formatNombre(b.surface)} m²{b.surfaceDalle !== b.surface ? ` (dalles ${formatNombre(b.surfaceDalle)} m²)` : ""}</span>
                             <span className="font-display text-[13px]">{b.facturable ? `${formatDH(b.totalHT)} HT` : "Dalle absente du devis validé"}</span>
                           </label>
                         </li>
@@ -388,7 +389,7 @@ function ReajustementsSaisie({ lignes, types, valeurs, onChange }: {
           return (
             <li key={l.dalleId} className="px-3 py-2.5 text-[13px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span><span className="font-display font-bold">{l.reference}</span> · {formatNombre(l.surface)} m² au bon (exécution)
+                <span><span className="block"><NomDalle enLigne reference={l.reference} emplacement={l.emplacement} /></span>{formatNombre(l.surface)} m² au bon (exécution)
                   {l.ecartDalle !== 0 && <span className="text-orange-texte"> · dalle {formatNombre(l.surfaceDalle)} m², écart {l.ecartDalle > 0 ? "+" : "−"} {formatNombre(Math.abs(l.ecartDalle))} m²</span>}</span>
                 {v
                   ? <button type="button" className="cursor-pointer text-[12px] font-semibold text-rouge-texte hover:underline" onClick={() => maj(l.dalleId, null)}>Retirer le réajustement</button>
@@ -426,7 +427,7 @@ function HistoriqueReajustements({ liste }: { liste: Reajustement[] }) {
         {liste.map((r) => (
           <li key={r.reference} className="px-3 py-2.5 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span><span className="font-display font-bold">{r.reference}</span> · {formatNombre(r.surfaceOrigine)} m² → {formatNombre(r.surfaceReajustee)} m²
+              <span><span className="block"><NomDalle enLigne reference={r.reference} emplacement={r.emplacement} /></span>{formatNombre(r.surfaceOrigine)} m² → {formatNombre(r.surfaceReajustee)} m²
                 <span className={cn("ml-1 font-semibold", r.ecart > 0 ? "text-vert-texte" : "text-rouge-texte")}>({r.ecart > 0 ? "+" : "−"} {formatNombre(Math.abs(r.ecart))} m²)</span></span>
               <Badge ton="neutre">{r.typeLabel}</Badge>
             </div>
@@ -471,7 +472,7 @@ function Reglements({ facture }: { facture: Facture }) {
                   {e.numeroRecu && <a href={`/api/encaissements/${e.id}/recu`} target="_blank" rel="noreferrer" className="text-[12px] font-semibold text-marine hover:underline">Reçu</a>}
                 </div>
               </div>
-              {e.dalles && e.dalles.length > 0 && <div className="text-[12px] text-secondaire">{e.dalles.map((x) => `${x.reference} : ${formatDH(x.montant)}`).join(" · ")}</div>}
+              {e.dalles && e.dalles.length > 0 && <div className="text-[12px] text-secondaire">{e.dalles.map((x) => `${citerDalle(x)} : ${formatDH(x.montant)}`).join(" · ")}</div>}
               {e.annule && <div className="text-[12px] text-attenue">Annulé par {e.annulePar} : {e.motifAnnulation}</div>}
             </li>
           ))}

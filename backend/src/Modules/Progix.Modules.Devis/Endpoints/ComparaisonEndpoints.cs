@@ -71,9 +71,10 @@ public static class ComparaisonEndpoints
                 {
                     var p = fiches[e.ProjetId];
                     var quoi = e.DalleId == Guid.Empty ? "Total du projet" : "Une dalle";
+                    var dalle = p.Dalles.FirstOrDefault(d => d.Id == e.DalleId);
                     return new
                     {
-                        id = $"{e.Id:N}-ecart-{e.DetecteLe.Ticks}", genre = "alerte", le = e.DetecteLe, titre = $"{p.Code} · {p.Libelle}",
+                        id = $"{e.Id:N}-ecart-{e.DetecteLe.Ticks}", genre = "alerte", le = e.DetecteLe, titre = dalle is null ? $"{p.Code} · {p.Libelle}" : NomDalle.Titre(dalle.Reference, dalle.Emplacement, p.Libelle),
                         texte = $"{quoi} : la pré-exécution dépasse le devis de {FormatFr.DH(e.ValeurExecution - e.ValeurDevis)} HT. Ajoutez un motif.",
                         par = (string?)null, lien = $"/projets/{p.Id}#preexecution",
                     };

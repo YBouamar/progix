@@ -21,7 +21,7 @@ public class FichesChantier(ProjetsDbContext db) : IFichesChantier
         if (numero == 0) return null;
         var e = await db.Etapes.AsNoTracking().FirstOrDefaultAsync(x => x.DalleId == dalleId && x.Numero == numero, ct);
         var reference = $"{p.Code}-{d.Suffixe}";
-        var emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var emplacement = d.Emplacement;
         // Signent la fiche ceux qui réalisent l'étape.
         var signature = Droits.Etape(numero);
         FicheChantier Fiche(string titre, List<KeyValuePair<string, string>> entete, string[] colonnes, List<IReadOnlyList<string>> lignes, List<KeyValuePair<string, string>> synthese,

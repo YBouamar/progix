@@ -202,7 +202,7 @@ public static class ProjetsEndpoints
             var dalles = await db.Dalles.Where(d => d.ProjetId == id && ids.Contains(d.Id)).OrderBy(d => d.Numero).ToListAsync(ct);
             if (dalles.Count != ids.Count) return Conflit("Une des dalles choisies n'appartient pas à ce projet.");
             if (dalles.FirstOrDefault(d => d.EtapesFaites >= Etapes.ReceptionCoffrage) is { } commencee)
-                return Conflit($"La dalle {p.Code}-{commencee.Numero:00}{commencee.Version} a commencé son chantier (réception du coffrage) : elle reste dans ce projet.");
+                return Conflit($"La dalle {commencee.Citer(p.Code)} a commencé son chantier (réception du coffrage) : elle reste dans ce projet.");
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var date = HeureMaroc.Aujourdhui;
@@ -338,7 +338,7 @@ public static class ProjetsEndpoints
     internal static async Task<string?> VerrouEntiteAsync(Projet projet, ProjetsDbContext db, IEnumerable<IVerrouEntite> verrous, CancellationToken ct = default)
     {
         if (await db.Dalles.Where(d => d.ProjetId == projet.Id && d.EtapesFaites >= Etapes.ReceptionCoffrage).OrderBy(d => d.Numero).FirstOrDefaultAsync(ct) is { } dalle)
-            return $"le chantier de la dalle {projet.Code}-{dalle.Numero:00}{dalle.Version} a commencé";
+            return $"le chantier de la dalle {dalle.Citer(projet.Code)} a commencé";
         foreach (var v in verrous)
             if (await v.RefusAsync(projet.Id, ct) is { } refus) return refus;
         return null;

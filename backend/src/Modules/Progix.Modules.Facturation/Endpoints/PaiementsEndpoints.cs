@@ -65,10 +65,10 @@ public static class PaiementsEndpoints
                 var s = situation.FirstOrDefault(x => x.DalleId == v.DalleId);
                 var dalle = projet.Dalles.FirstOrDefault(x => x.Id == v.DalleId);
                 if (dalle is null) return Conflit("Une dalle de la répartition n'appartient pas à ce projet.");
-                if (s is null) return Conflit($"La dalle {dalle.Reference} ne figure dans aucun devis validé : son montant est inconnu.");
+                if (s is null) return Conflit($"La dalle {NomDalle.Citer(dalle.Reference, dalle.Emplacement)} ne figure dans aucun devis validé : son montant est inconnu.");
                 if (v.Montant > s.ACouvrir)
-                    return Conflit(s.ACouvrir <= 0 ? $"La dalle {dalle.Reference} est déjà entièrement payée{(s.EffetsEnAttente > 0 ? ", en comptant les effets en attente d'échéance" : "")}."
-                        : $"Le montant affecté à la dalle {dalle.Reference} dépasse ce qu'il reste à payer ({DH(s.ACouvrir)}).");
+                    return Conflit(s.ACouvrir <= 0 ? $"La dalle {NomDalle.Citer(dalle.Reference, dalle.Emplacement)} est déjà entièrement payée{(s.EffetsEnAttente > 0 ? ", en comptant les effets en attente d'échéance" : "")}."
+                        : $"Le montant affecté à la dalle {NomDalle.Citer(dalle.Reference, dalle.Emplacement)} dépasse ce qu'il reste à payer ({DH(s.ACouvrir)}).");
             }
             var montant = ventilation.Sum(v => v.Montant);
             if (input.Mode == ModesPaiement.Especes)
@@ -125,8 +125,8 @@ public static class PaiementsEndpoints
             var (situation, _, _) = await Paiements.SituationAsync(db, projet, devis);
             var s = situation.FirstOrDefault(x => x.DalleId == input.DalleId);
             if (s is null) return Conflit("Dalle introuvable dans ce projet, ou hors de tout devis validé.");
-            if (s.TropPercu <= 0) return Conflit($"Aucun trop-perçu à rembourser sur la dalle {s.Reference}.");
-            if (montant > s.TropPercu) return Conflit($"Le montant dépasse le trop-perçu à rembourser sur la dalle {s.Reference} ({DH(s.TropPercu)}).");
+            if (s.TropPercu <= 0) return Conflit($"Aucun trop-perçu à rembourser sur la dalle {NomDalle.Citer(s.Reference, s.Emplacement)}.");
+            if (montant > s.TropPercu) return Conflit($"Le montant dépasse le trop-perçu à rembourser sur la dalle {NomDalle.Citer(s.Reference, s.Emplacement)} ({DH(s.TropPercu)}).");
             var annee = input.DatePaiement.Year;
             var e = Nouveau(projet, client, input.DatePaiement, input.Mode, montant, reference, input.Banque, user);
             // Les reçus de remboursement ont leur propre série, RMB-XXXXX-AAAA par entité.
@@ -167,12 +167,13 @@ public static class PaiementsEndpoints
             }),
             // Dalles hors de tout devis validé : pas de montant, donc pas de taux.
             horsDevis = projet.Dalles.Where(x => dalles.All(d => d.DalleId != x.Id)).Select(x => x.Reference),
+            horsDevisDalles = projet.Dalles.Where(x => dalles.All(d => d.DalleId != x.Id)).Select(x => new { reference = x.Reference, emplacement = x.Emplacement }),
             paiements = encaissements.Select(e => new
             {
                 id = e.Id, datePaiement = e.DatePaiement, mode = e.Mode, modeLabel = ModesPaiement.Libelles.GetValueOrDefault(e.Mode, e.Mode), montant = e.Montant,
                 reference = e.Reference, banque = e.Banque, echeanceEffet = e.EcheanceEffet, enAttente = e.EnAttente(jour), remboursement = e.Remboursement,
                 numeroRecu = e.NumeroRecu, saisiPar = e.SaisiPar, annule = e.Annule, motifAnnulation = e.MotifAnnulation, annulePar = e.AnnulePar, retourneImpaye = e.RetourneImpaye,
-                dalles = e.Dalles.Select(x => new { dalleId = x.DalleId, reference = x.Reference, montant = x.Montant }),
+                dalles = e.Dalles.Select(x => new { dalleId = x.DalleId, reference = x.Reference, emplacement = projet.Dalles.FirstOrDefault(d => d.Id == x.DalleId)?.Emplacement, montant = x.Montant }),
             }),
         };
     }

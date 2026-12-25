@@ -62,7 +62,7 @@ public static class EnvoisBctEndpoints
                     ?? await TerminerPlansAsync(db, fichiers, d, user.UserName())
                     // Rien ne part sans l'accord de l'ingénieur d'exécution (2026-12-24), quel que soit celui qui envoie.
                     ?? SituationPlans.RefusEnvoi(plans.Situation(d.Id), d.Version, ingenieur);
-                if (motif is not null) refus.Add($"{projet.Code}-{d.Suffixe} : {motif.TrimEnd('.')}.");
+                if (motif is not null) refus.Add($"{d.Citer(projet.Code)} : {motif.TrimEnd('.')}.");
                 else db.EnvoisBct.Add(new EnvoiBct
                 {
                     DalleId = d.Id, Numero = siens.Select(e => e.Numero).DefaultIfEmpty(0).Max() + 1, BordereauId = b.Id, Lettre = d.Version, EnvoyeLe = input.Date!.Value, DeclarePar = user.UserName(),
@@ -108,7 +108,7 @@ public static class EnvoisBctEndpoints
                 var d = dalles[e.DalleId];
                 var motif = CircuitPlansBct.RefusReponse(e, r.Valide, r.Motif, input.Date, Aujourdhui)
                     ?? (r.Valide && d.EtapesFaites < Etapes.ValidationBct ? e.Lettre != d.Version ? $"ses plans sont passés à la version {d.Version} depuis l'envoi" : await TerminerPlansAsync(db, fichiers, d, user.UserName()) : null);
-                if (motif is not null) { refus.Add($"{projet.Code}-{d.Suffixe} : {motif}"); continue; }
+                if (motif is not null) { refus.Add($"{d.Citer(projet.Code)} : {motif}"); continue; }
                 e.Reponse = r.Valide ? EnvoiBct.Valide : EnvoiBct.NonValide;
                 e.ReponseLe = input.Date; e.RapportId = input.RapportId; e.ReponsePar = user.UserName(); e.ReponseSaisieLe = e.UpdatedAt = DateTime.UtcNow;
                 e.Motif = string.IsNullOrWhiteSpace(r.Motif) ? null : r.Motif.Trim();
@@ -190,7 +190,7 @@ public static class EnvoisBctEndpoints
             {
                 envoiId = attente.Id, numero = attente.Numero, envoyeLe = attente.EnvoyeLe, peutRepondre = droits.Repondre(d.Id), peutAnnuler = PeutAnnuler(user),
                 autres = dossier.Freres(attente).Where(x => dalles.ContainsKey(x.DalleId) && droits.Repondre(x.DalleId))
-                    .Select(x => new { envoiId = x.Id, numero = x.Numero, reference = $"{p.Code}-{dalles[x.DalleId].Suffixe}" }),
+                    .Select(x => new { envoiId = x.Id, numero = x.Numero, reference = $"{p.Code}-{dalles[x.DalleId].Suffixe}", emplacement = dalles[x.DalleId].Emplacement }),
             },
             envois = dossier.Envois(d.Id).OrderByDescending(e => e.Numero).Select(e => new
             {

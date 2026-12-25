@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import type { Ref } from "../types";
+import { NomDalle } from "@/components/dalle";
 
 /** Réception du coffrage : à partir de cette étape, le chantier de la dalle a commencé et elle reste dans son projet. */
 const RECEPTION_COFFRAGE = 3;
@@ -66,9 +67,8 @@ export function ExtraireDalles({ projet, entites, dalles, onClose }: {
                 <label className={cn("flex items-center gap-3 px-3 py-2", commencee ? "cursor-not-allowed text-attenue" : "cursor-pointer hover:bg-fond")}>
                   <input type="checkbox" className="h-4 w-4 accent-marine" disabled={commencee} checked={choix.includes(d.id)}
                     onChange={(e) => setChoix((c) => e.target.checked ? [...c, d.id] : c.filter((x) => x !== d.id))} />
-                  <span className="font-display font-semibold">{d.reference}</span>
-                  {d.emplacement && <span className="text-[13px] text-secondaire">{d.emplacement}</span>}
-                  {commencee && <span className="ml-auto text-[12px]">Chantier commencé : reste dans le projet</span>}
+                  <NomDalle enLigne attenue={commencee} reference={d.reference} emplacement={d.emplacement} />
+                  {commencee && <span className="ml-auto text-right text-[12px]">Chantier commencé : reste dans le projet</span>}
                 </label>
               </li>
             );

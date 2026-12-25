@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { TON_STATUT } from "../projets/types";
 import { useRelecture } from "@/lib/temps-reel";
+import { NomDalle } from "@/components/dalle";
 
 /** `roles` : rôles de l'ingénieur sur le projet (devis, pré-exécution et exécution), absent pour les autres fonctions. */
 type Projet = { id: string; code: string; libelle: string; client: string; statut: string; statutLabel: string; bloque: boolean; dalles: number; realisees: number; roles?: string[] | null };
@@ -114,12 +115,11 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
             <ul className="divide-y divide-bordure">
               {prochaines.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-4 px-5 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-display font-bold text-marine">{d.reference}</div>
-                    <div className="text-[13px] text-secondaire">{d.projet}{d.emplacement ? ` · ${d.emplacement}` : ""}</div>
+                  <div className="min-w-0 flex-1 max-md:w-full max-md:flex-none">
+                    <NomDalle reference={d.reference} emplacement={d.emplacement} suite={<span className="text-[13px] font-semibold text-texte">{d.projet}</span>} />
                     <div className="mt-2 flex items-center gap-3"><Progression faites={d.faites} total={d.total} verrou={!!d.verrou} /><span className="text-[12px] text-secondaire">Étape {d.etape} sur {d.total}</span></div>
                   </div>
-                  <div className="w-56">
+                  <div className="max-md:min-w-0 max-md:flex-1 md:w-56">
                     <div className="font-semibold">{d.etapeLabel}</div>
                     {d.verrou && <div className="text-[12px] text-rouge-texte">{d.verrou}</div>}
                   </div>
@@ -144,8 +144,7 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
             {aFaire.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-[13px]">
                 <span className="font-semibold">{d.etape} · {d.etapeLabel}</span>
-                <span className="font-display font-bold text-marine">{d.reference}</span>
-                <span className="flex-1 text-secondaire">· {d.projet}{d.emplacement ? ` · ${d.emplacement}` : ""}</span>
+                <NomDalle enLigne className="flex-1" reference={d.reference} emplacement={d.emplacement} suite={<span className="text-[13px] font-semibold text-texte">{d.projet}</span>} />
                 <Link href={liens.dalle(d)} className="font-semibold text-marine hover:underline">Ouvrir la dalle</Link>
               </li>
             ))}
@@ -158,14 +157,13 @@ export function TableauPersonnel({ variante }: { variante: "etudes" | "chantier"
         {v.dalles.length === 0 ? <div className="px-5 py-8 text-center text-[13px] text-secondaire">Aucune dalle en cours.</div> : (
           <table className="tableau-cartes w-full text-left text-[13px]">
             <thead className="border-b border-bordure bg-fond text-[12px] text-secondaire">
-              <tr><th className="px-5 py-2.5 font-semibold">Référence</th><th className="px-5 py-2.5 font-semibold">Projet</th><th className="px-5 py-2.5 font-semibold">Niveau</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression</th></tr>
+              <tr><th className="px-5 py-2.5 font-semibold">Dalle</th><th className="px-5 py-2.5 font-semibold">Projet</th><th className="px-5 py-2.5 font-semibold">Étape courante</th><th className="px-5 py-2.5 font-semibold">Progression</th></tr>
             </thead>
             <tbody>
               {v.dalles.map((d) => (
                 <tr key={d.id} className="border-b border-bordure last:border-0">
-                  <td className="whitespace-nowrap px-5 py-2.5"><Link href={liens.dalle(d)} className="font-display font-bold text-marine hover:underline">{d.reference}</Link></td>
+                  <td className="px-5 py-2.5 md:min-w-[180px]"><NomDalle href={liens.dalle(d)} reference={d.reference} emplacement={d.emplacement} /></td>
                   <td className="px-5 py-2.5 font-semibold">{d.projet}</td>
-                  <td className="px-5 py-2.5">{d.niveau}</td>
                   <td className="px-5 py-2.5">{d.etape} · {d.etapeLabel}{d.verrou && <span className="text-[12px] text-rouge-texte"> · {d.verrou}</span>}</td>
                   <td className="px-5 py-2.5"><Progression faites={d.faites} total={d.total} verrou={!!d.verrou} /></td>
                 </tr>

@@ -129,7 +129,7 @@ public static class TableauDeBordEndpoints
             var lignes = enCours.Select(d =>
             {
                 var p = parId[d.ProjetId];
-                var emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                var emplacement = d.Emplacement;
                 if (activites.TryGetValue(p.Activite, out var activite))
                 {
                     var actives = activite.Etapes.Where(x => x.Actif).OrderBy(x => x.Ordre).ToList();

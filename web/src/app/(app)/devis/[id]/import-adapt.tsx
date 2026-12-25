@@ -13,21 +13,22 @@ import { FENETRE } from "@/lib/saisie";
 import { Button } from "@/components/ui/button";
 import type { Adapt } from "../../projets/[id]/adapt";
 import type { DevisDetail } from "../types";
+import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
-export type DalleImport = { id: string; reference: string; niveauLabel: string; surface: number; adapt: Adapt | null; adaptPreExecution: Adapt | null };
+export type DalleImport = { id: string; reference: string; niveauLabel: string; emplacement?: string; surface: number; adapt: Adapt | null; adaptPreExecution: Adapt | null };
 /** Chiffrage qui reprend les exports ADAPT : un devis, ou la pré-exécution du projet. */
 export type ChiffrageAdapt = {
   projetId: string; typesAncrage: number[];
   lignes: Pick<DevisDetail["lignes"][number], "id" | "dalleId" | "reference" | "emplacement" | "surface" | "ratioActif" | "ratioPassif" | "systemes">[];
 };
 type Resultat = {
-  nom: string; genre: "pt" | "rebar" | null; etat: "rattache" | "attente" | "refuse"; dalleId: string | null; reference: string | null;
+  nom: string; genre: "pt" | "rebar" | null; etat: "rattache" | "attente" | "refuse"; dalleId: string | null; reference: string | null; emplacement?: string | null;
   message: string | null; surface: number; ratio: number; proposee: string | null; avertissements: string[];
 };
 /** Fichier lu mais pas rattaché : le fichier reste dans le navigateur jusqu'au choix de sa dalle. */
 type Attente = { cle: number; fichier: File; lu: Resultat; dalleIds: string[] };
 /** Fichier déjà lu pour une dalle, à appliquer aussi à d'autres dalles du même modèle (étages courants). */
-type Partage = { genre: "pt" | "rebar"; nom: string; fichierId: string; source: string; reference: string };
+type Partage = { genre: "pt" | "rebar"; nom: string; fichierId: string; source: string };
 
 export const NOM_ADAPT = { pt: "PTTotal", rebar: "RebarTotal" } as const;
 const NOM = NOM_ADAPT;
@@ -86,7 +87,7 @@ export function useImportAdapt({ devis, phase, modifiable, onImporte }: {
       const enAttente = lus.flatMap((lu, i) => (lu.etat === "attente" ? [{ cle: ++compteur.current, fichier: fichiers[i], lu, dalleIds: lu.proposee ? [lu.proposee] : [] }] : []));
       setAttente((prec) => [...prec, ...enAttente]);
       setRefus(lus.filter((l) => l.etat === "refuse"));
-      setNotes(lus.flatMap((l) => l.avertissements.map((m) => `${l.reference} : ${m}`)));
+      setNotes(lus.flatMap((l) => l.avertissements.map((m) => `${citerDalle({ reference: l.reference ?? "", emplacement: l.emplacement })} : ${m}`)));
       const n = lus.filter((l) => l.etat === "rattache").length;
       if (n > 0) surImport.current(maj.map((d) => d.id));
       setBilan(n === 0 ? "" : n === 1 ? "1 fichier lu et rattaché à sa dalle." : `${n} fichiers lus et rattachés à leur dalle.`);
@@ -192,7 +193,7 @@ export function FichiersEnAttente({ imp }: { imp: ImportAdapt }) {
               <label key={l.dalleId} className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" checked={a.dalleIds.includes(l.dalleId)}
                   onChange={(e) => setAttente((prec) => prec.map((x) => (x.cle === a.cle ? { ...x, dalleIds: e.target.checked ? [...x.dalleIds, l.dalleId] : x.dalleIds.filter((i) => i !== l.dalleId) } : x)))} />
-                {l.reference}, {l.emplacement}, {formatSurface(d?.surface ?? l.surface)}
+                <NomDalle enLigne reference={l.reference} emplacement={l.emplacement} suite={formatSurface(d?.surface ?? l.surface)} />
               </label>
             ))}
           </fieldset>
@@ -204,7 +205,7 @@ export function FichiersEnAttente({ imp }: { imp: ImportAdapt }) {
       {partage && (
         <section className="flex flex-wrap items-end gap-3 rounded-xl bg-fond px-5 py-4">
           <div className="min-w-[260px] flex-1">
-            <div className="font-bold">Appliquer le {NOM[partage.genre]} de {partage.reference} à d&apos;autres dalles</div>
+            <div className="font-bold">Appliquer le {NOM[partage.genre]} de {niveauDalle(lignes.find(({ l }) => l.dalleId === partage.source)?.l ?? { reference: "cette dalle" })} à d&apos;autres dalles</div>
             <div className="text-[13px] text-secondaire">{partage.nom} : les valeurs lues (ratio, ancrages, gaines) sont reprises pour chaque dalle cochée, qui garde sa propre surface.</div>
           </div>
           <fieldset className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-lg bg-white px-3 py-2 text-[13px]">
@@ -213,7 +214,7 @@ export function FichiersEnAttente({ imp }: { imp: ImportAdapt }) {
               <label key={l.dalleId} className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" checked={partageIds.includes(l.dalleId)}
                   onChange={(e) => setPartageIds((prec) => (e.target.checked ? [...prec, l.dalleId] : prec.filter((i) => i !== l.dalleId)))} />
-                {l.reference}, {l.emplacement}, {formatSurface(d?.surface ?? l.surface)}
+                <NomDalle enLigne reference={l.reference} emplacement={l.emplacement} suite={formatSurface(d?.surface ?? l.surface)} />
               </label>
             ))}
           </fieldset>
@@ -250,7 +251,7 @@ export function FichierAdapt({ imp, a, genre, dalleId, reference, empile }: {
           {!empile && <div>{lu}</div>}
           <div className={empile ? "whitespace-nowrap" : "contents"}>
             {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2" aria-label={`Remplacer le ${NOM[genre]} de la dalle ${l.reference}`}>Remplacer</button>}
-            {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId, reference: l.reference }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2", empile ? "ml-2" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`} title={empile ? "Appliquer ce fichier à d'autres dalles" : undefined}>{empile ? "Copier" : <>Appliquer à d&apos;autres dalles</>}</button>}
+            {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2", empile ? "ml-2" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`} title={empile ? "Appliquer ce fichier à d'autres dalles" : undefined}>{empile ? "Copier" : <>Appliquer à d&apos;autres dalles</>}</button>}
           </div>
         </>
       ) : (

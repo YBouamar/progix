@@ -145,7 +145,7 @@ public static class DallesEndpoints
             if (motif is null)
                 foreach (var u in usages)
                     if (await u.UsageAsync(did, ct) is { } m) { motif = m; break; }
-            if (motif is not null) return ProjetsEndpoints.Conflit(SuppressionDalle.Message(ref_, motif));
+            if (motif is not null) return ProjetsEndpoints.Conflit(SuppressionDalle.Message(d.Citer(projet.Code), motif));
             foreach (var u in usages) await u.RetirerAsync(did, user.Identity?.Name ?? "", ct);
             db.EtapesZone.RemoveRange(db.EtapesZone.Where(l => l.DalleId == did));
             db.BesoinsZone.RemoveRange(db.BesoinsZone.Where(l => l.DalleId == did));
@@ -268,7 +268,7 @@ public static class DallesEndpoints
             object Resultat(IFormFile f, LectureAdapt.Fichier lu, string etat, Dalle? d, string? message, Guid? proposee = null, List<string>? avertissements = null) => new
             {
                 nom = Nom(f.FileName), genre = lu.Genre == LectureAdapt.Genre.Precontrainte ? "pt" : lu.Genre == LectureAdapt.Genre.Armatures ? "rebar" : null,
-                etat, dalleId = d?.Id, reference = d is null ? null : $"{projet.Code}-{d.Suffixe}", message, surface = lu.Surface, ratio = lu.Ratio, proposee,
+                etat, dalleId = d?.Id, reference = d is null ? null : $"{projet.Code}-{d.Suffixe}", emplacement = d?.Emplacement, message, surface = lu.Surface, ratio = lu.Ratio, proposee,
                 avertissements = avertissements ?? [],
             };
             RapprochementAdapt.Candidat Candidat(Dalle x) => new(x.Id, x.Surface, Jeu(x)?.SurfacePlancher, Jeu(x)?.AvecPt == true, Jeu(x)?.AvecRebar == true);
@@ -331,7 +331,7 @@ public static class DallesEndpoints
                 foreach (var d in cibles)
                 {
                     var (ok, refus, avert) = await Rattacher(d, octets, f, lu);
-                    var ref_ = $"{projet.Code}-{d.Suffixe}";
+                    var ref_ = d.Citer(projet.Code);
                     if (ok) { rattachees.Add(d); notes.AddRange(cibles.Count > 1 ? avert.Select(m => $"{ref_} : {m}") : avert); }
                     else { premierRefus ??= refus; if (cibles.Count > 1) notes.Add($"{ref_} : {refus}"); }
                 }
@@ -340,7 +340,7 @@ public static class DallesEndpoints
                 resultats[rang] = rattachees.Count == 1 ? res : new
                 {
                     nom = Nom(f.FileName), genre = lu.Genre == LectureAdapt.Genre.Precontrainte ? "pt" : lu.Genre == LectureAdapt.Genre.Armatures ? "rebar" : null,
-                    etat = "rattache", dalleId = rattachees[0].Id, reference = string.Join(", ", rattachees.Select(x => $"{projet.Code}-{x.Suffixe}")), message = (string?)null,
+                    etat = "rattache", dalleId = rattachees[0].Id, reference = string.Join(", ", rattachees.Select(x => $"{projet.Code}-{x.Suffixe}")), emplacement = (string?)null, message = (string?)null,
                     surface = lu.Surface, ratio = lu.Ratio, proposee = (Guid?)null, avertissements = notes,
                 };
             }
@@ -425,7 +425,7 @@ public static class DallesEndpoints
     {
         id = d.Id, reference = $"{codeProjet}-{d.Suffixe}", numero = d.Numero, version = d.Version.ToString(),
         produit = Dalle.Produit, bloc = d.Bloc, immeuble = d.Immeuble,
-        niveau = d.Niveau, niveauLabel = Dalle.NiveauLabel(d.Niveau), detail = d.Detail, surface = d.Surface,
+        niveau = d.Niveau, niveauLabel = Dalle.NiveauLabel(d.Niveau), emplacement = d.Emplacement, detail = d.Detail, surface = d.Surface,
         dessinateurId = d.DessinateurId, dessinateur = d.DessinateurNom,
         etapesFaites = d.EtapesFaites,
         adapt = AdaptDto(d.Adapt, d.AncragesParTendon), adaptPreExecution = AdaptDto(d.AdaptPreExecution, d.AncragesParTendon), doublerAncrages = d.DoublerAncrages,

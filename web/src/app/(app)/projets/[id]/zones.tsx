@@ -13,6 +13,7 @@ import { Documents } from "@/components/documents";
 import { LienPdf } from "@/components/lien-pdf";
 import { Partie } from "@/components/ui/partie";
 import { BordereauBct, type Bordereaux } from "./bureau-controle";
+import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
 /** `onglet` : où se suit l'étape dans la fiche du projet (décidé le 2026-12-22), l'exécution avant la fabrication, la livraison ou la pose, le chantier ensuite. */
 type Onglet = "execution" | "chantier";
@@ -28,7 +29,7 @@ type Fabrication = {
   lots: { id: string; lotId: string; numeroLot: string; designation: string; unite: string; quantite: number; par: string; le: string }[];
   peutPrevoir: boolean; peutRattacher: boolean; peutRetirer: boolean;
 };
-export type Zone = { dalleId: string; reference: string; emplacement: string; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null; datePrevue?: string | null };
+export type Zone = { dalleId: string; reference: string; emplacement: string; lieu: string; detail: string | null; surface: number; faites: number; total: number; courante: string | null; etapes: EtapeZone[]; fabrication: Fabrication | null; datePrevue?: string | null };
 export type Article = { id: string; code: string; designation: string; unite: string };
 type Suivi = { activite: { code: string; libelle: string; prestation?: boolean }; etapes: EtapeDef[]; zones: Zone[]; peutDefaire: boolean; articles: Article[]; peutPlanifier?: boolean; peutEmettreBon?: boolean };
 type LotDispo = { id: string; numeroLot: string; articleId: string; designation: string; unite: string; date: string; disponible: number };
@@ -100,10 +101,9 @@ export function ZonesActivite({ projetId, vue, ecriture, lectureSeule, ouverte =
           {suivi.zones.map((z) => (
             <li key={z.dalleId} className="flex flex-wrap items-center gap-4 px-5 py-3">
               <button type="button" disabled={vue === "zones"} onClick={() => setOuverte(z.dalleId)} className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default">
-                <div className="font-display font-bold text-marine">{z.reference}</div>
-                <div className="text-[13px] text-secondaire">{[z.emplacement, `${z.surface.toLocaleString("fr-FR")} m²`, suivi.activite.prestation ? (z.datePrevue ? `intervention prévue le ${formatDate(z.datePrevue)}` : "date d'intervention à prévoir") : ""].filter(Boolean).join(" · ")}</div>
+                <NomDalle reference={z.reference} emplacement={z.lieu} suite={[z.detail, `${z.surface.toLocaleString("fr-FR")} m²`, suivi.activite.prestation ? (z.datePrevue ? `intervention prévue le ${formatDate(z.datePrevue)}` : "date d'intervention à prévoir") : ""].filter(Boolean).join(" · ")} />
               </button>
-              <button type="button" disabled={vue === "zones"} onClick={() => setOuverte(z.dalleId)} className="w-64 cursor-pointer text-left disabled:cursor-default max-md:w-full" aria-label={`Suivi de la zone ${z.reference}`}>
+              <button type="button" disabled={vue === "zones"} onClick={() => setOuverte(z.dalleId)} className="w-64 cursor-pointer text-left disabled:cursor-default max-md:w-full" aria-label={`Suivi de la zone ${citerDalle({ reference: z.reference, emplacement: z.lieu })}`}>
                 <span className="flex items-center gap-0.5">
                   {siennes(z).map((e) => <span key={e.etapeId} className={cn("h-2 flex-1 rounded-sm", e.fait ? "bg-[#1e9e58]" : e.courante && z.faites > 0 ? "bg-marine" : "bg-bordure")} />)}
                   <span className="ml-1.5 font-display text-[12px] font-bold text-secondaire">{siennes(z).filter((e) => e.fait).length}/{defs.length}</span>
@@ -112,7 +112,7 @@ export function ZonesActivite({ projetId, vue, ecriture, lectureSeule, ouverte =
               </button>
               <span className="flex gap-1">
                 {vue !== "zones" && <Button variant="outline" size="sm" className="max-md:h-11" onClick={() => setOuverte(z.dalleId)}>Suivi</Button>}
-                {ecriture && z.faites === 0 && <Button variant="ghost" size="icon" aria-label={`Supprimer la zone ${z.reference}`} onClick={() => supprimer(z)}><Trash2 size={15} /></Button>}
+                {ecriture && z.faites === 0 && <Button variant="ghost" size="icon" aria-label={`Supprimer la zone ${citerDalle({ reference: z.reference, emplacement: z.lieu })}`} onClick={() => supprimer(z)}><Trash2 size={15} /></Button>}
               </span>
             </li>
           ))}
@@ -172,8 +172,8 @@ function SuiviZone({ projetId, suivi, zone, onglet, bordereaux, lectureSeule, on
     catch (e) { setErreur(message(e)); }
   };
   return (
-    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Zone ${zone.reference}`}
-      description={`${suivi.activite.libelle} · ${[zone.emplacement, `${zone.surface.toLocaleString("fr-FR")} m²`].filter(Boolean).join(" · ")} · ${zone.faites}/${zone.total} étapes`}
+    <Sheet open onOpenChange={(o) => !o && onFermer()} large title={`Zone · ${niveauDalle({ reference: zone.reference, emplacement: zone.lieu })}`}
+      description={`${suivi.activite.libelle} · ${[zone.reference, zone.detail, `${zone.surface.toLocaleString("fr-FR")} m²`].filter(Boolean).join(" · ")} · ${zone.faites}/${zone.total} étapes`}
       footer={<Button variant="outline" onClick={onFermer}>Fermer</Button>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       {suivi.activite.prestation && <DatePrevue projetId={projetId} zone={zone} modifiable={!!suivi.peutPlanifier && !lectureSeule} onErreur={setErreur} onChange={onChange} />}
@@ -411,8 +411,7 @@ function BonIntervention({ projetId, zones, onFermer, onFait }: { projetId: stri
             <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[14px] hover:bg-fond">
               <input type="checkbox" className="h-4 w-4 accent-marine" checked={choix.includes(z.dalleId)}
                 onChange={(e) => setChoix((c) => (e.target.checked ? [...c, z.dalleId] : c.filter((x) => x !== z.dalleId)))} />
-              <span className="font-display font-bold text-marine">{z.reference}</span>
-              <span className="text-secondaire">{z.emplacement}</span>
+              <NomDalle enLigne reference={z.reference} emplacement={z.lieu} suite={z.detail} />
             </label>
           </li>
         ))}

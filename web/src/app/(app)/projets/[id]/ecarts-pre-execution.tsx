@@ -13,6 +13,7 @@ import { type ChiffrageAdapt, FichierAdapt, FichiersEnAttente, MessagesImport, u
 import { ecartSurfaceAdapt } from "./adapt";
 import { useFichiersDalles, ValidationDalle, type ValidationFichiers } from "./fichiers-dalles";
 import { type DalleSimple, FichiersDalle, IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "./remarques-dalles";
+import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
 type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number };
 type Motif = { le: string; par: string; texte: string; valeurDevis: number; valeurPreExecution: number };
@@ -200,7 +201,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
             <CircleAlert size={18} className="mt-px shrink-0" aria-hidden />
             <div>
               <span className="font-bold">{cheres.length === 1 ? "Une dalle est plus chère que le devis" : `${cheres.length} dalles sont plus chères que le devis`} : </span>
-              {cheres.map((d) => `${d.reference} (${signeEcart(d.ecart!.montantHT, formatDH)})`).join(", ")}.
+              {cheres.map((d) => `${citerDalle(d)} : ${signeEcart(d.ecart!.montantHT, formatDH)}`).join(" ; ")}.
               {cmp!.hausses > 0 && <div className="mt-0.5">{cmp!.hausses} hausse{s(cmp!.hausses)} de prix sans motif : le chef de projet et le directeur sont avertis tant qu&apos;aucun motif ne l&apos;explique.</div>}
             </div>
           </div>
@@ -239,8 +240,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                 <Fragment key={r.id}>
                 <tr data-plus-chere={d?.hausse || undefined} className={cn("border-t border-bordure", fond, commentee && "max-md:!border-b-0 max-md:!pb-1")}>
                   <td className="whitespace-nowrap px-2 py-2 align-top md:pl-3">
-                    <div className="font-display font-bold text-marine">{r.reference}</div>
-                    <div className="flex items-center gap-1.5 text-[12px] text-secondaire max-md:font-normal">{r.emplacement}<IconeRemarques dalleId={r.id} reference={r.reference} emplacement={r.emplacement} niveau={remarques} /></div>
+                    <div className="max-md:flex max-md:items-start max-md:gap-1.5 md:min-w-[116px] md:max-w-[150px]"><NomDalle reference={r.reference} emplacement={r.emplacement} /><div className="empty:hidden md:mt-1"><IconeRemarques dalleId={r.id} reference={r.reference} emplacement={r.emplacement} niveau={remarques} /></div></div>
                     {d?.hausse && <Badge ton="rouge" className="mt-1 md:max-w-[120px] md:whitespace-normal md:rounded-lg md:leading-tight">Plus chère que le devis</Badge>}
                     {horsDevis && <Badge ton="orange" className="mt-1">Hors devis</Badge>}
                     {r.retiree && <Badge className="mt-1">Dalle retirée</Badge>}
@@ -274,7 +274,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                     </td>
                   ) : <>
                     {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={d.devis} pre={d.preExecution} ecart={d.ecart} repris={r.repris} />)}
-                    <td className="px-1.5 py-2 align-top md:min-w-[92px]">{d.ecarts.length > 0 ? boutonsEcarts(d.ecarts, r.reference) : d.ecart ? <span className="text-[12px] text-attenue">Rien à motiver</span> : null}</td>
+                    <td className="px-1.5 py-2 align-top md:min-w-[92px]">{d.ecarts.length > 0 ? boutonsEcarts(d.ecarts, niveauDalle(r)) : d.ecart ? <span className="text-[12px] text-attenue">Rien à motiver</span> : null}</td>
                   </>)}
                 </tr>
                 {commentee && (
@@ -327,7 +327,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
           <ul className="mt-2 space-y-1 text-secondaire">
             {cmp.historique.flatMap((e) => e.motifs.map((m, i) => (
               <li key={`${e.id}-${i}`}>
-                {formatDateHeure(m.le)} · {m.par} · {e.dalleId ? cmp.dalles.find((d) => d.dalleId === e.dalleId)?.reference ?? "Dalle retirée" : "Total du projet"} · {e.natureLabel} ({e.sourceLabel.toLowerCase()}) : {m.texte}
+                {formatDateHeure(m.le)} · {m.par} · {e.dalleId ? (cmp.dalles.some((d) => d.dalleId === e.dalleId) ? citerDalle(cmp.dalles.find((d) => d.dalleId === e.dalleId)!) : "Dalle retirée") : "Total du projet"} · {e.natureLabel} ({e.sourceLabel.toLowerCase()}) : {m.texte}
               </li>
             )))}
           </ul>

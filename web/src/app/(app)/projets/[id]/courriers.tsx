@@ -10,6 +10,7 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SignatureDoc } from "@/components/signature-doc";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, NomDalle, optionDalle } from "@/components/dalle";
 
 type Courrier = { id: string; numero: string; ancienNumero: string | null; type: string; typeLabel: string; dateCourrier: string; objet: string; modification: boolean; nbLignes: number; emisPar: string; signePar: string | null; signeLe: string | null; annule: boolean; motifAnnulation: string | null; annulePar: string | null; peutSigner: boolean };
 type Dalle = { id: string; reference: string; emplacement: string; surface: number; realisee: boolean; conforme: boolean | null; bordereauBct: boolean };
@@ -155,11 +156,11 @@ function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitia
             {p.dalles.map((d) => (
               <li key={d.id} className="px-3 py-2.5 text-[13px]">
                 <div className="flex flex-wrap items-center gap-3">
-                  <input type="checkbox" className="h-4 w-4 accent-marine" aria-label={`Inclure ${d.reference}`} disabled={!(d.realisee && d.conforme === true)} checked={attestees.includes(d.id)}
+                  <input type="checkbox" className="h-4 w-4 accent-marine" aria-label={`Inclure ${citerDalle(d)}`} disabled={!(d.realisee && d.conforme === true)} checked={attestees.includes(d.id)}
                     onChange={(e) => setExclues(e.target.checked ? exclues.filter((x) => x !== d.id) : [...exclues, d.id])} />
-                  <span className="font-display font-bold">{d.reference}</span><span className="flex-1 text-secondaire">{d.emplacement}</span>
+                  <NomDalle className="flex-1" reference={d.reference} emplacement={d.emplacement} />
                   {!d.realisee ? <span className="text-[12px] text-attenue">non réalisée</span> : (
-                    <span className="flex overflow-hidden rounded-full border border-bordure-forte text-[12px] font-semibold" role="group" aria-label={`Conformité de ${d.reference}`}>
+                    <span className="flex overflow-hidden rounded-full border border-bordure-forte text-[12px] font-semibold" role="group" aria-label={`Conformité de ${citerDalle(d)}`}>
                       <button disabled={!v.peutConformite} aria-pressed={d.conforme === true} onClick={() => declarer(d, true)}
                         className={cn("px-3 py-1", d.conforme === true ? "bg-vert-fond text-vert-texte" : "bg-white text-secondaire", v.peutConformite && "cursor-pointer")}>Conforme</button>
                       <button disabled={!v.peutConformite} aria-pressed={d.conforme === false} onClick={() => setRemarque({ id: d.id, texte: "" })}
@@ -189,7 +190,7 @@ function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitia
               return (
                 <div key={i} className="rounded-lg border border-bordure p-3">
                   <div className="mb-2 flex items-center justify-between gap-2 text-[13px]">
-                    <span><span className="font-display font-bold">{d?.reference ?? "Plan hors dalle"}</span>{d && type === "bordereau_bct" ? ` · ${formatSurface(d.surface)}` : ""}</span>
+                    {d ? <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} suite={type === "bordereau_bct" && formatSurface(d.surface)} /> : <span className="font-display font-bold">Plan hors dalle</span>}
                     <Button variant="ghost" size="icon" aria-label="Retirer ce plan" onClick={() => setLignes(lignes.filter((_, j) => j !== i))}><Trash2 size={15} /></Button>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
@@ -204,7 +205,7 @@ function Creation({ projetId, v, recharger, onClose, onFait, chemin, dalleInitia
           <Select className="mt-3" aria-label="Ajouter un plan" value="" onChange={(e) => { if (e.target.value) ajouter(e.target.value === "libre" ? "" : e.target.value); }}>
             <option value="">Ajouter le plan d&apos;une dalle...</option>
             {/* Au bureau de contrôle : seulement les dalles que la personne peut lui envoyer maintenant. */}
-            {p.dalles.filter((d) => (type !== "bordereau_bct" || d.bordereauBct) && !(type === "bordereau_bct" && lignes.some((l) => l.dalleId === d.id))).map((d) => <option key={d.id} value={d.id}>{d.reference} · {d.emplacement}</option>)}
+            {p.dalles.filter((d) => (type !== "bordereau_bct" || d.bordereauBct) && !(type === "bordereau_bct" && lignes.some((l) => l.dalleId === d.id))).map((d) => <option key={d.id} value={d.id}>{optionDalle(d)}</option>)}
             <option value="libre">Plan sans dalle</option>
           </Select>
         </div>

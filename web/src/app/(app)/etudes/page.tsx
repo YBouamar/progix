@@ -15,6 +15,7 @@ import { TON_ETUDE as TON, type Etude, type Personne } from "./etude-dalle";
 import { useActualisation } from "@/lib/temps-reel";
 import { Carte, ChoixVue, Colonnes, useColonnesApi, useVue } from "@/components/colonnes";
 import { useThemesEntite } from "@/lib/themes-entite";
+import { NomDalle } from "@/components/dalle";
 
 type Liste = {
   items: Etude[]; total: number; page: number; pageSize: number;
@@ -139,9 +140,8 @@ function Etudes() {
             onVoirTout={(cle) => filtre(cle, setEtat)}
             carte={(e) => (
               <Carte key={e.dalleId} onClick={() => router.push(dossier(e))} style={lisere(e.reference)}>
-                <span className="font-display text-[15px] font-bold text-marine">{e.reference}</span>
-                <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}</span>
-                <span className="text-[12px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : null, e.ville].filter(Boolean).join(" · ")}</span>
+                <NomDalle reference={e.reference} emplacement={e.emplacement} suite={e.surface > 0 && formatSurface(e.surface)} />
+                <span className="text-[13px] font-semibold leading-snug">{e.projetLibelle}{e.ville && <span className="font-normal text-secondaire"> · {e.ville}</span>}</span>
                 <span className="mt-1 truncate text-[12px] text-secondaire">Étude : {e.ingenieurs.length ? e.ingenieurs.map((i) => i.nom).join(", ") : "aucun ingénieur"}</span>
                 <RolesProjet e={e} />
               </Carte>
@@ -156,7 +156,6 @@ function Etudes() {
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>
               <th className="px-4 py-3 font-semibold">Projet</th>
-              <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th>
               <th className="px-4 py-3 font-semibold">Ingénieurs de l&apos;étude</th>
               <th className="px-4 py-3 font-semibold">État</th>
@@ -168,13 +167,12 @@ function Etudes() {
               <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(dossier(e))} style={lisere(e.reference)}
                 onKeyDown={(ev) => { if (ev.key === "Enter") router.push(dossier(e)); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
+                <td className="px-4 py-3 md:min-w-[180px]"><NomDalle reference={e.reference} emplacement={e.emplacement} /></td>
                 <td className="min-w-[220px] px-4 py-3">
                   <div className="font-semibold">{e.projetLibelle}</div>
                   {e.ville && <div className="text-[13px] text-secondaire">{e.ville}</div>}
                   <RolesProjet e={e} />
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-secondaire">{e.niveauLabel}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-display">{e.surface > 0 ? formatSurface(e.surface) : "À renseigner"}</td>
                 <td className="px-4 py-3">
                   {e.ingenieurs.length === 0 ? <span className="text-secondaire">Aucun</span> : e.ingenieurs.map((i) => i.nom).join(", ")}

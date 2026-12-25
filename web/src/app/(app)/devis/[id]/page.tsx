@@ -24,6 +24,7 @@ import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
 import { IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
+import { citerDalle, NomDalle, optionDalle } from "@/components/dalle";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }>; px: string; un: string; qt: string };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -330,7 +331,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const sansActif = d.prixLibre ? [] : f.lignes.filter((l) => lireNombre(l.ra) <= 0);
   const sansRebar = d.prixLibre ? [] : f.lignes.filter((l) => { const a = adaptDe(l); return a ? !a.fichierRebar : lireNombre(l.rp) <= 0; });
   const sansPrix = d.prixLibre ? f.lignes.filter((l) => lireNombre(l.px) <= 0 || (l.un !== "m2" && lireNombre(l.qt) <= 0)) : [];
-  const refs = (ls: LigneForm[]) => ls.map((l) => l.reference).join(", ");
+  const refs = (ls: LigneForm[]) => ls.map(citerDalle).join(", ");
   const controles: Controle[] = [
     sansSurface.length === 0 ? { niveau: "bon", texte: d.prixLibre ? "Toutes les zones ont une surface." : "Toutes les dalles ont une surface." } : { niveau: "bloquant", texte: `Surface à renseigner : ${refs(sansSurface)}.` },
     ...(d.prixLibre ? [sansPrix.length === 0 ? { niveau: "bon", texte: "Chaque zone a un prix et une quantité." } as Controle : { niveau: "a_voir", texte: `Prix ou quantité à zéro : ${refs(sansPrix)}. La zone figure quand même sur le devis remis au client, à 0 DH.` } as Controle] : []),
@@ -495,8 +496,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                   <Fragment key={l.id}>
                   <tr className="border-t border-bordure">
                     <td className="whitespace-nowrap px-4 py-2">
-                      <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
-                      <div className="text-[12px] text-secondaire">{l.emplacement}</div>
+                      <div className="flex w-[176px] items-start gap-2 sm:w-[216px]"><NomDalle className="flex-1" reference={l.reference} emplacement={l.emplacement} /><IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
                     </td>
                     <td className="w-44 px-1 py-2">
                       <Select className="h-8 text-[13px]" disabled={lecture} aria-label={`Unité, zone ${l.reference}`} value={l.un}
@@ -595,8 +595,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                   <Fragment key={l.id}>
                     <tr className="border-t border-bordure">
                       <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
-                        <div className="flex items-center gap-2 font-display font-bold text-marine">{l.reference}<IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
-                        <div className="max-w-[150px] whitespace-normal text-[12px] text-secondaire sm:max-w-[190px]">{l.emplacement}</div>
+                        <div className="flex w-[176px] items-start gap-2 sm:w-[216px]"><NomDalle className="flex-1" reference={l.reference} emplacement={l.emplacement} /><IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
                       </td>
                       <td className="w-24 min-w-[86px] px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
                       <td className="w-20 min-w-[64px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
@@ -636,7 +635,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                       <tr className="bg-fond">
                         <td colSpan={nbCols} className="px-4 py-3">
                           <div className="max-w-xl">
-                            <div className="mb-1 text-[12px] font-bold">Détail du calcul · {l.reference}</div>
+                            <div className="mb-1 text-[12px] font-bold">Détail du calcul · {optionDalle(l)}</div>
                             {r.detail.map(([k, v, gras], j) => (
                               <div key={j} className={cn("flex justify-between gap-6 py-0.5", gras && "font-bold")}>
                                 <span>{k}</span><span className="font-display">{v}</span>

@@ -10,10 +10,11 @@ import { Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { AIDE_CHARGE, libelleCharge, trierParCharge, type Charges } from "@/lib/charge";
 import { ChampLancement, Lancement, aujourdhui } from "@/components/lancement";
+import { citerDalle, NomDalle } from "@/components/dalle";
 
 export type Etude = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
-  reference: string; niveauLabel: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
+  reference: string; niveauLabel: string; emplacement: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
   /** `lancement` : date de lancement de l'étude (planification, décidée le 2026-12-14). */
   ingenieurs: { userId: string; nom: string; depuis: string; lancement: string }[];
   /** Ingénieurs du projet dans ses deux rôles (décidé le 2026-12-14). */
@@ -65,8 +66,7 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
   return (
     <section id={`dalle-${dalleId}`} className="scroll-mt-24 rounded-lg border border-bordure p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="font-display text-[15px] font-bold text-marine">{e.reference}</h4>
-        <span className="text-[13px] text-secondaire">{[e.niveauLabel, e.surface > 0 ? formatSurface(e.surface) : "Surface à renseigner"].join(" · ")}</span>
+        <h4><NomDalle enLigne reference={e.reference} emplacement={e.emplacement} suite={e.surface > 0 ? formatSurface(e.surface) : "Surface à renseigner"} /></h4>
         <Badge ton={TON_ETUDE[e.etat]}>{e.etatLabel}</Badge>
         <span className="ml-auto flex flex-wrap gap-2">
           {e.peutRouvrir && <Button variant="outline" size="sm" disabled={envoi} onClick={() => agir("rouvrir")}>Rouvrir l&apos;étude</Button>}
@@ -102,7 +102,7 @@ export function EtudeDalleBloc({ initiale, ingenieurs, onChange, charges = null 
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {e.peutModifierIngenieurs && libres.length > 0 && <ChampLancement valeur={lancement} onChange={setLancement} />}
           {e.peutModifierIngenieurs && libres.length > 0 && (
-            <Select className="h-9 w-full max-w-full text-[13px] sm:w-auto" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${e.reference}`}
+            <Select className="h-9 w-full max-w-full text-[13px] sm:w-auto" value="" disabled={envoi} aria-label={`Affecter un ingénieur à l'étude de ${citerDalle(e)}`}
               onChange={(ev) => { if (ev.target.value) agir("ingenieurs", { userId: ev.target.value, lancement }); }}>
               <option value="">Affecter un ingénieur à l&apos;étude de la dalle</option>
               {libres.map((i) => <option key={i.id} value={i.id}>{libelleCharge(i.nom, charges?.get(i.id))}</option>)}

@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
 import { ValidationDalle, type ValidationFichiers } from "./fichiers-dalles";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, niveauDalle, NomDalle, optionDalle } from "@/components/dalle";
 
 /** Niveau d'une remarque de dalle : l'onglet où elle s'écrit et se lit. */
 export type NiveauRemarque = "devis" | "pre_execution" | "execution";
@@ -83,7 +84,7 @@ function RemarquesDalle({ dalleId, reference, niveau }: { dalleId: string; refer
 /** Toutes les remarques d'une dalle, et leur ajout, dans une fenêtre. */
 function FenetreRemarques({ dalleId, reference, emplacement, niveau, onClose }: { dalleId: string; reference: string; emplacement?: string; niveau: RemarquesDuNiveau; onClose: () => void }) {
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title={`Remarques · ${reference}`} description={emplacement}
+    <Modal open onOpenChange={(o) => !o && onClose()} title={`Remarques · ${niveauDalle({ reference, emplacement })}`} description={emplacement ? reference : undefined}
       footer={<Button variant="outline" onClick={onClose}>Fermer</Button>}>
       <div className="max-h-[60vh] overflow-y-auto whitespace-normal text-left font-sans font-normal [overflow-wrap:anywhere]"><RemarquesDalle dalleId={dalleId} reference={reference} niveau={niveau} /></div>
     </Modal>
@@ -102,7 +103,7 @@ export function IconeRemarques({ dalleId, reference, emplacement, niveau }: { da
   const titre = nb === 0 ? "Ajouter une remarque" : `${nb} remarque${nb > 1 ? "s" : ""}`;
   return (
     <>
-      <button type="button" onClick={() => setOuvert(true)} title={titre} aria-label={`${titre}, dalle ${reference}`} data-remarques={nb}
+      <button type="button" onClick={() => setOuvert(true)} title={titre} aria-label={`${titre}, dalle ${citerDalle({ reference, emplacement })}`} data-remarques={nb}
         className={cn("inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-display text-[12px] font-bold leading-none max-md:h-11 max-md:px-3",
           nb > 0 ? "bg-gaine text-marine hover:brightness-95" : "bg-neutre-fond text-secondaire hover:text-marine")}>
         <MessageSquareText size={14} aria-hidden />{nb}
@@ -176,7 +177,7 @@ export function RemarquesDuDevis({ dalles, niveau }: { dalles: DalleSimple[]; ni
     <div data-remarques-devis className="mt-3 space-y-3 border-t border-bordure pt-3">
       {commentees.map((d) => (
         <div key={d.id}>
-          <div className="mb-1 text-[13px]"><span className="font-display font-bold text-marine">{d.reference}</span> <span className="text-secondaire">{d.emplacement}</span></div>
+          <div className="mb-1"><NomDalle enLigne reference={d.reference} emplacement={d.emplacement} /></div>
           <RemarquesCompactes dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={niveau} />
         </div>
       ))}
@@ -197,7 +198,7 @@ function AjoutRemarque({ dalles, niveau, onClose }: { dalles: DalleSimple[]; niv
       <div data-sans-saisie className="max-h-[60vh] space-y-3 overflow-y-auto p-0.5 [overflow-wrap:anywhere]">
         <Select className="w-full max-md:h-11 max-md:text-[16px]" aria-label="Dalle" value={d ? dalleId : ""} onChange={(e) => setDalleId(e.target.value)}>
           <option value="">Choisir une dalle</option>
-          {dalles.map((x) => <option key={x.id} value={x.id}>{x.reference} · {x.emplacement}{aUnBrouillon(x.id) && x.id !== dalleId ? " (brouillon)" : ""}</option>)}
+          {dalles.map((x) => <option key={x.id} value={x.id}>{optionDalle(x)}{aUnBrouillon(x.id) && x.id !== dalleId ? " (brouillon)" : ""}</option>)}
         </Select>
         {d && <RemarquesDalle key={d.id} dalleId={d.id} reference={d.reference} niveau={niveau} />}
       </div>
@@ -237,14 +238,13 @@ export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fi
           return (
             <li key={d.id} className="px-4 py-3 md:px-6">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="font-display font-bold text-marine">{d.reference}</span>
-                <span className="flex items-center gap-2 text-[13px] text-secondaire">
-                  {d.emplacement}{d.surface ? ` · ${formatSurface(d.surface)}` : ""}
+                <span className="flex min-w-0 items-center gap-2">
+                  <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} suite={!!d.surface && formatSurface(d.surface)} />
                   <IconeRemarques dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />
                 </span>
                 {validation && <ValidationDalle dalleId={d.id} reference={d.reference} validation={validation} lectureSeule={lectureSeule} className="max-md:w-full" />}
                 <span className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:h-11 max-md:[&>button]:flex-1">
-                  <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${d.reference}`}><Paperclip size={14} />{lectureSeule || f?.fige ? "Voir les fichiers" : "Ajouter des fichiers"}{f && <span className="font-display text-[12px] text-secondaire">{f.fichiers}</span>}</Button>
+                  <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${citerDalle(d)}`}><Paperclip size={14} />{lectureSeule || f?.fige ? "Voir les fichiers" : "Ajouter des fichiers"}{f && <span className="font-display text-[12px] text-secondaire">{f.fichiers}</span>}</Button>
                 </span>
               </div>
               <RemarquesCompactes className="mt-2" dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />
@@ -260,8 +260,8 @@ export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fi
 /** Fichiers propres à une dalle (plans, notes, pièces diverses). */
 export function FichiersDalle({ dalle, lectureSeule, onClose, onChange }: { dalle: DalleSimple; lectureSeule?: boolean; onClose: () => void; onChange?: () => void }) {
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={`Fichiers de la dalle ${dalle.reference}`}
-      description="Plans et autres pièces propres à cette dalle. Tous les rôles peuvent en déposer ; le dépositaire, le chef de projet et le directeur peuvent les supprimer.">
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={`Fichiers · ${niveauDalle(dalle)}`}
+      description={`${dalle.emplacement ? `${dalle.reference}. ` : ""}Plans et autres pièces propres à cette dalle. Tous les rôles peuvent en déposer ; le dépositaire, le chef de projet et le directeur peuvent les supprimer.`}>
       <Documents compact contexte="dalle" cibleId={dalle.id} titre="Fichiers" lectureSeule={lectureSeule} onChange={onChange} />
     </Sheet>
   );

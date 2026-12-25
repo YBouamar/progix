@@ -254,7 +254,7 @@ public static class EtudesEndpoints
         return new
         {
             dalleId = d.Id, projetId = p.Id, projetCode = p.Code, projetLibelle = p.Libelle, ville = p.Ville, supprime = p.Supprime,
-            reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), surface = d.Surface,
+            reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), emplacement = d.Emplacement, surface = d.Surface,
             etat, etatLabel = EtudeDalle.Labels[etat],
             ingenieurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut, lancement = a.Lancement }),
             ingenieurDevis = Role(Fonctions.IngenieurDevis), ingenieurExecution = Role(Fonctions.Ingenieur),

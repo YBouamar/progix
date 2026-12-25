@@ -98,7 +98,7 @@ public static class InterventionsEndpoints
                 {
                     projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", ville = p.Ville, bloque = p.Bloque, activite = services[p.Activite].Libelle, activiteCode = p.Activite,
                     dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
-                    emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))),
+                    emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), lieu = d.Emplacement, detail = d.Detail,
                     datePrevue = d.DatePrevue, faites = etapes.Count(e => f.Contains(e.Id)), total = etapes.Count, courante = prochaine?.Libelle,
                     equipe = equipe[p.Id].ToList(),
                 };

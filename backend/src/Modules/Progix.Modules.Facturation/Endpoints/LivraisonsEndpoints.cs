@@ -120,10 +120,10 @@ public static class LivraisonsEndpoints
             if (zones is not null)
             {
                 if (dalles.FirstOrDefault(d => zones.GetValueOrDefault(d.Id)?.Livrable != true) is { } pasPrete)
-                    return Conflit($"La zone {pasPrete.Reference} n'est pas prête à livrer ({zones.GetValueOrDefault(pasPrete.Id)?.Etat}).");
+                    return Conflit($"La zone {NomDalle.Citer(pasPrete.Reference, pasPrete.Emplacement)} n'est pas prête à livrer ({zones.GetValueOrDefault(pasPrete.Id)?.Etat}).");
             }
             else if (dalles.FirstOrDefault(d => d.EtapesFaites < EtapeCommandeUsine) is { } pasPrete)
-                return Conflit($"La commande usine de la dalle {pasPrete.Reference} n'est pas encore préparée.");
+                return Conflit($"La commande usine de la dalle {NomDalle.Citer(pasPrete.Reference, pasPrete.Emplacement)} n'est pas encore préparée.");
             // Lots rattachés aux zones livrées : ils sortent du stock (cession automatique pour un projet d'AFRICA PT).
             var articles = zones is null ? [] : dalles.SelectMany(d => zones[d.Id].Articles).ToList();
             if (await stock.VerifierAsync(projet.Entite, articles) is { } refusStock) return Conflit(refusStock);

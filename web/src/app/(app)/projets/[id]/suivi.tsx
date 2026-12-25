@@ -15,6 +15,7 @@ import { FicheAutoControle } from "./autocontrole";
 import { FicheSignature } from "./fiche-signature";
 import { RapportsEcrasement } from "./rapports-ecrasement";
 import { Documents } from "@/components/documents";
+import { niveauDalle } from "@/components/dalle";
 
 type Etape = {
   numero: number; label: string; doubleValidation: boolean; validationAvant: boolean; etat: "terminee" | "validation" | "courante" | "a_venir";
@@ -28,7 +29,7 @@ type Etape = {
   peutForcer: boolean; forcee: boolean; forceePar: string | null; forceeLe: string | null; motifForcage: string | null;
   historique: { nature: "deverrouillage" | "forcage"; motif: string; par: string; date: string }[];
 };
-type Vue = { dalle: { id: string; reference: string; niveauLabel: string; etape: string }; suspendu: string | null; laboratoire: boolean; etapes: Etape[];
+type Vue = { dalle: { id: string; reference: string; niveauLabel: string; emplacement?: string; etape: string }; suspendu: string | null; laboratoire: boolean; etapes: Etape[];
   peutForcerDemarrage: boolean; demarrageForce: { le: string; par: string; motif: string } | null;
   rappelPaiement: { factures: number; echues: number; reste: number | null; resteEchu: number | null } | null };
 
@@ -286,8 +287,8 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
   );
   if (enLigne) return contenu;
   return (
-    <Sheet large plein open onOpenChange={(o) => !o && onClose?.()} title={vue ? `Suivi · ${vue.dalle.reference}` : "Suivi de chantier"}
-      description={vue ? `${vue.dalle.niveauLabel} · ${faites} étape${faites > 1 ? "s" : ""} sur ${vue.etapes.length} · ${vue.dalle.etape}` : "Onze étapes, dans l'ordre strict."}>
+    <Sheet large plein open onOpenChange={(o) => !o && onClose?.()} title={vue ? `Suivi · ${niveauDalle(vue.dalle)}` : "Suivi de chantier"}
+      description={vue ? `${vue.dalle.reference} · ${faites} étape${faites > 1 ? "s" : ""} sur ${vue.etapes.length} · ${vue.dalle.etape}` : "Onze étapes, dans l'ordre strict."}>
       {contenu}
     </Sheet>
   );

@@ -14,6 +14,7 @@ import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
 import { FichiersEtEcarts, signeEcart } from "./ecarts-pre-execution";
 import { Partie } from "@/components/ui/partie";
 import type { DalleSimple } from "./remarques-dalles";
+import { NomDalle } from "@/components/dalle";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
 type Ligne = {
@@ -268,8 +269,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, dalles, f
                 return (
                   <tr key={l.dalleId} className="border-t border-bordure">
                     <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
-                      <div className="font-display font-bold text-marine">{l.reference}</div>
-                      <div className="text-[12px] text-secondaire">{l.emplacement}</div>
+                      <NomDalle className="w-[150px] sm:w-[190px]" reference={l.reference} emplacement={l.emplacement} />
                     </td>
                     <td className="w-24 px-1 py-2 align-top">
                       <input className={cn(CELL, ecartDevis(x.s, l.devis?.surface) !== undefined && CELL_ECART)} disabled={lecture} readOnly={envoi} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`}

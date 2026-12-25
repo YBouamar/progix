@@ -69,6 +69,12 @@ public class Dalle : Entity
     public string? ConformitePar { get; set; }
     public DateTime? ConformiteLe { get; set; }
 
+    /// <summary>Où se trouve la dalle : bloc, immeuble, puis niveau (« A · 1er étage »).</summary>
+    public string Emplacement => NomDalle.Emplacement(Bloc, Immeuble, NiveauLabel(Niveau));
+
+    /// <summary>La dalle dans une phrase : « 1er étage · A (APT-2026-00018-01A) ».</summary>
+    public string Citer(string codeProjet) => NomDalle.Citer($"{codeProjet}-{Suffixe}", Emplacement);
+
     public string Suffixe => $"{Numero:00}{Version}";
 
     /// <summary>Libellé du niveau, tel que paramétré ; à défaut, libellé calculé.</summary>

@@ -49,7 +49,7 @@ public static class FabricationEndpoints
                     zones.Add(new
                     {
                         projetId = p.Id, projet = $"{p.Code} · {p.Libelle}", bloque = p.Bloque, activite = a.Libelle, dalleId = d.Id, reference = $"{p.Code}-{d.Suffixe}",
-                        emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), surface = d.Surface,
+                        emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau), d.Detail }.Where(s => !string.IsNullOrWhiteSpace(s))), lieu = d.Emplacement, detail = d.Detail, surface = d.Surface,
                         etat = fabriquee ? "fabriquee" : bz.Count == 0 ? "a_prevoir" : "en_cours",
                         besoins = bz.Select(b => new { designation = b.Designation, unite = b.Unite, quantite = b.Quantite, rattache = lz.Where(l => l.ArticleId == b.ArticleId).Sum(l => l.Quantite) }),
                     });

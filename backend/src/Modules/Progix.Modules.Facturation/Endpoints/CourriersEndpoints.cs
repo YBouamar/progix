@@ -128,8 +128,8 @@ public static class CourriersEndpoints
             {
                 if (d is null) return Conflit("Une attestation porte sur des dalles du projet.");
                 // L'attestation affirme que pose, mise en tension et injection sont faites.
-                if (d.EtapesFaites < 11) return Conflit($"La dalle {d.Reference} n'est pas encore réalisée : elle ne peut pas être attestée.");
-                if (d.Conforme != true) return Conflit($"La dalle {d.Reference} n'est pas déclarée conforme : seule une dalle conforme figure sur une attestation.");
+                if (d.EtapesFaites < 11) return Conflit($"La dalle {NomDalle.Citer(d.Reference, d.Emplacement)} n'est pas encore réalisée : elle ne peut pas être attestée.");
+                if (d.Conforme != true) return Conflit($"La dalle {NomDalle.Citer(d.Reference, d.Emplacement)} n'est pas déclarée conforme : seule une dalle conforme figure sur une attestation.");
                 c.Lignes.Add(new LigneCourrier { DalleId = d.Id, Reference = d.Reference, Designation = string.IsNullOrWhiteSpace(l.Designation) ? d.Emplacement : l.Designation.Trim(), Surface = d.Surface });
                 continue;
             }

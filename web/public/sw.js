@@ -3,12 +3,16 @@
 const VERSION = "progix-v2";
 const STATIQUE = VERSION + "-statique";
 const DONNEES = VERSION + "-donnees";
+// Sur un poste de développement, les fichiers JavaScript gardent le même nom d'une version à l'autre : en garder une copie rejouerait d'anciens écrans.
+const LOCAL = ["localhost", "127.0.0.1"].includes(self.location.hostname);
 
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((cles) => Promise.all(cles.filter((c) => !c.startsWith(VERSION)).map((c) => caches.delete(c)))).then(() => self.clients.claim())
+    caches.keys().then((cles) => Promise.all(cles.filter((c) => LOCAL || !c.startsWith(VERSION)).map((c) => caches.delete(c)))).then(() => self.clients.claim())
+      // Une page ouverte sur d'anciens écrans se recharge avec les nouveaux, sans attendre : la page attend elle-même la fin de l'activation.
+      .then(() => (LOCAL ? self.clients.matchAll({ type: "window" }).then((f) => { f.forEach((x) => x.navigate(x.url).catch(() => undefined)); }) : undefined))
   );
 });
 
@@ -42,7 +46,7 @@ async function reseauPuisCache(requete, nom) {
 
 self.addEventListener("fetch", (e) => {
   const requete = e.request;
-  if (requete.method !== "GET") return;
+  if (LOCAL || requete.method !== "GET") return;
   const url = new URL(requete.url);
   if (url.origin !== self.location.origin) return;
 

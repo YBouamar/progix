@@ -31,7 +31,7 @@ function poser(codes: string[], pliee: boolean) {
 
 /** Parties regroupées depuis : un lien vers l'ancien code ouvre le panneau qui les reprend. */
 const REGROUPEES: Record<string, string> = {
-  "preexecution/adapt": "preexecution/ecarts",
+  "preexecution/adapt": "preexecution/ecarts", "preexecution/fichiers": "preexecution/ecarts",
   // Remarques des dalles (2026-12-25) : elles se lisent dans la partie qui porte la dalle.
   "commercial/remarques": "commercial/devis", "execution/dalle/remarques": "execution/dalles",
 };

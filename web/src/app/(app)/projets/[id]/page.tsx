@@ -80,8 +80,6 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const [fichiersDe, setFichiersDe] = useState<string | null>(null);
   // Lien vers le suivi d'une dalle sans onglet précis : il s'ouvre selon l'étape de la dalle, une fois les dalles lues.
   const [suiviDe, setSuiviDe] = useState<string | null>(null);
-  // Pré-exécution : dalles dont le panneau des écarts montre les remarques ; les autres les gardent dans « Fichiers par dalle ».
-  const [dallesEcarts, setDallesEcarts] = useState<string[] | null>(null);
   const [ancienneRemarque, setAncienneRemarque] = useState(false);
   const lireAdresse = useCallback(() => {
     const ancre = window.location.hash.slice(1), q = new URLSearchParams(window.location.search);
@@ -89,7 +87,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     setAncienneRemarque(estAncreMessagerie(ancre));
     setSuiviDe(suivi && libre ? suivi : null);
     // Un lien vers une dalle montre tout ce qui la concerne, quel que soit le pli de l'appareil.
-    viserParties([...(suivi ? ["execution", "chantier", ...(ancre === "preexecution" ? ["preexecution/ecarts", "preexecution/fichiers"] : [])] : []), ...(fichiers ? ["execution", "preexecution/ecarts", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
+    viserParties([...(suivi ? ["execution", "chantier", ...(ancre === "preexecution" ? ["preexecution/ecarts"] : [])] : []), ...(fichiers ? ["execution", "preexecution/ecarts"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);
     setChoix(suivi && libre ? "execution" : fichiers && libre ? "preexecution" : sectionDepuisAncre(ancre));
@@ -381,9 +379,12 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "preexecution" && (
         <>
-          <div className="mt-5"><PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf} onDallesEcarts={setDallesEcarts} /></div>
-          <FichiersEtRemarques code="preexecution/fichiers" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" ailleurs={dallesEcarts} fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
-            titre="Fichiers par dalle" aide="Plans et pièces propres à chaque dalle. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage, plus haut." dalles={simples} />
+          <div className="mt-5">
+            <PreExecutionProjet key={`preexec-${version}`} projetId={p.id} lectureSeule={lecture} onChange={chargerDevisSansPdf}
+              dalles={dalles && simples} fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)}
+              sansPanneau={<FichiersEtRemarques code="preexecution/ecarts" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
+                titre="Fichiers par dalle" aide="Plans et pièces propres à chaque dalle. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage de la pré-exécution." dalles={simples} />} />
+          </div>
         </>
       )}
       {onglet === "execution" && !zonesActivite && (

@@ -228,7 +228,7 @@ export function FichiersEnAttente({ imp }: { imp: ImportAdapt }) {
 /** Un export d'une dalle : son nom et sa date de lecture, ou « Manquant », avec les gestes pour le déposer, le remplacer ou le réutiliser. */
 export function FichierAdapt({ imp, a, genre, dalleId, reference, empile }: {
   imp: ImportAdapt; a: Adapt | null; genre: "pt" | "rebar"; dalleId: string; reference: string;
-  /** Les deux gestes l'un sous l'autre (colonne étroite). */
+  /** Colonne étroite : l'intitulé de l'export et sa date (ou « Manquant ») tiennent sur la première ligne. */
   empile?: boolean;
 }) {
   const { ouvert, envoi, lignes, champLigne, cible, setPartage, setPartageIds } = imp;
@@ -237,23 +237,26 @@ export function FichierAdapt({ imp, a, genre, dalleId, reference, empile }: {
   const nom = genre === "pt" ? a?.fichierPt : a?.fichierRebar;
   const id = genre === "pt" ? a?.fichierPtId : a?.fichierRebarId;
   const choisir = () => { cible.current = l.dalleId; champLigne.current?.click(); };
+  const intitule = empile && <span className="mr-1.5 text-[11px] font-semibold text-attenue">{NOM[genre]}</span>;
+  const lu = present && <span className="text-vert-texte" title={empile ? `Lu le ${formatDateHeure(a!.importeLe)}` : undefined}>Lu le {empile ? formatDate(a!.importeLe) : formatDateHeure(a!.importeLe)}</span>;
   return (
     <>
       {present ? (
         <>
+          {empile && <div>{intitule}{lu}</div>}
           {id
             ? <a href={`/api/fichiers/${id}/contenu`} className="block truncate font-semibold text-marine hover:underline" title={`Ouvrir ${nom}`}>{nom}</a>
             : <div className="truncate font-semibold" title={nom ?? undefined}>{nom}</div>}
-          <div className="text-vert-texte">{empile ? <span title={`Lu le ${formatDateHeure(a!.importeLe)}`}>Lu le {formatDate(a!.importeLe)}</span> : <>Lu le {formatDateHeure(a!.importeLe)}</>}</div>
+          {!empile && <div>{lu}</div>}
           <div className={empile ? "whitespace-nowrap" : "contents"}>
-            {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50" aria-label={`Remplacer le ${NOM[genre]} de la dalle ${l.reference}`}>Remplacer</button>}
-            {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId, reference: l.reference }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50", empile ? "ml-2" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`} title={empile ? "Appliquer ce fichier à d'autres dalles" : undefined}>{empile ? "Copier" : <>Appliquer à d&apos;autres dalles</>}</button>}
+            {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2" aria-label={`Remplacer le ${NOM[genre]} de la dalle ${l.reference}`}>Remplacer</button>}
+            {ouvert && id && lignes.length > 1 && <button type="button" disabled={envoi} onClick={() => { setPartage({ genre, nom: nom ?? NOM[genre], fichierId: id, source: l.dalleId, reference: l.reference }); setPartageIds([]); }} className={cn("cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2", empile ? "ml-2" : "ml-3")} aria-label={`Appliquer le ${NOM[genre]} de la dalle ${l.reference} à d'autres dalles`} title={empile ? "Appliquer ce fichier à d'autres dalles" : undefined}>{empile ? "Copier" : <>Appliquer à d&apos;autres dalles</>}</button>}
           </div>
         </>
       ) : (
         <>
-          <div className="font-semibold text-orange-texte">Manquant</div>
-          {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50" aria-label={`Déposer le ${NOM[genre]} de la dalle ${l.reference}`}>Déposer le fichier</button>}
+          <div>{intitule}<span className="font-semibold text-orange-texte">Manquant</span></div>
+          {ouvert && <button type="button" disabled={envoi} onClick={choisir} className="cursor-pointer text-[12px] font-semibold text-marine hover:underline disabled:opacity-50 max-md:min-h-11 max-md:px-2" aria-label={`Déposer le ${NOM[genre]} de la dalle ${l.reference}`}>Déposer le fichier</button>}
         </>
       )}
     </>

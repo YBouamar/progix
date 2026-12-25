@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/input";
 import { Documents } from "@/components/documents";
 import { Modal } from "@/components/ui/modal";
 import { Sheet } from "@/components/ui/sheet";
-import { EtatFichiers, GestesFichiers, type ValidationFichiers } from "./fichiers-dalles";
+import { ValidationDalle, type ValidationFichiers } from "./fichiers-dalles";
 import { Partie } from "@/components/ui/partie";
 
 /** Niveau d'une remarque de dalle : l'onglet où elle s'écrit et se lit. */
@@ -103,7 +103,7 @@ export function IconeRemarques({ dalleId, reference, emplacement, niveau }: { da
   return (
     <>
       <button type="button" onClick={() => setOuvert(true)} title={titre} aria-label={`${titre}, dalle ${reference}`} data-remarques={nb}
-        className={cn("inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-display text-[12px] font-bold leading-none max-md:h-9 max-md:px-3",
+        className={cn("inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-display text-[12px] font-bold leading-none max-md:h-11 max-md:px-3",
           nb > 0 ? "bg-gaine text-marine hover:brightness-95" : "bg-neutre-fond text-secondaire hover:text-marine")}>
         <MessageSquareText size={14} aria-hidden />{nb}
       </button>
@@ -129,7 +129,7 @@ function TexteCoupe({ texte }: { texte: string }) {
     <>
       <p ref={p} className={cn("whitespace-pre-line text-[13px] leading-snug text-texte", !entier && "line-clamp-3")}>{texte}</p>
       {(deborde || entier) && (
-        <button type="button" aria-expanded={entier} onClick={() => setEntier(!entier)} className="cursor-pointer py-0.5 text-[12px] font-semibold text-marine hover:underline max-md:py-2">
+        <button type="button" aria-expanded={entier} onClick={() => setEntier(!entier)} className="cursor-pointer py-0.5 text-[12px] font-semibold text-marine hover:underline max-md:min-h-11">
           {entier ? "Réduire" : "Lire la suite"}
         </button>
       )}
@@ -153,7 +153,7 @@ export function RemarquesCompactes({ dalleId, reference, emplacement, niveau, cl
         ))}
       </ul>
       {liste.length > 2 && (
-        <button type="button" onClick={() => setOuvert(true)} className="mt-1 cursor-pointer py-0.5 text-[12px] font-semibold text-marine hover:underline max-md:py-2">
+        <button type="button" onClick={() => setOuvert(true)} className="mt-1 cursor-pointer py-0.5 text-[12px] font-semibold text-marine hover:underline max-md:min-h-11">
           Voir les {liste.length} remarques
         </button>
       )}
@@ -206,15 +206,13 @@ function AjoutRemarque({ dalles, niveau, onClose }: { dalles: DalleSimple[]; niv
 }
 
 /**
- * Fichiers propres à chaque dalle d'un onglet (contexte « dalle »), une ligne par dalle. Les remarques d'une dalle restent sur sa ligne
- * quand aucune autre partie de l'onglet ne la montre.
+ * Fichiers propres à chaque dalle d'un onglet (contexte « dalle »), une ligne par dalle avec ses remarques. Dans la pré-exécution, seulement
+ * quand le panneau « Fichiers et écarts avec le devis » ne peut pas s'afficher.
  * `fichiersOuverts` : dalle dont les fichiers s'ouvrent d'office (lien venu du menu Étude).
  */
-export function DallesDuNiveau({ code, projetId, niveau, dalles, ailleurs, titre, aide, fichiersOuverts, onFermer, lectureSeule, validation }: {
+export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fichiersOuverts, onFermer, lectureSeule, validation }: {
   /** Partie de l'onglet, pour la plier. */
   code: string; projetId: string; niveau: NiveauRemarque; dalles: DalleSimple[]; titre: string; aide?: string;
-  /** Dalles dont les remarques se lisent ailleurs dans l'onglet ; null : pas encore connues. */
-  ailleurs?: string[] | null;
   fichiersOuverts?: string | null; onFermer?: () => void; lectureSeule?: boolean;
   /** Validation des fichiers pour les plans d'exécution (pré-exécution). */
   validation?: ValidationFichiers;
@@ -225,9 +223,8 @@ export function DallesDuNiveau({ code, projetId, niveau, dalles, ailleurs, titre
   const choisie = dalles.find((d) => d.id === depot);
   if (dalles.length === 0) return null;
 
-  const ici = (id: string) => ailleurs !== null && !ailleurs?.includes(id);
-  const nbRemarques = remarques?.remarques.filter((r) => ici(r.dalleId)).length ?? 0;
-  const aValider = validation && !lectureSeule ? dalles.filter((d) => validation.de(d.id)?.attendue).length : 0;
+  const nbRemarques = remarques?.remarques.length ?? 0;
+  const aValider = validation && !lectureSeule ? dalles.filter((d) => { const f = validation.de(d.id); return f?.attendue && f.fichiers > 0; }).length : 0;
 
   return (
     <Partie code={code} titre={titre} aide={aide} badges={<>
@@ -243,15 +240,14 @@ export function DallesDuNiveau({ code, projetId, niveau, dalles, ailleurs, titre
                 <span className="font-display font-bold text-marine">{d.reference}</span>
                 <span className="flex items-center gap-2 text-[13px] text-secondaire">
                   {d.emplacement}{d.surface ? ` · ${formatSurface(d.surface)}` : ""}
-                  {ici(d.id) && <IconeRemarques dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />}
+                  <IconeRemarques dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />
                 </span>
-                <EtatFichiers f={f} />
+                {validation && <ValidationDalle dalleId={d.id} reference={d.reference} validation={validation} lectureSeule={lectureSeule} className="max-md:w-full" />}
                 <span className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:[&>button]:h-11 max-md:[&>button]:flex-1">
                   <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${d.reference}`}><Paperclip size={14} />{lectureSeule || f?.fige ? "Voir les fichiers" : "Ajouter des fichiers"}{f && <span className="font-display text-[12px] text-secondaire">{f.fichiers}</span>}</Button>
                 </span>
               </div>
-              {validation && !lectureSeule && <GestesFichiers dalleId={d.id} reference={d.reference} validation={validation} />}
-              {ici(d.id) && <RemarquesCompactes className="mt-2" dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />}
+              <RemarquesCompactes className="mt-2" dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />
             </li>
           );
         })}

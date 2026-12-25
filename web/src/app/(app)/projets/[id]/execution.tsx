@@ -21,7 +21,7 @@ import { NomDalle } from "@/components/dalle";
 export type DalleSuivie = { id: string; reference: string; bloc: string | null; immeuble: string | null; niveauLabel: string; surface: number; dessinateur: string | null; etapesFaites: number; etape: string };
 export const emplacement = (d: Pick<DalleSuivie, "bloc" | "immeuble" | "niveauLabel">) => [d.bloc, d.immeuble, d.niveauLabel].filter(Boolean).join(" · ");
 
-type Plans = { fichiersAValider: boolean; dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct; plans: PlansDalle };
+type Plans = { fichiersAValider: boolean; /** Raison qui retient la dalle avant l'exécution, sans montant. */ retenue: string | null; dalleId: string; etat: Etat; etatLabel: string; dossier: string | null; bct: CircuitBct; plans: PlansDalle };
 type Resume = { dossiers: boolean; /** Ingénieur d'exécution du projet. */ ingenieur: string | null; dalles: Plans[] };
 
 /**
@@ -40,16 +40,19 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
     api<Bordereaux>(`/projets/${projetId}/bordereau-bct`).then(setBordereaux).catch(() => setBordereaux(null));
   }, [projetId]);
   useEffect(() => { charger(); }, [charger]);
-  // Un fichier de plans déposé ou retiré change ce que l'ingénieur doit valider.
-  useActualisation(["type:Fichier", "type:ControlePlans"], charger, { forcer: true });
+  // Un fichier de plans déposé ou retiré change ce que l'ingénieur doit valider ; un accord sur un dépassement libère la dalle.
+  useActualisation(["type:Fichier", "type:ControlePlans", "type:AccordDepassement", "type:PreExecution"], charger, { forcer: true });
 
   const nbPlans = (code: PlansDalle["code"]) => resume?.dalles.filter((d) => d.plans.code === code).length ?? 0;
+
+  const nbRetenues = resume?.dalles.filter((d) => d.retenue).length ?? 0;
 
   return (
     <>
       <IngenieurExecution projetId={projetId} lectureSeule={lectureSeule} />
       <Partie code="execution/dalles" titre="Plans d'exécution par dalle" nb={dalles?.length} aide="Fichiers de la dalle, plans d'exécution, validation de l'ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler."
         badges={<>
+          {nbRetenues > 0 && <Badge ton="rouge">{nbRetenues} en attente d&apos;accord</Badge>}
           {nbPlans("a_valider") > 0 && <Badge ton="orange">{nbPlans("a_valider")} à valider</Badge>}
           {nbPlans("renvoyes") + nbPlans("refuses_bct") > 0 && <Badge ton="rouge">{nbPlans("renvoyes") + nbPlans("refuses_bct")} à reprendre</Badge>}
           {nbPlans("bons") > 0 && <Badge ton="vert">{nbPlans("bons")} à envoyer</Badge>}
@@ -97,6 +100,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
         <ChevronDown size={17} aria-hidden className={cn("shrink-0 text-secondaire transition-transform", !ouverte && "-rotate-90")} />
         <NomDalle enLigne className="max-w-[calc(100%-2rem)]" reference={d.reference} emplacement={emplacement(d)} suite={d.surface > 0 && formatSurface(d.surface)} />
         <span className="flex flex-wrap items-center gap-1.5 md:ml-auto">
+          {plans?.retenue && <Badge ton="rouge">En attente d&apos;accord</Badge>}
           {plans?.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
           {plans && <Badge ton={TON[plans.etat]}>{plans.dossier ? `${plans.dossier} : ${plans.etatLabel.toLowerCase()}` : plans.etatLabel}</Badge>}
           {plans && plans.plans.code !== "partis" && plans.plans.code !== "en_preparation" && <Badge ton={TON_PLANS[plans.plans.code]}>{plans.plans.label}</Badge>}
@@ -116,8 +120,8 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
           </Partie>
 
           {dossiers
-            ? <ContenuExecution dalleId={d.id} dansProjet cle={versionPlans} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />
-            : <VersionsPlans key={versionPlans} projetId={projetId} dalleId={d.id} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />}
+            ? <ContenuExecution key={plans?.retenue ? "retenue" : "libre"} dalleId={d.id} dansProjet cle={versionPlans} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />
+            : <VersionsPlans key={`${versionPlans}-${!!plans?.retenue}`} projetId={projetId} dalleId={d.id} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />}
 
           {plans && <ValidationPlans projetId={projetId} dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} plans={plans.plans} ingenieur={ingenieur} onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
@@ -125,7 +129,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
             onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
           <Partie simple code="execution/dalle/etapes" titre="Étapes 1 et 2" nb={`${Math.min(d.etapesFaites, 2)}/2`} corps="mt-2">
-            <SuiviDalle enLigne sansVersions etapes={[1, 2]} cle={versionEtapes} projetId={projetId} dalleId={d.id} onChange={() => { setVersionPlans((v) => v + 1); onChange(); }} />
+            <SuiviDalle enLigne sansVersions etapes={[1, 2]} cle={`${versionEtapes}-${!!plans?.retenue}`} projetId={projetId} dalleId={d.id} onChange={() => { setVersionPlans((v) => v + 1); onChange(); }} />
           </Partie>
         </div>
       )}

@@ -86,7 +86,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
     }
   }, [page, etat, q, dessinateur, onDessinateurs]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
-  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EnvoiBct", "type:Courrier", "type:EtapeDalle", "type:Dalle", "type:Projet"], () => { charger(); }, { forcer: true });
+  useActualisation(["type:AffectationExecution", "type:VersionPlan", "type:EnvoiBct", "type:Courrier", "type:EtapeDalle", "type:Dalle", "type:Projet", "type:AccordDepassement", "type:PreExecution"], () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger, maj]);
 
@@ -157,7 +157,7 @@ function ListeDalles({ maj, onOuvrir, onDessinateurs }: { maj: number; onOuvrir:
                 <td className="whitespace-nowrap px-4 py-3">
                   {e.dossier ? <span className="font-semibold">{e.dossier.typeLabel} {e.dossier.lettre}</span> : <span className="text-secondaire">Aucun</span>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge><Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>{e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}</span></td>
+                <td className="whitespace-nowrap px-4 py-3"><span className="flex flex-col items-start gap-1"><Badge ton={TON[e.etat]}>{e.etatLabel}</Badge><Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>{e.retenue && <Badge ton="rouge">En attente d&apos;accord</Badge>}{e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}</span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                   <Button variant="outline" size="sm" onClick={() => onOuvrir(e.dalleId)}>Affectation et dossiers</Button>
                 </td>

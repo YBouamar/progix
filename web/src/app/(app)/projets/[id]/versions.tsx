@@ -8,10 +8,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Documents } from "@/components/documents";
+import { Retenue } from "@/components/retenue";
 
 type Version = { id: string; lettre: string; commentaire: string | null; creePar: string; date: string; courante: boolean };
 type Dalle = { id: string; reference: string; niveauLabel: string; etape: string };
-type Vue = { dalle: Dalle; peutCreer: boolean; fige: boolean; versions: Version[] };
+type Vue = { dalle: Dalle; peutCreer: boolean; /** Raison qui retient la dalle avant l'exécution, sans montant. */ retenue: string | null; fige: boolean; versions: Version[] };
 
 const CATEGORIES: [string, string][] = [["plan", "Plan d'exécution (dwg)"], ["modele", "Modèle de calcul"], ["cablage_x", "Plan de câblage X (dxf)"], ["cablage_y", "Plan de câblage Y (dxf)"], ["autre", "Autres fichiers"]];
 
@@ -42,6 +43,7 @@ export function VersionsPlans({ projetId, dalleId, onChange }: { projetId: strin
     <div className="mt-3 rounded-lg border border-bordure bg-white p-3">
       <div className="text-[13px] font-bold">Versions des plans</div>
       {vue.fige && <div className="mt-1 text-[12px] text-secondaire">Plans figés depuis la validation du BCT : plus de nouvelle version ni de dépôt.</div>}
+      {vue.retenue && <Retenue raison={vue.retenue} />}
       {erreur && <div role="alert" className="mt-2 rounded-md bg-rouge-fond px-3 py-1.5 text-[13px] text-rouge-texte">{erreur}</div>}
       {vue.versions.length === 0 && <div className="mt-1 text-[13px] text-secondaire">Aucune version pour l&apos;instant.</div>}
 

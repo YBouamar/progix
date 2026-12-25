@@ -14,6 +14,7 @@ import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { Partie } from "@/components/ui/partie";
 import { niveauDalle } from "@/components/dalle";
+import { Retenue } from "@/components/retenue";
 
 export type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 /** Où en est une dalle avec le bureau de contrôle ; le libellé vient du serveur. */
@@ -23,7 +24,7 @@ export type Execution = {
   reference: string; niveauLabel: string; emplacement: string; surface: number; etat: Etat; etatLabel: string;
   dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null } | null;
   dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string }[];
-  prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; /** L'ingénieur n'a pas encore validé les fichiers de la dalle dans la pré-exécution. */ fichiersAValider: boolean; peutAffecter: boolean; peutOuvrir: boolean;
+  prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; /** L'ingénieur n'a pas encore validé les fichiers de la dalle dans la pré-exécution. */ fichiersAValider: boolean; /** Raison qui retient la dalle avant l'exécution, sans montant. */ retenue: string | null; peutAffecter: boolean; peutOuvrir: boolean;
 };
 export type Dossier = {
   id: string; lettre: string; reference: string; type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; commentaire: string | null;
@@ -112,6 +113,7 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
           <div className={dansProjet && !e.fige ? "hidden" : "flex flex-wrap items-center gap-2"}>
             {!dansProjet && <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>}
             {!dansProjet && <Badge ton={TON_BCT[e.bct.code]}>{e.bct.label}</Badge>}
+            {!dansProjet && e.retenue && <Badge ton="rouge">En attente d&apos;accord</Badge>}
             {!dansProjet && e.fichiersAValider && <Badge ton="orange">Fichiers pas encore validés</Badge>}
             {e.fige && <span className="text-[13px] text-secondaire">Plans figés depuis la validation du BCT.</span>}
             {!dansProjet && <>
@@ -169,7 +171,8 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
           <Partie simple code="execution/dalle/plans" titre={dansProjet ? "Plans d'exécution" : "Dossiers"} nb={d.dossiers.length} badges={dansProjet && <Badge ton={TON[e.etat]}>{e.etatLabel}</Badge>}
             actions={e.peutOuvrir && <Button size="sm" disabled={envoi} onClick={() => { setCommentaire(""); setOuverture(true); }}><Plus size={15} />Ouvrir {prochain}</Button>}>
             <p className="mt-1 text-[13px] text-secondaire">Chaque version des plans est un dossier : la première un EXE, les suivantes des MODIF. Un dossier se termine avec son plan et son modèle de calcul.</p>
-            {d.dossiers.length === 0 && <p className="mt-3 rounded-lg border border-dashed border-bordure-forte px-4 py-6 text-center text-[13px] text-secondaire">Aucun dossier ouvert. {e.peutOuvrir ? "Ouvrez le dossier EXE pour déposer les plans." : "Un dessinateur affecté à la dalle ouvre le dossier EXE."}</p>}
+            {e.retenue && <Retenue raison={e.retenue} />}
+            {d.dossiers.length === 0 && !e.retenue && <p className="mt-3 rounded-lg border border-dashed border-bordure-forte px-4 py-6 text-center text-[13px] text-secondaire">Aucun dossier ouvert. {e.peutOuvrir ? "Ouvrez le dossier EXE pour déposer les plans." : "Un dessinateur affecté à la dalle ouvre le dossier EXE."}</p>}
             <ol className="mt-3 space-y-4">
               {d.dossiers.map((v) => (
                 <li key={v.id} className="rounded-lg border border-bordure p-4">

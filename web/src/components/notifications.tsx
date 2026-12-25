@@ -12,7 +12,7 @@ import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "plans_renvoyes" | "remarque" | "dessin" | "alerte" | "message" | "informations" | "tache"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning ou d'une tâche : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
+type Avis = { id: string; genre: "a_tour" | "a_valider" | "affecte" | "refus_bct" | "plans_renvoyes" | "remarque" | "dessin" | "alerte" | "accord" | "message" | "informations" | "tache"; le: string; titre: string; texte: string; par: string | null; lien: string; /** Date limite du planning ou d'une tâche : proche ou dépassée. */ niveau?: "proche" | "retard" | null };
 type Reponse = { maintenant: string; items: Avis[] };
 
 /** Intervalle de relecture, en millisecondes. */
@@ -70,7 +70,7 @@ export function Notifications({ userId }: { userId: string }) {
   // Dernière réponse de chaque source : une panne de l'une ne masque pas les autres, et un message ne fait relire que la messagerie.
   const sources = useRef<Record<string, Avis[]>>({});
   const relire = useCallback(async (seule?: string) => {
-    // Étapes des projets, hausses de prix de la pré-exécution (2026-12-17), messages non lus des projets (2026-12-22), planning des demandes (2026-12-23), tâches et messagerie (2026-12-24).
+    // Étapes des projets, dépassements du devis à valider ou validés (2026-12-25), messages non lus des projets (2026-12-22), planning des demandes (2026-12-23), tâches et messagerie (2026-12-24).
     const lues = await Promise.all((seule ? [seule] : SOURCES).map(async (nom) => {
       const r = await api<Reponse>(`/notifications/${nom}`).catch(() => null);
       // La conversation ouverte à l'écran ne prévient pas : elle se lit déjà.
@@ -100,6 +100,9 @@ export function Notifications({ userId }: { userId: string }) {
 
   // Fichiers ou plans validés, renvoyés, envoyés, dessinateur affecté, remarque de dalle (2026-12-24) : les avis d'étape suivent sans attendre la minute.
   useActualisation(["type:Fichier", "type:Dalle", "type:EtapeDalle", "type:VersionPlan", "type:ControlePlans", "type:EnvoiBct", "type:AffectationExecution", "type:RemarqueDalle"], () => void relire("etapes"), { delai: 1500, forcer: true });
+
+  // Pré-exécution qui dépasse le devis, accord donné (2026-12-25).
+  useActualisation(["type:EcartExecution", "type:AccordDepassement"], () => void relire("ecarts"), { delai: 1200, forcer: true });
 
   // Demande du planning affectée, envoyée ou dont la date change : ses avis suivent aussitôt.
   useActualisation(["type:DemandePlanning"], () => void relire("planning"), { delai: 1200, forcer: true });
@@ -132,7 +135,7 @@ export function Notifications({ userId }: { userId: string }) {
         <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
             <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; vos conversations non lues ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les dépassements du devis à valider ou validés, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; vos conversations non lues ; les dates d&apos;envoi proches ou dépassées du planning ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">

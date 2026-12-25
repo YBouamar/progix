@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { CircleAlert, MessageSquarePlus, Paperclip } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDateHeure, formatDH, formatNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,22 +12,29 @@ import { Partie } from "@/components/ui/partie";
 import { aReprendre } from "../../devis/[id]/fichiers-adapt";
 import { type ChiffrageAdapt, FichierAdapt, FichiersEnAttente, MessagesImport, useImportAdapt, ZoneDepot } from "../../devis/[id]/import-adapt";
 import { ecartSurfaceAdapt } from "./adapt";
+import { type Accord, EtatDepassement, ValiderDepassements } from "./depassements";
 import { useFichiersDalles, ValidationDalle, type ValidationFichiers } from "./fichiers-dalles";
 import { type DalleSimple, FichiersDalle, IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "./remarques-dalles";
 import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
-type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number };
+type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number; /** Zéro : non renseigné. */ ratioPassif: number; ancrages: number };
+/** Ancrages d'un type au devis et en pré-exécution, seulement s'ils diffèrent. */
+type Ancrages = { torons: number; devis: number; preExecution: number }[];
 type Motif = { le: string; par: string; texte: string; valeurDevis: number; valeurPreExecution: number };
 type Ecart = {
   id: string; dalleId: string | null; nature: "prix" | "torons" | "surface"; natureLabel: string; source: string; sourceLabel: string;
-  valeurDevis: number; valeurPreExecution: number; ecart: number; hausse: boolean; justifie: boolean; aSignaler: boolean; detecteLe: string; motifs: Motif[];
+  valeurDevis: number; valeurPreExecution: number; ecart: number; hausse: boolean; justifie: boolean; detecteLe: string; motifs: Motif[];
 };
-type Ligne = { dalleId: string; reference: string; emplacement: string; devis: Mesure | null; preExecution: Mesure | null; ecart: Mesure | null; hausse: boolean; ecarts: Ecart[] };
+export type Ligne = {
+  dalleId: string; reference: string; emplacement: string; devis: Mesure | null; preExecution: Mesure | null; ecart: Mesure | null; ancrages: Ancrages; hausse: boolean; ecarts: Ecart[];
+  /** Plus chère que le devis, sans accord sur ces montants. `accord` : celui qui la couvre ; `accords` : tous, le plus récent d'abord. */
+  aValider: boolean; accord: Accord | null; accords: Accord[];
+};
 type Comparaison =
   | { disponible: false }
   | {
-    disponible: true; devis: { id: string; numero: string; version: number }; preExecution: { etat: string } | null; peutMotiver: boolean; hausses: number;
-    dalles: Ligne[]; total: { devis: Mesure; preExecution: Mesure; ecart: Mesure; hausse: boolean; ecarts: Ecart[] } | null; historique: Ecart[];
+    disponible: true; devis: { id: string; numero: string; version: number }; preExecution: { etat: string } | null; peutMotiver: boolean; peutValider: boolean; depassementsAValider: number;
+    dalles: Ligne[]; total: { devis: Mesure; preExecution: Mesure; ecart: Mesure; ancrages: Ancrages; hausse: boolean; ecarts: Ecart[] } | null; historique: Ecart[];
   };
 
 /** Écart signé, dans la seule convention de l'onglet : devis moins pré-exécution (décidé le 2026-12-11). */
@@ -35,17 +43,32 @@ const valeur = (nature: Ecart["nature"], v: number) => (nature === "prix" ? form
 
 const GRANDEURS: { cle: keyof Mesure; titre: string; format: (v: number) => string }[] = [
   { cle: "surface", titre: "Surface", format: (v) => `${formatNombre(v)} m²` },
-  { cle: "ratioActif", titre: "Ratio actif", format: (v) => `${formatNombre(v)} kg/m²` },
+  { cle: "ratioActif", titre: "Ratios", format: (v) => `${formatNombre(v)} kg/m²` },
   { cle: "torons", titre: "Torons", format: (v) => String(v) },
   { cle: "prixM2", titre: "Prix au m²", format: formatDH },
   { cle: "montantHT", titre: "Montant HT", format: formatDH },
 ];
+/** Nombre d'ancrages : entier, sauf saisie décimale. */
+const nbAncrages = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 const nul = (v: number) => Math.abs(v) < 0.005;
-const sansEcart = (m: Mesure | null) => !!m && GRANDEURS.every((g) => nul(m[g.cle]));
+const sansEcart = (l: Ligne | null) => !!l?.ecart && GRANDEURS.every((g) => nul(l.ecart![g.cle])) && nul(l.ecart.ratioPassif) && l.ancrages.length === 0;
 const s = (n: number) => (n > 1 ? "s" : "");
 
+/** Écart de plus sous une grandeur (ratio passif, ancrages), montré seulement quand il existe, avec les deux valeurs. */
+function EcartDePlus({ titre, ecart, devis, pre, children }: { titre: string; ecart: string; devis: string; pre: string; children?: React.ReactNode }) {
+  return (
+    <div data-ecart={titre} className="mt-1.5 border-t border-bordure pt-1 max-md:border-0 max-md:pt-0">
+      <div className="text-[11px] font-semibold text-secondaire">{titre}</div>
+      <div className="font-display font-bold text-orange-texte">{ecart}</div>
+      <div className="text-[11px] text-secondaire">Devis {devis}</div>
+      <div className="text-[11px] text-secondaire">Pré-exéc. {pre}</div>
+      {children}
+    </div>
+  );
+}
+
 /** Une grandeur : l'écart en premier, puis les deux valeurs comparées. `repris` : la valeur n'est encore qu'une copie du devis. */
-function Cellule({ g, devis, pre, ecart, repris, fort }: { g: (typeof GRANDEURS)[number]; devis: Mesure | null; pre: Mesure | null; ecart: Mesure | null; repris: boolean; fort?: boolean }) {
+function Cellule({ g, devis, pre, ecart, ancrages, repris, fort }: { g: (typeof GRANDEURS)[number]; devis: Mesure | null; pre: Mesure | null; ecart: Mesure | null; ancrages: Ancrages; repris: boolean; fort?: boolean }) {
   const v = ecart?.[g.cle] ?? 0;
   const prix = g.cle === "montantHT" || g.cle === "prixM2";
   return (
@@ -56,6 +79,14 @@ function Cellule({ g, devis, pre, ecart, repris, fort }: { g: (typeof GRANDEURS)
         </div>
         <div className="text-[11px] text-secondaire">Devis {devis ? g.format(devis[g.cle]) : "absent"}</div>
         <div className="text-[11px] text-secondaire">Pré-exéc. {pre ? g.format(pre[g.cle]) : "absente"}</div>
+        {g.cle === "ratioActif" && devis && pre && ecart && !nul(ecart.ratioPassif) && (
+          <EcartDePlus titre="Ratio passif" ecart={signeEcart(ecart.ratioPassif, g.format)} devis={g.format(devis.ratioPassif)} pre={g.format(pre.ratioPassif)} />
+        )}
+        {g.cle === "torons" && devis && pre && ecart && ancrages.length > 0 && (
+          <EcartDePlus titre="Ancrages" ecart={nul(ecart.ancrages) ? "Autres types" : signeEcart(ecart.ancrages, nbAncrages)} devis={nbAncrages(devis.ancrages)} pre={nbAncrages(pre.ancrages)}>
+            {ancrages.map((a) => <div key={a.torons} className="text-[11px] text-secondaire">S{a.torons} : {nbAncrages(a.devis)} → {nbAncrages(a.preExecution)}</div>)}
+          </EcartDePlus>
+        )}
       </div>
     </td>
   );
@@ -86,7 +117,8 @@ function FichiersPourLeDessin({ dalleId, reference, validation, lectureSeule, on
 
 /**
  * Fichiers ADAPT de la pré-exécution et écarts avec le devis validé, une ligne par dalle : dépôt des exports, ce qui y est lu, puis surface,
- * ratio actif, torons, prix au m² et montant face au devis. Une dalle plus chère est mise en rouge et signalée jusqu'à ce qu'un motif l'explique.
+ * ratios, torons, prix au m² et montant face au devis ; ratio passif et ancrages en cas d'écart. Une dalle plus chère est mise en rouge et attend
+ * l'accord du responsable administratif ou du chef de projet avant de passer à l'exécution (2026-12-25).
  * Porte aussi les fichiers de chaque dalle et leur validation, possibles même chiffrage validé : une seule liste de dalles dans l'onglet.
  * Les fichiers restent utilisables sans la comparaison. Reste monté quand une autre étape est affichée : les fichiers en attente ne se perdent pas.
  */
@@ -107,6 +139,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
   const [erreur, setErreur] = useState("");
   const [motif, setMotif] = useState<{ ecart: Ecart; libelle: string; texte: string } | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
+  /** Dalles proposées dans la fenêtre de l'accord. */
+  const [aAccorder, setAAccorder] = useState<string[] | null>(null);
   const projetId = chiffrage.projetId;
   const base = `/devis/projet/${projetId}/comparaison`;
 
@@ -119,6 +153,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
     api<Comparaison>(base).then((r) => { setC(r); setIndisponible(false); }).catch(() => { setC(null); setIndisponible(true); });
   }, [base]);
   useEffect(() => { charger(); }, [charger, cle]);
+  // Accord donné ailleurs : la ligne suit ; les fichiers, eux, suivent déjà le projet.
+  useActualisation(["type:AccordDepassement"], charger, { forcer: true });
 
   if (!visible) return null;
 
@@ -148,7 +184,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
       id, reference: source.reference, emplacement: source.emplacement, l: ligne?.l ?? null, a, c, retiree,
       // Des fichiers de dalle pour toute dalle qui existe encore.
       existe: duProjet ? !!projet : !!ligne && !retiree,
-      repris: !!dalles && !a?.fichierPt && !a?.fichierRebar && sansEcart(c?.ecart ?? null),
+      repris: !!dalles && !a?.fichierPt && !a?.fichierRebar && sansEcart(c),
     };
   });
   const lusNb = rangs.reduce((n, r) => n + (r.a?.fichierPt ? 1 : 0) + (r.a?.fichierRebar ? 1 : 0), 0);
@@ -160,13 +196,16 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
   const motiver = !!cmp?.peutMotiver && !lectureSeule;
   const nbRemarques = remarques?.remarques.filter((x) => rangs.some((r) => r.id === x.dalleId)).length ?? 0;
   const cheres = cmp?.dalles.filter((d) => d.hausse) ?? [];
+  const attendues = cheres.filter((d) => d.aValider);
+  const accorder = !!cmp?.peutValider && !lectureSeule;
   const partielles = !!cmp && rangs.some((r) => !r.c?.ecart);
   const aValider = lectureSeule ? 0 : rangs.filter((r) => { const x = validation.de(r.id); return r.existe && x?.attendue && x.fichiers > 0; }).length;
   const choisie = rangs.find((r) => r.id === depot && r.existe);
   // En tête, visibles même pliées : quatre au plus, les plus importantes d'abord.
   const badges = [
-    cheres.length > 0 && <Badge key="cheres" ton="rouge">{cheres.length} dalle{s(cheres.length)} plus chère{s(cheres.length)}</Badge>,
-    aValider > 0 && <Badge key="valider" ton="orange">{aValider} dalle{s(aValider)} à valider</Badge>,
+    attendues.length > 0 && <Badge key="depassements" ton="rouge">{attendues.length} dépassement{s(attendues.length)} à valider</Badge>,
+    cheres.length > attendues.length && <Badge key="accords" ton="vert">{cheres.length - attendues.length} dépassement{s(cheres.length - attendues.length)} validé{s(cheres.length - attendues.length)}</Badge>,
+    aValider > 0 && <Badge key="valider" ton="orange">Fichiers à valider : {aValider}</Badge>,
     !!dalles && lusNb === 0 && <Badge key="lus" ton="orange">Aucun export ADAPT lu</Badge>,
     nbRemarques > 0 && <Badge key="remarques" ton="orange">{nbRemarques} remarque{s(nbRemarques)}</Badge>,
     cmp && <Badge key="sens" ton="violet">Écart = devis moins pré-exécution</Badge>,
@@ -178,8 +217,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
         <button key={e.id} type="button" disabled={!motiver && e.motifs.length === 0} onClick={() => { setErreur(""); setMotif({ ecart: e, libelle, texte: "" }); }}
           title={e.motifs[0] ? `Motif de ${e.motifs[0].par} le ${formatDateHeure(e.motifs[0].le)} : ${e.motifs[0].texte}` : motiver ? "Ajouter un motif" : undefined}
           className={cn("inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-left text-[11px] leading-tight max-md:min-h-11 max-md:px-3 font-semibold hover:underline disabled:cursor-default disabled:no-underline",
-            e.aSignaler ? "bg-rouge-fond text-rouge-texte" : e.justifie ? "bg-vert-fond text-vert-texte" : "bg-neutre-fond text-neutre-texte")}>
-          {e.nature === "prix" ? "Montant" : e.nature === "torons" ? "Torons" : "Surface"}{e.justifie ? " : motivé" : e.aSignaler ? " : sans motif" : ""}
+            e.justifie ? "bg-vert-fond text-vert-texte" : "bg-neutre-fond text-neutre-texte")}>
+          {e.nature === "prix" ? "Montant" : e.nature === "torons" ? "Torons" : "Surface"}{e.justifie ? " : motivé" : ""}
           {!e.justifie && motiver && <MessageSquarePlus size={12} className="shrink-0" aria-hidden />}
         </button>
       ))}
@@ -187,7 +226,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
   );
 
   return (
-    <Partie code="preexecution/ecarts" titre="Fichiers et écarts avec le devis" className={cn(cheres.length > 0 && "border-rouge-vif/60")}
+    <Partie code="preexecution/ecarts" titre="Fichiers et écarts avec le devis" className={cn(attendues.length > 0 && "border-rouge-vif/60")}
       badges={badges.length > 0 && badges}>
       <div className="space-y-3 px-4 pb-4 md:px-6">
         {valide && <div role="status" className="rounded-lg bg-fond px-4 py-3 text-[13px] text-secondaire">La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT.</div>}
@@ -196,14 +235,17 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
         <MessagesImport imp={imp} />
         <FichiersEnAttente imp={imp} />
         {indisponible && <div role="alert" className="rounded-lg bg-orange-fond px-4 py-2.5 text-[13px] text-orange-texte">Comparaison avec le devis indisponible.</div>}
-        {cheres.length > 0 && (
-          <div role="alert" className="flex items-start gap-2 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
-            <CircleAlert size={18} className="mt-px shrink-0" aria-hidden />
-            <div>
-              <span className="font-bold">{cheres.length === 1 ? "Une dalle est plus chère que le devis" : `${cheres.length} dalles sont plus chères que le devis`} : </span>
-              {cheres.map((d) => `${citerDalle(d)} : ${signeEcart(d.ecart!.montantHT, formatDH)}`).join(" ; ")}.
-              {cmp!.hausses > 0 && <div className="mt-0.5">{cmp!.hausses} hausse{s(cmp!.hausses)} de prix sans motif : le chef de projet et le directeur sont avertis tant qu&apos;aucun motif ne l&apos;explique.</div>}
+        {attendues.length > 0 && (
+          <div role="alert" className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
+            <div className="flex min-w-0 flex-1 basis-[260px] items-start gap-2">
+              <CircleAlert size={18} className="mt-px shrink-0" aria-hidden />
+              <div className="min-w-0">
+                <span className="font-bold">{attendues.length === 1 ? "Un dépassement du devis est à valider" : `${attendues.length} dépassements du devis sont à valider`} : </span>
+                {attendues.map((d, i) => <Fragment key={d.dalleId}>{i > 0 && " ; "}{citerDalle(d)} : <span className="whitespace-nowrap">{signeEcart(d.ecart!.montantHT, formatDH)}</span></Fragment>)}.
+                <div className="mt-0.5">{accorder ? "Votre accord est attendu avant l'exécution." : "Le responsable administratif ou le chef de projet donne son accord avant l'exécution."} Une dalle dont les plans sont déjà commencés continue.</div>
+              </div>
             </div>
+            {accorder && attendues.length > 1 && <Button size="sm" className="max-md:h-11 max-md:w-full" onClick={() => setAAccorder(attendues.map((d) => d.dalleId))}>Valider les dépassements</Button>}
           </div>
         )}
         {cmp?.total && cheres.length === 0 && (dalles || imp.erreur) && (
@@ -241,7 +283,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                 <tr data-plus-chere={d?.hausse || undefined} className={cn("border-t border-bordure", fond, commentee && "max-md:!border-b-0 max-md:!pb-1")}>
                   <td className="whitespace-nowrap px-2 py-2 align-top md:pl-3">
                     <div className="max-md:flex max-md:items-start max-md:gap-1.5 md:min-w-[116px] md:max-w-[150px]"><NomDalle reference={r.reference} emplacement={r.emplacement} /><div className="empty:hidden md:mt-1"><IconeRemarques dalleId={r.id} reference={r.reference} emplacement={r.emplacement} niveau={remarques} /></div></div>
-                    {d?.hausse && <Badge ton="rouge" className="mt-1 md:max-w-[120px] md:whitespace-normal md:rounded-lg md:leading-tight">Plus chère que le devis</Badge>}
+                    {d?.hausse && <EtatDepassement d={d} peutValider={accorder} onValider={() => setAAccorder([d.dalleId])} />}
                     {horsDevis && <Badge ton="orange" className="mt-1">Hors devis</Badge>}
                     {r.retiree && <Badge className="mt-1">Dalle retirée</Badge>}
                     {!l && !cmp && <div className="mt-1 text-[12px] font-normal text-attenue">Sans ligne de pré-exécution</div>}
@@ -273,7 +315,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                       {valide ? "Ajoutée après la validation du chiffrage : aucun écart à calculer." : "Sans ligne de pré-exécution : aucun écart à calculer."}
                     </td>
                   ) : <>
-                    {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={d.devis} pre={d.preExecution} ecart={d.ecart} repris={r.repris} />)}
+                    {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={d.devis} pre={d.preExecution} ecart={d.ecart} ancrages={d.ancrages} repris={r.repris} />)}
                     <td className="px-1.5 py-2 align-top md:min-w-[92px]">{d.ecarts.length > 0 ? boutonsEcarts(d.ecarts, niveauDalle(r)) : d.ecart ? <span className="text-[12px] text-attenue">Rien à motiver</span> : null}</td>
                   </>)}
                 </tr>
@@ -295,7 +337,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                 <td data-label="" className="px-2 py-2.5 align-top font-bold max-md:!block max-md:!text-left max-md:before:!hidden md:pl-3">{partielles ? "Total des dalles comparées" : "Total du projet"}</td>
                 <td className="px-1.5 py-2.5 align-top text-[12px] text-secondaire">{dalles ? `${lusNb} fichier${s(lusNb)} lu${s(lusNb)} sur ${chiffrage.lignes.length * 2}` : null}</td>
                 <td className="max-md:!hidden" />
-                {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={cmp.total!.devis} pre={cmp.total!.preExecution} ecart={cmp.total!.ecart} repris={totalRepris} fort />)}
+                {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={cmp.total!.devis} pre={cmp.total!.preExecution} ecart={cmp.total!.ecart} ancrages={cmp.total!.ancrages} repris={totalRepris} fort />)}
                 <td className="px-1.5 py-2.5 align-top md:min-w-[92px]">{cmp.total.ecarts.length > 0 && boutonsEcarts(cmp.total.ecarts, "Total du projet")}</td>
               </tr>
             </tfoot>
@@ -316,7 +358,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
         {cmp && (
           <p>
             Torons : tendons × torons du type d&apos;ancrage (un tendon par ancrage, deux ancrages par tendon sur une dalle dont les ancrages sont doublés).
-            Total : ratio actif pondéré par la surface, prix moyen au m².
+            Total : ratios pondérés par la surface, prix moyen au m².
+            Le ratio passif et les ancrages ne s&apos;affichent qu&apos;en cas d&apos;écart ; un ratio passif absent d&apos;un côté n&apos;en est pas un, et il n&apos;entre pas dans le prix.
             {partielles && " Une dalle absente du devis ou de la pré-exécution n'entre pas dans le total."}
           </p>
         )}
@@ -351,6 +394,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
 
       {choisie && <FichiersDalle dalle={{ id: choisie.id, reference: choisie.reference, emplacement: choisie.emplacement }} lectureSeule={lectureSeule || validation.de(choisie.id)?.fige}
         onChange={validation.relire} onClose={() => { setDepot(null); onFermer?.(); }} />}
+
+      {cmp && aAccorder && <ValiderDepassements base={base} lignes={attendues.filter((d) => aAccorder.includes(d.dalleId))} onClose={() => setAAccorder(null)}
+        onFait={(r) => { setC(r as Comparaison); validation.relire(); }} onPerime={charger} />}
 
       {motif && (
         <Modal open onOpenChange={(o) => !o && setMotif(null)} title={`Motif de l'écart · ${motif.libelle}`}

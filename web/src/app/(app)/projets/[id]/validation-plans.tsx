@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Partie } from "@/components/ui/partie";
-import { NomDalle } from "@/components/dalle";
+import { niveauDalle, NomDalle } from "@/components/dalle";
 
 type Avis = { id: string; lettre: string; bons: boolean; motif: string | null; par: string; le: string };
 /** Où en sont les plans d'une dalle avec l'ingénieur d'exécution, avant le bureau de contrôle. */
@@ -34,8 +34,8 @@ function Explication({ p, ingenieur }: { p: PlansDalle; ingenieur: string | null
 }
 
 /** « Bons pour envoi au bureau de contrôle » : l'ingénieur d'exécution valide les plans de la dalle, ou les renvoie avec un motif (2026-12-24). */
-export function ValidationPlans({ projetId, dalleId, reference, plans: p, ingenieur, onChange }: {
-  projetId: string; dalleId: string; reference: string; plans: PlansDalle; ingenieur: string | null; onChange: () => void;
+export function ValidationPlans({ projetId, dalleId, reference, emplacement, plans: p, ingenieur, onChange }: {
+  projetId: string; dalleId: string; reference: string; emplacement: string; plans: PlansDalle; ingenieur: string | null; onChange: () => void;
 }) {
   const [renvoi, setRenvoi] = useState(false);
   const [motif, setMotif] = useState("");
@@ -66,7 +66,7 @@ export function ValidationPlans({ projetId, dalleId, reference, plans: p, ingeni
           </ul>
         </details>
       )}
-      <Modal open={renvoi} onOpenChange={(o) => { if (!o) { setRenvoi(false); setErreur(""); } }} title={`Renvoyer les plans de ${reference}`}
+      <Modal open={renvoi} onOpenChange={(o) => { if (!o) { setRenvoi(false); setErreur(""); } }} title={`Renvoyer les plans · ${niveauDalle({ reference, emplacement })}`}
         description="Les dessinateurs de la dalle et le dessinateur en chef sont prévenus. Un dossier terminé se rouvre pour être repris."
         footer={<><Button variant="outline" onClick={() => setRenvoi(false)}>Fermer</Button>
           <Button disabled={envoi || !motif.trim()} onClick={() => agir(() => api(`/projets/${projetId}/plans/renvoyer`, { method: "POST", body: JSON.stringify({ dalleId, motif }) }))}>Renvoyer les plans</Button></>}>

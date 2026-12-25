@@ -119,7 +119,7 @@ function LigneExecution({ projetId, dalle: d, plans, dossiers, ingenieur, border
             ? <ContenuExecution dalleId={d.id} dansProjet cle={versionPlans} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />
             : <VersionsPlans key={versionPlans} projetId={projetId} dalleId={d.id} onChange={() => { setVersionEtapes((v) => v + 1); onChange(); }} />}
 
-          {plans && <ValidationPlans projetId={projetId} dalleId={d.id} reference={d.reference} plans={plans.plans} ingenieur={ingenieur} onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
+          {plans && <ValidationPlans projetId={projetId} dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} plans={plans.plans} ingenieur={ingenieur} onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}
 
           {plans && <BureauControle bons={plans.plans.code === "bons"} projetId={projetId} dalleId={d.id} reference={d.reference} emplacement={emplacement(d)} circuit={plans.bct} donnees={bordereaux} modification={!!plans.dossier?.startsWith("MODIF")}
             onChange={() => { setVersionPlans((v) => v + 1); setVersionEtapes((v) => v + 1); onChange(); }} />}

@@ -235,7 +235,7 @@ public static class SuiviActiviteEndpoints
             db.Remarques.Add(new Remarque
             {
                 ProjetId = p!.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
-                Texte = $"Étape « {etape.Libelle} » forcée sur {p.Code}-{dalle.Suffixe}. Motif : {motif}",
+                Texte = $"Étape « {etape.Libelle} » forcée sur {dalle.Citer(p.Code)}. Motif : {motif}",
             });
             await db.SaveChangesAsync();
             return Results.Ok(new { id = ez.Id });

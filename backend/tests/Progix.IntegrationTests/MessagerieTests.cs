@@ -214,8 +214,8 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
         var fil = (await Dir.GetOk($"/api/projets/{pid}/remarques")).AsArray();
         Assert.Equal(2, fil.Count);
         Assert.All(fil, m => Assert.True(m!["systeme"]!.GetValue<bool>()));
-        // Les mêmes traces écrites avant la colonne sont reconnues par la reprise.
-        await Bd.SqlAsync("UPDATE projets.remarques SET \"Systeme\" = false WHERE \"ProjetId\" = @id", pid);
+        // Les mêmes traces écrites avant la colonne, qui citaient la seule référence (jusqu'au 2026-12-25), sont reconnues par la reprise.
+        await Bd.SqlAsync("UPDATE projets.remarques SET \"Systeme\" = false, \"Texte\" = regexp_replace(\"Texte\", ' sur [^()]+ \\(([A-Z]+-[^)]+)\\)', ' sur \\1') WHERE \"ProjetId\" = @id", pid);
         await Bd.SqlAsync(MessagerieEtRemarquesDalles.MarquerTraces + " SELECT @id;", pid);
         Assert.Equal(2, await Bd.EntierAsync("SELECT count(*) FROM projets.remarques WHERE \"ProjetId\" = @id AND \"Systeme\"", pid));
     }

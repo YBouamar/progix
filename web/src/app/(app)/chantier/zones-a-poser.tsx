@@ -65,7 +65,7 @@ export function ZonesAPoser({ activite, vide }: { activite: string; vide?: strin
             <button type="button" onClick={() => setOuverte(z.dalleId)} style={lisere(z.reference)} className="flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left hover:bg-fond md:flex-row md:items-center md:gap-4 md:px-5">
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <NomDalle className="flex-1 md:flex-none" enLigne reference={z.reference} emplacement={z.lieu} suite={[z.detail, surface(z.surface)].filter(Boolean).join(" · ")} />
+                  <NomDalle className="flex-1" enLigne reference={z.reference} emplacement={z.lieu} suite={[z.detail, surface(z.surface)].filter(Boolean).join(" · ")} />
                   <span className="md:hidden"><Badge ton={ETAT[z.etat][1]}>{ETAT[z.etat][0]}</Badge></span>
                 </span>
                 <span className="block text-[13px] font-semibold">{z.projet.split(" · ").slice(1).join(" · ")}</span>

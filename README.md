@@ -28,6 +28,8 @@ docker compose up --build
 | Hangfire | http://localhost:8080/hangfire |
 | MinIO (console) | http://localhost:9001 |
 
+Port déjà pris par un autre projet : le changer avec `WEB_PORT`, `API_PORT` ou `POSTGRES_PORT` (par exemple `POSTGRES_PORT=5433` dans `.env`).
+
 ## Comptes de démonstration
 
 Mot de passe commun : `Progix#2026`

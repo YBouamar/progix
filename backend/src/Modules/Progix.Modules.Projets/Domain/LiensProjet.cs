@@ -6,4 +6,8 @@ public static class LiensProjet
     /// <summary>Étapes 1 et 2 (plans, validation du BCT) : onglet Exécution ; étapes 3 à 11 : onglet Chantier.</summary>
     public static string Dalle(Guid projetId, Guid dalleId, int etape) =>
         $"/projets/{projetId}?suivi={dalleId}#{(etape < Etapes.ReceptionCoffrage ? "execution" : "chantier")}";
+
+    /// <summary>Remarque sur une dalle : l'onglet où elle se lit (2026-12-25).</summary>
+    public static string Remarque(Guid projetId, Guid dalleId, string niveau) =>
+        niveau == NiveauxRemarque.PreExecution ? $"/projets/{projetId}?suivi={dalleId}#preexecution" : Dalle(projetId, dalleId, 1);
 }

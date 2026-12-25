@@ -83,7 +83,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     setAncienneRemarque(ancre === "messages" || ancre === "remarques");
     setSuiviDe(suivi && libre ? suivi : null);
     // Un lien vers une dalle montre tout ce qui la concerne, quel que soit le pli de l'appareil.
-    viserParties([...(suivi ? ["execution", "chantier"] : []), ...(fichiers ? ["execution", "preexecution/ecarts", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
+    viserParties([...(suivi ? ["execution", "chantier", ...(ancre === "preexecution" ? ["preexecution/ecarts", "preexecution/fichiers"] : [])] : []), ...(fichiers ? ["execution", "preexecution/ecarts", "preexecution/fichiers"] : []), ...(PARTIES_VISEES[ancre] ? [PARTIES_VISEES[ancre]] : [])]);
     setDalleOuverte(suivi);
     setFichiersDe(fichiers);
     setChoix(suivi && libre ? "execution" : fichiers && libre ? "preexecution" : ANCIENNES_ANCRES[ancre] ?? ancre);

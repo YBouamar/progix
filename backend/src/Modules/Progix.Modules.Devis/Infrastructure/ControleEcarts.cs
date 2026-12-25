@@ -9,9 +9,9 @@ namespace Progix.Modules.Devis.Infrastructure;
 /// appelée à la lecture de la comparaison, à chaque enregistrement de la pré-exécution, après chaque écriture sur une dalle
 /// (surface, ancrages, exports ADAPT, ajout, retrait) et après chaque validation, rejet ou nouvelle version d'un devis : elle tient tout au long du projet.
 /// </summary>
-public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IControleEcarts
+public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IControleEcarts, IDepassementsDevis
 {
-    public record Resultat(ProjetResume Projet, DevisEntete Devis, PreExecution? Pre, ComparaisonProjet Comparaison, List<EcartExecution> Ecarts);
+    public record Resultat(ProjetResume Projet, DevisEntete Devis, PreExecution? Pre, ComparaisonProjet Comparaison, List<EcartExecution> Ecarts, List<AccordDepassement> Accords);
 
     /// <summary>Devis validé le plus récent du projet, avec ses lignes.</summary>
     internal static Task<DevisEntete?> DevisValideAsync(DevisDbContext db, Guid projetId, CancellationToken ct = default) =>
@@ -35,10 +35,7 @@ public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IContro
             }
             return null;
         }
-        var pre = await db.PreExecutions.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.ProjetId == projetId, ct);
-        // Pré-exécution en cours : la grille suit les dalles du projet, comme à son affichage.
-        if (pre is { Etat: EtatsPreExecution.EnCours }) { PreExecutions.Synchroniser(pre, projet.Dalles); PreExecutions.Recalculer(pre); }
-        var comparaison = ComparaisonExecution.Comparer(devis, pre, projet.Dalles);
+        var (pre, comparaison) = await CalculerAsync(projet, devis, ct);
         var existants = await db.EcartsExecution.Where(e => e.ProjetId == projetId).ToListAsync(ct);
         // Un projet supprimé ne relève plus rien : ses écarts restent tels quels.
         if (!projet.Supprime)
@@ -48,7 +45,25 @@ public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IContro
             existants.AddRange(nouveaux);
             await db.SaveChangesAsync(ct);
         }
-        return new Resultat(projet, devis, pre, comparaison, existants);
+        return new Resultat(projet, devis, pre, comparaison, existants, await AccordsAsync(projetId, ct));
+    }
+
+    private async Task<(PreExecution? Pre, ComparaisonProjet Comparaison)> CalculerAsync(ProjetResume projet, DevisEntete devis, CancellationToken ct)
+    {
+        var pre = await db.PreExecutions.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.ProjetId == projet.Id, ct);
+        // Pré-exécution en cours : la grille suit les dalles du projet, comme à son affichage.
+        if (pre is { Etat: EtatsPreExecution.EnCours }) { PreExecutions.Synchroniser(pre, projet.Dalles); PreExecutions.Recalculer(pre); }
+        return (pre, ComparaisonExecution.Comparer(devis, pre, projet.Dalles));
+    }
+
+    private Task<List<AccordDepassement>> AccordsAsync(Guid projetId, CancellationToken ct) =>
+        db.AccordsDepassement.AsNoTracking().Where(a => a.ProjetId == projetId).OrderBy(a => a.CreatedAt).ToListAsync(ct);
+
+    /// <summary>Recalculé sur les données du moment, sans passer par les écarts relevés ni rien écrire.</summary>
+    public async Task<IReadOnlySet<Guid>> AValiderAsync(Guid projetId, CancellationToken ct = default)
+    {
+        if (await DevisValideAsync(db, projetId, ct) is not { } devis || await projets.ProjetAsync(projetId, avecDalles: true, ct) is not { } projet) return new HashSet<Guid>();
+        return Depassements.AValider((await CalculerAsync(projet, devis, ct)).Comparaison, await AccordsAsync(projetId, ct));
     }
 
     public async Task SynchroniserAsync(Guid projetId, CancellationToken ct = default) => await ComparerAsync(projetId, ct);

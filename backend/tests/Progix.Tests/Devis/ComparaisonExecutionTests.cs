@@ -54,7 +54,7 @@ public class ComparaisonExecutionTests
     public void Une_baisse_de_prix_n_est_pas_signalee()
     {
         var e = new EcartExecution { Nature = NaturesEcart.Prix, ValeurDevis = 1000, ValeurExecution = 900, Actif = true };
-        Assert.False(e.ASignaler);
+        Assert.False(e.Hausse);
         Assert.False(new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 900).Hausse);
     }
 
@@ -65,12 +65,12 @@ public class ComparaisonExecutionTests
         var existants = new List<EcartExecution>();
         var nouveaux = ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1200)], T0);
         var e = Assert.Single(nouveaux);
-        Assert.True(e.ASignaler);
+        Assert.True(e.Hausse);
         existants.Add(e);
 
-        // Un motif couvre la hausse : plus d'avis.
+        // Un motif explique la hausse ; il ne l'autorise pas (voir DepassementsTests).
         e.Motifs.Add(new MotifEcart { Le = T0, Par = "cp", Texte = "Plans modifiés par le BET", ValeurDevis = 1000, ValeurExecution = 1200 });
-        Assert.False(e.ASignaler);
+        Assert.True(e.Justifie);
 
         // Mêmes valeurs : rien ne bouge.
         Assert.Empty(ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1200)], T0.AddHours(1)));
@@ -78,12 +78,11 @@ public class ComparaisonExecutionTests
 
         // L'exécution monte encore : l'écart est relevé de nouveau, le motif ne le couvre plus.
         ComparaisonExecution.Relever(projet, existants, [new EcartCalcule(A, NaturesEcart.Prix, SourcesExecution.PreExecution, 1000, 1300)], T0.AddHours(2));
-        Assert.Equal((T0.AddHours(2), true), (e.DetecteLe, e.ASignaler));
+        Assert.Equal((T0.AddHours(2), false), (e.DetecteLe, e.Justifie));
 
         // L'écart disparaît : il est clos, son motif reste dans l'historique.
         ComparaisonExecution.Relever(projet, existants, [], T0.AddHours(3));
         Assert.False(e.Actif);
-        Assert.False(e.ASignaler);
         Assert.Single(e.Motifs);
     }
 

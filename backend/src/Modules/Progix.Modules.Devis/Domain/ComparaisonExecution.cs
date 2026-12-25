@@ -32,29 +32,47 @@ public static class SourcesExecution
     };
 }
 
-/// <summary>Surface (m²), ratio actif (kg/m²), nombre de torons, prix au m² et montant hors taxe d'une dalle ou d'un total, au devis ou en pré-exécution.</summary>
-public record MesureDalle(decimal Surface, int Torons, decimal MontantHT, decimal RatioActif = 0, decimal PrixM2 = 0)
+/// <summary>Surface (m²), ratios actif et passif (kg/m²), nombre de torons et d'ancrages, prix au m² et montant hors taxe d'une dalle ou d'un total, au devis ou en pré-exécution.</summary>
+/// <param name="RatioPassif">Zéro : non renseigné (2026-12-25), jamais un écart.</param>
+/// <param name="Ancrages">Ancrages comptés tels qu'ils sont chiffrés, doublés ou non.</param>
+public record MesureDalle(decimal Surface, int Torons, decimal MontantHT, decimal RatioActif = 0, decimal PrixM2 = 0, decimal RatioPassif = 0, decimal Ancrages = 0)
 {
     /// <summary>Écart affiché dans tout l'onglet (décidé le 2026-12-11) : devis moins pré-exécution, négatif quand la pré-exécution dépasse le devis.</summary>
     public static MesureDalle Ecart(MesureDalle devis, MesureDalle pre) =>
-        new(devis.Surface - pre.Surface, devis.Torons - pre.Torons, devis.MontantHT - pre.MontantHT, devis.RatioActif - pre.RatioActif, devis.PrixM2 - pre.PrixM2);
+        new(devis.Surface - pre.Surface, devis.Torons - pre.Torons, devis.MontantHT - pre.MontantHT, devis.RatioActif - pre.RatioActif, devis.PrixM2 - pre.PrixM2,
+            devis.RatioPassif > 0 && pre.RatioPassif > 0 ? devis.RatioPassif - pre.RatioPassif : 0, devis.Ancrages - pre.Ancrages);
 
-    /// <summary>Total de plusieurs dalles : ratio pondéré par la surface, prix moyen au m².</summary>
-    public static MesureDalle Total(IReadOnlyCollection<MesureDalle> l)
+    /// <summary>Total de plusieurs dalles : ratios pondérés par la surface, prix moyen au m².</summary>
+    /// <param name="passif">Dalles au ratio passif connu des deux côtés, seules à entrer dans le sien.</param>
+    public static MesureDalle Total(IReadOnlyCollection<MesureDalle> l, IReadOnlyCollection<MesureDalle> passif)
     {
+        static decimal Pondere(IReadOnlyCollection<MesureDalle> l, Func<MesureDalle, decimal> ratio) =>
+            l.Sum(m => m.Surface) is > 0 and var s ? Math.Round(l.Sum(m => ratio(m) * m.Surface) / s, 2) : 0;
         var surface = l.Sum(m => m.Surface);
         var montant = l.Sum(m => m.MontantHT);
         return new(surface, l.Sum(m => m.Torons), montant,
-            surface > 0 ? Math.Round(l.Sum(m => m.RatioActif * m.Surface) / surface, 2) : 0, surface > 0 ? Math.Round(montant / surface, 2) : 0);
+            Pondere(l, m => m.RatioActif), surface > 0 ? Math.Round(montant / surface, 2) : 0, Pondere(passif, m => m.RatioPassif), l.Sum(m => m.Ancrages));
     }
 }
 
+/// <summary>Ancrages d'un type (S4, S7...) au devis et en pré-exécution.</summary>
+public record EcartAncrages(int Torons, decimal Devis, decimal PreExecution)
+{
+    /// <summary>Réunit par type, dans l'ordre des types, les ancrages des deux côtés.</summary>
+    public static IReadOnlyList<EcartAncrages> ParType(IEnumerable<EcartAncrages> l) =>
+        l.GroupBy(a => a.Torons).OrderBy(g => g.Key).Select(g => new EcartAncrages(g.Key, g.Sum(a => a.Devis), g.Sum(a => a.PreExecution))).ToList();
+
+    public static IReadOnlyList<EcartAncrages> QuiDifferent(IEnumerable<EcartAncrages> l) => ParType(l).Where(a => a.Devis != a.PreExecution).ToList();
+}
+
 /// <summary>Une dalle du devis validé face à la pré-exécution.</summary>
-public record ComparaisonDalle(Guid DalleId, string Reference, string Emplacement, MesureDalle? Devis, MesureDalle? PreExecution)
+public record ComparaisonDalle(Guid DalleId, string Reference, string Emplacement, MesureDalle? Devis, MesureDalle? PreExecution, IReadOnlyList<EcartAncrages>? Ancrages = null)
 {
     public bool Comparable => Devis is not null && PreExecution is not null;
     /// <summary>Devis moins pré-exécution, ou null si la dalle manque d'un côté.</summary>
     public MesureDalle? Ecart => Comparable ? MesureDalle.Ecart(Devis!, PreExecution!) : null;
+    /// <summary>Types d'ancrage dont le nombre diffère ; vide si la dalle manque d'un côté.</summary>
+    public IReadOnlyList<EcartAncrages> AncragesQuiDifferent => Comparable ? EcartAncrages.QuiDifferent(Ancrages ?? []) : [];
     /// <summary>Hausse de prix : la pré-exécution coûte plus que le devis (au centime près).</summary>
     public bool Hausse => -Ecart?.MontantHT > ComparaisonExecution.Tolerance;
 }
@@ -69,13 +87,20 @@ public record EcartCalcule(Guid DalleId, string Nature, string Source, decimal V
 public record ComparaisonProjet(IReadOnlyList<ComparaisonDalle> Dalles)
 {
     public IReadOnlyList<ComparaisonDalle> Comparables => Dalles.Where(d => d.Comparable).ToList();
-    public MesureDalle? TotalDevis => Comparables.Count == 0 ? null : MesureDalle.Total(Comparables.Select(d => d.Devis!).ToList());
-    public MesureDalle? TotalPreExecution => Comparables.Count == 0 ? null : MesureDalle.Total(Comparables.Select(d => d.PreExecution!).ToList());
+    public MesureDalle? TotalDevis => Total(d => d.Devis!);
+    public MesureDalle? TotalPreExecution => Total(d => d.PreExecution!);
+    public MesureDalle? EcartTotal => TotalDevis is { } devis ? MesureDalle.Ecart(devis, TotalPreExecution!) : null;
+    public IReadOnlyList<EcartAncrages> AncragesQuiDifferent => EcartAncrages.QuiDifferent(Comparables.SelectMany(d => d.Ancrages ?? []));
+
+    private MesureDalle? Total(Func<ComparaisonDalle, MesureDalle> cote) => Comparables is not { Count: > 0 } l ? null
+        : MesureDalle.Total(l.Select(cote).ToList(), l.Where(d => d.Devis!.RatioPassif > 0 && d.PreExecution!.RatioPassif > 0).Select(cote).ToList());
+
     public bool Hausse => TotalDevis is not null && TotalPreExecution!.MontantHT - TotalDevis.MontantHT > ComparaisonExecution.Tolerance;
 }
 
 /// <summary>
-/// Comparaison du devis validé à la pré-exécution, dalle par dalle et pour le projet : surface, ratio actif, nombre de torons, prix au m² et montant.
+/// Comparaison du devis validé à la pré-exécution, dalle par dalle et pour le projet : surface, ratios actif et passif, nombre de torons et d'ancrages,
+/// prix au m² et montant.
 /// La commande usine n'y entre plus (décidé le 2026-12-22) ; sans pré-exécution, rien à comparer.
 /// </summary>
 public static class ComparaisonExecution
@@ -95,13 +120,14 @@ public static class ComparaisonExecution
             var ld = devis.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
             var lp = pre?.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
             return new ComparaisonDalle(d.Id, d.Reference, d.Emplacement,
-                ld is null ? null : new MesureDalle(ld.Surface, Torons(ld.Systemes, d.DoublerAncrages), ld.MontantHT, ld.RatioActif, ld.PrixM2),
-                lp is null ? null : new MesureDalle(lp.Surface, Torons(lp.Systemes, d.DoublerAncrages), lp.MontantHT, lp.RatioActif, lp.PrixM2));
+                ld is null ? null : new MesureDalle(ld.Surface, Torons(ld.Systemes, d.DoublerAncrages), ld.MontantHT, ld.RatioActif, ld.PrixM2, ld.RatioPassif, ld.Systemes.Sum(s => s.Ancrages)),
+                lp is null ? null : new MesureDalle(lp.Surface, Torons(lp.Systemes, d.DoublerAncrages), lp.MontantHT, lp.RatioActif, lp.PrixM2, lp.RatioPassif, lp.Systemes.Sum(s => s.Ancrages)),
+                EcartAncrages.ParType([.. (ld?.Systemes ?? []).Select(s => new EcartAncrages(s.Torons, s.Ancrages, 0)), .. (lp?.Systemes ?? []).Select(s => new EcartAncrages(s.Torons, 0, s.Ancrages))]));
         }).ToList());
 
     /// <summary>
     /// Écarts à relever et à motiver : montant, torons et surface qui diffèrent, pour chaque dalle comparable et pour le total du projet (DalleId vide).
-    /// Le ratio actif et le prix au m² s'affichent sans être relevés à part : ils expliquent le montant.
+    /// Les ratios, les ancrages et le prix au m² s'affichent sans être relevés à part : ils expliquent.
     /// </summary>
     public static IReadOnlyList<EcartCalcule> Ecarts(ComparaisonProjet c)
     {
@@ -163,7 +189,7 @@ public class EcartExecution : Entity
     public decimal ValeurDevis { get; set; }
     /// <summary>Valeur en pré-exécution (à l'exécution pour un écart d'avant le 2026-12-22).</summary>
     public decimal ValeurExecution { get; set; }
-    /// <summary>Moment où l'écart est apparu avec ses valeurs actuelles : l'avis au chef de projet part de là.</summary>
+    /// <summary>Moment où l'écart est apparu avec ses valeurs actuelles : l'avis de dépassement part de là.</summary>
     public DateTime DetecteLe { get; set; }
     /// <summary>Faux quand l'écart a disparu (devis et pré-exécution de nouveau égaux) : gardé pour l'historique de ses motifs.</summary>
     public bool Actif { get; set; } = true;
@@ -173,9 +199,6 @@ public class EcartExecution : Entity
 
     /// <summary>Vrai si le dernier motif porte sur les valeurs actuelles de l'écart.</summary>
     public bool Justifie => Motifs.LastOrDefault() is { } m && m.ValeurDevis == ValeurDevis && m.ValeurExecution == ValeurExecution;
-
-    /// <summary>Hausse de prix encore sans motif : elle est signalée au chef de projet.</summary>
-    public bool ASignaler => Actif && Hausse && !Justifie;
 }
 
 public class MotifEcart

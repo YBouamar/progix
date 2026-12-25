@@ -86,6 +86,10 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IContratsPro
     public Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default) =>
         PerimetreChantier.Projets(db, userId).AnyAsync(p => p == projetId, ct);
 
+    public async Task<(IReadOnlySet<Guid> Projets, IReadOnlySet<Guid> Dalles)> SuivisAsync(Guid userId, CancellationToken ct = default) =>
+        ((await db.Affectations.AsNoTracking().Where(a => a.UserId == userId && a.Fin == null).Select(a => a.ProjetId).ToListAsync(ct)).ToHashSet(),
+         (await db.AffectationsEtude.AsNoTracking().Where(a => a.UserId == userId && a.Fin == null).Select(a => a.DalleId).ToListAsync(ct)).ToHashSet());
+
     public async Task<IReadOnlyList<ProjetResume>> ParClientAsync(Guid clientId, CancellationToken ct = default)
     {
         var ids = await db.Projets.AsNoTracking().Where(p => p.ClientId == clientId && !p.Supprime).OrderByDescending(p => p.DateCreation).ThenByDescending(p => p.Code).Select(p => p.Id).ToListAsync(ct);

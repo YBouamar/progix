@@ -15,6 +15,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
     public DbSet<CompteurDevis> Compteurs => Set<CompteurDevis>();
     public DbSet<ParametresDevis> Parametres => Set<ParametresDevis>();
     public DbSet<EcartExecution> EcartsExecution => Set<EcartExecution>();
+    public DbSet<AccordDepassement> AccordsDepassement => Set<AccordDepassement>();
     public DbSet<PreExecution> PreExecutions => Set<PreExecution>();
 
     /// <summary>Paramètres en vigueur ; sans réglage enregistré, les valeurs d'origine.</summary>
@@ -97,8 +98,18 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(e => e.ValeurExecution).HasPrecision(14, 2);
             b.Ignore(e => e.Hausse);
             b.Ignore(e => e.Justifie);
-            b.Ignore(e => e.ASignaler);
             b.OwnsMany(e => e.Motifs, m => { m.ToJson(); });
+        });
+        // Accords donnés sur un dépassement du devis (décidé le 2026-12-25) : historique, rien ne s'y modifie.
+        builder.Entity<AccordDepassement>(b =>
+        {
+            b.ToTable("accords_depassement");
+            b.HasIndex(a => new { a.ProjetId, a.DalleId });
+            b.HasIndex(a => a.CreatedAt);
+            b.Property(a => a.MontantDevis).HasPrecision(14, 2);
+            b.Property(a => a.MontantPreExecution).HasPrecision(14, 2);
+            b.Property(a => a.ValidePar).HasMaxLength(200);
+            b.Property(a => a.Commentaire).HasMaxLength(1000);
         });
         builder.Entity<PreExecution>(b =>
         {

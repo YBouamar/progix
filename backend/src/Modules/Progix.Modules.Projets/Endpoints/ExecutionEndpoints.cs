@@ -35,7 +35,7 @@ public static class ExecutionEndpoints
 
         // Onglet Exécution de la fiche projet (2026-12-22) : où en sont les plans de chaque dalle, pour tous ceux qui lisent le projet.
         // Les dossiers eux-mêmes (affectation, clôture) restent aux fonctions du menu Exécution ; les autres consultent les versions des plans.
-        app.MapGet("/api/projets/{id:guid}/execution", async (Guid id, ProjetsDbContext db, CircuitBct circuit, IBordereauxBct bordereaux, IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user) =>
+        app.MapGet("/api/projets/{id:guid}/execution", async (Guid id, ProjetsDbContext db, CircuitBct circuit, IBordereauxBct bordereaux, IFichiersLookup fichiers, IHabilitations habilitations, PassageExecution passage, ClaimsPrincipal user) =>
         {
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             if (projet is null) return Results.NotFound();
@@ -46,6 +46,7 @@ public static class ExecutionEndpoints
             var droits = await circuit.DroitsAsync(user, ids);
             var parId = dalles.ToDictionary(d => d.Id);
             var plans = await DossierPlans.ChargerAsync(db, fichiers, dalles);
+            var retenues = await passage.RetenuesAsync(dalles);
             var peutValider = !projet.Supprime && !projet.Bloque && await DossierPlans.PeutValiderAsync(db, user, id);
             return Results.Ok(new
             {
@@ -57,7 +58,7 @@ public static class ExecutionEndpoints
                     var etat = ExecutionDalle.Etat(dernier?.Etat, d.DessinateurId is null ? 0 : 1);
                     return new
                     {
-                        fichiersAValider = FichiersAValider(d),
+                        fichiersAValider = FichiersAValider(d), retenue = retenues.Contains(d.Id) ? DalleRetenue.Motif : null,
                         dalleId = d.Id, etat, etatLabel = ExecutionDalle.Labels[etat], dossier = dernier is null ? null : $"{ExecutionDalle.Types[ExecutionDalle.Type(versions[d.Id].Count() == 1)]} {dernier.Lettre}",
                         bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId), plans = ControlePlansEndpoints.Vue(d, plans, peutValider),
                     };
@@ -66,7 +67,7 @@ public static class ExecutionEndpoints
         }).WithTags("Exécution").RequireAuthorization();
 
         // Liste : toutes les dalles des projets non supprimés, filtrées par état, texte ou dessinateur.
-        g.MapGet("/", async (string? etat, string? q, Guid? dessinateur, int? page, ProjetsDbContext db, IBordereauxBct bordereaux, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string? etat, string? q, Guid? dessinateur, int? page, ProjetsDbContext db, IBordereauxBct bordereaux, IUtilisateursLookup users, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var actives = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null);
@@ -117,10 +118,11 @@ public static class ExecutionEndpoints
             var versions = await db.VersionsPlans.AsNoTracking().Where(v => ids.Contains(v.DalleId)).ToListAsync();
             var moi = user.UserId();
             var bct = await DossierBct.ChargerAsync(db, bordereaux, rows.Select(r => r.d).ToList());
+            var retenues = await passage.RetenuesAsync(rows.Select(r => r.d).ToList());
 
             return Results.Ok(new
             {
-                items = rows.Select(r => Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), versions.Where(v => v.DalleId == r.d.Id).ToList(), moi, Responsable(user), bct)),
+                items = rows.Select(r => Vue(r.d, r.p, affectations.Where(a => a.DalleId == r.d.Id).ToList(), versions.Where(v => v.DalleId == r.d.Id).ToList(), moi, Responsable(user), bct, retenues.Contains(r.d.Id))),
                 total, page = n, pageSize = TaillePage, compteurs,
                 dessinateurs = (await users.ParRolesAsync(ExecutionDalle.RolesDessinateur)).OrderBy(x => x.Nom).Select(x => new { id = x.Id, nom = x.Nom }),
                 peutAffecter = Responsable(user),
@@ -196,11 +198,11 @@ public static class ExecutionEndpoints
         });
 
         // Exécution d'une dalle : ses dessinateurs, ses dossiers et l'historique des affectations.
-        g.MapGet("/{dalleId:guid}", async (Guid dalleId, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
-            !Voit(user) ? Results.Forbid() : await DetailAsync(db, bordereaux, fichiers, dalleId, user));
+        g.MapGet("/{dalleId:guid}", async (Guid dalleId, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
+            !Voit(user) ? Results.Forbid() : await DetailAsync(db, bordereaux, fichiers, passage, dalleId, user));
 
         // Affecter un dessinateur à la dalle. Plusieurs dessinateurs peuvent partager la même dalle.
-        g.MapPost("/{dalleId:guid}/dessinateurs", async (Guid dalleId, AffecterInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IUtilisateursLookup users, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/{dalleId:guid}/dessinateurs", async (Guid dalleId, AffecterInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IUtilisateursLookup users, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
@@ -213,11 +215,11 @@ public static class ExecutionEndpoints
                 await db.SaveChangesAsync();
                 await SynchroniserAsync(db, dalle);
             }
-            return await DetailAsync(db, bordereaux, fichiers, dalleId, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalleId, user);
         });
 
         // Retirer un dessinateur : l'affectation est close, elle reste dans l'historique.
-        g.MapPost("/{dalleId:guid}/dessinateurs/{userId:guid}/retirer", async (Guid dalleId, Guid userId, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/{dalleId:guid}/dessinateurs/{userId:guid}/retirer", async (Guid dalleId, Guid userId, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
@@ -229,33 +231,33 @@ public static class ExecutionEndpoints
                 await db.SaveChangesAsync();
                 await SynchroniserAsync(db, dalle);
             }
-            return await DetailAsync(db, bordereaux, fichiers, dalleId, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalleId, user);
         });
 
         // Jour prévu pour traiter la dalle : il la place dans le suivi par jour avant l'ouverture de son premier dossier.
-        g.MapPut("/{dalleId:guid}/prevue", async (Guid dalleId, PrevueInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPut("/{dalleId:guid}/prevue", async (Guid dalleId, PrevueInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
             dalle.EtudePlanifiee = input.Date; dalle.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return await DetailAsync(db, bordereaux, fichiers, dalleId, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalleId, user);
         });
 
         // Ouvrir un dossier : une nouvelle version des plans. Le premier est un EXE, les suivants des MODIF.
-        g.MapPost("/{dalleId:guid}/dossiers", async (Guid dalleId, DossierInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/{dalleId:guid}/dossiers", async (Guid dalleId, DossierInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var (dalle, refus) = await OuvrirAsync(db, dalleId);
             if (dalle is null) return refus!;
             if (!await AgitAsync(db, dalleId, user)) return ProjetsEndpoints.Conflit(ExecutionDalle.RefusOuvrir(null, null, false)!);
-            if (await VersionsEndpoints.CreerAsync(db, fichiers, dalle, input.Commentaire, user) is { } motif) return ProjetsEndpoints.Conflit(motif);
-            return await DetailAsync(db, bordereaux, fichiers, dalleId, user);
+            if (await VersionsEndpoints.CreerAsync(db, fichiers, passage, dalle, input.Commentaire, user) is { } motif) return ProjetsEndpoints.Conflit(motif);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalleId, user);
         });
 
         // Clôture d'un dossier : la surface de la dalle et ses dessinateurs sont relevés, les fichiers figés.
-        g.MapPost("/dossiers/{id:guid}/terminer", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dossiers/{id:guid}/terminer", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Voit(user)) return Results.Forbid();
             var (v, dalle, refus) = await DossierAsync(db, id);
@@ -266,11 +268,11 @@ public static class ExecutionEndpoints
             if (ExecutionDalle.RefusTerminer(v.Etat, agit, actives.Count, dalle.Surface, manque) is { } motif) return ProjetsEndpoints.Conflit(motif);
             Terminer(v, dalle, actives, user.UserName());
             await db.SaveChangesAsync();
-            return await DetailAsync(db, bordereaux, fichiers, dalle.Id, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalle.Id, user);
         });
 
         // Réouverture du dernier dossier terminé, tant que les plans ne sont pas figés par le BCT.
-        g.MapPost("/dossiers/{id:guid}/rouvrir", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dossiers/{id:guid}/rouvrir", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (v, dalle, refus) = await DossierAsync(db, id);
@@ -284,11 +286,11 @@ public static class ExecutionEndpoints
             Rouvrir(v);
             v.RouvertLe = DateTime.UtcNow; v.RouvertPar = user.UserName();
             await db.SaveChangesAsync();
-            return await DetailAsync(db, bordereaux, fichiers, dalle.Id, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalle.Id, user);
         });
 
         // Arrêt d'un dossier en cours, avec son motif.
-        g.MapPost("/dossiers/{id:guid}/arreter", async (Guid id, ArretInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dossiers/{id:guid}/arreter", async (Guid id, ArretInput input, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (v, dalle, refus) = await DossierAsync(db, id);
@@ -297,11 +299,11 @@ public static class ExecutionEndpoints
             if (string.IsNullOrWhiteSpace(input.Motif)) return ProjetsEndpoints.Conflit("Indiquez pourquoi le dossier est arrêté.");
             v.Etat = ExecutionDalle.Arrete; v.ArretMotif = input.Motif.Trim(); v.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return await DetailAsync(db, bordereaux, fichiers, dalle!.Id, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalle!.Id, user);
         });
 
         // Reprise d'un dossier arrêté.
-        g.MapPost("/dossiers/{id:guid}/reprendre", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dossiers/{id:guid}/reprendre", async (Guid id, ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!Responsable(user)) return Results.Forbid();
             var (v, dalle, refus) = await DossierAsync(db, id);
@@ -310,7 +312,7 @@ public static class ExecutionEndpoints
             if (await db.VersionsPlans.AnyAsync(x => x.DalleId == v.DalleId && x.Lettre > v.Lettre)) return ProjetsEndpoints.Conflit("Un dossier plus récent a été ouvert depuis.");
             v.Etat = ExecutionDalle.EnCours; v.ArretMotif = null; v.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            return await DetailAsync(db, bordereaux, fichiers, dalle!.Id, user);
+            return await DetailAsync(db, bordereaux, fichiers, passage, dalle!.Id, user);
         });
     }
 
@@ -412,7 +414,7 @@ public static class ExecutionEndpoints
         return dalle is null ? (null, null, refus) : (v, dalle, null);
     }
 
-    private static async Task<IResult> DetailAsync(ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, Guid dalleId, ClaimsPrincipal user)
+    private static async Task<IResult> DetailAsync(ProjetsDbContext db, IBordereauxBct bordereaux, IFichiersLookup fichiers, PassageExecution passage, Guid dalleId, ClaimsPrincipal user)
     {
         var d = await db.Dalles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == dalleId);
         if (d is null) return Results.NotFound();
@@ -446,13 +448,13 @@ public static class ExecutionEndpoints
         }
         return Results.Ok(new
         {
-            execution = Vue(d, p, actives, versions, user.UserId(), responsable, bct),
+            execution = Vue(d, p, actives, versions, user.UserId(), responsable, bct, await passage.RefusAsync(d) is not null),
             dossiers,
             historique = toutes.Select(a => new { nom = a.UserNom, par = a.AffectePar, debut = a.Debut, fin = a.Fin, retirePar = a.RetirePar }),
         });
     }
 
-    private static object Vue(Dalle d, Projet p, List<AffectationExecution> actives, List<VersionPlan> versions, Guid moi, bool responsable, DossierBct bct)
+    private static object Vue(Dalle d, Projet p, List<AffectationExecution> actives, List<VersionPlan> versions, Guid moi, bool responsable, DossierBct bct, bool retenue)
     {
         var dernier = versions.OrderByDescending(v => v.Lettre).FirstOrDefault();
         var etat = ExecutionDalle.Etat(dernier?.Etat, actives.Count);
@@ -469,9 +471,9 @@ public static class ExecutionEndpoints
             dessinateurs = actives.Select(a => new { userId = a.UserId, nom = a.UserNom, depuis = a.Debut }),
             prevue = d.EtudePlanifiee,
             enRetard = dernier is null && d.EtudePlanifiee is { } prevue && prevue < Jour(DateTime.UtcNow),
-            fige, bct = bct.Etat(d), fichiersAValider = FichiersAValider(d),
+            fige, bct = bct.Etat(d), fichiersAValider = FichiersAValider(d), retenue = retenue ? DalleRetenue.Motif : null,
             peutAffecter = !p.Supprime && responsable,
-            peutOuvrir = !p.Supprime && !fige && bct.EnAttente(d.Id) is null && agit && ExecutionDalle.RefusOuvrir(dernier?.Etat, dernier?.Lettre, agit) is null,
+            peutOuvrir = !retenue && !p.Supprime && !fige && bct.EnAttente(d.Id) is null && agit && ExecutionDalle.RefusOuvrir(dernier?.Etat, dernier?.Lettre, agit) is null,
         };
     }
 }

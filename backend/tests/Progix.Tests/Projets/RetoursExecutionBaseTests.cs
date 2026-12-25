@@ -116,7 +116,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
     }
 
     [FactBase]
-    public async Task Une_hausse_de_la_pre_execution_est_relevee_puis_couverte_par_un_motif_sans_que_la_commande_usine_compte()
+    public async Task Une_hausse_de_la_pre_execution_attend_un_accord_meme_motivee_sans_que_la_commande_usine_compte()
     {
         var (projet, d1, _) = await PreparerAsync();
         await using (var dv = Devis())
@@ -151,10 +151,11 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
         Assert.Equal((40, 44, -4), (d.Devis!.Torons, d.PreExecution!.Torons, d.Ecart!.Torons));
         Assert.True(d.Hausse);
         var prix = await db.EcartsExecution.SingleAsync(e => e.DalleId == d1.Id && e.Nature == NaturesEcart.Prix);
-        Assert.True(prix.ASignaler);
+        Assert.True(prix.Hausse);
+        Assert.Equal([d1.Id], await controle.AValiderAsync(projet.Id));
         Assert.Equal(6, await db.EcartsExecution.CountAsync(e => e.ProjetId == projet.Id && e.Actif));
 
-        // Motif enregistré (colonne JSON) : relu, il couvre la hausse ; une deuxième lecture ne relève rien de nouveau.
+        // Motif enregistré (colonne JSON) : relu, il explique la hausse sans valoir accord ; une deuxième lecture ne relève rien de nouveau.
         prix.Motifs.Add(new MotifEcart { Le = DateTime.UtcNow, Par = "cp", Texte = "Plans BET modifiés", ValeurDevis = prix.ValeurDevis, ValeurExecution = prix.ValeurExecution });
         await db.SaveChangesAsync();
         await controle.SynchroniserAsync(projet.Id);
@@ -162,7 +163,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
         {
             var e = await relu.EcartsExecution.AsNoTracking().SingleAsync(x => x.Id == prix.Id);
             Assert.True(e.Justifie);
-            Assert.False(e.ASignaler);
+            Assert.Equal([d1.Id], await controle.AValiderAsync(projet.Id));
             Assert.Equal(6, await relu.EcartsExecution.CountAsync(x => x.ProjetId == projet.Id));
         }
 
@@ -172,7 +173,7 @@ public class RetoursExecutionBaseTests : IAsyncLifetime
         await using (var relu = Devis())
         {
             var e = await relu.EcartsExecution.AsNoTracking().SingleAsync(x => x.Id == prix.Id);
-            Assert.True(e.ASignaler);
+            Assert.False(e.Justifie);
             Assert.Single(e.Motifs);
         }
     }

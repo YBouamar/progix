@@ -18,14 +18,14 @@ public static class VersionsEndpoints
     {
         var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/versions").WithTags("Suivi de chantier").RequireAuthorization();
 
-        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user) =>
+        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, PassageExecution passage, ClaimsPrincipal user) =>
         {
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
             var dalle = await db.Dalles.AsNoTracking().FirstOrDefaultAsync(d => d.Id == did && d.ProjetId == id);
-            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user));
+            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, passage, projet, dalle, user));
         });
 
-        g.MapPost("/", async (Guid id, Guid did, VersionInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/", async (Guid id, Guid did, VersionInput input, ProjetsDbContext db, IFichiersLookup fichiers, PassageExecution passage, ClaimsPrincipal user) =>
         {
             if (!user.AUnRole(FichiersPlans.Roles)) return Results.Forbid();
             var projet = await db.Projets.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
@@ -33,22 +33,27 @@ public static class VersionsEndpoints
             if (projet is null || dalle is null) return Results.NotFound();
             if (projet.Supprime) return ProjetsEndpoints.Conflit("Un projet supprimé est en lecture seule.");
 
-            if (await CreerAsync(db, fichiers, dalle, input.Commentaire, user) is { } motif) return ProjetsEndpoints.Conflit(motif);
-            return Results.Ok(await Vue(db, projet, dalle, user));
+            if (await CreerAsync(db, fichiers, passage, dalle, input.Commentaire, user) is { } motif) return ProjetsEndpoints.Conflit(motif);
+            return Results.Ok(await Vue(db, passage, projet, dalle, user));
         });
     }
 
     /// <summary>
     /// Crée la version suivante des plans de la dalle, qui ouvre un dossier d'exécution. Renvoie le motif du refus, ou null.
     /// La version précédente doit contenir des fichiers et son dossier ne doit plus être en cours.
+    /// La première attend l'accord d'une dalle plus chère que le devis (2026-12-25).
     /// </summary>
-    public static async Task<string?> CreerAsync(ProjetsDbContext db, IFichiersLookup fichiers, Dalle dalle, string? commentaire, ClaimsPrincipal user)
+    public static async Task<string?> CreerAsync(ProjetsDbContext db, IFichiersLookup fichiers, PassageExecution passage, Dalle dalle, string? commentaire, ClaimsPrincipal user)
     {
         if (dalle.EtapesFaites >= Etapes.ValidationBct) return VersionPlan.Fige;
         if (await db.EnvoisBct.AsNoTracking().FirstOrDefaultAsync(e => e.DalleId == dalle.Id && e.Reponse == null && e.AnnuleLe == null) is { } parti) return CircuitPlansBct.PlansPartis(parti);
         var derniere = await db.VersionsPlans.Where(v => v.DalleId == dalle.Id).OrderByDescending(v => v.Lettre).FirstOrDefaultAsync();
         char lettre;
-        if (derniere is null) lettre = dalle.Version; // la première version garde la lettre de départ de la dalle
+        if (derniere is null)
+        {
+            if (await passage.RefusAsync(dalle) is { } retenue) return retenue;
+            lettre = dalle.Version; // la première version garde la lettre de départ de la dalle
+        }
         else
         {
             if (derniere.Etat != ExecutionDalle.Arrete && await fichiers.NombreAsync(VersionPlan.Contexte, derniere.Id) == 0)
@@ -80,13 +85,15 @@ public static class VersionsEndpoints
         return manque.Count == 0 ? null : $"Il manque {string.Join(" et ", manque)} dans la version {derniere.Lettre}.";
     }
 
-    private static async Task<object> Vue(ProjetsDbContext db, Projet projet, Dalle dalle, ClaimsPrincipal user)
+    private static async Task<object> Vue(ProjetsDbContext db, PassageExecution passage, Projet projet, Dalle dalle, ClaimsPrincipal user)
     {
         var versions = await db.VersionsPlans.AsNoTracking().Where(v => v.DalleId == dalle.Id).OrderByDescending(v => v.Lettre).ToListAsync();
+        var retenue = await passage.RefusAsync(dalle);
         return new
         {
+            retenue,
             dalle = DallesEndpoints.Dto(dalle, projet.Code),
-            peutCreer = !projet.Supprime && !await db.EnvoisBct.AnyAsync(e => e.DalleId == dalle.Id && e.Reponse == null && e.AnnuleLe == null) && dalle.EtapesFaites < Etapes.ValidationBct && user.AUnRole(FichiersPlans.Roles),
+            peutCreer = retenue is null && !projet.Supprime && !await db.EnvoisBct.AnyAsync(e => e.DalleId == dalle.Id && e.Reponse == null && e.AnnuleLe == null) && dalle.EtapesFaites < Etapes.ValidationBct && user.AUnRole(FichiersPlans.Roles),
             fige = dalle.EtapesFaites >= Etapes.ValidationBct,
             versions = versions.Select((v, i) => new
             {

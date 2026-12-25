@@ -86,6 +86,9 @@ public static class Policies
     /// <summary>Valider ou reprendre les fichiers d'une dalle dans la pré-exécution (2026-12-24) : ceux qui les y déposent.</summary>
     public static readonly string[] RolesValidationFichiersDalle = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 
+    /// <summary>Accord sur une dalle dont la pré-exécution dépasse le devis, avant son passage à l'exécution (décidé le 2026-12-25) : chef de projet, responsable administratif, et le directeur.</summary>
+    public static readonly string[] RolesValidationDepassement = [.. RolesDirection, Roles.ResponsableAdministratif];
+
     /// <summary>Changement d'entité : la direction et l'administratif sans condition, les ingénieurs tant que le contrat n'est pas signé par le client et qu'aucune dalle n'a commencé son chantier.</summary>
     public static readonly string[] RolesChangementEntite = [.. RolesDirection, Roles.ResponsableAdministratif, Roles.IngenieurChef, Roles.Ingenieur];
 

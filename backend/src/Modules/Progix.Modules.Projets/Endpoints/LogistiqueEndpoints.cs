@@ -67,12 +67,12 @@ public static class LogistiqueEndpoints
         });
 
         // Réception du coffrage : c'est l'étape 3 du suivi, avec sa photo et ses préalables, sans quitter la page Logistique.
-        g.MapPost("/receptions/{dalleId:guid}", async (Guid dalleId, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
+        g.MapPost("/receptions/{dalleId:guid}", async (Guid dalleId, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs, PassageExecution passage) =>
         {
             if (!Receptionne(user)) return Results.Forbid();
             var projetId = await db.Dalles.AsNoTracking().Where(d => d.Id == dalleId).Select(d => (Guid?)d.ProjetId).FirstOrDefaultAsync();
             return projetId is not { } id ? Results.NotFound()
-                : await SuiviEndpoints.RealiserAsync(id, dalleId, Etapes.ReceptionCoffrage, input, db, fichiers, user, contrats, encours, notifications, logs);
+                : await SuiviEndpoints.RealiserAsync(id, dalleId, Etapes.ReceptionCoffrage, input, db, fichiers, user, contrats, encours, notifications, logs, passage);
         });
 
         // Une commande apparaît ici dès qu'elle est soumise à validation ; avant, sa dalle figure dans « À commander » pour y créer la commande.

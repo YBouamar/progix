@@ -136,6 +136,8 @@ public interface IProjetsLookup
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
     /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>
     Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
+    /// <summary>Projets dont la personne est de l'équipe, et dalles dont elle porte l'étude : ce qu'un ingénieur suit dans ses avis.</summary>
+    Task<(IReadOnlySet<Guid> Projets, IReadOnlySet<Guid> Dalles)> SuivisAsync(Guid userId, CancellationToken ct = default);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
 }
@@ -348,11 +350,22 @@ public static class AncragesDalle
 
 /// <summary>
 /// Écarts entre le devis validé et la pré-exécution d'un projet (décidé le 2026-12-17), tenus par le module Devis.
-/// Le module Projets le prévient quand une dalle change (surface, ancrages, exports ADAPT) : les écarts sont relevés, les hausses de prix signalées.
+/// Le module Projets le prévient quand une dalle change (surface, ancrages, exports ADAPT) : les écarts sont relevés, les dépassements signalés.
 /// </summary>
 public interface IControleEcarts
 {
     Task SynchroniserAsync(Guid projetId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Dépassements du devis en pré-exécution (décidé le 2026-12-25), tenus par le module Devis : une dalle plus chère que son devis validé
+/// attend l'accord du responsable administratif ou du chef de projet. Le module Projets l'interroge avant de la laisser passer à l'exécution ;
+/// une erreur de lecture remonte, elle ne vaut jamais accord.
+/// </summary>
+public interface IDepassementsDevis
+{
+    /// <summary>Dalles du projet dont le dépassement attend un accord, d'après les montants du moment.</summary>
+    Task<IReadOnlySet<Guid>> AValiderAsync(Guid projetId, CancellationToken ct = default);
 }
 
 /// <summary>

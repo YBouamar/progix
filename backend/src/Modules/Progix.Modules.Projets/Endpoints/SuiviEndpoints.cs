@@ -32,16 +32,16 @@ public static class SuiviEndpoints
     {
         var g = app.MapGroup("/api/projets/{id:guid}/dalles/{did:guid}/etapes").WithTags("Suivi de chantier").RequireAuthorization();
 
-        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours) =>
+        g.MapGet("/", async (Guid id, Guid did, ProjetsDbContext db, ClaimsPrincipal user, IEncoursProjet encours, PassageExecution passage) =>
         {
             var (projet, dalle) = await Charger(db, id, did, suivi: false);
-            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user, encours));
+            return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user, encours, passage));
         });
 
-        g.MapPost("/{n:int}/realiser", (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
-            RealiserAsync(id, did, n, input, db, fichiers, user, contrats, encours, notifications, logs));
+        g.MapPost("/{n:int}/realiser", (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs, PassageExecution passage) =>
+            RealiserAsync(id, did, n, input, db, fichiers, user, contrats, encours, notifications, logs, passage));
 
-        g.MapPost("/{n:int}/valider", async (Guid id, Guid did, int n, ValidationInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/valider", async (Guid id, Guid did, int n, ValidationInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, PassageExecution passage) =>
         {
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
             if (projet is null || dalle is null) return Results.NotFound();
@@ -72,13 +72,13 @@ public static class SuiviEndpoints
             if (e.Terminee) dalle.EtapesFaites = n;
             await db.SaveChangesAsync();
             await MajStatut(db, contrats, projet);
-            return Results.Ok(await Vue(db, projet, dalle, user, encours));
+            return Results.Ok(await Vue(db, projet, dalle, user, encours, passage));
         });
 
         MapForcage(g, app);
 
         // Déverrouillage : le directeur ou le chef de projet rouvre la dernière étape réalisée, avec un motif.
-        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/deverrouiller", async (Guid id, Guid did, int n, DeverrouillageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, PassageExecution passage) =>
         {
             if (!Direction(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -100,12 +100,12 @@ public static class SuiviEndpoints
             dalle.EtapesFaites = n - 1;
             await db.SaveChangesAsync();
             await MajStatut(db, contrats, projet);
-            return Results.Ok(await Vue(db, projet, dalle, user, encours));
+            return Results.Ok(await Vue(db, projet, dalle, user, encours, passage));
         });
     }
 
     /// <summary>Réalise l'étape n d'une dalle, depuis son suivi ou depuis le menu Logistique (réception du coffrage) : mêmes règles, même trace.</summary>
-    internal static async Task<IResult> RealiserAsync(Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs)
+    internal static async Task<IResult> RealiserAsync(Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs, PassageExecution passage)
     {
         var (projet, dalle) = await Charger(db, id, did, suivi: true);
         if (projet is null || dalle is null) return Results.NotFound();
@@ -115,6 +115,7 @@ public static class SuiviEndpoints
         if (n == Etapes.ValidationBct) return ProjetsEndpoints.Conflit(CircuitPlansBct.EtapeParReponse);
         var def = Etapes.Get(n);
         if (!PeutRealiser(user, def)) return Results.Forbid();
+        if (n == 1 && await passage.RefusAsync(dalle) is { } retenue) return ProjetsEndpoints.Conflit(retenue);
         if (n == 1 && await VersionsEndpoints.ManqueAsync(db, fichiers, did) is { } manque) return ProjetsEndpoints.Conflit(manque);
         if (FichiersPhotos.EtapesAvecPhoto.Contains(n) && !(await fichiers.CategoriesAsync(FichiersPhotos.Nom, did)).Contains(n.ToString()))
             return ProjetsEndpoints.Conflit("Ajoutez au moins une photo avant de valider cette étape.");
@@ -153,7 +154,7 @@ public static class SuiviEndpoints
         await MajStatut(db, contrats, projet);
         if (e.Terminee && n is 6 or Etapes.MiseEnTension or Etapes.Injection)
             await PrevenirDirectionAsync(db, notifications, logs, projet, dalle, def, e);
-        return Results.Ok(await Vue(db, projet, dalle, user, encours));
+        return Results.Ok(await Vue(db, projet, dalle, user, encours, passage));
     }
 
     /// <summary>
@@ -163,7 +164,7 @@ public static class SuiviEndpoints
     /// </summary>
     private static void MapForcage(RouteGroupBuilder g, IEndpointRouteBuilder app)
     {
-        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
+        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, PassageExecution passage) =>
         {
             if (!PeutForcer(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -172,6 +173,8 @@ public static class SuiviEndpoints
             if (projet.Bloque) return ProjetsEndpoints.Conflit("Projet bloqué : les étapes de chantier sont suspendues.");
             if (projet.Statut == StatutsProjet.Cree) return ProjetsEndpoints.Conflit("Le suivi de chantier commence après la validation d'un devis : forcez d'abord le démarrage du projet.");
             if (ForcageEtape.Refus(n, dalle.EtapesFaites, input.Motif) is { } refus) return ProjetsEndpoints.Conflit(refus);
+            // Le forçage passe les préalables de l'étape, pas l'accord sur une dalle plus chère que le devis (2026-12-25).
+            if (n == 1 && await passage.RefusAsync(dalle) is { } retenue) return ProjetsEndpoints.Conflit(retenue);
             var motif = input.Motif!.Trim();
             var e = await db.Etapes.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == n);
             if (e is null) db.Etapes.Add(e = new EtapeDalle { DalleId = did, Numero = n });
@@ -186,7 +189,7 @@ public static class SuiviEndpoints
             });
             await db.SaveChangesAsync();
             await MajStatut(db, contrats, projet);
-            return Results.Ok(await Vue(db, projet, dalle, user, encours));
+            return Results.Ok(await Vue(db, projet, dalle, user, encours, passage));
         });
 
         app.MapPost("/api/projets/{id:guid}/forcer-demarrage", async (Guid id, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user) =>
@@ -268,11 +271,12 @@ public static class SuiviEndpoints
         }
     }
 
-    private static async Task<object> Vue(ProjetsDbContext db, Projet projet, Dalle dalle, ClaimsPrincipal user, IEncoursProjet encours)
+    private static async Task<object> Vue(ProjetsDbContext db, Projet projet, Dalle dalle, ClaimsPrincipal user, IEncoursProjet encours, PassageExecution passage)
     {
         var faites = await db.Etapes.AsNoTracking().Where(e => e.DalleId == dalle.Id).ToListAsync();
         var traces = await db.EtapeTraces.AsNoTracking().Where(t => t.DalleId == dalle.Id).OrderByDescending(t => t.CreatedAt).ToListAsync();
         var refus = Refus(projet);
+        var retenue = await passage.RefusAsync(dalle);
         var courante = dalle.EtapesFaites + 1;
         var derniere = faites.Count == 0 ? 0 : faites.Max(e => e.Numero);
         var laboratoire = await db.ProjetPartenaires.AnyAsync(x => x.ProjetId == projet.Id && x.Role == "laboratoire");
@@ -291,6 +295,8 @@ public static class SuiviEndpoints
             peutForcerDemarrage = projet.Statut == StatutsProjet.Cree && !projet.Supprime && PeutForcer(user),
             demarrageForce = projet.DemarrageForceLe is null ? null : new { le = projet.DemarrageForceLe, par = projet.DemarrageForcePar, motif = projet.DemarrageForceMotif },
             suspendu = refus,
+            // Raison qui retient l'étape 1 d'une dalle plus chère que le devis, sans montant.
+            retenue,
             laboratoire,
             etapes = Etapes.All.Select(def =>
             {
@@ -307,12 +313,12 @@ public static class SuiviEndpoints
                     faitPar = e?.FaitPar, faitLe = e?.FaitLe, remarque = e?.Remarque,
                     validationTechniquePar = e?.ValidationTechniquePar, validationTechniqueLe = e?.ValidationTechniqueLe,
                     validationAdministrativePar = e?.ValidationAdministrativePar, validationAdministrativeLe = e?.ValidationAdministrativeLe,
-                    peutRealiser = ouvert && pretASaisir && def.Numero != Etapes.ValidationBct && PeutRealiser(user, def),
+                    peutRealiser = ouvert && pretASaisir && (def.Numero != 1 || retenue is null) && def.Numero != Etapes.ValidationBct && PeutRealiser(user, def),
                     peutValiderTechnique = ouvert && attente && e?.ValidationTechniqueLe is null && PeutValiderTechnique(user),
                     peutValiderAdministratif = ouvert && attente && e?.ValidationAdministrativeLe is null && PeutValiderAdministratif(user),
                     peutDeverrouiller = !projet.Supprime && e is not null && def.Numero == derniere && Direction(user),
                     // Forçage (2026-12-17) : l'étape en cours, sur un projet démarré, non bloqué, par qui en a le droit.
-                    peutForcer = !projet.Supprime && !projet.Bloque && projet.Statut != StatutsProjet.Cree && def.Numero == courante && e?.Terminee != true && PeutForcer(user),
+                    peutForcer = !projet.Supprime && !projet.Bloque && projet.Statut != StatutsProjet.Cree && def.Numero == courante && (def.Numero != 1 || retenue is null) && e?.Terminee != true && PeutForcer(user),
                     forcee = e?.Forcee == true, forceePar = e?.ForceePar, forceeLe = e?.ForceeLe, motifForcage = e?.MotifForcage,
                     deverrouillages = traces.Where(t => t.Numero == def.Numero && t.Nature != EtapeTrace.Forcage).Select(t => new { motif = t.Motif, par = t.Par, date = t.CreatedAt }),
                     // Historique de l'étape : déverrouillages et forçages, du plus récent au plus ancien.

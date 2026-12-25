@@ -27,6 +27,17 @@ public class NotificationsEtapesTests
     }
 
     [Fact]
+    public void Coffrage_a_receptionner_le_responsable_logistique_est_prevenu_avec_le_chantier()
+    {
+        var a = Assert.Single(Avis(Etapes.ReceptionCoffrage, null, Roles.ResponsableLogistique));
+        Assert.Equal((NotificationsEtapes.ATour, "Réception du coffrage : c'est à vous."), (a.Genre, a.Texte));
+        Assert.Single(Avis(Etapes.ReceptionCoffrage, null, Roles.ResponsableChantier));
+        Assert.Empty(Avis(Etapes.ReceptionCoffrage, null, Roles.GestionnaireStock));
+        // Les autres étapes du chantier ne le regardent pas.
+        foreach (var n in new[] { 5, 6, 7, 8, 9, 10, 11 }) Assert.Empty(Avis(n, null, Roles.ResponsableLogistique));
+    }
+
+    [Fact]
     public void Directeur_et_chef_de_projet_ne_recoivent_que_les_validations()
     {
         Assert.Empty(Avis(3, null, Roles.Directeur));

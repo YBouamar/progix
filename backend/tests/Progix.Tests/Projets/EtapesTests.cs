@@ -56,6 +56,15 @@ public class EtapesTests
         Assert.Contains(Roles.ResponsableAdministratif, Etapes.Get(11).Roles);
     }
 
+    [Fact]
+    public void Le_responsable_logistique_realise_la_reception_du_coffrage_et_la_commande_usine_seulement()
+    {
+        Assert.Equal([Etapes.ReceptionCoffrage, Etapes.CommandeUsine], Etapes.All.Where(e => e.Roles.Contains(Roles.ResponsableLogistique)).Select(e => e.Numero));
+        Assert.DoesNotContain(Etapes.All, e => e.Roles.Contains(Roles.GestionnaireStock));
+        // Les fonctions de chantier gardent l'étape 3.
+        Assert.Contains(Roles.ChefChantier, Etapes.Get(Etapes.ReceptionCoffrage).Roles);
+    }
+
     private static EtapeDalle Etape(int n, bool fait = true, bool technique = false, bool administrative = false, bool chantier = false)
     {
         var maintenant = DateTime.UtcNow;

@@ -34,7 +34,7 @@ Rôles définis dans le code (`Progix.SharedKernel/Roles.cs`). « Voit les monta
 | `ingenieur` | Ingénieur | oui | Validation BCT, rapports d'écrasement, devis (ingénieur du devis, trame de calcul) ; ingénieur de réalisation quand il est affecté au projet. |
 | `dessinateur_chef` | Dessinateur en chef | non | Exécution des dalles (affectation des dessinateurs, dossiers, suivi par jour), plans d'exécution. |
 | `dessinateur` | Dessinateur | non | Plans d'exécution (étape 1). |
-| `responsable_logistique` | Responsable logistique | non | Commande usine (étape 4), suivi logistique, stock, paramétrage des accessoires. |
+| `responsable_logistique` | Responsable logistique | non | Réception du coffrage (étape 3), commande usine (étape 4), suivi logistique, stock, paramétrage des accessoires. |
 | `responsable_chantier` | Responsable chantier | non | Étapes de chantier, validation chantier de la mise en tension et de l'injection. |
 | `chef_chantier` | Chef de chantier | non | Étapes de chantier sur les projets où il est affecté. |
 

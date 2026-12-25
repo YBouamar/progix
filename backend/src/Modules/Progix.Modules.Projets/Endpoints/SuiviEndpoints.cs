@@ -21,7 +21,7 @@ public static class SuiviEndpoints
     private static bool Direction(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
     /// <summary>Forcer une étape (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
     internal static bool PeutForcer(ClaimsPrincipal u) => u.AUnRole(Policies.RolesForcageEtape);
-    private static bool PeutRealiser(ClaimsPrincipal u, Etapes.Definition e) => Direction(u) || u.AUnRole(e.Roles);
+    internal static bool PeutRealiser(ClaimsPrincipal u, Etapes.Definition e) => Direction(u) || u.AUnRole(e.Roles);
     // Chaque validation a son rôle : technique = chef de projet, administrative = responsable administratif, chantier = responsable des chantiers.
     // Le directeur peut donner toutes les validations.
     private static bool PeutValiderTechnique(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet);
@@ -38,56 +38,8 @@ public static class SuiviEndpoints
             return projet is null || dalle is null ? Results.NotFound() : Results.Ok(await Vue(db, projet, dalle, user, encours));
         });
 
-        g.MapPost("/{n:int}/realiser", async (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, IUtilisateursLookup users, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
-        {
-            var (projet, dalle) = await Charger(db, id, did, suivi: true);
-            if (projet is null || dalle is null) return Results.NotFound();
-            if (Refus(projet) is { } refus) return ProjetsEndpoints.Conflit(refus);
-            if (n != dalle.EtapesFaites + 1) return ProjetsEndpoints.Conflit("Les étapes se réalisent dans l'ordre : terminez d'abord l'étape en cours.");
-            // Étape 2 (décidé le 2026-12-22) : elle se fait par la réponse du bureau de contrôle, jamais à la main.
-            if (n == Etapes.ValidationBct) return ProjetsEndpoints.Conflit(CircuitPlansBct.EtapeParReponse);
-            var def = Etapes.Get(n);
-            if (!PeutRealiser(user, def)) return Results.Forbid();
-            if (n == 1 && await VersionsEndpoints.ManqueAsync(db, fichiers, did) is { } manque) return ProjetsEndpoints.Conflit(manque);
-            if (FichiersPhotos.EtapesAvecPhoto.Contains(n) && !(await fichiers.CategoriesAsync(FichiersPhotos.Nom, did)).Contains(n.ToString()))
-                return ProjetsEndpoints.Conflit("Ajoutez au moins une photo avant de valider cette étape.");
-            if (n == FichiersRapport.NumeroEtape)
-            {
-                if (!await db.ProjetPartenaires.AnyAsync(x => x.ProjetId == id && x.Role == "laboratoire"))
-                    return ProjetsEndpoints.Conflit("Le laboratoire du projet est requis : ajoutez-le dans les partenaires du projet.");
-                if (await RapportsEcrasementEndpoints.RefusAsync(db, fichiers, did) is { } rapport) return ProjetsEndpoints.Conflit(rapport);
-            }
-            if (n == AutoControleEndpoints.Etape && await AutoControleEndpoints.RefusAsync(db, did) is { } ficheIncomplete) return ProjetsEndpoints.Conflit(ficheIncomplete);
-            var remarque = string.IsNullOrWhiteSpace(input.Remarque) ? null : input.Remarque.Trim();
-            if (n == Etapes.MiseEnTension && await TensionEndpoints.RefusAsync(db, did, remarque) is { } horsTolerance) return ProjetsEndpoints.Conflit(horsTolerance);
-
-            if (n == Etapes.CommandeUsine && !await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.NbCables > 0))
-                return ProjetsEndpoints.Conflit("Saisissez les câbles de la commande usine avant de la soumettre à validation.");
-            if (n == Etapes.CommandeUsine && !await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.Surface > 0))
-                return ProjetsEndpoints.Conflit("Saisissez la surface totale de la commande usine avant de la soumettre à validation : elle sera reprise sur le bon de livraison et la facture.");
-            if (n == Etapes.Injection)
-            {
-                if (await InjectionEndpoints.RefusAsync(db, did) is { } incomplet) return ProjetsEndpoints.Conflit(incomplet);
-                // Valider l'étape signe la fiche d'injection au nom de l'exécutant connecté.
-                await InjectionEndpoints.SignerAsync(db, did, user.UserName());
-            }
-
-            var e = await db.Etapes.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == n);
-            if (e?.FaitLe != null) return ProjetsEndpoints.Conflit("Cette étape est déjà réalisée et attend ses validations.");
-            if (def.ValidationAvant && e?.Validee != true)
-                return ProjetsEndpoints.Conflit(def.ValidationChantier ? "Les validations technique, administrative et du responsable des chantiers sont requises avant la saisie." : "La validation technique et la validation administrative sont requises avant la saisie.");
-            if (e is null) db.Etapes.Add(e = new EtapeDalle { DalleId = did, Numero = n });
-            e.FaitPar = user.UserName();
-            e.FaitLe = DateTime.UtcNow;
-            e.Remarque = remarque;
-            if (e.Terminee) dalle.EtapesFaites = n;
-            if (n == 1) await ExecutionEndpoints.TerminerAvecEtapeAsync(db, dalle, user.UserName());
-            await db.SaveChangesAsync();
-            await MajStatut(db, contrats, projet);
-            if (e.Terminee && n is 6 or Etapes.MiseEnTension or Etapes.Injection)
-                await PrevenirDirectionAsync(db, notifications, logs, projet, dalle, def, e);
-            return Results.Ok(await Vue(db, projet, dalle, user, encours));
-        });
+        g.MapPost("/{n:int}/realiser", (Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
+            RealiserAsync(id, did, n, input, db, fichiers, user, contrats, encours, notifications, logs));
 
         g.MapPost("/{n:int}/valider", async (Guid id, Guid did, int n, ValidationInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours) =>
         {
@@ -152,6 +104,58 @@ public static class SuiviEndpoints
         });
     }
 
+    /// <summary>Réalise l'étape n d'une dalle, depuis son suivi ou depuis le menu Logistique (réception du coffrage) : mêmes règles, même trace.</summary>
+    internal static async Task<IResult> RealiserAsync(Guid id, Guid did, int n, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs)
+    {
+        var (projet, dalle) = await Charger(db, id, did, suivi: true);
+        if (projet is null || dalle is null) return Results.NotFound();
+        if (Refus(projet) is { } refus) return ProjetsEndpoints.Conflit(refus);
+        if (n != dalle.EtapesFaites + 1) return ProjetsEndpoints.Conflit("Les étapes se réalisent dans l'ordre : terminez d'abord l'étape en cours.");
+        // Étape 2 (décidé le 2026-12-22) : elle se fait par la réponse du bureau de contrôle, jamais à la main.
+        if (n == Etapes.ValidationBct) return ProjetsEndpoints.Conflit(CircuitPlansBct.EtapeParReponse);
+        var def = Etapes.Get(n);
+        if (!PeutRealiser(user, def)) return Results.Forbid();
+        if (n == 1 && await VersionsEndpoints.ManqueAsync(db, fichiers, did) is { } manque) return ProjetsEndpoints.Conflit(manque);
+        if (FichiersPhotos.EtapesAvecPhoto.Contains(n) && !(await fichiers.CategoriesAsync(FichiersPhotos.Nom, did)).Contains(n.ToString()))
+            return ProjetsEndpoints.Conflit("Ajoutez au moins une photo avant de valider cette étape.");
+        if (n == FichiersRapport.NumeroEtape)
+        {
+            if (!await db.ProjetPartenaires.AnyAsync(x => x.ProjetId == id && x.Role == "laboratoire"))
+                return ProjetsEndpoints.Conflit("Le laboratoire du projet est requis : ajoutez-le dans les partenaires du projet.");
+            if (await RapportsEcrasementEndpoints.RefusAsync(db, fichiers, did) is { } rapport) return ProjetsEndpoints.Conflit(rapport);
+        }
+        if (n == AutoControleEndpoints.Etape && await AutoControleEndpoints.RefusAsync(db, did) is { } ficheIncomplete) return ProjetsEndpoints.Conflit(ficheIncomplete);
+        var remarque = string.IsNullOrWhiteSpace(input.Remarque) ? null : input.Remarque.Trim();
+        if (n == Etapes.MiseEnTension && await TensionEndpoints.RefusAsync(db, did, remarque) is { } horsTolerance) return ProjetsEndpoints.Conflit(horsTolerance);
+
+        if (n == Etapes.CommandeUsine && !await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.NbCables > 0))
+            return ProjetsEndpoints.Conflit("Saisissez les câbles de la commande usine avant de la soumettre à validation.");
+        if (n == Etapes.CommandeUsine && !await db.CommandesUsine.AnyAsync(c => c.DalleId == did && c.Surface > 0))
+            return ProjetsEndpoints.Conflit("Saisissez la surface totale de la commande usine avant de la soumettre à validation : elle sera reprise sur le bon de livraison et la facture.");
+        if (n == Etapes.Injection)
+        {
+            if (await InjectionEndpoints.RefusAsync(db, did) is { } incomplet) return ProjetsEndpoints.Conflit(incomplet);
+            // Valider l'étape signe la fiche d'injection au nom de l'exécutant connecté.
+            await InjectionEndpoints.SignerAsync(db, did, user.UserName());
+        }
+
+        var e = await db.Etapes.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == n);
+        if (e?.FaitLe != null) return ProjetsEndpoints.Conflit("Cette étape est déjà réalisée et attend ses validations.");
+        if (def.ValidationAvant && e?.Validee != true)
+            return ProjetsEndpoints.Conflit(def.ValidationChantier ? "Les validations technique, administrative et du responsable des chantiers sont requises avant la saisie." : "La validation technique et la validation administrative sont requises avant la saisie.");
+        if (e is null) db.Etapes.Add(e = new EtapeDalle { DalleId = did, Numero = n });
+        e.FaitPar = user.UserName();
+        e.FaitLe = DateTime.UtcNow;
+        e.Remarque = remarque;
+        if (e.Terminee) dalle.EtapesFaites = n;
+        if (n == 1) await ExecutionEndpoints.TerminerAvecEtapeAsync(db, dalle, user.UserName());
+        await db.SaveChangesAsync();
+        await MajStatut(db, contrats, projet);
+        if (e.Terminee && n is 6 or Etapes.MiseEnTension or Etapes.Injection)
+            await PrevenirDirectionAsync(db, notifications, logs, projet, dalle, def, e);
+        return Results.Ok(await Vue(db, projet, dalle, user, encours));
+    }
+
     /// <summary>
     /// Forçage (décidé le 2026-12-17) : l'étape en cours de la dalle passe sans ses préalables (photos, fiches, rapport, commande, validations).
     /// Motif obligatoire ; qui, quand, étape et motif sont tracés sur l'étape, dans son historique et dans la messagerie du projet.
@@ -178,7 +182,7 @@ public static class SuiviEndpoints
             db.Remarques.Add(new Remarque
             {
                 ProjetId = projet.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
-                Texte = $"Étape {n} « {Etapes.Get(n).Label} » forcée sur {projet.Code}-{dalle.Suffixe}. Motif : {motif}",
+                Texte = $"Étape {n} « {Etapes.Get(n).Label} » forcée sur {dalle.Citer(projet.Code)}. Motif : {motif}",
             });
             await db.SaveChangesAsync();
             await MajStatut(db, contrats, projet);

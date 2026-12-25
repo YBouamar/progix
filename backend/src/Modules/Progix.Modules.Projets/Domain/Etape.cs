@@ -29,7 +29,8 @@ public static class Etapes
     [
         new(1, "Plans d'exécution", false, Dessin),
         new(2, "Validation BCT", false, [.. Ingenierie, .. Administration]),
-        new(3, "Réception du coffrage", false, Chantier),
+        // Le responsable logistique réceptionne aussi le coffrage (décidé le 2026-12-25) ; il n'a aucune autre étape du chantier.
+        new(3, "Réception du coffrage", false, [.. Chantier, .. Logistique]),
         new(4, "Commande usine", true, Logistique),
         new(5, "Pose de la précontrainte", false, Chantier),
         new(6, "Réception de dalle", false, Chantier),

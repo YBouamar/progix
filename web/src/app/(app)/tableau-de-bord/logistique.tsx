@@ -6,8 +6,10 @@ import { api } from "@/lib/api";
 import { formatDate, formatNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useRelecture } from "@/lib/temps-reel";
+import { ReceptionsAFaire } from "../logistique/receptions";
+import { NomDalle } from "@/components/dalle";
 
-type Commande = { dalleId: string; projetId: string; reference: string; projet: string; entite: string; demandee: string; etat: string; etatLabel: string };
+type Commande = { dalleId: string; projetId: string; reference: string; emplacement: string; projet: string; entite: string; demandee: string; etat: string; etatLabel: string };
 type Commandes = { compteurs: { etat: string; label: string; nb: number }[]; commandes: Commande[] };
 type Stock = { entite: string; articles: { code: string; article: string; restant: number; seuil: number; bas: boolean }[] };
 const TON: Record<string, "neutre" | "orange" | "vert"> = { attente: "neutre", validee: "orange", fabrication: "orange", livree: "orange", recue: "vert" };
@@ -26,6 +28,7 @@ export function TableauLogistique() {
 
   return (
     <div>
+      <ReceptionsAFaire />
       <div className="mb-5 rounded-xl border border-bordure bg-white p-3 sm:p-5">
         <div className="flex items-center justify-between gap-3"><div className="font-display font-bold">Commandes usine</div><div className="text-[13px] text-secondaire">{c?.commandes.length ?? 0} commande(s)</div></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -71,7 +74,7 @@ export function TableauLogistique() {
             <tbody>
               {aTraiter.map((x) => (
                 <tr key={x.dalleId} className="border-b border-bordure last:border-0">
-                  <td className="whitespace-nowrap px-5 py-2.5"><Link href={`/projets/${x.projetId}?suivi=${x.dalleId}`} className="font-display font-bold text-marine hover:underline">{x.reference}</Link></td>
+                  <td className="px-5 py-2.5 md:min-w-[180px]"><NomDalle href={`/projets/${x.projetId}?suivi=${x.dalleId}`} reference={x.reference} emplacement={x.emplacement} /></td>
                   <td className="px-5 py-2.5">{x.projet}</td><td className="whitespace-nowrap px-5 py-2.5 font-display text-secondaire">{formatDate(x.demandee)}</td>
                   <td className="px-5 py-2.5"><Badge ton={TON[x.etat] ?? "neutre"}>{x.etatLabel}</Badge></td>
                 </tr>

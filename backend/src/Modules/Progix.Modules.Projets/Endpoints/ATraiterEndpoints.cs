@@ -56,6 +56,8 @@ public static class ATraiterEndpoints
             // Plans d'exécution : seules les dalles pas encore validées par le bureau de contrôle ont une suite à annoncer.
             var enPlans = liste.Where(x => x.d.EtapesFaites < Etapes.ValidationBct).Select(x => x.d).ToList();
             var plans = await DossierPlans.ChargerAsync(db, fichiers, enPlans);
+            // Le responsable logistique réceptionne le coffrage depuis sa page ; les autres fonctions, depuis le suivi du chantier.
+            var magasin = user.IsInRole(Roles.ResponsableLogistique);
             var chefDessin = user.IsInRole(Roles.DessinateurChef);
 
             var items = new List<(DateTime Le, object Vue)>();
@@ -79,11 +81,10 @@ public static class ATraiterEndpoints
                 {
                     // Pas d'avis pour sa propre action, ni pour ce qui est plus ancien que la date demandée.
                     if (a.Le <= apres || a.Par == nom) continue;
-                    var reference = $"{x.p.Code}-{x.d.Suffixe}";
                     items.Add((a.Le, new
                     {
-                        id = $"{x.d.Id:N}-{a.Cle ?? $"{a.Numero}-{a.Genre}-{a.Le.Ticks}"}", genre = a.Genre, le = a.Le, titre = $"{reference} · {x.p.Libelle}", texte = a.Texte,
-                        par = a.Par, lien = LiensProjet.Dalle(x.p.Id, x.d.Id, a.Numero), projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
+                        id = $"{x.d.Id:N}-{a.Cle ?? $"{a.Numero}-{a.Genre}-{a.Le.Ticks}"}", genre = a.Genre, le = a.Le, titre = Titre(x.p, x.d), texte = a.Texte,
+                        par = a.Par, lien = a.Numero == Etapes.ReceptionCoffrage && magasin ? LiensProjet.Reception(x.d.Id) : LiensProjet.Dalle(x.p.Id, x.d.Id, a.Numero), projetId = x.p.Id, dalleId = x.d.Id, etape = a.Numero,
                     }));
                 }
             }
@@ -97,9 +98,9 @@ public static class ATraiterEndpoints
             object Affectation(Guid id, DateTime le, string titre, string texte, string? par, string lien) =>
                 new { id = $"{id:N}-affectation", genre = NotificationsEtapes.Affecte, le, titre, texte, par, lien };
             items.AddRange(mesEtudes.Where(x => x.AffectePar != nom).Select(x => (x.CreatedAt,
-                Affectation(x.Id, x.CreatedAt, $"{x.p.Code}-{x.d.Suffixe} · {x.p.Libelle}", "Vous êtes affecté à l'étude de cette dalle.", x.AffectePar, "/etudes"))));
+                Affectation(x.Id, x.CreatedAt, Titre(x.p, x.d), "Vous êtes affecté à l'étude de cette dalle.", x.AffectePar, "/etudes"))));
             items.AddRange(mesExecutions.Where(x => x.AffectePar != nom).Select(x => (x.CreatedAt,
-                Affectation(x.Id, x.CreatedAt, $"{x.p.Code}-{x.d.Suffixe} · {x.p.Libelle}", "Vous êtes affecté à l'exécution de cette dalle.", x.AffectePar, "/execution"))));
+                Affectation(x.Id, x.CreatedAt, Titre(x.p, x.d), "Vous êtes affecté à l'exécution de cette dalle.", x.AffectePar, "/execution"))));
             items.AddRange(mesProjets.Select(x => (x.CreatedAt,
                 Affectation(x.Id, x.CreatedAt, $"{x.p.Code} · {x.p.Libelle}", x.Fonction == Fonctions.ChefChantier ? "Vous êtes affecté à ce projet comme chef de chantier." : "Vous êtes affecté à ce projet.", null, $"/projets/{x.p.Id}"))));
 
@@ -122,8 +123,11 @@ public static class ATraiterEndpoints
 
             return Results.Ok(new { maintenant, items = items.OrderByDescending(i => i.Le).Take(50).Select(i => i.Vue) });
 
+            // Le niveau d'abord, puis le projet et la référence (2026-12-25).
+            static string Titre(Projet p, Dalle d) => NomDalle.Titre($"{p.Code}-{d.Suffixe}", d.Emplacement, p.Libelle);
+
             static object AvisDalle(string id, string genre, DateTime le, Projet p, Dalle d, string texte, string? par, int etape, string? lien = null) =>
-                new { id, genre, le, titre = $"{p.Code}-{d.Suffixe} · {p.Libelle}", texte, par, lien = lien ?? LiensProjet.Dalle(p.Id, d.Id, etape), projetId = p.Id, dalleId = d.Id };
+                new { id, genre, le, titre = Titre(p, d), texte, par, lien = lien ?? LiensProjet.Dalle(p.Id, d.Id, etape), projetId = p.Id, dalleId = d.Id };
         }).WithTags("Tableau de bord").RequireAuthorization();
     }
 
@@ -175,7 +179,9 @@ public static class ATraiterEndpoints
                         && (c.Numero > 1 || (e.ValidationTechniqueLe != null && e.ValidationAdministrativeLe != null))
                     select c.Id).CountAsync();
             else if (user.AUnRole(Policies.RolesLogistique))
-                r[Habilitations.Logistique] = await LogistiqueEndpoints.DallesACommander(db).CountAsync();
+                // Commandes usine à créer, et coffrages à réceptionner (2026-12-25).
+                r[Habilitations.Logistique] = await LogistiqueEndpoints.DallesACommander(db).CountAsync()
+                    + (LogistiqueEndpoints.Receptionne(user) ? await LogistiqueEndpoints.DallesAReceptionner(db).CountAsync() : 0);
 
             return Results.Ok(r);
         }).WithTags("Tableau de bord").RequireAuthorization();

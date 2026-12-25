@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Progix.Modules.Projets.Domain;
 using Progix.Modules.Projets.Infrastructure;
 using Progix.SharedKernel;
@@ -30,11 +31,49 @@ public static class LogistiqueEndpoints
             && !db.Etapes.Any(e => e.DalleId == d.Id && e.Numero == Etapes.CommandeUsine && e.FaitLe != null)
         select d;
 
+    /// <summary>Dalles dont le coffrage attend sa réception (2026-12-25) : étape 3 en cours, sur un projet démarré, ni supprimé ni bloqué.</summary>
+    internal static IQueryable<Dalle> DallesAReceptionner(ProjetsDbContext db) =>
+        from d in db.Dalles.AsNoTracking()
+        join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+        where !p.Supprime && !p.Bloque && p.Statut != StatutsProjet.Cree && d.EtapesFaites == Etapes.ReceptionCoffrage - 1
+        select d;
+
+    /// <summary>La fonction réceptionne-t-elle les coffrages ? Le gestionnaire de stock, qui a le menu Logistique, n'est pas concerné.</summary>
+    internal static bool Receptionne(ClaimsPrincipal user) => SuiviEndpoints.PeutRealiser(user, Etapes.Get(Etapes.ReceptionCoffrage));
+
     private static string Etat(CommandeUsine c, EtapeDalle e) => c.Etat(e.Validee);
 
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/logistique").WithTags("Logistique").RequireAuthorization(Policies.Logistique);
+
+        // Coffrages à réceptionner : les dalles dont les plans sont validés par le bureau de contrôle, les plus anciennes d'abord.
+        g.MapGet("/receptions", async (ProjetsDbContext db, IHabilitations habilitations, ClaimsPrincipal user) =>
+        {
+            if (!Receptionne(user)) return Results.Ok(new { voit = false, peutReceptionner = false, dalles = Array.Empty<object>() });
+            var rows = await (
+                from d in DallesAReceptionner(db)
+                join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
+                select new { d, p, Depuis = db.Etapes.Where(e => e.DalleId == d.Id && e.Numero == Etapes.ValidationBct).Select(e => e.FaitLe).FirstOrDefault() }).ToListAsync();
+            return Results.Ok(new
+            {
+                voit = true, peutReceptionner = await habilitations.NiveauAsync(user, Habilitations.Logistique) >= Habilitations.Ecriture,
+                dalles = rows.OrderBy(r => r.Depuis ?? DateTime.MaxValue).ThenBy(r => r.p.Code).ThenBy(r => r.d.Numero).Select(r => new
+                {
+                    dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", emplacement = r.d.Emplacement,
+                    projet = r.p.Libelle, projetCode = r.p.Code, ville = r.p.Ville, entite = r.p.Entite, surface = r.d.Surface, depuis = r.Depuis,
+                }),
+            });
+        });
+
+        // Réception du coffrage : c'est l'étape 3 du suivi, avec sa photo et ses préalables, sans quitter la page Logistique.
+        g.MapPost("/receptions/{dalleId:guid}", async (Guid dalleId, RealisationInput input, ProjetsDbContext db, IFichiersLookup fichiers, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, INotificationsDirection notifications, ILoggerFactory logs) =>
+        {
+            if (!Receptionne(user)) return Results.Forbid();
+            var projetId = await db.Dalles.AsNoTracking().Where(d => d.Id == dalleId).Select(d => (Guid?)d.ProjetId).FirstOrDefaultAsync();
+            return projetId is not { } id ? Results.NotFound()
+                : await SuiviEndpoints.RealiserAsync(id, dalleId, Etapes.ReceptionCoffrage, input, db, fichiers, user, contrats, encours, notifications, logs);
+        });
 
         // Une commande apparaît ici dès qu'elle est soumise à validation ; avant, sa dalle figure dans « À commander » pour y créer la commande.
         g.MapGet("/commandes", async (ProjetsDbContext db, string? etat) =>
@@ -50,7 +89,7 @@ public static class LogistiqueEndpoints
             var liste = rows.Select(r => new
             {
                 commandeId = (Guid?)r.c.Id, numero = r.c.Numero, modifiee = r.c.Modifiee,
-                dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", projet = r.p.Libelle, entite = r.p.Entite, demandee = r.c.Numero > 1 ? (DateTime?)r.c.CreatedAt : r.e.FaitLe,
+                dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", emplacement = r.d.Emplacement, projet = r.p.Libelle, entite = r.p.Entite, demandee = r.c.Numero > 1 ? (DateTime?)r.c.CreatedAt : r.e.FaitLe,
                 contenu = string.Join(" · ", r.c.Lignes.GroupBy(l => l.Torons).OrderBy(x => x.Key)
                     .Select(x => $"S{x.Key} · {x.Sum(l => l.Nombre)} câbles · {x.Sum(l => l.Gaine):0.##} m")),
                 validations = r.e.Validee ? "Deux validations"
@@ -66,7 +105,7 @@ public static class LogistiqueEndpoints
             liste.InsertRange(0, aCommander.Select(r => new
             {
                 commandeId = (Guid?)null, numero = 1, modifiee = false,
-                dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", projet = r.p.Libelle, entite = r.p.Entite, demandee = (DateTime?)null,
+                dalleId = r.d.Id, projetId = r.p.Id, reference = $"{r.p.Code}-{r.d.Suffixe}", emplacement = r.d.Emplacement, projet = r.p.Libelle, entite = r.p.Entite, demandee = (DateTime?)null,
                 contenu = r.c is null || r.c.Lignes.Count == 0 ? "Commande à créer" : "Saisie commencée : " + string.Join(" · ", r.c.Lignes.GroupBy(l => l.Torons).OrderBy(x => x.Key)
                     .Select(x => $"S{x.Key} · {x.Sum(l => l.Nombre)} câbles · {x.Sum(l => l.Gaine):0.##} m")),
                 validations = "", etat = ACommander,
@@ -75,7 +114,7 @@ public static class LogistiqueEndpoints
             {
                 compteurs = Etats.Select(x => new { etat = x.Code, label = x.Label, nb = liste.Count(l => l.etat == x.Code) }),
                 commandes = liste.Where(l => string.IsNullOrEmpty(etat) || l.etat == etat)
-                    .Select(l => new { l.commandeId, l.numero, l.modifiee, l.dalleId, l.projetId, l.reference, l.projet, l.entite, l.demandee, l.contenu, l.validations, l.etat, etatLabel = Etats.First(x => x.Code == l.etat).Label }),
+                    .Select(l => new { l.commandeId, l.numero, l.modifiee, l.dalleId, l.projetId, l.reference, l.emplacement, l.projet, l.entite, l.demandee, l.contenu, l.validations, l.etat, etatLabel = Etats.First(x => x.Code == l.etat).Label }),
             });
         });
 
@@ -95,7 +134,7 @@ public static class LogistiqueEndpoints
             return Results.Ok(new
             {
                 dalleId = row.d.Id, projetId = row.p.Id,
-                reference = $"{row.p.Code}-{row.d.Suffixe}", projet = row.p.Libelle, client = noms.GetValueOrDefault(row.p.ClientId, ""),
+                reference = $"{row.p.Code}-{row.d.Suffixe}", emplacement = row.d.Emplacement, projet = row.p.Libelle, client = noms.GetValueOrDefault(row.p.ClientId, ""),
                 entite = row.p.Entite, entiteLabel = Entites.Labels.GetValueOrDefault(row.p.Entite, row.p.Entite),
                 adresse = row.p.Adresse, ville = row.p.Ville,
                 bloc = row.d.Bloc, immeuble = row.d.Immeuble, niveau = Dalle.NiveauLabel(row.d.Niveau), surface = row.d.Surface, detailDalle = row.d.Detail,

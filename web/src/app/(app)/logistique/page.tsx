@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { cn, dansIntervalle, filtrerDecimal, formatDate, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +10,12 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SuiviDalle } from "../projets/[id]/suivi";
 import { useActualisation } from "@/lib/temps-reel";
+import { Receptions, useReceptions } from "./receptions";
+import { citerDalle, NomDalle } from "@/components/dalle";
 
 type Commande = {
   commandeId: string | null; numero: number; modifiee: boolean;
-  dalleId: string; projetId: string; reference: string; projet: string; entite: string; demandee: string | null;
+  dalleId: string; projetId: string; reference: string; emplacement: string; projet: string; entite: string; demandee: string | null;
   contenu: string; validations: string; etat: string; etatLabel: string;
 };
 type Commandes = { compteurs: { etat: string; label: string; nb: number }[]; commandes: Commande[] };
@@ -27,18 +28,32 @@ const n0 = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2 }
 const signe = (n: number) => `${n > 0 ? "+ " : n < 0 ? "− " : ""}${n0(Math.abs(n))}`;
 
 export default function LogistiquePage() {
-  const [onglet, setOnglet] = useState<"commandes" | "stock" | "synthese">("commandes");
+  return <Suspense fallback={null}><Logistique /></Suspense>;
+}
+
+function Logistique() {
+  const [onglet, setOnglet] = useState<"receptions" | "commandes" | "stock" | "synthese">("commandes");
+  // Coffrages à réceptionner : l'onglet n'existe que pour les fonctions qui les réceptionnent (2026-12-25).
+  const { vue: receptions, charger } = useReceptions();
+  // Avis de la cloche, tableau de bord : la réception de cette dalle s'ouvre d'office.
+  const router = useRouter(), chemin = usePathname();
+  const params = useSearchParams();
+  const demandee = params.get("reception"), arrivee = !!demandee || params.get("onglet") === "receptions";
+  useEffect(() => { if (arrivee) setOnglet("receptions"); }, [arrivee, demandee]);
+  const onglets = [["commandes", "Commandes usine"], ["stock", "État de stock"], ["synthese", "Synthèse annuelle"]] as [typeof onglet, string][];
+  if (receptions?.voit) onglets.unshift(["receptions", "Réceptions de coffrage"]);
   return (
     <div>
-      <div className="mb-5 flex gap-6 border-b border-bordure">
-        {([["commandes", "Commandes usine"], ["stock", "État de stock"], ["synthese", "Synthèse annuelle"]] as const).map(([id, label]) => (
+      <div className="bande mb-5 flex gap-6 border-b border-bordure">
+        {onglets.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={onglet === id} onClick={() => setOnglet(id)}
-            className={cn("-mb-px cursor-pointer border-b-2 pb-2.5 text-[14px] font-semibold", onglet === id ? "border-marine text-marine" : "border-transparent text-secondaire hover:text-texte")}>
-            {label}
+            className={cn("-mb-px cursor-pointer whitespace-nowrap border-b-2 pb-2.5 text-[14px] font-semibold", onglet === id ? "border-marine text-marine" : "border-transparent text-secondaire hover:text-texte")}>
+            {label}{id === "receptions" && receptions!.dalles.length > 0 && <span className="ml-1.5 rounded-full bg-gaine px-1.5 py-0.5 font-display text-[11px] font-bold text-marine">{receptions!.dalles.length}</span>}
           </button>
         ))}
       </div>
-      {onglet === "commandes" ? <CommandesUsine /> : onglet === "stock" ? <EtatStock /> : <SyntheseAnnuelle />}
+      {onglet === "receptions" ? receptions && <Receptions vue={receptions} demandee={demandee} onFermer={() => { if (demandee) router.replace(chemin); }} onChange={charger} />
+        : onglet === "commandes" ? <CommandesUsine /> : onglet === "stock" ? <EtatStock /> : <SyntheseAnnuelle />}
     </div>
   );
 }
@@ -116,12 +131,12 @@ function CommandesUsine() {
               <tr><td colSpan={8} className="px-5 py-8 text-center text-secondaire">Aucune commande ne correspond aux filtres.</td></tr>
             )}
             {commandesFiltrees.map((c) => (
-              <tr key={c.commandeId ?? c.dalleId} tabIndex={0} role="link" aria-label={c.etat === "a_commander" ? `Créer la commande ${c.reference}` : `Détail de la commande ${c.reference}`}
+              <tr key={c.commandeId ?? c.dalleId} tabIndex={0} role="link" aria-label={c.etat === "a_commander" ? `Créer la commande ${citerDalle(c)}` : `Détail de la commande ${citerDalle(c)}`}
                 onClick={() => ouvrir(c)}
                 onKeyDown={(e) => { if (e.key === "Enter") ouvrir(c); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond focus:outline-none focus:bg-fond">
-                <td className="whitespace-nowrap px-5 py-3" onClick={(e) => e.stopPropagation()}>
-                  <Link href={`/projets/${c.projetId}?suivi=${c.dalleId}`} className="font-display font-bold text-marine hover:underline">{c.reference}</Link>
+                <td className="px-5 py-3 md:min-w-[180px]" onClick={(e) => e.stopPropagation()}>
+                  <NomDalle href={`/projets/${c.projetId}?suivi=${c.dalleId}`} reference={c.reference} emplacement={c.emplacement} />
                 </td>
                 <td className="px-5 py-3">{c.projet}</td>
                 <td className="px-5 py-3 font-display">{c.entite}</td>

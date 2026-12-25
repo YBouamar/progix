@@ -6,6 +6,7 @@ import { formatSurface } from "@/lib/utils";
 import { type DalleSuivie, emplacement } from "./execution";
 import { SuiviDalle } from "./suivi";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, NomDalle } from "@/components/dalle";
 
 /** Étapes du chantier : de la réception du coffrage à la réception finale. */
 const PREMIERE = 3, DERNIERE = 11;
@@ -30,12 +31,9 @@ export function ChantierProjet({ projetId, dalles, ouverte, onOuvrir, onChange }
             const ouvert = d.etapesFaites >= PREMIERE - 1;
             return (
               <li key={d.id} data-dalle={d.id}>
-                <button type="button" onClick={() => onOuvrir(d.id)} aria-label={`Suivi du chantier de la dalle ${d.reference}`}
+                <button type="button" onClick={() => onOuvrir(d.id)} aria-label={`Suivi du chantier de la dalle ${citerDalle({ reference: d.reference, emplacement: emplacement(d) })}`}
                   className="grid w-full cursor-pointer items-center gap-x-5 gap-y-2 px-4 py-3.5 text-left hover:bg-fond md:grid-cols-[minmax(220px,1.2fr)_minmax(220px,1fr)_auto] md:px-6">
-                  <span>
-                    <span className="block font-display font-bold text-marine">{d.reference}</span>
-                    <span className="block text-[13px] text-secondaire">{emplacement(d)}{d.surface > 0 ? ` · ${formatSurface(d.surface)}` : ""}</span>
-                  </span>
+                  <NomDalle reference={d.reference} emplacement={emplacement(d)} suite={d.surface > 0 && formatSurface(d.surface)} />
                   <span>
                     <span className="flex items-center gap-[3px]" role="img" aria-label={`${faites} étape${faites > 1 ? "s" : ""} de chantier sur ${total}`}>
                       {Array.from({ length: total }, (_, k) => <span key={k} className={`h-2 flex-1 rounded-sm ${k < faites ? "bg-[#1e9e58]" : ouvert && k === faites ? "bg-marine" : "bg-bordure"}`} />)}

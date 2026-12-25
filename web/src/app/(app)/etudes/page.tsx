@@ -16,10 +16,11 @@ import { AttenteFiche, AttenteLignes } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { GenerationFondPlan } from "./fond-plan";
 import { useActualisation } from "@/lib/temps-reel";
+import { niveauDalle, NomDalle } from "@/components/dalle";
 
 type Etude = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
-  reference: string; niveauLabel: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
+  reference: string; niveauLabel: string; emplacement: string; surface: number; etat: "a_affecter" | "en_cours" | "terminee"; etatLabel: string;
   ingenieurs: { userId: string; nom: string; depuis: string }[]; pieces: string[];
   termineeLe: string | null; termineePar: string | null; peutTerminer: boolean; peutRouvrir: boolean; peutModifierIngenieurs: boolean; peutDeposer: boolean;
 };
@@ -107,7 +108,6 @@ export default function EtudesPage() {
             <tr>
               <th className="px-4 py-3 font-semibold">Dalle</th>
               <th className="px-4 py-3 font-semibold">Projet</th>
-              <th className="px-4 py-3 font-semibold">Niveau</th>
               <th className="px-4 py-3 text-right font-semibold">Surface</th>
               <th className="px-4 py-3 font-semibold">Ingénieurs</th>
               <th className="px-4 py-3 font-semibold">Pièces</th>
@@ -120,12 +120,11 @@ export default function EtudesPage() {
               <tr key={e.dalleId} tabIndex={0} onClick={() => router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#preexecution`)}
                 onKeyDown={(ev) => { if (ev.key === "Enter") router.push(`/projets/${e.projetId}?fichiers=${e.dalleId}#preexecution`); }}
                 className="cursor-pointer border-b border-bordure last:border-0 hover:bg-fond">
-                <td className="whitespace-nowrap px-4 py-3 font-display font-bold text-marine">{e.reference}</td>
+                <td className="px-4 py-3 md:min-w-[180px]"><NomDalle reference={e.reference} emplacement={e.emplacement} /></td>
                 <td className="min-w-[220px] px-4 py-3">
                   <div className="font-semibold">{e.projetLibelle}</div>
                   {e.ville && <div className="text-[13px] text-secondaire">{e.ville}</div>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-secondaire">{e.niveauLabel}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-display">{e.surface > 0 ? formatSurface(e.surface) : "À renseigner"}</td>
                 <td className="px-4 py-3">
                   {e.ingenieurs.length === 0 ? <span className="text-secondaire">Aucun</span> : e.ingenieurs.map((i) => i.nom).join(", ")}
@@ -213,8 +212,8 @@ function FicheEtude({ dalleId, pieces, ingenieurs, onClose }: { dalleId: string;
   const libres = e ? ingenieurs.filter((i) => !e.ingenieurs.some((x) => x.userId === i.id)) : [];
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={e ? `Étude de la dalle ${e.reference}` : "Étude de dalle"}
-      description={e ? `${e.projetLibelle}, ${e.niveauLabel}${e.surface > 0 ? `, ${formatSurface(e.surface)}` : ""}` : undefined}
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={e ? `Étude · ${niveauDalle(e)}` : "Étude de dalle"}
+      description={e ? `${e.projetLibelle}, ${e.reference}${e.surface > 0 ? `, ${formatSurface(e.surface)}` : ""}` : undefined}
       footer={e && (e.peutTerminer || e.peutRouvrir) ? (
         <>
           {e.peutRouvrir && <Button variant="outline" disabled={envoi} onClick={() => agir("rouvrir")}>Rouvrir l&apos;étude</Button>}
@@ -296,7 +295,7 @@ function FicheEtude({ dalleId, pieces, ingenieurs, onClose }: { dalleId: string;
       )}
 
       {generation && e && (
-        <GenerationFondPlan dalleId={dalleId} reference={e.reference} onClose={() => setGeneration(false)}
+        <GenerationFondPlan dalleId={dalleId} reference={e.reference} emplacement={e.emplacement} onClose={() => setGeneration(false)}
           onDepose={() => { setGeneration(false); setVersion((v) => v + 1); }} />
       )}
 

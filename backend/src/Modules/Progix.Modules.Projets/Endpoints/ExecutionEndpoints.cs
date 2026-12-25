@@ -168,7 +168,7 @@ public static class ExecutionEndpoints
                     jour, dalleId = d.Id, projetId = p.Id, dossierId = v?.Id, lettre = v?.Lettre.ToString(),
                     reference = v is null ? $"{p.Code}-{d.Suffixe}" : $"{p.Code}-{d.Numero:00}{v.Lettre}", projet = p.Libelle, ville = p.Ville,
                     client = noms.GetValueOrDefault(p.ClientId), bct = Partenaire(p.Id, "bct"), bet = Partenaire(p.Id, "bet"),
-                    niveauLabel = Dalle.NiveauLabel(d.Niveau), surface = v?.Surface ?? d.Surface,
+                    niveauLabel = Dalle.NiveauLabel(d.Niveau), emplacement = d.Emplacement, surface = v?.Surface ?? d.Surface,
                     type, typeLabel = ExecutionDalle.Types[type], etat, etatLabel = ExecutionDalle.Labels[etat],
                     dessinateurs = v?.Etat == ExecutionDalle.Termine && v.DessinateursNoms is not null ? v.DessinateursNoms
                         : string.Join(" + ", dessinateurs.Where(x => x.DalleId == d.Id).Select(x => x.UserNom)),
@@ -462,7 +462,7 @@ public static class ExecutionEndpoints
         return new
         {
             dalleId = d.Id, projetId = p.Id, projetCode = p.Code, projetLibelle = p.Libelle, ville = p.Ville, supprime = p.Supprime,
-            reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), surface = d.Surface,
+            reference = $"{p.Code}-{d.Suffixe}", niveauLabel = Dalle.NiveauLabel(d.Niveau), emplacement = d.Emplacement, surface = d.Surface,
             etat, etatLabel = ExecutionDalle.Labels[etat],
             dossier = dernier is null ? null : new { id = dernier.Id, lettre = dernier.Lettre.ToString(), type, typeLabel = ExecutionDalle.Types[type], termineLe = dernier.TermineLe },
             dossiers = versions.Count,

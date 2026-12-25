@@ -14,11 +14,11 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IContratsPro
         if (projet is null || d is null) return "Dalle introuvable dans ce projet.";
         if (projet.Supprime) return "Un projet supprimé est en lecture seule.";
         surface = Math.Round(surface, 2);
-        if (surface <= 0) return $"Dalle {projet.Code}-{d.Suffixe} : la surface doit être supérieure à 0.";
+        if (surface <= 0) return $"Dalle {d.Citer(projet.Code)} : la surface doit être supérieure à 0.";
         if (surface == d.Surface) return null;
         // Même règle que sur la fiche des dalles : une surface chiffrée dans un devis envoyé, expiré ou validé impose d'abord une nouvelle version de ce devis.
         if (await devis.DevisSurAutreSurfaceAsync(d.Id, surface, ct) is { } engage)
-            return $"Dalle {projet.Code}-{d.Suffixe} : sa surface est chiffrée dans le devis {engage}. Créez d'abord une nouvelle version de ce devis.";
+            return $"Dalle {d.Citer(projet.Code)} : sa surface est chiffrée dans le devis {engage}. Créez d'abord une nouvelle version de ce devis.";
         d.Surface = surface;
         d.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -66,7 +66,7 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IContratsPro
         var dalles = avecDalles
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
                 .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
-                    string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface, d.EtapesFaites, d.Conforme,
+                    d.Emplacement, d.Surface, d.EtapesFaites, d.Conforme,
                     ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages,
                     ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon))).ToList()
             : [];

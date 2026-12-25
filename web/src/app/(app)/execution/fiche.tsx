@@ -13,13 +13,14 @@ import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { Partie } from "@/components/ui/partie";
+import { niveauDalle } from "@/components/dalle";
 
 export type Etat = "a_affecter" | "a_lancer" | "en_cours" | "termine" | "arrete";
 /** Où en est une dalle avec le bureau de contrôle ; le libellé vient du serveur. */
 export type SituationBct = { code: "a_generer" | "a_signer" | "pret" | "envoyee" | "non_validee" | "validee"; label: string };
 export type Execution = {
   dalleId: string; projetId: string; projetCode: string; projetLibelle: string; ville: string | null;
-  reference: string; niveauLabel: string; surface: number; etat: Etat; etatLabel: string;
+  reference: string; niveauLabel: string; emplacement: string; surface: number; etat: Etat; etatLabel: string;
   dossier: { id: string; lettre: string; type: string; typeLabel: string; termineLe: string | null } | null;
   dossiers: number; dessinateurs: { userId: string; nom: string; depuis: string }[];
   prevue: string | null; enRetard: boolean; fige: boolean; bct: SituationBct; /** L'ingénieur n'a pas encore validé les fichiers de la dalle dans la pré-exécution. */ fichiersAValider: boolean; peutAffecter: boolean; peutOuvrir: boolean;
@@ -41,8 +42,8 @@ const PIECES: [string, string][] = [["plan", "Plan d'exécution"], ["modele", "M
 export function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; dessinateurs: Personne[]; onClose: () => void }) {
   const [e, setE] = useState<Execution | null>(null);
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={e ? `Exécution de la dalle ${e.reference}` : "Exécution de dalle"}
-      description={e ? `${e.projetLibelle}, ${e.niveauLabel}${e.surface > 0 ? `, ${formatSurface(e.surface)}` : ""}` : undefined}>
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={e ? `Exécution · ${niveauDalle(e)}` : "Exécution de dalle"}
+      description={e ? `${e.projetLibelle}, ${e.reference}${e.surface > 0 ? `, ${formatSurface(e.surface)}` : ""}` : undefined}>
       <ContenuExecution dalleId={dalleId} dessinateurs={dessinateurs} onCharge={setE} />
     </Sheet>
   );

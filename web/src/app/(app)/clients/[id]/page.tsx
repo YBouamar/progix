@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Carte } from "../../tableau-de-bord/carte";
 import { TauxPaiement } from "../../projets/[id]/paiements";
+import { NomDalle } from "@/components/dalle";
 
 type Indicateurs = {
   projets: number; projetsEnCours: number; dalles: number; dallesTerminees: number;
@@ -200,8 +201,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
               {s.dallesNonSoldees.map((d) => (
                 <tr key={d.dalleId} className="border-b border-bordure last:border-0">
                   <td className="px-4 py-3">
-                    <Link href={`/projets/${d.projetId}`} className="font-display font-semibold text-marine hover:underline">{d.reference}</Link>
-                    <div className="text-[12px] text-secondaire">{d.emplacement}</div>
+                    <NomDalle href={`/projets/${d.projetId}`} reference={d.reference} emplacement={d.emplacement} />
                   </td>
                   <td className="px-4 py-3 text-secondaire">{d.etape >= 11 ? "Terminée" : `Étape ${d.etape} sur 11`}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-display">{formatDH(d.du)}</td>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { SignatureDoc } from "@/components/signature-doc";
+import { NomDalle } from "@/components/dalle";
 
 export type Bon = {
   id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
@@ -43,7 +44,7 @@ function Apercu({ entite, numero, date, client, projet, dalles }: {
         <tbody>
           {dalles.map((d) => (
             <tr key={d.reference} className="border-b border-bordure">
-              <td className="py-1.5"><span className="font-display font-bold">{d.reference}</span> · {d.emplacement}</td>
+              <td className="py-1.5"><NomDalle enLigne reference={d.reference} emplacement={d.emplacement} /></td>
               <td className="py-1.5 text-right font-display">{formatSurface(d.surface)}</td>
             </tr>
           ))}
@@ -153,16 +154,15 @@ export function CreationBon({ projetId, dalles: initiales, onClose, onEmis }: { 
                 const coche = choix.includes(d.id), possible = d.livrable && !prep.refus;
                 return (
                   <li key={d.id}>
-                    <label className={cn("flex items-center gap-3 px-3 py-2.5", possible ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
+                    <label className={cn("flex items-center gap-x-3 px-3 py-2.5 max-md:flex-wrap", possible ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
                       <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!possible} checked={coche}
                         onChange={(e) => setChoix(e.target.checked ? [...choix, d.id] : choix.filter((x) => x !== d.id))} />
-                      <span className="font-display font-bold">{d.reference}</span>
-                      <span className="flex-1 truncate text-[13px]">{d.emplacement}</span>
+                      <NomDalle className="flex-1" attenue={!possible} reference={d.reference} emplacement={d.emplacement} />
                       <span className="text-right font-display text-[13px]">
                         {formatSurface(d.surfaceExecution)}
                         {d.surfaceExecution !== d.surface && <span className="block text-[11px] font-normal text-orange-texte">dalle {formatSurface(d.surface)}</span>}
                       </span>
-                      <span className={cn("w-44 text-right text-[12px]", d.livrable ? "font-semibold text-vert-texte" : "text-secondaire")}>{d.etat}</span>
+                      <span className={cn("text-[12px] max-md:w-full max-md:pl-7 md:w-44 md:text-right", d.livrable ? "font-semibold text-vert-texte" : "text-secondaire")}>{d.etat}</span>
                     </label>
                   </li>
                 );

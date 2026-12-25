@@ -11,6 +11,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Documents } from "@/components/documents";
 import { envoyerFichier } from "@/lib/fichiers";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, type DalleNommee, NomDalle, optionDalle } from "@/components/dalle";
 
 export type DallePaiement = {
   dalleId: string; reference: string; emplacement: string; montantTTC: number; avoirs: number; du: number;
@@ -19,12 +20,12 @@ export type DallePaiement = {
 type Paiement = {
   id: string; datePaiement: string; mode: string; modeLabel: string; montant: number; reference: string | null; banque: string | null;
   echeanceEffet: string | null; enAttente: boolean; remboursement: boolean; numeroRecu: string | null; saisiPar: string;
-  annule: boolean; motifAnnulation: string | null; annulePar: string | null; retourneImpaye: boolean; dalles: { dalleId: string; reference: string; montant: number }[];
+  annule: boolean; motifAnnulation: string | null; annulePar: string | null; retourneImpaye: boolean; dalles: { dalleId: string; reference: string; emplacement?: string | null; montant: number }[];
 };
 export type VuePaiements = {
   peutSaisir: boolean; peutAnnuler: boolean; plafondEspeces: number;
   totaux: { montantTTC: number; avoirs: number; paye: number; effetsEnAttente: number; reste: number; taux: number | null };
-  dalles: DallePaiement[]; horsDevis: string[]; paiements: Paiement[];
+  dalles: DallePaiement[]; horsDevis: string[]; horsDevisDalles?: DalleNommee[]; paiements: Paiement[];
 };
 type Especes = { plafond: number; deja: number; disponible: number };
 
@@ -108,7 +109,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
           <tbody>
             {vue.dalles.map((d) => (
               <tr key={d.dalleId} className="border-b border-bordure">
-                <td className="px-5 py-2.5"><div className="font-display font-bold text-marine">{d.reference}</div><div className="text-[12px] text-secondaire">{d.emplacement}</div></td>
+                <td className="px-5 py-2.5"><NomDalle reference={d.reference} emplacement={d.emplacement} /></td>
                 <td className="whitespace-nowrap px-5 py-2.5 text-right font-display">
                   {formatDH(d.montantTTC)}
                   {d.avoirs > 0 && <div className="text-[12px] text-secondaire">avoirs − {formatDH(d.avoirs)}</div>}
@@ -122,7 +123,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
                   {d.tropPercu > 0 ? <span className="text-rouge-texte">Trop-perçu {formatDH(d.tropPercu)}</span> : formatDH(Math.max(0, d.reste))}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {vue.peutSaisir && d.aCouvrir > 0 && <Button variant="outline" size="sm" aria-label={`Saisir un paiement pour la dalle ${d.reference}`} onClick={() => setSaisie({ dalle: d.dalleId })}>Saisir un paiement</Button>}
+                  {vue.peutSaisir && d.aCouvrir > 0 && <Button variant="outline" size="sm" aria-label={`Saisir un paiement pour la dalle ${citerDalle(d)}`} onClick={() => setSaisie({ dalle: d.dalleId })}>Saisir un paiement</Button>}
                   {vue.peutSaisir && d.tropPercu > 0 && <Button variant="outline" size="sm" onClick={() => setRembourser(d)}>Rembourser</Button>}
                 </td>
               </tr>
@@ -138,7 +139,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
           </tbody>
         </table></div>
       )}
-      {vue.horsDevis.length > 0 && <p className="px-6 py-3 text-[12px] text-secondaire">Hors de tout devis validé, sans taux : {vue.horsDevis.join(", ")}.</p>}
+      {vue.horsDevis.length > 0 && <p className="px-6 py-3 text-[12px] text-secondaire">Hors de tout devis validé, sans taux : {vue.horsDevisDalles?.map(citerDalle).join(", ") ?? vue.horsDevis.join(", ")}.</p>}
     </Partie>
     <Partie code="paiements/reglements" titre="Règlements reçus" nb={vue.paiements.length} corps="px-4 pb-4 md:px-6 md:pb-6"
       badges={vue.paiements.some((e) => e.enAttente && !e.annule) && <Badge ton="orange">Effets en attente</Badge>}>
@@ -168,7 +169,7 @@ export function PaiementsProjet({ projetId, onChange }: { projetId: string; onCh
                   </div>
                 </div>
                 <div className="mt-0.5 text-[12px] text-secondaire">
-                  {e.dalles.length > 0 ? e.dalles.map((x) => `${x.reference} : ${formatDH(x.montant)}`).join(" · ") : "Règlement d'avant le suivi par dalle, imputé à sa facture"}
+                  {e.dalles.length > 0 ? e.dalles.map((x) => `${citerDalle(x)} : ${formatDH(x.montant)}`).join(" · ") : "Règlement d'avant le suivi par dalle, imputé à sa facture"}
                 </div>
                 <div className="text-[12px] text-attenue">
                   {e.numeroRecu ? `${e.numeroRecu} · signé par` : "Saisi par"} {e.saisiPar}{e.annule ? ` · annulé par ${e.annulePar} : ${e.motifAnnulation}` : ""}
@@ -318,13 +319,13 @@ export function SaisiePaiement({ projetId, vue: initiale, titre, dalleInitiale, 
             <tbody>
               {ouvertes.map((d) => (
                 <tr key={d.dalleId} className="border-b border-bordure">
-                  <td className="py-2"><div className="font-display font-bold text-marine">{d.reference}</div><div className="text-[12px] text-secondaire">{d.emplacement}</div></td>
+                  <td className="py-2"><NomDalle reference={d.reference} emplacement={d.emplacement} /></td>
                   <td className="py-2"><TauxPaiement taux={d.taux} /></td>
                   <td className="py-2 text-right font-display">
                     <button type="button" className="cursor-pointer hover:underline" title="Affecter tout le reste" onClick={() => setMontants((m) => ({ ...m, [d.dalleId]: enSaisie(d.aCouvrir) }))}>{formatDH(d.aCouvrir)}</button>
                   </td>
                   <td className="py-1.5 pl-3">
-                    <Input className="text-right" inputMode="decimal" placeholder="0,00" aria-label={`Montant affecté à la dalle ${d.reference}`}
+                    <Input className="text-right" inputMode="decimal" placeholder="0,00" aria-label={`Montant affecté à la dalle ${citerDalle(d)}`}
                       value={montants[d.dalleId] ?? ""} onChange={(e) => setMontants((m) => ({ ...m, [d.dalleId]: filtrerDecimal(e.target.value) }))} />
                   </td>
                 </tr>
@@ -368,7 +369,7 @@ function Remboursement({ projetId, dalle, onClose, onFait }: { projetId: string;
     } catch (e) { setErreur(e instanceof ApiError ? e.message : "Enregistrement impossible."); setEnvoi(false); }
   }
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title="Rembourser un trop-perçu" description={`${dalle.reference} · trop-perçu de ${formatDH(dalle.tropPercu)}`}
+    <Sheet open onOpenChange={(o) => !o && onClose()} title="Rembourser un trop-perçu" description={`${optionDalle(dalle)} · trop-perçu de ${formatDH(dalle.tropPercu)}`}
       footer={<><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={envoi || !f.motDePasse || !(lireNombre(montant) > 0)} onClick={enregistrer}>Enregistrer le remboursement</Button></>}>
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
       <Field label="Montant remboursé, en DH" className="mb-3"><Input inputMode="decimal" value={montant} onChange={(e) => setMontant(filtrerDecimal(e.target.value))} /></Field>

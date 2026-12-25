@@ -31,7 +31,7 @@ public static class ControlePlansEndpoints
                 {
                     var vue = input.Dalles!.First(x => x.DalleId == d.Id).Cle;
                     var motif = SituationPlans.RefusValider(plans.Situation(d.Id)) ?? (vue is not null && vue != plans.Fichiers(d.Id)?.Cle ? "ces plans viennent de changer, relisez-les" : null);
-                    if (motif is not null) refus.Add($"{projet.Code}-{d.Suffixe} : {motif.TrimEnd('.')}.");
+                    if (motif is not null) refus.Add($"{d.Citer(projet.Code)} : {motif.TrimEnd('.')}.");
                     else Ajouter(db, d, plans, user, true, null);
                 }
                 return refus.Count > 0 ? $"Plans non validés. {string.Join(" ", refus)}" : null;

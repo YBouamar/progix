@@ -13,6 +13,7 @@ import { SignatureDoc } from "@/components/signature-doc";
 import { type SituationBct, TON_BCT } from "../../execution/fiche";
 import { CreationBordereauBct, type PreparationCourrier } from "./courriers";
 import { Partie } from "@/components/ui/partie";
+import { citerDalle, NomDalle } from "@/components/dalle";
 
 type Envoi = {
   id: string; numero: number; version: string; envoyeLe: string; declarePar: string; declareLe: string; repris: boolean;
@@ -20,7 +21,7 @@ type Envoi = {
   reponse: "valide" | "non_valide" | null; reponseLe: string | null; motif: string | null; rapportId: string | null; reponsePar: string | null; reponseSaisieLe: string | null;
   annuleLe: string | null; annulePar: string | null; annuleMotif: string | null;
 };
-type Attente = { envoiId: string; numero: number; envoyeLe: string; peutRepondre: boolean; peutAnnuler: boolean; autres: { envoiId: string; numero: number; reference: string }[] };
+type Attente = { envoiId: string; numero: number; envoyeLe: string; peutRepondre: boolean; peutAnnuler: boolean; autres: { envoiId: string; numero: number; reference: string; emplacement?: string }[] };
 /** Circuit d'une dalle : sa situation, les gestes permis, et tous ses envois. */
 export type CircuitBct = SituationBct & { peutEnvoyer: boolean; bordereauxPrets: string[]; attente: Attente | null; envois: Envoi[] };
 type Bordereau = {
@@ -38,8 +39,8 @@ const message = (e: unknown) => e instanceof ApiError ? e.message : "Enregistrem
  * Bureau de contrôle technique (décidé le 2026-12-22) : le bordereau signé, son envoi déclaré, puis la réponse avec son rapport. Non validés, les plans
  * se reprennent et repartent avec un nouveau bordereau ; validés, l'étape 2 est faite et les plans figés.
  */
-export function BureauControle({ projetId, dalleId, reference, circuit: c, donnees, modification, bons, onChange }: {
-  projetId: string; dalleId: string; reference: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean;
+export function BureauControle({ projetId, dalleId, reference, emplacement, circuit: c, donnees, modification, bons, onChange }: {
+  projetId: string; dalleId: string; reference: string; emplacement?: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean;
   /** Plans déclarés bons pour envoi par l'ingénieur d'exécution : sans cela, rien ne part. */
   bons: boolean; onChange: () => void;
 }) {
@@ -95,7 +96,7 @@ export function BureauControle({ projetId, dalleId, reference, circuit: c, donne
 
       {fenetre?.genre === "bordereau" && donnees && <CreationBordereauBct projetId={projetId} preparation={donnees.preparation} dalleId={dalleId} modification={modification} onClose={() => setFenetre(null)} onFait={fait} />}
       {fenetre?.genre === "envoi" && <DeclarerEnvoi projetId={projetId} bordereau={fenetre.bordereau} onClose={() => setFenetre(null)} onFait={fait} />}
-      {fenetre?.genre === "reponse" && c.attente && <SaisirReponse projetId={projetId} reference={reference} attente={c.attente} onClose={() => setFenetre(null)} onFait={fait} />}
+      {fenetre?.genre === "reponse" && c.attente && <SaisirReponse projetId={projetId} reference={reference} emplacement={emplacement} attente={c.attente} onClose={() => setFenetre(null)} onFait={fait} />}
       {fenetre?.genre === "annuler" && c.attente && <AnnulerEnvoi projetId={projetId} attente={c.attente} onClose={() => setFenetre(null)} onFait={fait} />}
     </Partie>
   );
@@ -143,15 +144,15 @@ function DeclarerEnvoi({ projetId, bordereau: b, onClose, onFait }: { projetId: 
   );
 }
 
-type Resultat = { envoiId: string; reference: string; inclus: boolean; valide: boolean | null; motif: string };
+type Resultat = { envoiId: string; reference: string; emplacement?: string; inclus: boolean; valide: boolean | null; motif: string };
 
-function SaisirReponse({ projetId, reference, attente, onClose, onFait }: { projetId: string; reference: string; attente: Attente; onClose: () => void; onFait: () => void }) {
+function SaisirReponse({ projetId, reference, emplacement, attente, onClose, onFait }: { projetId: string; reference: string; emplacement?: string; attente: Attente; onClose: () => void; onFait: () => void }) {
   const [fichier, setFichier] = useState<File | null>(null);
   // Rapport déjà déposé quand l'enregistrement a été refusé ensuite : il ne repart pas.
   const [depose, setDepose] = useState<{ fichier: File; id: string } | null>(null);
   const [date, setDate] = useState(iso());
-  const [resultats, setResultats] = useState<Resultat[]>([{ envoiId: attente.envoiId, reference, inclus: true, valide: null, motif: "" },
-    ...attente.autres.map((a) => ({ envoiId: a.envoiId, reference: a.reference, inclus: false, valide: null, motif: "" }))]);
+  const [resultats, setResultats] = useState<Resultat[]>([{ envoiId: attente.envoiId, reference, emplacement, inclus: true, valide: null, motif: "" },
+    ...attente.autres.map((a) => ({ envoiId: a.envoiId, reference: a.reference, emplacement: a.emplacement, inclus: false, valide: null, motif: "" }))]);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState("");
   const maj = (i: number, x: Partial<Resultat>) => setResultats((l) => l.map((r, j) => (j === i ? { ...r, ...x } : r)));
@@ -184,11 +185,11 @@ function SaisirReponse({ projetId, reference, attente, onClose, onFait }: { proj
         {resultats.map((r, i) => (
           <li key={r.envoiId} className="rounded-lg border border-bordure p-3">
             <div className="flex flex-wrap items-center gap-3">
-              {i === 0 ? <span className="font-display font-bold text-marine">{r.reference}</span> : (
-                <label className="flex cursor-pointer items-center gap-2 font-display font-bold text-marine"><input type="checkbox" className="h-4 w-4 accent-marine" checked={r.inclus} onChange={(e) => maj(i, { inclus: e.target.checked })} />{r.reference}</label>
+              {i === 0 ? <NomDalle className="max-w-[60%] max-sm:max-w-full" reference={r.reference} emplacement={r.emplacement} /> : (
+                <label className="flex max-w-[60%] cursor-pointer items-center gap-2 max-sm:max-w-full"><input type="checkbox" className="h-4 w-4 accent-marine" checked={r.inclus} onChange={(e) => maj(i, { inclus: e.target.checked })} /><NomDalle reference={r.reference} emplacement={r.emplacement} /></label>
               )}
               {r.inclus && (
-                <span role="group" aria-label={`Résultat pour ${r.reference}`} className="ml-auto flex overflow-hidden rounded-full border border-bordure-forte text-[13px] font-semibold max-sm:ml-0 max-sm:w-full">
+                <span role="group" aria-label={`Résultat pour ${citerDalle(r)}`} className="ml-auto flex overflow-hidden rounded-full border border-bordure-forte text-[13px] font-semibold max-sm:ml-0 max-sm:w-full">
                   <button type="button" aria-pressed={r.valide === true} onClick={() => maj(i, { valide: true })} className={cn("min-h-9 flex-1 cursor-pointer px-4 max-sm:min-h-11", r.valide === true ? "bg-vert-fond text-vert-texte" : "bg-white text-secondaire")}>Validé</button>
                   <button type="button" aria-pressed={r.valide === false} onClick={() => maj(i, { valide: false })} className={cn("min-h-9 flex-1 cursor-pointer whitespace-nowrap border-l border-bordure-forte px-4 max-sm:min-h-11", r.valide === false ? "bg-rouge-fond text-rouge-texte" : "bg-white text-secondaire")}>Non validé</button>
                 </span>

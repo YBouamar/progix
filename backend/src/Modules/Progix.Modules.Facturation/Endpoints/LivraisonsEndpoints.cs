@@ -91,7 +91,7 @@ public static class LivraisonsEndpoints
             var dalles = projet.Dalles.Where(d => ids.Contains(d.Id)).ToList();
             if (dalles.Count != ids.Count) return Conflit("Une dalle sélectionnée n'appartient pas à ce projet.");
             if (dalles.FirstOrDefault(d => d.EtapesFaites < EtapeCommandeUsine) is { } pasPrete)
-                return Conflit($"La commande usine de la dalle {pasPrete.Reference} n'est pas encore préparée.");
+                return Conflit($"La commande usine de la dalle {NomDalle.Citer(pasPrete.Reference, pasPrete.Emplacement)} n'est pas encore préparée.");
             if (await db.LignesLivraison.AnyAsync(l => ids.Contains(l.DalleId))) return Conflit("Une dalle sélectionnée figure déjà sur un bon de livraison.");
             // Surface de la dalle gardée sur le bon (décision du 2026-11-22). Le bon affiche et figera la surface d'exécution (2026-12-17) :
             // celle des commandes usine non annulées, celle de la dalle à défaut ; la facture part de cette surface.

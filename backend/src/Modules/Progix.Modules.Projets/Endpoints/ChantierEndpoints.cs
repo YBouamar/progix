@@ -80,7 +80,7 @@ public static class ChantierEndpoints
                     return new
                     {
                         dalleId = r.d.Id, projetId = r.p.Id, projetCode = r.p.Code, projetLibelle = r.p.Libelle, ville = r.p.Ville, bloque = r.p.Bloque,
-                        reference = $"{r.p.Code}-{r.d.Suffixe}", niveauLabel = Dalle.NiveauLabel(r.d.Niveau), surface = r.d.Surface,
+                        reference = $"{r.p.Code}-{r.d.Suffixe}", niveauLabel = Dalle.NiveauLabel(r.d.Niveau), emplacement = r.d.Emplacement, surface = r.d.Surface,
                         etat = code, etatLabel = ChantierDalle.Labels[code],
                         etapesFaites = r.d.EtapesFaites, etape = numero, etapeLabel = r.d.EtapesFaites >= Etapes.Total ? "Les 11 étapes sont faites" : def.Label,
                         attente = r.d.EtapesFaites >= Etapes.Total ? null

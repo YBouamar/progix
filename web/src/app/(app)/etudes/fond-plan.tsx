@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { AttenteFiche } from "@/components/ui/attente";
+import { optionDalle } from "@/components/dalle";
 
 type Fichier = { id: string; nom: string; taille: number };
 type Role = { code: string; label: string };
@@ -22,7 +23,7 @@ const estPlan = (nom: string) => /\.(dwg|dxf)$/i.test(nom);
  * Génération du fond de plan à partir du plan de coffrage déposé : choix du niveau, rôle des calques, aperçu, puis dépôt.
  * Le programme propose ; l'ingénieur confirme ou corrige avant de déposer.
  */
-export function GenerationFondPlan({ dalleId, reference, onClose, onDepose }: { dalleId: string; reference: string; onClose: () => void; onDepose: () => void }) {
+export function GenerationFondPlan({ dalleId, reference, emplacement, onClose, onDepose }: { dalleId: string; reference: string; emplacement?: string; onClose: () => void; onDepose: () => void }) {
   const [fichiers, setFichiers] = useState<Fichier[] | null>(null);
   const [fichierId, setFichierId] = useState("");
   const [corrections, setCorrections] = useState<Record<string, string>>({});
@@ -68,7 +69,7 @@ export function GenerationFondPlan({ dalleId, reference, onClose, onDepose }: { 
   const caches = a ? a.calques.length - calques.length : 0;
 
   return (
-    <Sheet large open onOpenChange={(o) => !o && onClose()} title={`Fond de plan de la dalle ${reference}`}
+    <Sheet large open onOpenChange={(o) => !o && onClose()} title={`Fond de plan · ${optionDalle({ reference, emplacement })}`}
       description="Le programme lit le plan de coffrage et propose le fond de plan. Vérifiez le niveau, le rôle des calques et l'aperçu avant de déposer."
       footer={
         <>

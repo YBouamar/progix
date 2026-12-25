@@ -18,7 +18,7 @@ public class SyntheseProjets(ProjetsDbContext db) : ISyntheseProjets
         return projets.Select(p => new ProjetSynthese(p.Id, p.Code, p.Libelle, p.Entite, p.ClientId, p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut),
             TypesConstruction.Libelle(p.TypeConstruction), p.Ville, p.CommercialId, p.CommercialNom, p.DateCreation, p.Bloque,
             (dalles.GetValueOrDefault(p.Id) ?? []).Select(d => new DalleSynthese(d.Id, $"{p.Code}-{d.Suffixe}",
-                string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(s => !string.IsNullOrWhiteSpace(s))), d.Surface,
+                d.Emplacement, d.Surface,
                 d.EtapesFaites, Etapes.Total, d.EtapesFaites >= Etapes.Total ? null : Etapes.Get(Math.Max(1, d.EtapesFaites + 1)).Label)).ToList())).ToList();
     }
 }

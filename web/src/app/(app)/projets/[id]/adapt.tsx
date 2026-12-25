@@ -6,6 +6,7 @@ import { formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
 import { FENETRE } from "@/lib/saisie";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { optionDalle } from "@/components/dalle";
 
 export type SystemeAdapt = { torons: number; ancrages: number; gaine: number; longueurTorons: number };
 export type Adapt = {
@@ -18,7 +19,7 @@ export type Adapt = {
  */
 export const ecartSurfaceAdapt = (a: Pick<Adapt, "surfacePlancher" | "surfaceLue">, surface: number) =>
   surface === a.surfacePlancher || surface === a.surfaceLue ? 0 : Math.round((a.surfacePlancher - surface) * 100) / 100;
-type DalleAdapt = { id: string; reference: string; surface: number; adapt: Adapt | null };
+type DalleAdapt = { id: string; reference: string; emplacement?: string; surface: number; adapt: Adapt | null };
 
 /** Import des deux exports ADAPT d'une dalle (PTTotal et RebarTotal) et affichage des données lues. */
 export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter, onClose, onImporte }: {
@@ -49,7 +50,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
   }
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title="Fichiers ADAPT" description={dalle.reference}
+    <Sheet open onOpenChange={(o) => !o && onClose()} title="Fichiers ADAPT" description={optionDalle(dalle)}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>Fermer</Button>

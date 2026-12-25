@@ -9,13 +9,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { AttenteFiche } from "@/components/ui/attente";
+import { NomDalle } from "@/components/dalle";
 
 type Tendon = { numero: string; torons: number; sens: string; longueur: number; ancrages: number; modifiee?: boolean; ajoutee?: boolean; avant?: string | null };
 type Modification = { le: string; par: string; etat: string; changements: string[] };
 const SUIVANT: Record<string, [string, string]> = { a_preparer: ["preparee", "Déclarer préparée"], preparee: ["envoyee", "Déclarer envoyée au chantier"], envoyee: ["recue", "Déclarer reçue au chantier"] };
 type Accessoire = { libelle: string; unite: string | null; quantite: number };
 type Detail = {
-  dalleId: string; projetId: string; reference: string; projet: string; client: string;
+  dalleId: string; projetId: string; reference: string; emplacement: string; projet: string; client: string;
   entite: string; entiteLabel: string; adresse: string | null; ville: string | null;
   bloc: string | null; immeuble: string | null; niveau: string; surface: number; detailDalle: string | null;
   demandee: string; demandeePar: string | null;
@@ -88,7 +89,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-[15px] font-bold text-marine">{d.reference}</span>
+              <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} />
               <Badge ton={d.etat === "recue" ? "vert" : d.etat === "attente" || d.etat === "annulee" ? "neutre" : "orange"}>{d.etatLabel}</Badge>
               <Badge>{d.entite} · {d.entiteLabel}</Badge>
             </div>

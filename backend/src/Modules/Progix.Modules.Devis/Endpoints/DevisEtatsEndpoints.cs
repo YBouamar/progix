@@ -111,7 +111,7 @@ public static class DevisEtatsEndpoints
                 if (d.Etat != EtatsDevis.Brouillon) return "Seul un brouillon peut être envoyé.";
                 if (ValidationDevis.RefusEnvoi(d) is { } relecture) return relecture;
                 if (d.Lignes.FirstOrDefault(l => l.Surface <= 0) is { } sansSurface)
-                    return $"La dalle {sansSurface.Reference} n'a pas de surface : renseignez-la ou importez ses fichiers ADAPT avant l'envoi.";
+                    return $"La dalle {NomDalle.Citer(sansSurface.Reference, sansSurface.Emplacement)} n'a pas de surface : renseignez-la ou importez ses fichiers ADAPT avant l'envoi.";
                 if (d.Echeances.Sum(e => e.Pourcentage) != 100) return "Le total des modalités de paiement doit faire 100 % avant l'envoi.";
                 if (d.Echeance < Aujourdhui) return "L'échéance du devis est déjà passée : corrigez la date ou la durée de validité.";
                 d.Etat = EtatsDevis.Envoye;

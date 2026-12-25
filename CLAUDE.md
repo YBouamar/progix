@@ -77,6 +77,7 @@ En développement, le service worker de la PWA peut servir d'anciens fichiers Ja
 - **Numérotation** : toujours côté serveur, par compteur en base, par entité et par an. Jamais côté client.
 - **Documents émis** (facture, avoir, BL, contrat, courrier, reçu) : ne se modifient ni ne se suppriment ; ils s'annulent avec un motif tracé.
 - **Frontend** : écrans dans `web/src/app/(app)/`, un fichier par onglet dans `projets/[id]/`. Menus par rôle dans `web/src/lib/nav.ts`. Appels API via `web/src/lib/api.ts`. Formats français via `web/src/lib/utils.ts` (`formatDH`, `formatDate`, `lireNombre`, `filtrerDecimal`).
+- **Nom d'une dalle** : toujours par le composant commun `web/src/components/dalle.tsx` (`NomDalle`, `NomsDalles` ; `optionDalle`, `citerDalle`, `niveauDalle` pour un texte) et, dans un message ou un avis de l'API, par `NomDalle` (`Progix.SharedKernel`) ou `Dalle.Citer` : le niveau en évidence, la référence en gris. Jamais la référence seule.
 - **Commentaires** : brefs, en français, expliquant la règle métier (style `/// <summary>` côté C#).
 
 ## Règles strictes

@@ -125,7 +125,7 @@ public static class TableauDeBordEndpoints
                 {
                     id = d.Id, projetId = p.Id, reference = $"{p.Code}-{d.Suffixe}", projet = p.Libelle,
                     niveau = Dalle.NiveauLabel(d.Niveau),
-                    emplacement = string.Join(" · ", new[] { d.Bloc, d.Immeuble, Dalle.NiveauLabel(d.Niveau) }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                    emplacement = d.Emplacement,
                     etape = def.Numero, etapeLabel = def.Label, lien = LiensProjet.Dalle(p.Id, d.Id, def.Numero), faites = d.EtapesFaites, verrou,
                     aFaire = verrou is null && (def.Numero == Etapes.ValidationBct ? NotificationsEtapes.BctAFaire(auBct.Contains(d.Id), user.IsInRole) : def.Roles.Any(user.IsInRole)),
                 };

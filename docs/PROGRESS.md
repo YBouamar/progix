@@ -1,10 +1,20 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-25 (dépassement du devis en pré-exécution) ; 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Dépassement du devis en pré-exécution (2026-12-25, branche `prod-bct`, non déployé)
+
+- Fait : ratio passif et ancrages comparés, accord du responsable administratif ou du chef de projet avant l'exécution, avis, écrans. Règles et points « À confirmer » : BUSINESS_RULES.md, section 8 ; conception : `docs/superpowers/specs/2026-12-25-depassement-pre-execution-design.md`.
+- Migration : `AccordsDepassement` (Devis), une table nouvelle, aucune reprise de données.
+- À la mise en service : une dalle déjà plus chère que son devis, sans dossier de plans ni étape 1, est retenue jusqu'à l'accord, même si un motif l'explique. Une hausse relevée depuis plus de sept jours ne donne pas d'avis : elle se voit dans l'onglet.
+- Vérifié : 709 tests unitaires et 126 tests d'intégration passés ; types, lint et build web ; données de démonstration jusqu'au bout ; parcours dans Chromium à 1440 et 390 px avec le responsable administratif, l'ingénieur et le dessinateur.
+- Non vérifié : vrais téléphones, Safari et Firefox, données de production.
+- Constaté, sans lien avec ce lot : à 1440 px, le bouton « Affectation et dossiers » du menu Exécution est coupé au bord du tableau (il faut le faire défiler).
+- Reste : report sur `refonte-interface`.
 
 ## Messagerie entre utilisateurs (2026-12-24, branche `prod-messagerie`, non déployée)
 

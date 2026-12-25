@@ -278,6 +278,8 @@ class Demo:
         c = cp.post(f"/projets/{pid}/bordereau-bct", {"type": "bordereau_bct", "dateCourrier": jour(0), "lieu": "Casablanca", "objet": "Transmission des plans d'exécution de post-tension",
             "entreprise": None, "modification": False, "lignes": [{"dalleId": did, "numeroPlan": None, "designation": "Plan de câblage et de ferraillage passif", "nombre": 3}]})
         cp.post(f"/projets/{pid}/bordereau-bct/{c['id']}/signer")
+        # Les plans partent une fois déclarés bons pour envoi au bureau de contrôle.
+        cp.post(f"/projets/{pid}/plans/valider", {"dalles": [{"dalleId": did, "cle": None}]})
         cp.post(f"/projets/{pid}/envois-bct", {"bordereauId": c["id"], "date": jour(0)})
         e = next(x for x in cp.get(f"/projets/{pid}/execution")["dalles"] if x["dalleId"] == did)["bct"]["attente"]["envoiId"]
         cp.fichier("rapport_bct", e, f"rapport-bct-{ref}.pdf", pdf(f"Rapport du bureau de controle {ref}"), "application/pdf")
@@ -359,7 +361,9 @@ class Demo:
                 ing.post(f"{base}/etapes/8/realiser", {"remarque": "Résistance atteinte à 4 jours : mise en tension autorisée."})
             elif n == 9:
                 valider(9)
-                cables = chantier.get(f"{base}/tension")["cables"]
+                # CR et CMP se choisissent parmi les comptes proposés par la fiche.
+                fiche = chantier.get(f"{base}/tension")
+                cables, regions, responsables = fiche["cables"], fiche["chefsRegion"], fiche["responsablesChantier"]
                 mesures = []
                 for k, c in enumerate(cables):
                     th = c["theorique"]; total = th * (0.98 + 0.01 * (k % 7))
@@ -369,7 +373,8 @@ class Demo:
                     m = {"cable": c["cable"], "longueur": c["longueur"], "theorique": th, "a25": a25, "a100": a25 + a, "b25": None, "b100": None}
                     if not un_cote: m["b25"] = 28 + (k % 4); m["b100"] = m["b25"] + round(total - a, 0)
                     mesures.append(m)
-                chantier.put(f"{base}/tension", {"cables": mesures, "forceKn": 195, "cr": "CR-0" + str(2 + j % 3), "cmp": "CMP-1" + str(4 + j % 4)})
+                chantier.put(f"{base}/tension", {"cables": mesures, "forceKn": 195, "cr": regions[j % len(regions)] if regions else None,
+                                                  "cmp": responsables[j % len(responsables)] if responsables else None})
                 chantier.post(f"{base}/etapes/9/realiser", {"remarque": "Mise en tension réalisée sans incident, allongements conformes."})
             elif n == 10:
                 valider(10)

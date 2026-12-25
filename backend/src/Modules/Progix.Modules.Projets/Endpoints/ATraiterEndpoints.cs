@@ -117,12 +117,12 @@ public static class ATraiterEndpoints
             var remarques = await (from r in db.RemarquesDalles.AsNoTracking() join d in db.Dalles.AsNoTracking() on r.DalleId equals d.Id join p in db.Projets.AsNoTracking().DeLaSociete(user) on d.ProjetId equals p.Id
                                    where r.AuteurId != moi && r.CreatedAt > apres && niveaux.Contains(r.Niveau) && !p.Supprime && (mesDalles.Contains(d.Id) || (chefDessin && dessin.Contains(p.Id)))
                                    select new { r, d, p }).ToListAsync();
-            items.AddRange(remarques.Select(x => (x.r.CreatedAt, AvisDalle($"{x.r.Id:N}-remarque", NotificationsEtapes.Remarque, x.r.CreatedAt, x.p, x.d, $"Remarque : {AvisMessagesEndpoints.Extrait(x.r.Texte)}", x.r.AuteurNom, 1))));
+            items.AddRange(remarques.Select(x => (x.r.CreatedAt, AvisDalle($"{x.r.Id:N}-remarque", NotificationsEtapes.Remarque, x.r.CreatedAt, x.p, x.d, $"Remarque : {AvisMessagesEndpoints.Extrait(x.r.Texte)}", x.r.AuteurNom, 1, LiensProjet.Remarque(x.p.Id, x.d.Id, x.r.Niveau)))));
 
             return Results.Ok(new { maintenant, items = items.OrderByDescending(i => i.Le).Take(50).Select(i => i.Vue) });
 
-            static object AvisDalle(string id, string genre, DateTime le, Projet p, Dalle d, string texte, string? par, int etape) =>
-                new { id, genre, le, titre = $"{p.Code}-{d.Suffixe} · {p.Libelle}", texte, par, lien = LiensProjet.Dalle(p.Id, d.Id, etape), projetId = p.Id, dalleId = d.Id };
+            static object AvisDalle(string id, string genre, DateTime le, Projet p, Dalle d, string texte, string? par, int etape, string? lien = null) =>
+                new { id, genre, le, titre = $"{p.Code}-{d.Suffixe} · {p.Libelle}", texte, par, lien = lien ?? LiensProjet.Dalle(p.Id, d.Id, etape), projetId = p.Id, dalleId = d.Id };
         }).WithTags("Tableau de bord").RequireAuthorization();
     }
 

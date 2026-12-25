@@ -23,7 +23,7 @@ import { chiffrer } from "@/lib/calcul-devis";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
-import { IconeRemarques, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
+import { IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
 
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }> };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
@@ -536,6 +536,14 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
                           className="cursor-pointer rounded-md p-1.5 text-secondaire hover:bg-neutre-fond">{estOuvert ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>}
                       </td>
                     </tr>
+                    {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
+                      <tr>
+                        <td colSpan={nbCols} className="px-4 pb-2.5">
+                          {/* Reste à l'écran quand le tableau défile en largeur. */}
+                          <div className="sticky left-4 w-[min(40rem,calc(100vw-5rem))]"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                        </td>
+                      </tr>
+                    )}
                     {estOuvert && voitFormules && (
                       <tr className="bg-fond">
                         <td colSpan={nbCols} className="px-4 py-3">

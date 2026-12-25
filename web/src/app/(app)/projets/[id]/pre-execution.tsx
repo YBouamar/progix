@@ -13,6 +13,7 @@ import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
 import { FichiersEtEcarts, signeEcart } from "./ecarts-pre-execution";
 import { Partie } from "@/components/ui/partie";
+import type { DalleSimple } from "./remarques-dalles";
 
 type Systeme = { torons: number; ancrages: number; gaine: number };
 type Ligne = {
@@ -56,10 +57,12 @@ function versForm(p: PreExec) {
  * Pré-exécution du projet : le chiffrage du devis refait sur les plans d'étude, comparé au devis validé.
  * Sans impression, remise, modalités ni envoi. Les fichiers d'étude joints sont repris par les dessinateurs.
  */
-export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesEcarts }: {
+export function PreExecutionProjet({ projetId, lectureSeule, onChange, dalles, fichiersOuverts, onFermer, sansPanneau }: {
   projetId: string; lectureSeule?: boolean; onChange?: () => void;
-  /** Dalles affichées par le panneau des écarts : leurs remarques s'y lisent. */
-  onDallesEcarts?: (ids: string[] | null) => void;
+  /** Toutes les dalles du projet, et celle dont les fichiers s'ouvrent d'office. */
+  dalles: DalleSimple[] | null; fichiersOuverts?: string | null; onFermer?: () => void;
+  /** Fichiers par dalle, montrés quand le panneau « Fichiers et écarts » ne peut pas s'afficher. */
+  sansPanneau?: React.ReactNode;
 }) {
   const [p, setP] = useState<PreExec | Absente | null>(null);
   const [f, setF] = useState<{ systemes: number[]; lignes: LigneForm[] } | null>(null);
@@ -80,9 +83,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesE
     api<PreExec | Absente>(base).then(recevoir).catch(() => setMessage({ ok: false, texte: "Chargement de la pré-exécution impossible." }));
   }, [base, recevoir]);
 
-  // Sans pré-exécution (ou non chargée), le panneau des écarts ne montre aucune dalle.
-  const sansPanneau = p ? !p.existe : !!message;
-  useEffect(() => { if (sansPanneau) onDallesEcarts?.([]); }, [sansPanneau, onDallesEcarts]);
+  // Un lien vers les fichiers d'une dalle les ouvre à l'étape 1.
+  useEffect(() => { if (fichiersOuverts) setEtape("fichiers"); }, [fichiersOuverts]);
 
   async function action(methode: "POST" | "PUT", chemin = "", corps?: object, ok?: string) {
     setEnvoi(true); setMessage(null);
@@ -116,10 +118,10 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesE
     return { rows, total, surface, ratioActif: surface > 0 ? actif / surface : 0, ecart: totalDevis - total, pct: totalDevis > 0 ? ((totalDevis - total) / totalDevis) * 100 : null };
   }, [p, f]);
 
-  if (!p) return message ? <div role="alert" className="rounded-xl border border-bordure bg-white p-10 text-center text-secondaire">{message.texte}</div> : <AttenteFiche />;
+  if (!p) return message ? <><div role="alert" className="rounded-xl border border-bordure bg-white p-10 text-center text-secondaire">{message.texte}</div>{sansPanneau}</> : <AttenteFiche />;
 
   if (!p.existe) {
-    return (
+    return (<>
       <div className="rounded-xl border border-bordure bg-white px-6 py-10 text-center">
         <h3 className="text-[16px] font-bold">Pré-exécution pas encore commencée</h3>
         <p className="mx-auto mt-2 max-w-xl text-[14px] text-secondaire">
@@ -130,7 +132,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesE
         {message && <div role="alert" className="mx-auto mt-4 max-w-xl rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{message.texte}</div>}
         {p.peutDemarrer && !lectureSeule && <Button className="mt-5" disabled={envoi} onClick={() => action("POST")}>Commencer la pré-exécution</Button>}
       </div>
-    );
+      {sansPanneau}
+    </>);
   }
   if (!f || !calcul) return <AttenteFiche />;
 
@@ -197,7 +200,7 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, onDallesE
       </div>
 
       <FichiersEtEcarts visible={etape === "fichiers"} chiffrage={{ projetId, typesAncrage: p.typesAncrage, lignes: p.lignes }}
-        onDalles={onDallesEcarts}
+        dalles={dalles} fichiersOuverts={fichiersOuverts} onFermer={onFermer}
         lecture={lecture} lectureSeule={lectureSeule} valide={valide} modifie={modifie} occupe={envoi} cle={version}
         onGenerer={() => action("POST", "/adapt", {}, "Chiffrage généré depuis les fichiers ADAPT de la pré-exécution.")}
         onSaisir={() => setEtape("chiffrage")}

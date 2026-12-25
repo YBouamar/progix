@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useActualisation } from "@/lib/temps-reel";
-import { formatDateHeure } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, formatDate, formatDateHeure } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 /** Fichiers d'une dalle dans la pré-exécution : leur nombre, et s'ils sont validés pour les plans d'exécution. */
@@ -27,13 +26,11 @@ export function useFichiersDalles(projetId: string): ValidationFichiers {
   return { de: (id) => dalles.find((d) => d.dalleId === id), relire, agir };
 }
 
-export function EtatFichiers({ f }: { f: FichiersDUneDalle | undefined }) {
-  if (!f || (!f.valides && !f.attendue)) return null;
-  return f.repris ? <Badge ton="vert">Fichiers validés (repris)</Badge> : f.valides ? <Badge ton="vert">Fichiers validés</Badge> : <Badge ton="orange">Fichiers à valider</Badge>;
-}
-
-/** « Valider » : fichiers prêts pour les plans d'exécution. « Reprendre » les rouvre. */
-export function GestesFichiers({ dalleId, reference, validation }: { dalleId: string; reference: string; validation: ValidationFichiers }) {
+/**
+ * Fichiers d'une dalle sur sa ligne : leur état, « Valider les fichiers » (prêts pour les plans d'exécution) ou « Reprendre »,
+ * et qui a validé. Sans fichier, ni bouton ni explication.
+ */
+export function ValidationDalle({ dalleId, reference, validation, lectureSeule, className }: { dalleId: string; reference: string; validation: ValidationFichiers; lectureSeule?: boolean; className?: string }) {
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const f = validation.de(dalleId);
@@ -43,18 +40,16 @@ export function GestesFichiers({ dalleId, reference, validation }: { dalleId: st
     try { await validation.agir(dalleId, geste); } catch (e) { setErreur(e instanceof ApiError ? e.message : "Enregistrement impossible."); validation.relire(); }
     finally { setEnvoi(false); }
   };
-  const aValider = f.peutValider;
-  if (!aValider && !f.peutReprendre && !f.valideLe) return null;
+  const etat = f.valides ? (f.repris ? "Validés (repris)" : "Validés") : !f.attendue ? null : f.fichiers > 0 ? "À valider" : "Aucun fichier à valider";
+  const valider = !lectureSeule && f.peutValider && f.fichiers > 0;
+  const reprendre = !lectureSeule && f.peutReprendre;
+  const par = f.valideLe ? `Validés par ${f.validePar} le ${formatDateHeure(f.valideLe)}` : undefined;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
-      {aValider && (
-        <>
-          <Button size="sm" className="max-md:h-11 max-md:w-full" disabled={envoi || f.fichiers === 0} onClick={() => agir("valider")} aria-label={`Valider les fichiers de la dalle ${reference}`}><Check size={14} />Valider les fichiers</Button>
-          <span className="text-secondaire">{f.fichiers === 0 ? "Ajoutez au moins un fichier pour pouvoir valider." : "Fichiers prêts pour les plans d'exécution : le dessinateur en chef sera prévenu."}</span>
-        </>
-      )}
-      {f.valideLe && <span className="text-secondaire">Validés par {f.validePar} le {formatDateHeure(f.valideLe)}. Ils ne changent plus{f.peutReprendre ? " tant que vous ne les reprenez pas" : ""}.</span>}
-      {f.peutReprendre && <Button size="sm" variant="outline" className="max-md:h-11 max-md:w-full" disabled={envoi} onClick={() => agir("reprendre")} aria-label={`Reprendre les fichiers de la dalle ${reference}`}><RotateCcw size={14} />Reprendre</Button>}
+    <div className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-left text-[11.5px]", className)}>
+      {etat && <span data-etat-fichiers title={par} className={f.valides ? "font-semibold text-vert-texte" : f.fichiers > 0 ? "font-semibold text-orange-texte" : "text-attenue"}>{etat}</span>}
+      {valider && <Button size="sm" className="h-7 px-1.5 text-[11.5px] max-md:h-11 max-md:flex-1 max-md:text-[13px]" disabled={envoi} onClick={() => agir("valider")} aria-label={`Valider les fichiers de la dalle ${reference}`}>Valider les fichiers</Button>}
+      {reprendre && <Button size="sm" variant="outline" className="h-7 gap-1.5 px-1.5 text-[11.5px] max-md:h-11 max-md:flex-1 max-md:text-[13px]" disabled={envoi} onClick={() => agir("reprendre")} aria-label={`Reprendre les fichiers de la dalle ${reference}`}><RotateCcw size={13} />Reprendre</Button>}
+      {par && <span title={par} className="text-[11px] leading-tight text-secondaire">{f.validePar}, {formatDate(f.valideLe!)}</span>}
       {erreur && <span role="alert" className="w-full text-rouge-texte">{erreur}</span>}
     </div>
   );

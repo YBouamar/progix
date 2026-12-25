@@ -102,7 +102,8 @@ public class DroitsTests
     public void Chaque_etape_du_chantier_reprend_ses_fonctions_plus_la_direction()
     {
         for (var n = 1; n <= 11; n++)
-            Equivalent(Droits.Etape(n), Parmi([.. AnciennesRegles.Etapes[n - 1], .. AnciennesRegles.Direction]));
+            // Étape 3 ouverte au responsable logistique après le remplacement (version 19, 2026-12-25).
+            Equivalent(Droits.Etape(n), Parmi([.. AnciennesRegles.Etapes[n - 1], .. AnciennesRegles.Direction, .. n == 3 ? [Roles.ResponsableLogistique] : Array.Empty<string>()]));
     }
 
     [Fact]

@@ -135,8 +135,14 @@ public abstract class FichiersEtape(ProjetsDbContext db) : IContexteFichiers
 
     protected abstract int[] EtapesConcernees { get; }
 
+    /// <summary>Chaque étape a ses fonctions (2026-12-25) : le responsable logistique dépose la photo du coffrage, pas celles des étapes suivantes.</summary>
+    public async Task<string?> RefusPourAsync(ClaimsPrincipal user, Guid cibleId, string? categorie, CancellationToken ct = default) =>
+        await RefusAsync(cibleId, categorie, ct)
+        ?? (user.Peut(Droits.Etape(Etape(categorie))) ? null : "Votre fonction ne réalise pas cette étape : ses photos ne se modifient pas.");
+
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
     {
+        if (categorie is null || !Categories.Contains(categorie)) return "Catégorie de fichier inconnue.";
         var dalle = await db.Dalles.AsNoTracking().FirstOrDefaultAsync(d => d.Id == cibleId, ct);
         if (dalle is null) return "Dalle introuvable.";
         var projet = await db.Projets.AsNoTracking().FirstAsync(p => p.Id == dalle.ProjetId, ct);

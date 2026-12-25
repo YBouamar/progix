@@ -1,3 +1,4 @@
+using Progix.Modules.Identity.Infrastructure;
 using Progix.Modules.Projets.Domain;
 using Progix.SharedKernel;
 
@@ -55,6 +56,42 @@ public class EtapesTests
         Assert.Equal(0, Droits.Origine(Roles.ChefChantier).Niveau(Droits.Etape(Etapes.CommandeUsine)));
         Assert.True(Droits.Origine(Roles.Dessinateur).Niveau(Droits.Etape(1)) > 0);
         Assert.True(Droits.Origine(Roles.ResponsableAdministratif).Niveau(Droits.Etape(11)) > 0);
+    }
+
+    [Fact]
+    public void Le_responsable_logistique_realise_la_reception_du_coffrage_et_la_commande_usine_seulement()
+    {
+        static IEnumerable<int> Realise(Droits.Profil p) => Etapes.All.Where(e => p.Niveau(Droits.Etape(e.Numero)) > Droits.Aucun).Select(e => e.Numero);
+        Assert.Equal([Etapes.ReceptionCoffrage, Etapes.CommandeUsine], Realise(Droits.Origine(Roles.ResponsableLogistique)));
+        Assert.Empty(Realise(Droits.Origine(Roles.GestionnaireStock)));
+        // Les fonctions de chantier gardent l'étape 3.
+        foreach (var role in new[] { Roles.ChefProjet, Roles.ResponsableChantier, Roles.ChefChantier, Roles.ChefRegion })
+            Assert.Contains(Etapes.ReceptionCoffrage, Realise(Droits.Origine(role)));
+    }
+
+    [Fact]
+    public void La_version_19_donne_l_etape_3_au_responsable_logistique_deja_regle_sans_la_rendre_a_un_autre()
+    {
+        var etape = (Droits.Etape(Etapes.ReceptionCoffrage), Droits.Autorise);
+        Assert.True(Droits.VersionCatalogue >= 19);
+        Assert.Equal([etape], DroitsFonctions.Completements(Roles.ResponsableLogistique, 18));
+        Assert.Empty(DroitsFonctions.Completements(Roles.ResponsableLogistique, 19));
+        // Un chef de chantier à qui l'étape a été retirée à la main ne la retrouve pas.
+        Assert.DoesNotContain(etape, DroitsFonctions.Completements(Roles.ChefChantier, 18));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(Habilitations.Ecriture, true)]
+    [InlineData(Habilitations.Lecture, false)]
+    [InlineData(Habilitations.Aucun, false)]
+    public void Une_fonction_creee_sur_le_responsable_logistique_suit_son_module_logistique(int? logistique, bool attendu) =>
+        Assert.Equal(attendu, Droits.Reprise(Roles.ResponsableLogistique, m => m == Habilitations.Logistique ? logistique : null).Niveau(Droits.Etape(3)) > Droits.Aucun);
+
+    [Fact]
+    public void Une_fonction_creee_sur_le_gestionnaire_de_stock_ne_receptionne_pas()
+    {
+        Assert.Equal(Droits.Aucun, Droits.Reprise(Roles.GestionnaireStock, _ => null).Niveau(Droits.Etape(3)));
     }
 
     private static EtapeDalle Etape(int n, bool fait = true, bool technique = false, bool administrative = false, bool chantier = false)

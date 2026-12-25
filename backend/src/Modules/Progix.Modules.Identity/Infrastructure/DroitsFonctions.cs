@@ -63,7 +63,7 @@ public static class DroitsFonctions
         Droits.GroupesCompletes.Where(g => g.Key > depuis)
             .SelectMany(g => Droits.Catalogue.Where(f => f.Groupe == g.Value))
             // Fonctionnalités isolées d'une version (demandes de devis en version 10), hors des groupes déjà complétés.
-            .Concat(Droits.FonctionnalitesCompletees.Where(v => v.Key > depuis).SelectMany(v => v.Value).Select(Droits.Trouver).OfType<Droits.Fonctionnalite>())
+            .Concat(Droits.FonctionnalitesCompletees.Where(v => v.Key > depuis && (!Droits.FonctionsCompletees.TryGetValue(v.Key, out var seules) || seules.Contains(fonction))).SelectMany(v => v.Value).Select(Droits.Trouver).OfType<Droits.Fonctionnalite>())
             .DistinctBy(f => f.Code)
             .Select(f => (f.Code, f.NiveauOrigine(fonction)))
             .Where(x => x.Item2 > Droits.Aucun);

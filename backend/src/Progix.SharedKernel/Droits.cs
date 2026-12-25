@@ -32,8 +32,9 @@ public static class Droits
     ///      avis de la cloche pour les informations reçues de tous les clients (lien de saisie).
     /// 18 : retours du 2026-12-24 : ingénieurs et date limite du planning par l'ingénieur en chef, fichiers d'une dalle validés dans la pré-exécution,
     ///      plans d'exécution validés avant le bureau de contrôle.
+    /// 19 : réception du coffrage (étape 3) par le responsable logistique (décidée le 2026-12-25).
     /// </summary>
-    public const int VersionCatalogue = 18;
+    public const int VersionCatalogue = 19;
 
     public const int Aucun = 0;
     public const int Consultation = 1;
@@ -160,7 +161,13 @@ public static class Droits
     /// à la main (au niveau d'origine, sans toucher au reste du réglage) : les demandes de devis en version 10.
     /// </summary>
     public static readonly IReadOnlyDictionary<int, string[]> FonctionnalitesCompletees = new Dictionary<int, string[]> { [10] = [ComDemandesDevis, DemandesDevisDecision], [11] = [EtapeForcage], [12] = [Synthese], [13] = [RemarquesDalles], [14] = [BordereauBct], [15] = [MessagesSupprimes], [16] = [MessagesAvis], [17] = [Planning, PlanningAffectation, InformationsAvis],
-        [18] = [PlanningIngenieurs, FichiersDallesValidation, PlansValidation] };
+        [18] = [PlanningIngenieurs, FichiersDallesValidation, PlansValidation], [19] = [Etape(3)] };
+
+    /// <summary>
+    /// Fonctions que concerne le complément d'une version quand la fonctionnalité existait déjà : l'étape 3 n'est nouvelle que pour le responsable
+    /// logistique, et ne doit pas revenir à une fonction de chantier à qui elle a été retirée à la main.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, string[]> FonctionsCompletees = new Dictionary<int, string[]> { [19] = [RL] };
 
     /// <summary>Réalisation d'une étape du suivi de chantier (1 à 11).</summary>
     public static string Etape(int numero) => $"etape_{numero}";
@@ -171,7 +178,7 @@ public static class Droits
     [
         (1, "Plans d'exécution", [CP, DC, DES]),
         (2, "Validation BCT", [CP, IC, ING, RA, ADM]),
-        (3, "Réception du coffrage", EtapeChantier),
+        (3, "Réception du coffrage", [.. EtapeChantier, RL]),
         (4, "Commande usine", [CP, RL]),
         (5, "Pose de la précontrainte", EtapeChantier),
         (6, "Réception de dalle", EtapeChantier),
@@ -422,6 +429,8 @@ public static class Droits
                 if (avant > Aucun) niveaux[f.Code] = avant;
                 continue;
             }
+            // Réception du coffrage par le responsable logistique (2026-12-25) : elle suit son module Logistique, il n'a pas le module Chantier.
+            if (f.Code == Etape(3) && reference == RL) module = Habilitations.Trouver(Habilitations.Logistique)!;
             var effectif = Habilitations.Niveau(reference, module.Code, regle(module.Code));
             // Un module accordable ouvert au-delà de la fonction de référence donnait accès à ses écrans, pas à ses actions.
             var accorde = module.Accordable && effectif > Habilitations.ParDefaut(reference, module.Code);

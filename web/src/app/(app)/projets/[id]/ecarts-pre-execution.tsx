@@ -131,7 +131,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
   onGenerer: () => void; onSaisir: () => void; onImporte: (dalles: string[]) => void;
   /** Toutes les dalles du projet, même ajoutées après la validation ; null tant qu'elles ne sont pas lues. */
   dalles: DalleSimple[] | null;
-  /** Dalle dont les fichiers s'ouvrent d'office (lien venu du menu Étude). */
+  /** Dalle dont les fichiers s'ouvrent d'office (ancien lien). */
   fichiersOuverts?: string | null; onFermer?: () => void;
 }) {
   const [c, setC] = useState<Comparaison | null>(null);

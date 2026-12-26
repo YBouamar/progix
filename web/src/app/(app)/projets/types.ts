@@ -4,7 +4,7 @@ export type Referentiel = { entites: Ref[]; types: Ref[]; statuts: Ref[]; commer
 export type ProjetListItem = {
   id: string; code: string; libelle: string; client: string; ville: string | null; dateCreation: string; entite: string;
   typeConstruction: string; typeLabel: string; statut: string; statutLabel: string;
-  bloque: boolean; supprime: boolean; suppressionInfo: string | null; nbDalles: number; surface: number; ingenieurs: string; dallesRealisees: number;
+  bloque: boolean; supprime: boolean; suppressionInfo: string | null; nbDalles: number; surface: number; /** Ingénieur d'exécution. */ ingenieurs: string; ingenieurEtude: string; dallesRealisees: number;
 };
 
 export type ProjetListe = {

@@ -120,7 +120,7 @@ export default function DevisPage() {
         <span className="ml-auto text-[13px] text-secondaire max-md:hidden">Un devis se crée depuis la fiche du projet.</span>
       </div>
       <div className="mb-5 flex flex-wrap items-end gap-3 max-md:grid max-md:grid-cols-2 max-md:[&_select]:w-full max-md:[&_input]:w-full">
-        <Field label="Ingénieur">
+        <Field label="Ingénieur d'étude">
           <Select className="h-9 w-52" value={f.ingenieur} onChange={(e) => filtrer({ ingenieur: e.target.value, avecSans: e.target.value === user?.id && user?.role === "ingenieur" })}>
             <option value="">Tous</option>
             <option value={SANS}>Sans ingénieur</option>
@@ -150,7 +150,7 @@ export default function DevisPage() {
         {filtresActifs && <Button size="sm" variant="ghost" className="h-9" onClick={() => { setF(VIDE); setPage(1); }}>Voir tous les devis</Button>}
       </div>
       {user?.role === "ingenieur" && f.ingenieur === user.id && (
-        <p className="-mt-2 mb-4 text-[13px] text-secondaire">Vous voyez vos devis{f.avecSans ? " et ceux qui n'ont pas encore d'ingénieur" : ""}. Pour voir ceux des autres, changez le filtre Ingénieur.</p>
+        <p className="-mt-2 mb-4 text-[13px] text-secondaire">Vous voyez vos devis{f.avecSans ? " et ceux qui n'ont pas encore d'ingénieur" : ""}. Pour voir ceux des autres, changez le filtre Ingénieur d&apos;étude.</p>
       )}
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
@@ -162,7 +162,7 @@ export default function DevisPage() {
               <th className="px-5 py-3 font-semibold">Devis</th>
               <th className="px-5 py-3 font-semibold">Projet et client</th>
               <th className="px-5 py-3 font-semibold">Avancement</th>
-              <th className="px-5 py-3 font-semibold">Ingénieur</th>
+              <th className="px-5 py-3 font-semibold">Ingénieur d&apos;étude</th>
               <th className="px-5 py-3 font-semibold">Commercial</th>
               <th className="px-5 py-3 font-semibold">État</th>
               <th className="px-5 py-3 font-semibold">Échéance</th>

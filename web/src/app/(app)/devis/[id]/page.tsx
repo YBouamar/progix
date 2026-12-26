@@ -29,7 +29,7 @@ import { citerDalle, NomDalle, optionDalle } from "@/components/dalle";
 type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }> };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
 type Form = {
-  variante: string; dateDevis: string; duree: string; ingenieurId: string; motif: string; rpSaisi: string;
+  variante: string; dateDevis: string; duree: string; motif: string; rpSaisi: string;
   echeances: EcheanceForm[]; contrat: string; lignes: LigneForm[]; systemes: number[];
 };
 
@@ -42,7 +42,7 @@ const CELL = "h-8 w-full min-w-0 rounded-md border border-bordure-forte bg-white
 function versForm(d: DevisDetail): Form {
   const systemes = [...new Set(d.lignes.flatMap((l) => l.systemes.map((s) => s.torons)))].sort((a, b) => a - b);
   return {
-    variante: d.variante ?? "", dateDevis: d.dateDevis, duree: String(d.dureeValidite), ingenieurId: d.ingenieurId ?? "",
+    variante: d.variante ?? "", dateDevis: d.dateDevis, duree: String(d.dureeValidite),
     motif: d.remiseMotif ?? "", rpSaisi: fr(d.ratioPassifSaisi ?? 0),
     echeances: d.echeances.map((e) => ({ label: e.label, pct: fr(e.pourcentage), retenue: e.retenue })),
     contrat: d.modalitesContrat ?? "", systemes,
@@ -58,7 +58,6 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const [d, setD] = useState<DevisDetail | null>(null);
   const [f, setF] = useState<Form | null>(null);
   const [importOuvert, setImportOuvert] = useState(false);
-  const [ingenieurs, setIngenieurs] = useState<{ id: string; nom: string }[]>([]);
   const [ouvert, setOuvert] = useState<string | null>(null);
   // Remise à reporter sur toutes les dalles : elles restent ajustables une par une ensuite.
   const [remiseTous, setRemiseTous] = useState("");
@@ -96,7 +95,6 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   useEffect(() => {
     api<DevisDetail>(`/devis/${id}`).then((r) => { setD(r); setF(versForm(r)); })
       .catch((e) => setMessage({ ok: false, texte: e instanceof ApiError && e.status === 404 ? "Devis introuvable." : "Chargement impossible." }));
-    api<{ id: string; nom: string }[]>("/devis/ingenieurs").then(setIngenieurs).catch(() => undefined);
   }, [id]);
 
   // Mises à jour en direct : un enregistrement du devis (lignes, état, relecture, fichiers) par quelqu'un d'autre recharge la fiche ;
@@ -241,7 +239,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     setEnvoi(true); setErreurs({}); setMessage(null);
     try {
       const corps = JSON.stringify({
-        variante: f.variante.trim() || null, dateDevis: f.dateDevis, dureeValidite: parseInt(f.duree, 10) || 0, ingenieurId: f.ingenieurId || null,
+        variante: f.variante.trim() || null, dateDevis: f.dateDevis, dureeValidite: parseInt(f.duree, 10) || 0,
         remiseMotif: f.motif, ratioPassifSaisi: lireNombre(f.rpSaisi) || null,
         echeances: f.echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pct), retenue: e.retenue })),
         modalitesContrat: f.contrat,
@@ -320,7 +318,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     ...(sansRebar.length > 0 ? [{ niveau: "a_voir", texte: `RebarTotal manquant ou ratio passif à zéro : ${refs(sansRebar)}. Il n'empêche pas l'envoi.` } as Controle] : []),
     ...(nbModifs > 0 ? [{ niveau: "a_voir", texte: `${nbModifs} valeur${nbModifs > 1 ? "s" : ""} du chiffrage modifiée${nbModifs > 1 ? "s" : ""} à la main par rapport aux fichiers ADAPT.` } as Controle] : []),
     ...(sansRemise.length > 0 ? [{ niveau: "a_voir", texte: `Sans remise, alors que d'autres dalles en ont une : ${refs(sansRemise)}.` } as Controle] : []),
-    ...(!f.ingenieurId ? [{ niveau: "a_voir", texte: "L'ingénieur du devis n'est pas renseigné." } as Controle] : []),
+    ...(!d.ingenieurId ? [{ niveau: "a_voir", texte: "Le projet n'a pas d'ingénieur d'étude : affectez-le sur sa fiche." } as Controle] : []),
   ];
 
   return (
@@ -360,7 +358,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         {brouillon && d.revue?.etat === "refusee" && (
           <div role="alert" className="mt-3 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
             <span className="font-semibold">Refusé à la relecture</span> par {d.revue.par}{d.revue.le ? ` le ${formatDate(d.revue.le)}` : ""}. Remarque : {d.revue.remarque}
-            <div className="mt-0.5 text-secondaire">Corrigez le brouillon : une fois modifié, il repart en relecture (changer seulement son ingénieur ne suffit pas).</div>
+            <div className="mt-0.5 text-secondaire">Corrigez le brouillon : une fois modifié, il repart en relecture.</div>
           </div>
         )}
         {importOuvert && <ImportDevis devisId={d.id} onClose={() => setImportOuvert(false)} onImporter={importer} />}
@@ -389,13 +387,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <Field label="Commercial du projet"><Input disabled value={d.commercial ?? "Aucun"} title="Le commercial se choisit sur la fiche du projet." /></Field>
-          <Field label="Ingénieur du devis">
-            <Select disabled={lecture} value={f.ingenieurId} onChange={(e) => maj({ ingenieurId: e.target.value })}>
-              <option value="">Non renseigné</option>
-              {ingenieurs.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
-              {d.ingenieurId && !ingenieurs.some((c) => c.id === d.ingenieurId) && <option value={d.ingenieurId}>{d.ingenieur} (inactif)</option>}
-            </Select>
-          </Field>
+          <Field label="Ingénieur d'étude"><Input disabled value={d.ingenieur ?? "Non affecté"} title="L'ingénieur d'étude se choisit sur la fiche du projet ; un devis envoyé garde le sien." /></Field>
           <Field label="Date du devis"><Input type="date" disabled={lecture} value={f.dateDevis} onChange={(e) => maj({ dateDevis: e.target.value })} /></Field>
           <Field label="Durée de validité (jours)" error={erreurs.dureeValidite?.[0]}>
             <Input inputMode="numeric" disabled={lecture} value={f.duree} onChange={(e) => maj({ duree: e.target.value })} />
@@ -714,7 +706,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       <Modal open={relecture !== null} onOpenChange={(o) => !o && setRelecture(null)}
         title={relecture?.valide ? "Valider le brouillon" : "Refuser le brouillon"}
         description={relecture?.valide
-          ? "Une fois validé, le brouillon peut être marqué envoyé. S'il est modifié ensuite, la validation tombe et la relecture est à refaire, sauf si seul son ingénieur change."
+          ? "Une fois validé, le brouillon peut être marqué envoyé. S'il est modifié ensuite, la validation tombe et la relecture est à refaire."
           : "Le brouillon reste modifiable : la remarque dit à l'ingénieur ce qu'il doit corriger avant une nouvelle relecture."}
         footer={
           <>

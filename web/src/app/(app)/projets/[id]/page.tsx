@@ -15,6 +15,7 @@ import { ProjetSheet } from "../projet-sheet";
 import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
+import { IngenieurEtude } from "@/components/ingenieur-projet";
 import { DemandeOrigine } from "./demande-origine";
 import { DevisProjet } from "./devis";
 import { PreExecutionProjet } from "./pre-execution";
@@ -129,6 +130,19 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     if ((dalles.find((d) => d.id === suiviDe)?.etapesFaites ?? 0) >= 2) setChoix("chantier");
     setSuiviDe(null);
   }, [suiviDe, dalles]);
+
+  // Lien vers une dalle de la pré-exécution (page Étude, remarque) : sa ligne vient à l'écran dès que le panneau, chargé à part, la montre.
+  const refVisee = onglet === "preexecution" ? dalles?.find((d) => d.id === dalleOuverte)?.reference : undefined;
+  useEffect(() => {
+    if (!refVisee) return;
+    let essais = 0;
+    const t = setInterval(() => {
+      const ligne = [...document.querySelectorAll<HTMLElement>(`[data-partie="preexecution/ecarts"] [data-nom-dalle="${refVisee}"]`)].find((x) => x.offsetParent);
+      if (ligne) ligne.scrollIntoView({ block: "center" });
+      if (ligne || ++essais > 40) clearInterval(t);
+    }, 150);
+    return () => clearInterval(t);
+  }, [refVisee]);
 
   const charger = useCallback(() => {
     api<ProjetDetail>(`/projets/${id}`).then(setP)
@@ -276,6 +290,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             ))}
           </dl>
         </Partie>
+        <IngenieurEtude projetId={p.id} code="informations/ingenieur" lectureSeule={p.supprime} />
         <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
         </>
       )}
@@ -289,6 +304,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       )}
       {onglet === "preexecution" && (
         <>
+          <IngenieurEtude projetId={p.id} code="preexecution/ingenieur" lectureSeule={p.supprime} />
           <div className="mt-5">
             <PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime}
               dalles={dalles && dalles.map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))}

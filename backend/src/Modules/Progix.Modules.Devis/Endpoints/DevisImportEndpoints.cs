@@ -266,7 +266,7 @@ public static partial class DevisImportEndpoints
             ("Client", c => c.Value = client ?? ""),
             ("Type de construction", c => c.Value = projet?.TypeLabel ?? projet?.TypeConstruction ?? ""),
             ("Devis", c => c.Value = $"{d.Numero} · version {d.Version}"),
-            ("Ingénieur du devis", c => c.Value = d.IngenieurNom ?? ""),
+            ("Ingénieur d'étude", c => c.Value = d.IngenieurNom ?? ""),
             ("", _ => { }),
             ("Surface totale (m²)", c => c.FormulaA1 = $"SUM(Dalles!C2:C{derniere})"),
             (forfaitFige is not null ? "Forfait (DH/m²), repris du devis validé" : projet?.ForfaitPropre is > 0 ? "Forfait (DH/m²), propre au projet" : projet?.ForfaitType is > 0 ? "Forfait (DH/m²), fixe pour ce type de construction" : "Forfait (DH/m²), selon la grille", c => { if ((forfaitFige ?? projet?.ForfaitImpose) is { } fp) c.Value = fp; else c.FormulaA1 = $"VLOOKUP(MAX(B7,{tranches[0].APartirDe.ToString(CultureInfo.InvariantCulture)}),Forfaits!$A$2:$B${tranches.Count + 1},2,TRUE)"; }),

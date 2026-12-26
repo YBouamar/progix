@@ -9,12 +9,12 @@ import { useAuth } from "@/lib/auth";
 import { formatDate, formatDH } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
 import { TON_ETAT, type DevisDetail, type DevisListe } from "../../devis/types";
 import { SupprimerDevis } from "../../devis/suppression";
 import { type DalleSuivie, emplacement } from "./execution";
 import { RemarquesDuDevis, useRemarquesDalles } from "./remarques-dalles";
 import { Partie } from "@/components/ui/partie";
+import { IngenieurEtude } from "@/components/ingenieur-projet";
 
 export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: string; dalles: DalleSuivie[] | null; lectureSeule: boolean }) {
   const router = useRouter();
@@ -22,7 +22,6 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
   const { user } = useAuth();
   const peutCreer = !lectureSeule && user?.role !== "administrateur";
   const [liste, setListe] = useState<DevisListe["items"]>([]);
-  const [ingenieurs, setIngenieurs] = useState<{ id: string; nom: string }[]>([]);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const sansPdf = liste.filter((d) => d.pdfSigne === false);
@@ -33,18 +32,6 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
     api<DevisListe>(`/devis?projetId=${projetId}&pageSize=100`).then((r) => setListe(r.items)).catch(() => undefined);
   }, [projetId]);
   useEffect(() => { charger(); }, [charger]);
-
-  const aChoisir = !lectureSeule && liste.some((d) => d.modifiable);
-  useEffect(() => { if (aChoisir) api<{ id: string; nom: string }[]>("/devis/ingenieurs").then(setIngenieurs).catch(() => undefined); }, [aChoisir]);
-
-  /** Ingénieur du devis, choisi ici sur chaque brouillon (décidé le 2026-12-22). */
-  async function choisirIngenieur(id: string, ingenieurId: string) {
-    setErreur("");
-    try {
-      const r = await api<{ ingenieurId: string | null; ingenieur: string | null }>(`/devis/${id}/ingenieur`, { method: "PUT", body: JSON.stringify({ ingenieurId: ingenieurId || null }) }, { garderSaisie: true });
-      setListe((l) => l.map((d) => (d.id === id ? { ...d, ...r, id } : d)));
-    } catch (e) { setErreur(e instanceof ApiError ? e.message : "L'ingénieur du devis n'a pas pu être enregistré."); }
-  }
 
   async function creer() {
     setEnvoi(true); setErreur("");
@@ -59,6 +46,8 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
 
   return (
     <>
+    {/* Ses devis en brouillon le suivent : la liste se relit. */}
+    <IngenieurEtude projetId={projetId} code="commercial/ingenieur" lectureSeule={lectureSeule} onChange={charger} />
     <Partie code="commercial/devis" titre="Devis" nb={liste.length} corps="px-4 pb-4 md:px-6 md:pb-6"
       badges={<>
         {sansPdf.length > 0 && <Badge ton="orange">{sansPdf.length} devis signé{sansPdf.length > 1 ? "s" : ""} à importer</Badge>}
@@ -88,14 +77,7 @@ export function DevisProjet({ projetId, dalles, lectureSeule }: { projetId: stri
               {!lectureSeule && d.supprimable && <SupprimerDevis devis={d} documents={d.documents} onSupprime={charger} />}
               </div>
               <div className="flex flex-wrap items-center gap-2 pb-2 text-[13px] text-secondaire">
-                <span>Ingénieur du devis :</span>
-                {d.modifiable && !lectureSeule ? (
-                  <Select className="h-9 w-60 text-[13px] max-md:h-11 max-md:w-full max-md:text-[16px]" aria-label={`Ingénieur du devis ${d.numero}`} value={d.ingenieurId ?? ""} onChange={(e) => choisirIngenieur(d.id, e.target.value)}>
-                    <option value="">À choisir</option>
-                    {ingenieurs.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
-                    {d.ingenieurId && !ingenieurs.some((x) => x.id === d.ingenieurId) && <option value={d.ingenieurId}>{d.ingenieur}</option>}
-                  </Select>
-                ) : <span className="font-semibold text-texte">{d.ingenieur ?? "non renseigné"}</span>}
+                <span>Ingénieur d&apos;étude : <span className="font-semibold text-texte">{d.ingenieur ?? "non affecté"}</span></span>
               </div>
             </li>
           ))}

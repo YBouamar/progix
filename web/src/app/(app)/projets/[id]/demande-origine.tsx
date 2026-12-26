@@ -10,7 +10,7 @@ import { Partie } from "@/components/ui/partie";
 
 type Origine = { id: string; ingenieurs: { id: string; nom: string }[]; dateLimite: string | null; etatLabel: string; alerte: Alerte; visible: boolean };
 
-/** Demande du planning dont vient le projet : ses ingénieurs ne sont pas ceux de l'exécution, ils s'affichent ici. */
+/** Demande du planning dont vient le projet : son premier ingénieur actif en est devenu l'ingénieur d'étude (2026-12-26). */
 export function DemandeOrigine({ projetId }: { projetId: string }) {
   const [d, setD] = useState<Origine | null>(null);
   useEffect(() => { api<{ demande: Origine | null }>(`/projets/${projetId}/demande`).then((r) => setD(r.demande)).catch(() => undefined); }, [projetId]);

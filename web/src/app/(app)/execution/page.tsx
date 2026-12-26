@@ -21,7 +21,7 @@ type Liste = {
 type Ligne = {
   jour: string; dalleId: string; projetId: string; dossierId: string | null; reference: string; projet: string; ville: string | null;
   client: string | null; bct: string | null; bet: string | null; niveauLabel: string; emplacement: string; surface: number;
-  type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; dessinateurs: string; ingenieurs: string;
+  type: "exe" | "modif"; typeLabel: string; etat: Etat; etatLabel: string; dessinateurs: string; ingenieurEtude: string | null;
   circuitBct: SituationBct | null; arretMotif: string | null; enRetard: boolean;
 };
 type Jours = { du: string; au: string; aujourdhui: string; jours: { jour: string; lignes: Ligne[]; surfaceExe: number; surfaceModif: number }[] };
@@ -253,7 +253,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                   <th className="px-4 py-2 text-right font-semibold">Surface EXE</th>
                   <th className="px-4 py-2 text-right font-semibold">Surface MODIF</th>
                   <th className="px-4 py-2 font-semibold">Dessinateurs</th>
-                  <th className="px-4 py-2 font-semibold">Ingénieurs</th>
+                  <th className="px-4 py-2 font-semibold">Ingénieur d&apos;étude</th>
                   <th className="px-4 py-2 font-semibold">État, bureau de contrôle</th>
                   <th className="px-4 py-2"><span className="sr-only">Affectation et dossiers</span></th>
                 </tr>
@@ -272,7 +272,7 @@ function SuiviParJour({ maj, onOuvrir }: { maj: number; onOuvrir: (id: string) =
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "exe" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-display">{l.type === "modif" && l.surface > 0 ? formatSurface(l.surface) : ""}</td>
                     <td className="px-4 py-2.5">{l.dessinateurs || <span className="text-secondaire">Aucun</span>}</td>
-                    <td className="px-4 py-2.5">{l.ingenieurs || <span className="text-secondaire">Aucun</span>}</td>
+                    <td className="px-4 py-2.5">{l.ingenieurEtude || <span className="text-secondaire">Aucun</span>}</td>
                     <td className="whitespace-nowrap px-4 py-2.5"><span className="flex flex-col items-start gap-1">
                       {l.dossierId ? <Badge ton={TON[l.etat]}>{l.typeLabel} : {l.etatLabel.toLowerCase()}</Badge>
                         : <Badge ton={l.enRetard ? "rouge" : TON[l.etat]}>{l.enRetard ? "Planifiée, en retard" : `Planifiée, ${l.etatLabel.toLowerCase()}`}</Badge>}

@@ -157,6 +157,21 @@ PROJETS = [
          dalles=[(None, None, 0, 295.0)], cibles=[0]),
 ]
 
+# Projets encore en étude, un par étape de la page Étude. date : livraison de l'étude, en jours à partir d'aujourd'hui, fixée avant le devis ;
+# suite : date fixée après son acceptation. pre : pré-exécution « en_cours », « plus_chere » (dépassement à valider) ou « validee ».
+ETUDES = [
+    dict(cle="souissi", libelle="Villa Souissi", entite="APT", client=8, type="villa", ville="Rabat", adresse="Rue des Mimosas, lot 7", age=2, bet=None, bct=None, archi=None, labo=None,
+         description="Demande reçue, plans d'architecte attendus.", dalles=[]),
+    dict(cle="palmier", libelle="Immeuble Le Palmier", entite="APT", client=0, type="immeuble", ville="Casablanca", adresse="Rue du Palmier, lot 3", age=9, bet=0, bct=None, archi=0, labo=None,
+         description="Immeuble R+3, plancher haut du sous-sol en post-tension.", dalles=[("A", None, 0, 520.0), ("A", None, 1, 498.0)], ing="ingenieur", date=-2),
+    dict(cle="boustane", libelle="Résidence Al Boustane", entite="BBR", client=5, type="immeuble", ville="Agadir", adresse="Hay Mohammadi, lot 18", age=20, bet=0, bct=0, archi=1, labo=None,
+         description="Résidence R+4 autour d'un patio.", dalles=[("A", "1", 0, 610.0), ("A", "1", 1, 590.0)], ing="yasmine.cherkaoui", date=3, devis="valide"),
+    dict(cle="targa", libelle="Résidence Targa", entite="APT", client=2, type="immeuble", ville="Marrakech", adresse="Route de Targa, km 2", age=18, bet=0, bct=0, archi=1, labo=None,
+         description="Deux blocs R+3.", dalles=[("A", None, 0, 700.0), ("B", None, 0, 680.0)], ing="ingenieur", date=-6, devis="valide", suite=0, pre="plus_chere"),
+    dict(cle="khaldoun", libelle="Groupe scolaire Ibn Khaldoun", entite="APT", client=6, type="immeuble", ville="Fès", adresse="Route d'Imouzzer", age=30, bet=1, bct=1, archi=0, labo=None,
+         description="Préau et salles de classe, portées de 12 m.", dalles=[("P", None, 0, 830.0), ("P", None, 1, 830.0)], ing="ingenieur.chef", date=-12, devis="valide", suite=5, pre="validee"),
+]
+
 
 class Demo:
     def __init__(self):
@@ -202,10 +217,19 @@ class Demo:
         dire("  stock : articles et mouvements des deux entités")
 
     # ----- projets
+    @staticmethod
+    def rang(d): return PROJETS.index(d) if d in PROJETS else ETUDES.index(d)
+
+    def etude(self, d, ingenieur=None, date=None):
+        """Ingénieur d'étude et date de livraison du projet ; ses devis en brouillon reprennent l'ingénieur."""
+        cp = self.de("chef.projet")
+        if ingenieur: cp.put(f"/etudes/projets/{d['id']}/ingenieur", {"userId": self.users[ingenieur]})
+        if date is not None: cp.put(f"/etudes/projets/{d['id']}/date", {"date": (AUJ + timedelta(days=date)).isoformat()})
+
     def projet(self, d):
         cp = self.de("chef.projet")
         # Le commercial se choisit sur le projet ; ses devis le reprennent.
-        commercial = self.users[["agent.commercial", "rim.sqalli"][PROJETS.index(d) % 2]]
+        commercial = self.users[["agent.commercial", "rim.sqalli"][self.rang(d) % 2]]
         p = cp.post("/projets", {"libelle": d["libelle"], "clientId": self.clients[d["client"]], "entite": d["entite"], "typeConstruction": d["type"],
                                  "description": d["description"], "adresse": d["adresse"], "ville": d["ville"], "dateCreation": jour(d["age"]), "commercialId": commercial})
         d["id"] = p["id"]; d["code"] = p["code"]
@@ -219,6 +243,7 @@ class Demo:
         ing = ["ingenieur", "yasmine.cherkaoui", "ingenieur.chef"][i % 3]
         chef = ["chef.chantier", "hamza.boukhari"][i % 2]
         cp.post(f"/projets/{d['id']}/equipe", {"fonction": "ingenieur", "userId": self.users[ing]})
+        self.etude(d, ing, {"envoye": 6, "brouillon": 1}.get(d.get("devis")))
         cp.post(f"/projets/{d['id']}/equipe", {"fonction": "chef_chantier", "userId": self.users[chef]})
         d["chef"] = chef
         for j, did in enumerate(d["dalleIds"]):
@@ -233,7 +258,7 @@ class Demo:
         sig = self.de("responsable.administratif")
         dv = adm.post("/devis", {"projetId": d["id"]})
         age = max(d["age"] - 3, 0)
-        corps = {"dateDevis": jour(age), "dureeValidite": age + 30, "ingenieurId": self.users[["ingenieur", "yasmine.cherkaoui", "ingenieur.chef"][i % 3]],
+        corps = {"dateDevis": jour(age), "dureeValidite": age + 30,
                  "remiseMotif": [None, "Volume du projet", "Client fidèle", None][i % 4],
                  "echeances": dv["echeances"], "modalitesContrat": dv["modalitesContrat"],
                  "lignes": [{"id": l["id"], "surface": l["surface"], "remiseM2": [0, 3, 5, 0][i % 4], "ratioActif": round(3.6 + 0.2 * (k % 4), 2), "ratioPassif": round(7.5 + 0.5 * (k % 3), 2),
@@ -567,6 +592,27 @@ class Demo:
                 cp.post(f"/courriers/{c['id']}/signer", {"motDePasse": MDP}); n += 1
         dire(f"  {n + 1} courriers : bordereaux et attestations de conformité")
 
+    # ----- projets en étude
+    def etudes(self):
+        cp = self.de("chef.projet")
+        for i, d in enumerate(ETUDES):
+            self.projet(d)
+            self.etude(d, d.get("ing"), d.get("date"))
+            if "devis" in d: self.devis(d, i)
+            self.etude(d, date=d.get("suite"))
+            if "pre" not in d: continue
+            base = f"/devis/projet/{d['id']}/pre-execution"
+            pre = cp.post(base)
+            if d["pre"] == "plus_chere":
+                l = pre["lignes"][0]
+                cp.put(base, {"lignes": [{"id": l["dalleId"], "surface": 0, "ratioActif": l["ratioActif"] + 1.4, "ratioPassif": l["ratioPassif"], "systemes": l["systemes"]}]})
+            if d["pre"] == "validee":
+                cp.post(f"{base}/valider")
+                for n, did in enumerate(d["dalleIds"]):
+                    self.de(d["ing"]).fichier("dalle", did, f"Plan de coffrage - {d['libelle']} {n + 1}.pdf", pdf(f"{d['libelle']}, plancher {n + 1}"), "application/pdf")
+                self.de(d["ing"]).post(f"/projets/{d['id']}/dalles/{d['dalleIds'][0]}/fichiers/valider")
+        dire(f"  {len(ETUDES)} projets en étude, du projet sans dalle aux fichiers à valider")
+
     def divers(self):
         P = {d["cle"]: d for d in PROJETS}
         notes = [("anfa", "chef.projet", "Réception finale prononcée, levée des réserves faite avec le maître d'ouvrage."),
@@ -602,6 +648,7 @@ def suite(demo):
     dire("Factures et règlements"); demo.finances()
     dire("Dépenses"); demo.depenses()
     dire("Courriers"); demo.courriers()
+    dire("Études"); demo.etudes()
     dire("Suivi"); demo.divers()
 
 

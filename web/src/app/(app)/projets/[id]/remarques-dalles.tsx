@@ -209,7 +209,7 @@ function AjoutRemarque({ dalles, niveau, onClose }: { dalles: DalleSimple[]; niv
 /**
  * Fichiers propres à chaque dalle d'un onglet (contexte « dalle »), une ligne par dalle avec ses remarques. Dans la pré-exécution, seulement
  * quand le panneau « Fichiers et écarts avec le devis » ne peut pas s'afficher.
- * `fichiersOuverts` : dalle dont les fichiers s'ouvrent d'office (lien venu du menu Étude).
+ * `fichiersOuverts` : dalle dont les fichiers s'ouvrent d'office (ancien lien).
  */
 export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fichiersOuverts, onFermer, lectureSeule, validation }: {
   /** Partie de l'onglet, pour la plier. */

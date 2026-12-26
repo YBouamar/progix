@@ -1,10 +1,11 @@
 "use client";
 
-import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, List, Paperclip, Pencil, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
+import { useListeStable } from "@/lib/liste-stable";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate } from "@/lib/utils";
 import { Agenda, BarrePeriode, bornes, ecrire, plusJours, type EvenementAgenda, type Periode } from "@/components/agenda";
@@ -50,7 +51,7 @@ function Planning() {
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const [liste, setListe] = useState<ListeDemandes | null>(null);
+  const [liste, montrer] = useListeStable<ListeDemandes>();
   const [agenda, setAgenda] = useState<AgendaDemandes | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
@@ -69,30 +70,6 @@ function Planning() {
 
   const { du, au } = bornes(ancre, periode);
   const lecture = useRef(0);
-  /** Liste relue pendant qu'une date se tape sur une ligne : montrée à la fin de la frappe. */
-  const enAttente = useRef<ListeDemandes | null>(null);
-  const focus = useRef<string | null>(null);
-  const montrer = useCallback((r: ListeDemandes) => {
-    if (document.querySelector("[data-en-saisie]")) { enAttente.current = r; return; }
-    enAttente.current = null;
-    focus.current = (document.activeElement as HTMLElement | null)?.dataset.cle ?? null;
-    setListe(r);
-  }, []);
-  // Une ligne qui change de groupe se déplace dans la page : le champ où l'on se trouvait reprend le focus, sans défilement.
-  useLayoutEffect(() => {
-    const cle = focus.current;
-    focus.current = null;
-    if (!cle || document.activeElement !== document.body) return;
-    const y = window.scrollY;
-    [...document.querySelectorAll<HTMLElement>(`[data-cle="${cle}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
-    // Chrome défile malgré « preventScroll » sur un champ date : la position est remise.
-    if (window.scrollY !== y) window.scrollTo(0, y);
-  }, [liste]);
-  useEffect(() => {
-    const fin = () => setTimeout(() => { if (enAttente.current) montrer(enAttente.current); }, 0);
-    document.addEventListener("focusout", fin);
-    return () => document.removeEventListener("focusout", fin);
-  }, [montrer]);
   const charger = useCallback(async () => {
     if (!vue) return;
     // Seule la dernière lecture demandée s'affiche, quel que soit l'ordre des réponses.

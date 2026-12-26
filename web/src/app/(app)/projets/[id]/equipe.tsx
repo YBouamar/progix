@@ -3,25 +3,27 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, initiales } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
 import { Partie } from "@/components/ui/partie";
+import { IngenieursProjet } from "@/components/ingenieur-projet";
 
 type Membre = { id: string; userId: string; nom: string; debut: string; fin: string | null };
 type Personne = { id: string; nom: string };
 type Equipe = {
-  ingenieurs: Membre[]; chefsChantier: Membre[];
-  candidats: { ingenieurs: Personne[]; chefsChantier: Personne[] };
-  droits: { ingenieurs: boolean; chefsChantier: boolean };
+  chefsChantier: Membre[];
+  candidats: { chefsChantier: Personne[] };
+  droits: { chefsChantier: boolean };
 };
 
 export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lectureSeule: boolean }) {
   const [equipe, setEquipe] = useState<Equipe | null>(null);
   const [erreur, setErreur] = useState("");
   const [info, setInfo] = useState("");
+  /** Avance quand un ingénieur vient d'être créé : il est aussitôt proposé. */
+  const [version, setVersion] = useState(0);
   const [nouvelle, setNouvelle] = useState<FonctionPersonnel | null>(null);
   const { user } = useAuth();
   const base = `/projets/${projetId}/equipe`;
@@ -77,8 +79,7 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
   };
 
   return (
-    <Partie code="intervenants/equipe" titre="Équipe" nb={[...equipe.ingenieurs, ...equipe.chefsChantier].filter((m) => !m.fin).length} corps="px-4 pb-4 md:px-6 md:pb-6"
-      badges={!equipe.ingenieurs.some((m) => !m.fin) && <Badge ton="orange">Ingénieur d&apos;exécution non affecté</Badge>}
+    <Partie code="intervenants/equipe" titre="Équipe" corps="px-4 pb-4 md:px-6 md:pb-6"
       /* Ajout rapide d'un ingénieur ou d'un dessinateur (technicien) : administrateur et direction. */
       actions={peutAjouterPersonnel(user) && !lectureSeule && (
           <>
@@ -91,19 +92,13 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
       {nouvelle && <NouvellePersonne fonction={nouvelle} onClose={() => setNouvelle(null)} onCree={async (p) => {
         const fonction = nouvelle;
         setNouvelle(null);
-        setEquipe(await api<Equipe>(base));
+        setVersion((v) => v + 1);
         setInfo(fonction === "ingenieur"
-          ? `${p.nom} est ajouté aux ingénieurs : il peut être choisi sur un devis ou affecté dans l'onglet Exécution. Identifiant : ${p.login}.`
+          ? `${p.nom} est ajouté aux ingénieurs : il peut être affecté à l'étude ou à l'exécution d'un projet. Identifiant : ${p.login}.`
           : `${p.nom} est ajouté aux dessinateurs : il se choisit dans le tableau des dalles. Identifiant : ${p.login}.`);
       }} />}
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div>
-          {/* Lecture seule : il s'affecte dans l'onglet Exécution (décidé le 2026-12-22). */}
-          <Bloc titre="Ingénieur d'exécution" fonction="ingenieur" membres={equipe.ingenieurs} candidats={equipe.candidats.ingenieurs} droit={false} />
-          <p className="mt-2 text-[12px] text-attenue">
-            {equipe.droits.ingenieurs && !lectureSeule ? "Il s'affecte" : "Il est affecté"} dans l&apos;<a href="#execution" className="font-semibold text-marine hover:underline">onglet Exécution</a>, un seul à la fois ; les précédents restent dans l&apos;historique. L&apos;ingénieur du devis se choisit dans l&apos;onglet Devis et contrats.
-          </p>
-        </div>
+      <IngenieursProjet key={version} projetId={projetId} lectureSeule={lectureSeule} />
+      <div className="mt-6 border-t border-bordure pt-5">
         <Bloc titre="Chefs de chantier" fonction="chef_chantier" membres={equipe.chefsChantier} candidats={equipe.candidats.chefsChantier} droit={equipe.droits.chefsChantier} />
       </div>
     </Partie>

@@ -207,7 +207,7 @@ function Affectation({ d, referentiel, onModifie, onSaved }: { d: DemandeDetail;
       {limite && limite < d.dateEntree && <p role="status" className="mt-2 text-[13px] text-orange-texte">Cette date précède la date d&apos;entrée ({formatDate(d.dateEntree)}). Vous pouvez quand même l&apos;enregistrer.</p>}
       {erreur && <p role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</p>}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-        {choisis.length > 1 && <span className="mr-auto text-[12px] text-secondaire">Le premier sera proposé comme ingénieur du devis.</span>}
+        {choisis.length > 1 && <span className="mr-auto text-[12px] text-secondaire">Le premier est l&apos;ingénieur d&apos;étude du projet.</span>}
         <Button size="sm" disabled={!modifie || envoi} onClick={enregistrer}>{envoi ? "Enregistrement..." : "Enregistrer l'affectation"}</Button>
       </div>
     </section>

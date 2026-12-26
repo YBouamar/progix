@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Documents } from "@/components/documents";
 import { ContenuExecution, type Etat, TON, TON_BCT } from "../../execution/fiche";
 import { BureauControle, type Bordereaux, type CircuitBct } from "./bureau-controle";
-import { IngenieurExecution } from "./ingenieur-execution";
+import { IngenieurExecution } from "@/components/ingenieur-projet";
 import { IconeRemarques, RemarquesCompactes, type RemarquesDuNiveau, useRemarquesDalles } from "./remarques-dalles";
 import { SuiviDalle } from "./suivi";
 import { type PlansDalle, TON_PLANS, ValidationPlans, ValiderPlusieurs } from "./validation-plans";

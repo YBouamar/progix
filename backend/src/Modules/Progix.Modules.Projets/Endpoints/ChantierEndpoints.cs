@@ -111,7 +111,7 @@ public static class ChantierEndpoints
             {
                 db.Affectations.Add(new Affectation
                 {
-                    ProjetId = projetId, Fonction = Fonctions.ChefChantier, UserId = personne.Id, UserNom = personne.Nom, Debut = HeureMaroc.Aujourdhui,
+                    ProjetId = projetId, Fonction = Fonctions.ChefChantier, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = HeureMaroc.Aujourdhui,
                 });
                 await db.SaveChangesAsync();
             }
@@ -128,7 +128,7 @@ public static class ChantierEndpoints
             var a = await db.Affectations.FirstOrDefaultAsync(x => x.ProjetId == projetId && x.Fonction == Fonctions.ChefChantier && x.UserId == userId && x.Fin == null);
             if (a is not null)
             {
-                a.Fin = HeureMaroc.Aujourdhui; a.UpdatedAt = DateTime.UtcNow;
+                a.Fin = HeureMaroc.Aujourdhui; a.RetirePar = user.UserName(); a.UpdatedAt = DateTime.UtcNow;
                 await db.SaveChangesAsync();
             }
             return await ChefsAsync(db, projetId, user);

@@ -368,6 +368,41 @@ public interface IDepassementsDevis
     Task<IReadOnlySet<Guid>> AValiderAsync(Guid projetId, CancellationToken ct = default);
 }
 
+public record PersonneEtude(Guid Id, string Nom);
+
+/// <summary>Ingénieur d'étude d'un projet, tenu par le module Projets (2026-12-26) : c'est l'ingénieur de ses devis en brouillon.</summary>
+public interface IIngenieurEtude
+{
+    /// <summary>
+    /// Ingénieur d'étude du projet, ou null. À la création du premier devis d'un projet qui n'en a pas, l'ingénieur qui le crée le devient ;
+    /// à défaut, le premier ingénieur encore actif de la demande du planning dont vient le projet.
+    /// </summary>
+    Task<PersonneEtude?> ActuelAsync(Guid projetId, bool premierDevis, Guid createurId, string createur, CancellationToken ct = default);
+}
+
+/// <summary>Où en est une dalle avec ses devis : le plus avancé de ceux qui la chiffrent, ni rejetés ni remplacés. Un devis expiré cède la place à un brouillon.</summary>
+public enum DevisDeDalle { Aucun, Expire, EnCours, Envoye, Valide }
+
+/// <summary>Devis et pré-exécution d'un projet, pour suivre son étude (2026-12-26). Une dalle absente n'est dans aucun devis en cours ou validé.</summary>
+/// <param name="ValideLe">Dernière acceptation d'un devis encore validé, et qui l'a enregistrée.</param>
+/// <param name="ChiffrageValide">Pré-exécution validée.</param>
+/// <param name="Depassements">Dalles plus chères que leur devis, sans accord valable.</param>
+public record EtudeDevis(IReadOnlyDictionary<Guid, DevisDeDalle> Dalles, DateTime? ValideLe, string? ValidePar, bool ChiffrageValide, IReadOnlySet<Guid> Depassements)
+{
+    public static readonly EtudeDevis Aucun = new(new Dictionary<Guid, DevisDeDalle>(), null, null, false, new HashSet<Guid>());
+}
+
+/// <summary>Étude des projets vue du module Devis (2026-12-26) : l'état des devis en lot pour la page Étude, et l'ingénieur d'étude repris sur les brouillons.</summary>
+public interface IEtudesDevis
+{
+    /// <summary>État de plusieurs projets en une fois. Un projet sans devis est absent.</summary>
+    /// <param name="projets">Projets et leurs dalles.</param>
+    Task<IReadOnlyDictionary<Guid, EtudeDevis>> EtatsAsync(IReadOnlyDictionary<Guid, IReadOnlyList<DalleResume>> projets, CancellationToken ct = default);
+
+    /// <summary>L'ingénieur d'étude du projet a changé : ses devis en brouillon le reprennent, relecture gardée ; les autres devis gardent le leur.</summary>
+    Task SuivreIngenieurAsync(Guid projetId, Guid? userId, string? nom, string par, CancellationToken ct = default);
+}
+
 /// <summary>
 /// État de la pré-exécution d'un projet, tenu par le module Devis (décidé le 2026-12-17) :
 /// le module Projets refuse le dépôt d'exports ADAPT de pré-exécution quand elle est validée.

@@ -62,6 +62,10 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AffectePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -79,6 +83,10 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RetirePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -91,6 +99,11 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProjetId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_affectations_ingenieur_etude")
+                        .HasFilter("\"Fonction\" = 'ingenieur_etude' AND \"Fin\" IS NULL");
 
                     b.HasIndex("UserId");
 
@@ -1296,6 +1309,20 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Property<DateOnly>("DateCreation")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("DateEtude")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("DateEtudeFixeeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DateEtudeFixeePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DateEtudePhase")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<DateTime?>("DemarrageForceLe")
                         .HasColumnType("timestamp with time zone");
 
@@ -1315,6 +1342,11 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
+
+                    b.Property<int>("EtudeVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<decimal?>("ForfaitPropre")
                         .HasColumnType("numeric");

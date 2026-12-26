@@ -119,6 +119,14 @@ public class Projet : Entity
 
     public string CreePar { get; set; } = "";
 
+    /// <summary>Date de livraison de l'étude (2026-12-26), avec le moment, l'auteur et l'étape pour laquelle elle a été fixée (voir <see cref="DateEtude"/>).</summary>
+    public DateOnly? DateEtude { get; set; }
+    public DateTime? DateEtudeFixeeLe { get; set; }
+    public string? DateEtudeFixeePar { get; set; }
+    public string? DateEtudePhase { get; set; }
+    /// <summary>Avance à chaque changement d'ingénieur d'étude ou de date : une saisie faite sur une version dépassée est refusée.</summary>
+    public int EtudeVersion { get; set; } = 1;
+
     /// <summary>
     /// Démarrage forcé (décidé le 2026-12-17) : le projet passe de « Créé » à « En étude » sans devis validé, pour ouvrir le suivi de ses dalles.
     /// Motif obligatoire, tracé ; la dernière trace est gardée ici, chaque forçage est aussi noté dans la messagerie du projet.

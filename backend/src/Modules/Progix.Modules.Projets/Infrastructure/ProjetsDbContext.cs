@@ -54,6 +54,9 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(p => p.Libelle).HasMaxLength(200);
             b.Property(p => p.Entite).HasMaxLength(5);
             b.Property(p => p.DemarrageForcePar).HasMaxLength(200);
+            b.Property(p => p.DateEtudeFixeePar).HasMaxLength(200);
+            b.Property(p => p.DateEtudePhase).HasMaxLength(10);
+            b.Property(p => p.EtudeVersion).HasDefaultValue(1);
             b.Property(p => p.DemarrageForceMotif).HasMaxLength(500);
             b.Property(p => p.ProprietaireLibre).HasMaxLength(200);
             b.Property(p => p.Adresse).HasMaxLength(300);
@@ -294,7 +297,11 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.ToTable("affectations");
             b.Property(a => a.Fonction).HasMaxLength(20);
             b.Property(a => a.UserNom).HasMaxLength(200);
+            b.Property(a => a.AffectePar).HasMaxLength(200);
+            b.Property(a => a.RetirePar).HasMaxLength(200);
             b.HasIndex(a => new { a.ProjetId, a.Fonction });
+            // Un seul ingénieur d'étude à la fois par projet.
+            b.HasIndex(a => a.ProjetId).IsUnique().HasFilter($"\"Fonction\" = '{Fonctions.IngenieurEtude}' AND \"Fin\" IS NULL").HasDatabaseName("IX_affectations_ingenieur_etude");
             b.HasIndex(a => a.UserId);
             b.HasOne<Projet>().WithMany().HasForeignKey(a => a.ProjetId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -434,6 +441,10 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     /// <summary>Verrouille une demande du planning jusqu'à la fin de la transaction : deux clics ne créent pas deux projets.</summary>
     public Task VerrouillerDemandeAsync(Guid id, CancellationToken ct = default) =>
         Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.demandes_planning WHERE "Id" = {id} FOR UPDATE""", ct);
+
+    /// <summary>Verrouille un projet jusqu'à la fin de la transaction : deux affectations simultanées de son ingénieur d'étude se suivent.</summary>
+    public Task VerrouillerProjetAsync(Guid id, CancellationToken ct = default) =>
+        Database.ExecuteSqlAsync($"""SELECT 1 FROM projets.projets WHERE "Id" = {id} FOR UPDATE""", ct);
 
     /// <summary>Numéro suivant, attribué de façon atomique même en cas de créations simultanées.</summary>
     public async Task<int> NumeroSuivantAsync(string cle, CancellationToken ct = default)

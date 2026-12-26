@@ -58,11 +58,12 @@ public static class EquipeEndpoints
                 foreach (var ancien in await db.Affectations.Where(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync())
                 {
                     ancien.Fin = HeureMaroc.Aujourdhui;
+                    ancien.RetirePar = user.UserName();
                     ancien.UpdatedAt = DateTime.UtcNow;
                 }
             db.Affectations.Add(new Affectation
             {
-                ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, Debut = HeureMaroc.Aujourdhui,
+                ProjetId = id, Fonction = input.Fonction, UserId = personne.Id, UserNom = personne.Nom, AffectePar = user.UserName(), Debut = HeureMaroc.Aujourdhui,
             });
             await db.SaveChangesAsync();
             return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
@@ -71,10 +72,12 @@ public static class EquipeEndpoints
         g.MapPost("/equipe/{aid:guid}/retirer", async (Guid id, Guid aid, ProjetsDbContext db, IUtilisateursLookup users, IHabilitations habilitations, ClaimsPrincipal user) =>
         {
             var peutIngenieurs = await PeutIngenieursAsync(habilitations, user);
-            var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fin == null);
+            // L'ingénieur d'étude a ses propres routes (2026-12-26) : ses devis et sa demande du planning le suivent.
+            var a = await db.Affectations.FirstOrDefaultAsync(x => x.Id == aid && x.ProjetId == id && x.Fonction != Fonctions.IngenieurEtude && x.Fin == null);
             if (a is null) return Results.NotFound();
             if (!(a.Fonction == Fonctions.Ingenieur ? peutIngenieurs : PeutChefsChantier(user))) return Results.Forbid();
             a.Fin = HeureMaroc.Aujourdhui;
+            a.RetirePar = user.UserName();
             a.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Ok(await Equipe(id, db, users, user, peutIngenieurs));
@@ -104,7 +107,7 @@ public static class EquipeEndpoints
         var rows = await db.Affectations.AsNoTracking().Where(a => a.ProjetId == id).ToListAsync();
         object Liste(string fonction) => rows.Where(a => a.Fonction == fonction)
             .OrderBy(a => a.Fin != null).ThenByDescending(a => a.Debut).ThenByDescending(a => a.CreatedAt)
-            .Select(a => new { id = a.Id, userId = a.UserId, nom = a.UserNom, debut = a.Debut, fin = a.Fin });
+            .Select(a => new { id = a.Id, userId = a.UserId, nom = a.UserNom, debut = a.Debut, fin = a.Fin, par = a.AffectePar, retirePar = a.RetirePar });
         async Task<object> Candidats(string[] roles) =>
             (await users.ParRolesAsync(roles)).Select(u => new { id = u.Id, nom = u.Nom });
         return new

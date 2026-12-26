@@ -65,13 +65,14 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IContratsPro
         var commandes = cmds.Where(c => c.Surface != null).GroupBy(c => c.DalleId).ToDictionary(g => g.Key, g => (decimal?)g.Sum(c => c.Surface));
         var dalles = avecDalles
             ? (await db.Dalles.AsNoTracking().Where(d => d.ProjetId == id).OrderBy(d => d.Numero).ToListAsync(ct))
-                .Select(d => new DalleResume(d.Id, $"{p.Code}-{d.Suffixe}",
-                    d.Emplacement, d.Surface, d.EtapesFaites, d.Conforme,
-                    ResumeAdapt(d.Adapt, d.AncragesParTendon), commandes.GetValueOrDefault(d.Id), d.DoublerAncrages,
-                    ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon))).ToList()
+                .Select(d => ResumeDalle(d, p.Code) with { SurfaceCommande = commandes.GetValueOrDefault(d.Id) }).ToList()
             : [];
         return Resume(p, dalles, await db.Dalles.AnyAsync(d => d.ProjetId == id && d.EtapesFaites >= Etapes.ReceptionCoffrage, ct));
     }
+
+    /// <summary>Dalle vue des autres modules, sans la surface de sa commande usine.</summary>
+    internal static DalleResume ResumeDalle(Dalle d, string codeProjet) => new(d.Id, $"{codeProjet}-{d.Suffixe}", d.Emplacement, d.Surface, d.EtapesFaites, d.Conforme,
+        ResumeAdapt(d.Adapt, d.AncragesParTendon), null, d.DoublerAncrages, ResumeAdapt(d.AdaptPreExecution, d.AncragesParTendon));
 
     /// <summary>Données ADAPT reprises par les devis et la pré-exécution : ancrages = tendons × ancrages par tendon de la dalle (1, ou 2 si elle les double).</summary>
     private static AdaptResume? ResumeAdapt(AdaptDalle? a, int parTendon) => a is null ? null

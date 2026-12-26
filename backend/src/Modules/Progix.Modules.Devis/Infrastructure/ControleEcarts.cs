@@ -51,9 +51,14 @@ public class ControleEcarts(DevisDbContext db, IProjetsLookup projets) : IContro
     private async Task<(PreExecution? Pre, ComparaisonProjet Comparaison)> CalculerAsync(ProjetResume projet, DevisEntete devis, CancellationToken ct)
     {
         var pre = await db.PreExecutions.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.ProjetId == projet.Id, ct);
-        // Pré-exécution en cours : la grille suit les dalles du projet, comme à son affichage.
-        if (pre is { Etat: EtatsPreExecution.EnCours }) { PreExecutions.Synchroniser(pre, projet.Dalles); PreExecutions.Recalculer(pre); }
-        return (pre, ComparaisonExecution.Comparer(devis, pre, projet.Dalles));
+        return (pre, Comparer(projet.Dalles, devis, pre));
+    }
+
+    /// <summary>Pré-exécution en cours : la grille suit les dalles du projet, comme à son affichage.</summary>
+    internal static ComparaisonProjet Comparer(IReadOnlyList<DalleResume> dalles, DevisEntete devis, PreExecution? pre)
+    {
+        if (pre is { Etat: EtatsPreExecution.EnCours }) { PreExecutions.Synchroniser(pre, dalles); PreExecutions.Recalculer(pre); }
+        return ComparaisonExecution.Comparer(devis, pre, dalles);
     }
 
     private Task<List<AccordDepassement>> AccordsAsync(Guid projetId, CancellationToken ct) =>

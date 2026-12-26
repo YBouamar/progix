@@ -14,7 +14,7 @@ namespace Progix.Modules.Projets.Endpoints;
 /// <param name="Version">Version lue par l'écran : une saisie faite sur une version dépassée est refusée. Absente à la création.</param>
 public record DemandeInput(string? Libelle, string? Description, string? Ville, string? Client, Guid? CommercialId, string? Entite, DateOnly? DateEntree, string? Remarque, int? Version);
 
-/// <param name="IngenieurIds">Tous les ingénieurs de la demande, dans l'ordre : le premier est proposé comme ingénieur du devis.</param>
+/// <param name="IngenieurIds">Tous les ingénieurs de la demande, dans l'ordre : le premier encore actif est l'ingénieur d'étude du projet.</param>
 public record AffectationDemandeInput(List<Guid>? IngenieurIds, DateOnly? DateLimite, int? Version);
 
 public record DateLimiteInput(DateOnly? Date, int? Version);
@@ -36,7 +36,7 @@ public static class PlanningEndpoints
 
         g.MapGet("/referentiel", async (AccesPlanning acces, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
-            var actifs = (await users.ParRolesAsync(EtudeDalle.RolesIngenieur)).DistinctBy(u => u.Id).ToList();
+            var actifs = (await users.ParRolesAsync(EtudeProjet.RolesIngenieur)).DistinctBy(u => u.Id).ToList();
             // Un ingénieur désactivé garde ses demandes : il sert encore au filtre, sans être proposé à l'affectation.
             var affectes = await acces.Visibles(user).AsNoTracking().SelectMany(d => d.Ingenieurs).Select(i => new { i.UserId, i.UserNom }).Distinct().ToListAsync();
             var anciens = affectes.Where(a => actifs.All(u => u.Id != a.UserId)).DistinctBy(a => a.UserId);
@@ -140,8 +140,8 @@ public static class PlanningEndpoints
             return erreurs.Count > 0 ? Results.ValidationProblem(erreurs) : null;
         }));
 
-        // Ingénieurs et date limite : le chef de projet, le directeur et l'ingénieur en chef, tant que la demande n'est ni envoyée ni annulée.
-        g.MapPut("/{id:guid}/affectation", (Guid id, AffectationDemandeInput input, Contexte c, ProjetsDbContext db, IUtilisateursLookup users) => c.AgirAsync(id, async d =>
+        // Ingénieurs et date limite : le chef de projet, le directeur et l'ingénieur en chef, tant que la demande n'est ni envoyée ni annulée. Le projet qui en vient suit (2026-12-26).
+        g.MapPut("/{id:guid}/affectation", (Guid id, AffectationDemandeInput input, Contexte c, ProjetsDbContext db, IUtilisateursLookup users, EtudesProjet etudes) => c.AgirSurEtudeAsync(id, etudes, async d =>
         {
             if (!AccesPlanning.Affecte(c.User)) return Interdit(AffectationReservee);
             if (input.Version is int v && v != d.Version) return ProjetsEndpoints.Conflit(VersionDepassee);
@@ -149,7 +149,7 @@ public static class PlanningEndpoints
             var voulus = (input.IngenieurIds ?? []).Distinct().ToList();
             if (voulus.Count == 0 && d.Etat == EtatsDemande.EnCours) return ProjetsEndpoints.Conflit("Une demande en cours garde au moins un ingénieur.");
             var nouveaux = voulus.Where(x => d.Ingenieurs.All(i => i.UserId != x)).ToList();
-            var proposes = nouveaux.Count == 0 ? [] : await users.ParRolesAsync(EtudeDalle.RolesIngenieur);
+            var proposes = nouveaux.Count == 0 ? [] : await users.ParRolesAsync(EtudeProjet.RolesIngenieur);
             if (nouveaux.Any(x => proposes.All(u => u.Id != x))) return ProjetsEndpoints.Conflit("Ingénieur introuvable ou inactif.");
             db.IngenieursDemandes.RemoveRange(d.Ingenieurs.Where(i => !voulus.Contains(i.UserId)).ToList());
             db.IngenieursDemandes.AddRange(nouveaux.Select(x => new IngenieurDemande { DemandeId = d.Id, UserId = x, UserNom = proposes.First(u => u.Id == x).Nom, AffectePar = c.User.UserName() }));
@@ -161,7 +161,7 @@ public static class PlanningEndpoints
         }));
 
         // Date limite seule, changée sur la ligne de la liste ; vide, elle est retirée.
-        g.MapPut("/{id:guid}/date-limite", (Guid id, DateLimiteInput input, Contexte c) => c.AgirAsync(id, d =>
+        g.MapPut("/{id:guid}/date-limite", (Guid id, DateLimiteInput input, Contexte c, EtudesProjet etudes) => c.AgirSurEtudeAsync(id, etudes, d =>
         {
             if (!AccesPlanning.Affecte(c.User)) return Task.FromResult<IResult?>(Interdit(AffectationReservee));
             if (input.Version is int v && v != d.Version) return Task.FromResult<IResult?>(ProjetsEndpoints.Conflit(LigneDepassee));
@@ -187,7 +187,7 @@ public static class PlanningEndpoints
         }));
 
         // Transformation en projet : une seule fois, le projet et son lien dans la même transaction ; les fichiers suivent.
-        g.MapPost("/{id:guid}/projet", async (Guid id, ProjetInput input, Contexte c, IPartenairesLookup partenaires, IUtilisateursLookup users, IFichiersContenu contenu, ILoggerFactory logs) =>
+        g.MapPost("/{id:guid}/projet", async (Guid id, ProjetInput input, Contexte c, IPartenairesLookup partenaires, IUtilisateursLookup users, IFichiersContenu contenu, EtudesProjet etudes, ILoggerFactory logs) =>
         {
             Projet? projet = null;
             var r = await c.AgirAsync(id, async d =>
@@ -200,6 +200,7 @@ public static class PlanningEndpoints
                 d.ProjetId = projet.Id;
                 d.TransformeeLe = DateTime.UtcNow;
                 d.TransformeePar = c.User.UserName();
+                await etudes.ReprendreDemandeAsync(d, projet, c.User.UserName());
                 return null;
             });
             if (projet is null) return r;
@@ -256,6 +257,23 @@ public static class PlanningEndpoints
             await Db.SaveChangesAsync();
             await tx.CommitAsync();
             return Results.Ok(await DetailAsync(d, Db, Acces, Habilitations, User));
+        }
+
+        /// <summary>Même chose pour les ingénieurs et la date limite : l'étude du projet né de la demande suit, puis ses devis en brouillon.</summary>
+        public async Task<IResult> AgirSurEtudeAsync(Guid id, EtudesProjet etudes, Func<DemandePlanning, Task<IResult?>> appliquer)
+        {
+            UtilisateurFiche? nouveau = null;
+            Guid? projetId = null;
+            var r = await AgirAsync(id, async d =>
+            {
+                var (premier, date) = (await etudes.PremierActifAsync(d), d.DateLimite);
+                if (await appliquer(d) is { } refus) return refus;
+                projetId = d.ProjetId;
+                nouveau = await etudes.SuivreDemandeAsync(d, premier, date, User.UserName());
+                return null;
+            });
+            if (nouveau is not null && projetId is Guid pid) await etudes.SuivreDevisAsync(pid, nouveau, User.UserName());
+            return r;
         }
     }
 

@@ -17,15 +17,14 @@ public record EcheanceInput(string? Label, decimal Pourcentage, bool Retenue);
 public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances);
 public record TrancheInput(decimal APartirDe, decimal Prix);
 public record ForfaitsInput(List<TrancheInput>? Tranches);
-public record IngenieurDevisInput(Guid? IngenieurId);
 
-/// <param name="IngenieurId">Ingénieur qui établit le devis. Le commercial, lui, vient du projet.</param>
-public record DevisInput(DateOnly DateDevis, int DureeValidite, Guid? IngenieurId, string? RemiseMotif,
+/// <summary>Le commercial et l'ingénieur d'étude viennent du projet : ils ne se saisissent pas sur le devis.</summary>
+public record DevisInput(DateOnly DateDevis, int DureeValidite, string? RemiseMotif,
     List<EcheanceInput>? Echeances, string? ModalitesContrat, List<LigneInput>? Lignes, decimal? RatioPassifSaisi = null, string? Variante = null);
 
 public static class DevisEndpoints
 {
-    /// <summary>Ingénieurs proposés comme ingénieur du devis.</summary>
+    /// <summary>Ingénieurs proposés par le filtre de la liste.</summary>
     internal static readonly string[] RolesIngenieurs = [Roles.IngenieurChef, Roles.Ingenieur];
 
     public static void Map(IEndpointRouteBuilder app)
@@ -210,7 +209,7 @@ public static class DevisEndpoints
             return d is null ? Results.NotFound() : Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IDemandesPlanning demandes, ClaimsPrincipal user) =>
+        g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IIngenieurEtude etude, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var projet = await projets.ProjetAsync(input.ProjetId, avecDalles: true);
@@ -221,14 +220,8 @@ public static class DevisEndpoints
             var aujourdhui = HeureMaroc.Aujourdhui;
             await using var tx = await db.Database.BeginTransactionAsync();
             var prm = await db.ParametresAsync();
-            // Un ingénieur qui crée le devis en devient l'ingénieur ; sinon il se choisit sur le devis.
-            var ingenieur = RolesIngenieurs.Any(user.IsInRole) ? (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == user.UserId()) : null;
-            // Premier devis d'un projet venu du planning : le premier ingénieur actif de la demande est proposé (décidé le 2026-12-23).
-            if (ingenieur is null && await demandes.IngenieursAsync(projet.Id) is { Count: > 0 } prevus && !await db.Devis.AnyAsync(x => x.ProjetId == projet.Id))
-            {
-                var actifs = await users.ParRolesAsync(RolesIngenieurs);
-                ingenieur = prevus.Select(p => actifs.FirstOrDefault(u => u.Id == p)).FirstOrDefault(u => u is not null);
-            }
+            // L'ingénieur du devis est l'ingénieur d'étude du projet (2026-12-26) ; le premier devis en donne un au projet qui n'en a pas.
+            var ingenieur = await etude.ActuelAsync(projet.Id, !await db.Devis.AnyAsync(x => x.ProjetId == projet.Id), user.UserId(), user.UserName());
             var d = new DevisEntete
             {
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
@@ -252,26 +245,8 @@ public static class DevisEndpoints
 
         g.MapPost("/{id:guid}/adapt", ReprendreAdapt);
 
-        // Ingénieur du devis choisi depuis la fiche du projet (décidé le 2026-12-22), sans ouvrir le devis : brouillon seulement.
-        g.MapPut("/{id:guid}/ingenieur", async (Guid id, IngenieurDevisInput input, DevisDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
-        {
-            if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
-            var d = await db.Devis.Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
-            if (d is null) return Results.NotFound();
-            if (d.Etat != EtatsDevis.Brouillon) return Conflit("L'ingénieur se choisit tant que le devis est en brouillon.");
-            if (input.IngenieurId == d.IngenieurId) return Results.Ok(new { id = d.Id, ingenieurId = d.IngenieurId, ingenieur = d.IngenieurNom });
-            var ing = input.IngenieurId is Guid iid ? (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == iid) : null;
-            if (input.IngenieurId is not null && ing is null) return Conflit("Ingénieur introuvable ou inactif.");
-            d.IngenieurId = ing?.Id; d.IngenieurNom = ing?.Nom;
-            // L'ingénieur ne change rien à l'offre : la relecture déjà faite reste valable (décidé le 2026-12-22).
-            db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {ing?.Nom ?? "aucun"}", Qui = user.UserName() });
-            d.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync();
-            return Results.Ok(new { id = d.Id, ingenieurId = d.IngenieurId, ingenieur = d.IngenieurNom });
-        });
-
         g.MapPut("/{id:guid}", async (Guid id, DevisInput input, DevisDbContext db, IProjetsLookup projets,
-            IPartenairesLookup partenaires, IFichiersLookup fichiers, IUtilisateursLookup users, IProjetsStatut statut, ClaimsPrincipal user) =>
+            IPartenairesLookup partenaires, IFichiersLookup fichiers, IIngenieurEtude etude, IProjetsStatut statut, ClaimsPrincipal user) =>
         {
             if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -327,13 +302,8 @@ public static class DevisEndpoints
             d.DateDevis = input.DateDevis;
             d.DureeValidite = input.DureeValidite;
             d.Variante = string.IsNullOrWhiteSpace(input.Variante) ? null : input.Variante.Trim();
-            if (input.IngenieurId is Guid iid)
-            {
-                var ing = (await users.ParRolesAsync(RolesIngenieurs)).FirstOrDefault(u => u.Id == iid);
-                if (ing is null) return Conflit("Ingénieur introuvable ou inactif.");
-                d.IngenieurId = ing.Id; d.IngenieurNom = ing.Nom;
-            }
-            else { d.IngenieurId = null; d.IngenieurNom = null; }
+            var ingenieur = await etude.ActuelAsync(d.ProjetId, premierDevis: false, user.UserId(), user.UserName());
+            EtudesDevis.Reprendre(db, d, ingenieur?.Id, ingenieur?.Nom, user.UserName());
             // Le commercial est celui du projet : un brouillon reprend le commercial à jour.
             d.CommercialId = projet.CommercialId; d.CommercialNom = projet.CommercialNom;
             d.RatioPassifSaisi = input.RatioPassifSaisi is > 0 ? Math.Round(input.RatioPassifSaisi.Value, 2) : null;
@@ -357,10 +327,8 @@ public static class DevisEndpoints
                 if (projet.Dalles.FirstOrDefault(x => x.Id == l.DalleId) is { } dalle) { l.Surface = dalle.Surface; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; }
             Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
             d.UpdatedAt = DateTime.UtcNow;
-            // Changer seulement l'ingénieur laisse la relecture valable (décidé le 2026-12-22) ; toute autre modification la remet à faire.
-            if (d.IngenieurId != ingenieurAvant && ValidationDevis.Contenu(d) == avant)
-                db.Add(new EvenementDevis { DevisId = d.Id, Quoi = $"Ingénieur du devis : {d.IngenieurNom ?? "aucun"}", Qui = user.UserName() });
-            else if (ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
+            // Reprendre seulement l'ingénieur du projet laisse la relecture valable (décidé le 2026-12-22) ; tout autre enregistrement la remet à faire.
+            if ((d.IngenieurId == ingenieurAvant || ValidationDevis.Contenu(d) != avant) && ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
             await db.SaveChangesAsync();
             return Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
         });

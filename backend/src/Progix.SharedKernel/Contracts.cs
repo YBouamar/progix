@@ -136,8 +136,8 @@ public interface IProjetsLookup
     Task<IReadOnlyList<ProjetSansDevis>> SansDevisAsync(IReadOnlyCollection<Guid> avecDevis, CancellationToken ct = default);
     /// <summary>Vrai si la personne suit aujourd'hui le chantier du projet : chef de chantier affecté, ou chef de région d'un chef de chantier affecté.</summary>
     Task<bool> AccesChantierAsync(Guid projetId, Guid userId, CancellationToken ct = default);
-    /// <summary>Projets dont la personne est de l'équipe, et dalles dont elle porte l'étude : ce qu'un ingénieur suit dans ses avis.</summary>
-    Task<(IReadOnlySet<Guid> Projets, IReadOnlySet<Guid> Dalles)> SuivisAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>Projets dont la personne est de l'équipe, comme ingénieur d'étude ou d'exécution : ce qu'un ingénieur suit dans ses avis.</summary>
+    Task<IReadOnlySet<Guid>> SuivisAsync(Guid userId, CancellationToken ct = default);
     /// <summary>Maîtrise d'œuvre du projet : bureau d'études, bureau de contrôle, architecte, laboratoire.</summary>
     Task<IReadOnlyList<Intervenant>> IntervenantsAsync(Guid projetId, CancellationToken ct = default);
 }
@@ -302,16 +302,13 @@ public interface IProjetsStatut
 }
 
 /// <summary>
-/// Demande du planning dont vient un projet, tenue par le module Projets (décidé le 2026-12-23) : le module Devis la prévient de l'envoi d'un devis
-/// et lui demande l'ingénieur à proposer. Sans demande liée, rien ne se passe.
+/// Demande du planning dont vient un projet, tenue par le module Projets (décidé le 2026-12-23) : le module Devis la prévient de l'envoi d'un devis.
+/// Sans demande liée, rien ne se passe.
 /// </summary>
 public interface IDemandesPlanning
 {
     /// <summary>Un devis du projet vient d'être envoyé : la demande en cours passe à « Envoyée ». Une demande annulée ou déjà envoyée ne bouge pas.</summary>
     Task DevisEnvoyeAsync(Guid projetId, string par, CancellationToken ct = default);
-
-    /// <summary>Ingénieurs de la demande, dans l'ordre de leur affectation : le premier encore actif est proposé comme ingénieur du premier devis.</summary>
-    Task<IReadOnlyList<Guid>> IngenieursAsync(Guid projetId, CancellationToken ct = default);
 }
 
 /// <param name="CommercialId">Agent commercial du projet, choisi sur le projet ; les devis le reprennent.</param>

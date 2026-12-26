@@ -125,7 +125,7 @@ public static class ComparaisonEndpoints
                 "Plus chère que le devis en pré-exécution : votre accord est attendu.", null)).ToList();
     }
 
-    /// <summary>Accords encore valables, sauf ceux de la personne. Un ingénieur n'est prévenu que pour ses projets, ses études et les projets de ses devis.</summary>
+    /// <summary>Accords encore valables, sauf ceux de la personne. Un ingénieur n'est prévenu que pour ses projets, d'étude ou d'exécution, et les projets de ses devis.</summary>
     private static async Task<List<Avis>> AccordsDonnesAsync(DevisDbContext db, IProjetsLookup projets, IDevisLookup devis, ClaimsPrincipal user, DateTime apres)
     {
         var moi = user.UserId();
@@ -133,9 +133,9 @@ public static class ComparaisonEndpoints
             .GroupBy(a => (a.ProjetId, a.DalleId)).Select(g => g.MaxBy(a => a.CreatedAt)!).Where(a => a.ValideParId != moi).ToList();
         if (user.IsInRole(Roles.Ingenieur) && !user.IsInRole(Roles.IngenieurChef))
         {
-            var (sesProjets, sesDalles) = await projets.SuivisAsync(moi);
+            var sesProjets = await projets.SuivisAsync(moi);
             var sesDevis = await devis.ProjetsDeLIngenieurAsync(moi);
-            accords = accords.Where(a => sesProjets.Contains(a.ProjetId) || sesDalles.Contains(a.DalleId) || sesDevis.Contains(a.ProjetId)).ToList();
+            accords = accords.Where(a => sesProjets.Contains(a.ProjetId) || sesDevis.Contains(a.ProjetId)).ToList();
         }
         var ids = accords.Select(a => a.DalleId).ToList();
         var ecarts = (await db.EcartsExecution.AsNoTracking().Where(e => e.Actif && e.Nature == NaturesEcart.Prix && ids.Contains(e.DalleId)).ToListAsync()).ToLookup(e => e.DalleId);

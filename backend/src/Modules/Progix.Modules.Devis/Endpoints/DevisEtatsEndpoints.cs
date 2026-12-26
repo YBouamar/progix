@@ -104,8 +104,12 @@ public static class DevisEtatsEndpoints
             return Results.Ok(await DevisEndpoints.Detail(d, projets, partenaires, user, db, fichiers));
         });
 
-        g.MapPost("/envoyer", (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IDemandesPlanning demandes, ILoggerFactory logs, ClaimsPrincipal user) =>
-            Transition(id, db, projets, partenaires, fichiers, user, d =>
+        g.MapPost("/envoyer", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IDemandesPlanning demandes, IIngenieurEtude etude, IEtudesDevis etudes, ILoggerFactory logs, ClaimsPrincipal user) =>
+        {
+            // Dernier moment où le devis suit l'ingénieur d'étude du projet : envoyé, il garde le sien.
+            if (await db.Devis.AsNoTracking().Where(x => x.Id == id && x.Etat == EtatsDevis.Brouillon).Select(x => (Guid?)x.ProjetId).FirstOrDefaultAsync() is Guid pid && PeutEcrire(user))
+                await SuivreAsync(pid, etude, etudes, user);
+            return await Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!PeutEcrire(user)) return "Votre rôle permet de consulter les devis, pas de les envoyer.";
                 if (d.Etat != EtatsDevis.Brouillon) return "Seul un brouillon peut être envoyé.";
@@ -123,7 +127,8 @@ public static class DevisEtatsEndpoints
                 // Le devis est envoyé quoi qu'il arrive : la demande du planning peut encore se marquer envoyée à la main.
                 try { await demandes.DevisEnvoyeAsync(d.ProjetId, user.UserName()); }
                 catch (Exception ex) { logs.CreateLogger("Planning").LogWarning(ex, "Demande du projet {Projet} non marquée envoyée", d.ProjetId); }
-            }));
+            });
+        });
 
         // Relecture interne du brouillon : validation, ou refus avec une remarque qui dit pourquoi. Le brouillon refusé reste modifiable.
         g.MapPost("/relecture", (Guid id, RelectureInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
@@ -186,7 +191,7 @@ public static class DevisEtatsEndpoints
             }));
 
         // Duplication : copie d'un devis, quel que soit son état, en brouillon sous un nouveau numéro (variante du même projet).
-        g.MapPost("/dupliquer", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapPost("/dupliquer", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IIngenieurEtude etude, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
@@ -199,10 +204,11 @@ public static class DevisEtatsEndpoints
             await using var tx = await db.Database.BeginTransactionAsync();
             var jour = Aujourdhui;
             var prm = await db.ParametresAsync();
+            var ingenieur = await etude.ActuelAsync(projet.Id, premierDevis: false, user.UserId(), user.UserName());
             var n = new DevisEntete
             {
                 Entite = d.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{d.Entite}:{jour.Year}"):00000}-{jour.Year}", Version = 1, ProjetId = d.ProjetId, DateDevis = jour,
-                DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom,
+                DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
                 RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
@@ -229,7 +235,7 @@ public static class DevisEtatsEndpoints
         });
 
         // Nouvelle version : copie en brouillon avec les dalles et surfaces à jour du projet ; l'ancienne version est remplacée.
-        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ControleEcarts ecarts, ClaimsPrincipal user) =>
+        g.MapPost("/nouvelle-version", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ControleEcarts ecarts, IIngenieurEtude etude, ClaimsPrincipal user) =>
         {
             if (!PeutEcrire(user)) return Results.Forbid();
             var d = await db.Devis.Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
@@ -242,10 +248,11 @@ public static class DevisEtatsEndpoints
             if (projet is null) return Results.NotFound();
             if (projet.Supprime) return DevisEndpoints.Conflit("Un projet supprimé est en lecture seule.");
 
+            var ingenieur = await etude.ActuelAsync(projet.Id, premierDevis: false, user.UserId(), user.UserName());
             var n = new DevisEntete
             {
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
-                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = d.IngenieurId, IngenieurNom = d.IngenieurNom, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
+                CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
                 Evenements = [new EvenementDevis { Quoi = $"Version {d.Version + 1} créée à partir de la version {d.Version}", Qui = user.UserName() }],
@@ -282,6 +289,13 @@ public static class DevisEtatsEndpoints
     {
         if (Remises.Journal(Remises.Ramener(n)) is { } journal) n.Evenements.Add(new EvenementDevis { Quoi = journal, Qui = user.UserName() });
         if (n.Lignes.All(l => l.RemiseM2 <= 0)) n.RemiseMotif = null;
+    }
+
+    /// <summary>Reprend l'ingénieur d'étude du projet sur ses devis en brouillon.</summary>
+    private static async Task SuivreAsync(Guid projetId, IIngenieurEtude etude, IEtudesDevis etudes, ClaimsPrincipal user)
+    {
+        var ingenieur = await etude.ActuelAsync(projetId, premierDevis: false, user.UserId(), user.UserName());
+        await etudes.SuivreIngenieurAsync(projetId, ingenieur?.Id, ingenieur?.Nom, user.UserName());
     }
 
     // Ajout explicite au contexte : la clé étant déjà renseignée, un simple ajout à la collection serait pris pour une modification.

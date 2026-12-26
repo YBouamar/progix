@@ -20,8 +20,4 @@ public class DemandesPlanning(ProjetsDbContext db) : IDemandesPlanning
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
-
-    public async Task<IReadOnlyList<Guid>> IngenieursAsync(Guid projetId, CancellationToken ct = default) =>
-        await db.IngenieursDemandes.AsNoTracking().Where(i => db.DemandesPlanning.Any(d => d.Id == i.DemandeId && d.ProjetId == projetId))
-            .OrderBy(i => i.Ordre).Select(i => i.UserId).ToListAsync(ct);
 }

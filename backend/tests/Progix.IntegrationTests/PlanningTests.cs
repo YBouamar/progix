@@ -325,7 +325,7 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.False((await autre.GetOk($"/api/projets/{projet.Id()}/demande"))["demande"]!["visible"]!.GetValue<bool>());
         Assert.Null((await Dir.GetOk($"/api/projets/{(await Prep.ProjetAsync(client, "APT")).Id()}/demande"))["demande"]);
         // Les ingénieurs de la demande ne deviennent pas ingénieurs d'exécution.
-        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM projets.affectations WHERE \"ProjetId\" = @id", projet.Id()));
+        Assert.Equal(0, await Bd.EntierAsync("SELECT count(*) FROM projets.affectations WHERE \"ProjetId\" = @id AND \"Fonction\" = 'ingenieur'", projet.Id()));
     }
 
     [FactIntegration]
@@ -381,10 +381,10 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         var (ing, ingId, id) = await EnCoursAsync(libelle, Jour.AddDays(-1));
         var pid = (await ing.PostOk($"{P}/{id}/projet", Fiche(client, libelle))).Id();
         await Prep.DalleAsync(pid);
-        // Premier devis créé par le directeur : l'ingénieur de la demande est proposé ; le suivant ne propose plus.
+        // L'ingénieur de la demande est devenu l'ingénieur d'étude du projet (2026-12-26) : c'est celui de tous ses devis en brouillon.
         var devis = await Dir.PostOk("/api/devis", new { projetId = pid });
         Assert.Equal(ingId, devis["ingenieurId"]!.GetValue<Guid>());
-        Assert.Null((await Dir.PostOk("/api/devis", new { projetId = pid }))["ingenieurId"]);
+        Assert.Equal(ingId, (await Dir.PostOk("/api/devis", new { projetId = pid }))["ingenieurId"]!.GetValue<Guid>());
         Assert.Equal("retard", (await ing.GetOk($"{P}/{id}")).Texte("alerte"));
 
         await Dir.PostOk($"/api/devis/{devis.Id()}/relecture", new { valide = true });

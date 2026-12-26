@@ -186,6 +186,6 @@ public class IngenieurDemande
     public string UserNom { get; set; } = "";
     public DateTime AffecteLe { get; set; } = DateTime.UtcNow;
     public string AffectePar { get; set; } = "";
-    /// <summary>Rang dans la demande : le premier est proposé comme ingénieur du devis.</summary>
+    /// <summary>Rang dans la demande : le premier encore actif est l'ingénieur d'étude du projet qui en vient.</summary>
     public int Ordre { get; set; }
 }

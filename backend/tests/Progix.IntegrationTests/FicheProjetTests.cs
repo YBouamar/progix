@@ -5,48 +5,10 @@ using Progix.SharedKernel;
 
 namespace Progix.IntegrationTests;
 
-/// <summary>Fiche projet du 2026-12-22 : ingénieur du devis, liens vers les onglets.</summary>
+/// <summary>Fiche projet du 2026-12-22 : liens vers les onglets.</summary>
 public class FicheProjetTests(BaseDeTest bd) : TestIntegration(bd)
 {
     private async Task<Session> CompteAsync(string role) => await Bd.ConnecterAsync(await Prep.UtilisateurAsync(role));
-
-    [FactIntegration]
-    public async Task L_ingenieur_du_devis_se_choisit_sur_un_brouillon_sans_refaire_la_relecture()
-    {
-        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
-        await Prep.DalleAsync(pid);
-        await Prep.UtilisateurAsync(Roles.Ingenieur);
-        var devis = (await Dir.PostOk("/api/devis", new { projetId = pid })).Id();
-        await Dir.PostOk($"/api/devis/{devis}/relecture", new { valide = true });
-        var ing = (await Dir.GetOk("/api/devis/ingenieurs")).AsArray()[0]!;
-        var r = await Dir.PutOk($"/api/devis/{devis}/ingenieur", new { ingenieurId = ing.Id() });
-        Assert.Equal(ing.Texte("nom"), r.Texte("ingenieur"));
-        async Task<string?> Relecture() => (await Dir.GetOk($"/api/devis/{devis}"))["revue"]!["etat"]?.GetValue<string>();
-        Assert.Equal("validee", await Relecture());
-
-        // Dans l'éditeur : changer le seul ingénieur garde la relecture ; toute autre modification la remet à faire.
-        var d = await Dir.GetOk($"/api/devis/{devis}");
-        object Corps(Guid? ingenieur, int duree) => new
-        {
-            dateDevis = d["dateDevis"], dureeValidite = duree, ingenieurId = ingenieur, variante = d["variante"], remiseMotif = d["remiseMotif"], ratioPassifSaisi = d["ratioPassifSaisi"],
-            echeances = d["echeances"], modalitesContrat = d["modalitesContrat"], lignes = d["lignes"],
-        };
-        var validite = d["dureeValidite"]!.GetValue<int>();
-        await Dir.PutOk($"/api/devis/{devis}", Corps(null, validite));
-        Assert.Equal("validee", await Relecture());
-        await Dir.PutOk($"/api/devis/{devis}", Corps(ing.Id(), validite + 1));
-        Assert.Null(await Relecture());
-        await Session.Verifier(await Dir.PostAsync($"/api/devis/{devis}/envoyer"), HttpStatusCode.Conflict, "envoi sans nouvelle relecture");
-        var ligne = (await Dir.GetOk($"/api/devis?projetId={pid}"))["items"]!.AsArray().Single()!;
-        Assert.Equal((ing.Id(), true), (ligne["ingenieurId"]!.GetValue<Guid>(), ligne["modifiable"]!.GetValue<bool>()));
-        // Administrateur en consultation, dessinateur sans accès, inconnu refusé, devis émis figé.
-        await Session.Verifier(await (await CompteAsync(Roles.Administrateur)).PutAsync($"/api/devis/{devis}/ingenieur", new { ingenieurId = ing.Id() }), HttpStatusCode.Forbidden, "administrateur");
-        await Session.Verifier(await (await CompteAsync(Roles.Dessinateur)).PutAsync($"/api/devis/{devis}/ingenieur", new { ingenieurId = ing.Id() }), HttpStatusCode.Forbidden, "dessinateur");
-        await Session.Verifier(await Dir.PutAsync($"/api/devis/{devis}/ingenieur", new { ingenieurId = Guid.NewGuid() }), HttpStatusCode.Conflict, "ingénieur inconnu");
-        await Dir.PostOk($"/api/devis/{devis}/relecture", new { valide = true });
-        await Dir.PostOk($"/api/devis/{devis}/envoyer");
-        await Session.Verifier(await Dir.PutAsync($"/api/devis/{devis}/ingenieur", new { ingenieurId = (Guid?)null }), HttpStatusCode.Conflict, "devis envoyé");
-    }
 
     [FactIntegration]
     public async Task L_onglet_execution_montre_les_plans_a_tous_et_les_dossiers_aux_fonctions_du_menu()

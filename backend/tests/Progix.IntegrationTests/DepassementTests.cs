@@ -226,7 +226,7 @@ public class DepassementTests(BaseDeTest bd) : TestIntegration(bd)
         var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
         var (autre, _) = await CompteAsync(Roles.Ingenieur);
         var (chef, _) = await CompteAsync(Roles.IngenieurChef);
-        await Dir.PostOk($"/api/etudes/{chere}/ingenieurs", new { userId = ingId });
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = ingId });
         async Task<List<JsonNode>> Avis(Session s) => (await s.GetOk("/api/notifications/ecarts"))["items"]!.AsArray().Where(a => a!["projetId"]!.GetValue<Guid>() == pid).Select(a => a!).ToList();
 
         foreach (var s in new[] { ra, cp, Dir })

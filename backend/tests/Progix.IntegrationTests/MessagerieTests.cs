@@ -69,9 +69,9 @@ public class MessagerieTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Empty(await Avis(cp));
         Assert.Empty(await Avis(ing));
 
-        // L'ingénieur du devis est prévenu ; lu, l'avis disparaît, et un nouveau message en redonne un.
-        var devis = await Dir.PostOk("/api/devis", new { projetId = pid });
-        await Dir.PutOk($"/api/devis/{devis.Id()}", new { dateDevis = devis.Texte("dateDevis"), dureeValidite = 30, ingenieurId = (await ing.GetOk("/api/auth/me")).Id() });
+        // L'ingénieur d'étude est prévenu ; lu, l'avis disparaît, et un nouveau message en redonne un.
+        await Dir.PostOk("/api/devis", new { projetId = pid });
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = (await ing.GetOk("/api/auth/me")).Id() });
         Assert.Single(await Avis(ing));
         await Dir.PostOk($"/api/messagerie/{pid}/lu", new { });
         Assert.Empty(await Avis(Dir));

@@ -10,7 +10,7 @@ using Progix.SharedKernel;
 namespace Progix.Modules.Projets.Endpoints;
 
 /// <summary>
-/// Chiffres du menu : dalles qui restent à traiter dans Étude, Exécution, Chantier et Logistique.
+/// Chiffres du menu : projets en étude, dalles qui restent à traiter dans Exécution, Chantier et Logistique.
 /// L'ingénieur, le dessinateur et le chef de chantier comptent ce qui est à leur nom ; les autres fonctions, le total.
 /// </summary>
 public static class ATraiterEndpoints
@@ -37,12 +37,11 @@ public static class ATraiterEndpoints
             // Ingénieur, dessinateur et chef de chantier : seulement les projets ou les dalles où ils sont affectés.
             if (NotificationsEtapes.RolesAffectes.Any(user.IsInRole) && !Policies.RolesDirection.Any(user.IsInRole))
             {
-                var etudes = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
                 var executions = db.AffectationsExecution.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi);
                 var projets = db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.ProjetId);
                 // Chef de région : les projets des chefs de chantier de sa région.
                 var region = PerimetreChantier.Projets(db, moi);
-                dalles = dalles.Where(x => projets.Contains(x.p.Id) || region.Contains(x.p.Id) || etudes.Any(a => a.DalleId == x.d.Id) || executions.Any(a => a.DalleId == x.d.Id));
+                dalles = dalles.Where(x => projets.Contains(x.p.Id) || region.Contains(x.p.Id) || executions.Any(a => a.DalleId == x.d.Id));
             }
             var liste = await dalles.ToListAsync();
             var ids = liste.Select(x => x.d.Id).ToList();
@@ -88,17 +87,13 @@ public static class ATraiterEndpoints
                     }));
                 }
             }
-            // Affectations reçues : étude ou exécution d'une dalle, équipe d'un projet. On n'est pas prévenu de s'être affecté soi-même.
-            var mesEtudes = await (from a in db.AffectationsEtude.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
-                                   where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.AffectePar, d, p }).ToListAsync();
+            // Affectations reçues : exécution d'une dalle, équipe d'un projet ; celle de l'ingénieur d'étude vient de /api/notifications/etudes. On n'est pas prévenu de s'être affecté soi-même.
             var mesExecutions = await (from a in db.AffectationsExecution.AsNoTracking() join d in db.Dalles.AsNoTracking() on a.DalleId equals d.Id join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id
                                        where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.AffectePar, d, p }).ToListAsync();
             var mesProjets = await (from a in db.Affectations.AsNoTracking() join p in db.Projets.AsNoTracking() on a.ProjetId equals p.Id
-                                    where a.UserId == moi && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.Fonction, p }).ToListAsync();
+                                    where a.UserId == moi && a.Fonction != Fonctions.IngenieurEtude && a.Fin == null && a.CreatedAt > apres && !p.Supprime select new { a.Id, a.CreatedAt, a.Fonction, p }).ToListAsync();
             object Affectation(Guid id, DateTime le, string titre, string texte, string? par, string lien) =>
                 new { id = $"{id:N}-affectation", genre = NotificationsEtapes.Affecte, le, titre, texte, par, lien };
-            items.AddRange(mesEtudes.Where(x => x.AffectePar != nom).Select(x => (x.CreatedAt,
-                Affectation(x.Id, x.CreatedAt, Titre(x.p, x.d), "Vous êtes affecté à l'étude de cette dalle.", x.AffectePar, "/etudes"))));
             items.AddRange(mesExecutions.Where(x => x.AffectePar != nom).Select(x => (x.CreatedAt,
                 Affectation(x.Id, x.CreatedAt, Titre(x.p, x.d), "Vous êtes affecté à l'exécution de cette dalle.", x.AffectePar, "/execution"))));
             items.AddRange(mesProjets.Select(x => (x.CreatedAt,
@@ -138,14 +133,12 @@ public static class ATraiterEndpoints
             var dalles = from d in db.Dalles.AsNoTracking() join p in db.Projets.AsNoTracking() on d.ProjetId equals p.Id where !p.Supprime select d;
             var r = new Dictionary<string, int>();
 
-            // Étude : études non terminées ; pour un ingénieur, celles où il est affecté.
-            if (user.AUnRole(EtudeDalle.RolesVue))
+            // Étude : projets en étude, comme la page (2026-12-26) ; pour un ingénieur, ceux dont il est l'ingénieur d'étude.
+            if (user.AUnRole(EtudeProjet.RolesVue))
             {
-                var actives = db.AffectationsEtude.AsNoTracking().Where(a => a.Fin == null);
-                var ouvertes = dalles.Where(d => d.EtudeTermineeLe == null);
-                r[Habilitations.Etude] = user.IsInRole(Roles.Ingenieur)
-                    ? await ouvertes.CountAsync(d => actives.Any(a => a.DalleId == d.Id && a.UserId == moi))
-                    : await ouvertes.CountAsync();
+                var enEtude = SuiviEtudes.EnEtude(db);
+                var miens = SuiviEtudes.DeLIngenieur(db, moi);
+                r[Habilitations.Etude] = await (EtudesEndpoints.VoitTout(user) ? enEtude : enEtude.Where(p => miens.Contains(p.Id))).CountAsync();
             }
 
             // Exécution : dalles sans dossier ou au dossier en cours ; pour un dessinateur, celles où il est affecté.

@@ -44,6 +44,7 @@ public class ProjetsModule : IModule
         TypesConstructionEndpoints.Map(app);
         EtudesEndpoints.Map(app);
         EtudesProjetEndpoints.Map(app);
+        AvisEtudesEndpoints.Map(app);
         ExecutionEndpoints.Map(app);
         EnvoisBctEndpoints.Map(app);
         ControlePlansEndpoints.Map(app);

@@ -12,7 +12,7 @@ namespace Progix.Modules.Projets.Endpoints;
 /// <summary>
 /// Avis de la cloche pour les messages non lus de la messagerie des projets (décidé le 2026-12-22), au format de /api/notifications/etapes :
 /// un avis par projet, sur son dernier message. Reçus par le chef de projet et le directeur pour tous les projets, et par les personnes affectées
-/// au projet : équipe, études et plans des dalles, commercial, ingénieur du devis, par le dessinateur en chef pour les projets de plans d'exécution (2026-12-24), ainsi que par qui a déjà écrit dans le fil. Rien n'est stocké : l'avis disparaît quand le fil est lu.
+/// au projet : équipe, ingénieur d'étude compris, plans des dalles, commercial, ingénieur d'un devis, par le dessinateur en chef pour les projets de plans d'exécution (2026-12-24), ainsi que par qui a déjà écrit dans le fil. Rien n'est stocké : l'avis disparaît quand le fil est lu.
 /// </summary>
 public static class AvisMessagesEndpoints
 {
@@ -30,8 +30,7 @@ public static class AvisMessagesEndpoints
             {
                 var equipe = db.Affectations.AsNoTracking().Where(a => a.Fin == null && a.UserId == moi).Select(a => a.ProjetId);
                 var region = PerimetreChantier.Projets(db, moi);
-                var dalles = db.Dalles.AsNoTracking().Where(d => db.AffectationsEtude.Any(a => a.DalleId == d.Id && a.Fin == null && a.UserId == moi)
-                    || db.AffectationsExecution.Any(a => a.DalleId == d.Id && a.Fin == null && a.UserId == moi)).Select(d => d.ProjetId);
+                var dalles = db.Dalles.AsNoTracking().Where(d => db.AffectationsExecution.Any(a => a.DalleId == d.Id && a.Fin == null && a.UserId == moi)).Select(d => d.ProjetId);
                 var chiffres = await devis.ProjetsDeLIngenieurAsync(moi);
                 // Qui a écrit dans le fil suit les réponses, même sans être affecté au projet.
                 var ecrits = db.Remarques.AsNoTracking().Where(r => r.AuteurId == moi && !r.Systeme).Select(r => r.ProjetId);

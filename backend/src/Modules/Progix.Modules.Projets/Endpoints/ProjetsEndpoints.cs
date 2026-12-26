@@ -55,15 +55,15 @@ public static class ProjetsEndpoints
             var idsPage = rows.Select(r => r.Id).ToList();
             var dalles = await db.Dalles.Where(d => idsPage.Contains(d.ProjetId)).GroupBy(d => d.ProjetId)
                 .Select(x => new { x.Key, Nb = x.Count(), Surface = x.Sum(d => d.Surface), Faites = x.Count(d => d.EtapesFaites >= Etapes.Total) }).ToDictionaryAsync(x => x.Key);
-            var ings = (await db.Affectations.AsNoTracking()
-                    .Where(a => idsPage.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync())
-                .GroupBy(a => a.ProjetId).ToDictionary(x => x.Key, x => string.Join(", ", x.Select(a => a.UserNom)));
+            // Ingénieurs d'exécution et d'étude, distingués dans la liste (2026-12-26).
+            var ings = (await db.Affectations.AsNoTracking().Where(a => idsPage.Contains(a.ProjetId) && a.Fin == null && (a.Fonction == Fonctions.Ingenieur || a.Fonction == Fonctions.IngenieurEtude)).ToListAsync())
+                .GroupBy(a => (a.ProjetId, a.Fonction)).ToDictionary(x => x.Key, x => string.Join(", ", x.Select(a => a.UserNom)));
             var items = rows.Select(p => new ProjetListItem(p.Id, p.Code, p.Libelle, noms.GetValueOrDefault(p.ClientId, ""), p.Ville, p.DateCreation,
                 p.Entite, p.TypeConstruction, TypesConstruction.Libelle(p.TypeConstruction),
                 p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), p.Bloque, p.Supprime,
                 p.Supprime ? $"Supprimé le {p.SuppressionLe:dd/MM/yyyy} par {p.SuppressionPar}. Motif : {p.SuppressionMotif}" : null,
                 dalles.GetValueOrDefault(p.Id)?.Nb ?? 0, dalles.GetValueOrDefault(p.Id)?.Surface ?? 0,
-                ings.GetValueOrDefault(p.Id, ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0)).ToList();
+                ings.GetValueOrDefault((p.Id, Fonctions.Ingenieur), ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, ings.GetValueOrDefault((p.Id, Fonctions.IngenieurEtude), ""))).ToList();
             return Results.Ok(new
             {
                 items, total, page, pageSize, limiteAuxPlans = plans,
@@ -203,6 +203,10 @@ public static class ProjetsEndpoints
                 d.ProjetId = n.Id;
                 d.Numero = await db.NumeroSuivantAsync($"dalle:{n.Id:N}", ct);
             }
+            // L'étude suit les dalles (2026-12-26) : même ingénieur, même date de livraison.
+            (n.DateEtude, n.DateEtudeFixeeLe, n.DateEtudeFixeePar, n.DateEtudePhase) = (p.DateEtude, p.DateEtudeFixeeLe, p.DateEtudeFixeePar, p.DateEtudePhase);
+            if (await db.Affectations.AsNoTracking().FirstOrDefaultAsync(a => a.ProjetId == id && a.Fonction == Fonctions.IngenieurEtude && a.Fin == null, ct) is { } etude)
+                db.Affectations.Add(new Affectation { ProjetId = n.Id, Fonction = etude.Fonction, UserId = etude.UserId, UserNom = etude.UserNom, Debut = HeureMaroc.Aujourdhui, AffectePar = user.UserName() });
             var liste = string.Join(", ", anciennes);
             db.Remarques.Add(new Remarque { ProjetId = p.Id, AuteurId = user.UserId(), AuteurNom = user.UserName(), AuteurRole = user.RoleLabel(), Systeme = true,
                 Texte = $"{(dalles.Count > 1 ? "Dalles extraites" : "Dalle extraite")} vers le nouveau projet {n.Code} : {liste}." });

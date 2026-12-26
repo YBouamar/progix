@@ -154,7 +154,7 @@ public static class ExecutionEndpoints
             var dalleIds = dossiers.Select(x => x.d.Id).Concat(prevues.Select(x => x.d.Id)).Distinct().ToList();
             var projetIds = dossiers.Select(x => x.p.Id).Concat(prevues.Select(x => x.p.Id)).Distinct().ToList();
             var dessinateurs = await db.AffectationsExecution.AsNoTracking().Where(x => dalleIds.Contains(x.DalleId) && x.Fin == null).OrderBy(x => x.CreatedAt).ToListAsync();
-            var ingenieurs = await db.AffectationsEtude.AsNoTracking().Where(x => dalleIds.Contains(x.DalleId) && x.Fin == null).OrderBy(x => x.CreatedAt).ToListAsync();
+            var ingenieurs = await db.Affectations.AsNoTracking().Where(x => projetIds.Contains(x.ProjetId) && x.Fonction == Fonctions.IngenieurEtude && x.Fin == null).ToDictionaryAsync(x => x.ProjetId, x => x.UserNom);
             var liens = await db.ProjetPartenaires.AsNoTracking().Where(x => projetIds.Contains(x.ProjetId) && (x.Role == "bet" || x.Role == "bct")).ToListAsync();
             var noms = await partenaires.NomsAsync(liens.Select(l => l.PartenaireId).Concat(dossiers.Select(x => x.p.ClientId)).Concat(prevues.Select(x => x.p.ClientId)).Distinct());
             var circuit = await DossierBct.ChargerAsync(db, bordereaux, dossiers.Select(x => x.d).Concat(prevues.Select(x => x.d)).DistinctBy(x => x.Id).ToList());
@@ -174,7 +174,7 @@ public static class ExecutionEndpoints
                     type, typeLabel = ExecutionDalle.Types[type], etat, etatLabel = ExecutionDalle.Labels[etat],
                     dessinateurs = v?.Etat == ExecutionDalle.Termine && v.DessinateursNoms is not null ? v.DessinateursNoms
                         : string.Join(" + ", dessinateurs.Where(x => x.DalleId == d.Id).Select(x => x.UserNom)),
-                    ingenieurs = string.Join(" + ", ingenieurs.Where(x => x.DalleId == d.Id).Select(x => x.UserNom)),
+                    ingenieurEtude = ingenieurs.GetValueOrDefault(p.Id),
                     termineLe = v?.TermineLe, arretMotif = v?.ArretMotif,
                     // Bureau de contrôle : l'envoi de cette version ; pour la version en cours pas encore partie, où en est la dalle.
                     circuitBct = v is null ? null : circuit.EtatVersion(d.Id, v.Lettre) ?? (v.Lettre == d.Version ? circuit.Etat(d) : null),

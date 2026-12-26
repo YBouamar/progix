@@ -76,8 +76,9 @@ public static class TableauDeBordEndpoints
             }
             else if (user.IsInRole(Roles.Ingenieur) || user.IsInRole(Roles.ChefChantier))
             {
-                var fonction = user.IsInRole(Roles.Ingenieur) ? Fonctions.Ingenieur : Fonctions.ChefChantier;
-                var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && a.Fonction == fonction && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
+                // Ingénieur : ses projets d'étude et d'exécution (2026-12-26).
+                string[] fonctions = user.IsInRole(Roles.Ingenieur) ? [Fonctions.IngenieurEtude, Fonctions.Ingenieur] : [Fonctions.ChefChantier];
+                var ids = await db.Affectations.AsNoTracking().Where(a => a.UserId == moi && fonctions.Contains(a.Fonction) && a.Fin == null).Select(a => a.ProjetId).ToListAsync();
                 projets = await actifs.Where(p => ids.Contains(p.Id)).ToListAsync();
                 perimetre = "Projets auxquels vous êtes affecté";
             }

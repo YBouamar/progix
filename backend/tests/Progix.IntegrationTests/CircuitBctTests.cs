@@ -357,9 +357,7 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
     public async Task Le_directeur_fait_ce_que_font_les_autres_fonctions()
     {
         var (pid, dalles) = await ProjetAsync();
-        // Étude déclarée terminée sans y être affecté, remarque de dalle, dossier de plans, étape 1.
-        await Dir.PostOk($"/api/etudes/{dalles[0]}/terminer");
-        await Session.Verifier(await (await CompteAsync(Roles.IngenieurChef)).Session.PostAsync($"/api/etudes/{dalles[0]}/terminer"), HttpStatusCode.Conflict, "déjà terminée");
+        // Remarque de dalle, dossier de plans, étape 1.
         Assert.True((await Dir.GetOk($"/api/projets/{pid}/remarques-dalles?niveau=execution"))["peutAjouter"]!.GetValue<bool>());
         await PlansAsync(Dir, dalles[0]);
         await Dir.PostOk($"/api/projets/{pid}/dalles/{dalles[0]}/etapes/1/realiser", new { });

@@ -42,22 +42,28 @@ public static class RepartitionEndpoints
 
         var g = app.MapGroup("/api/repartition").WithTags("Répartition").RequireAuthorization();
 
-        // Projets en cours et leurs ingénieurs.
-        g.MapGet("/ingenieurs", async (ProjetsDbContext db, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        // Projets en cours et leurs ingénieurs : d'exécution, et d'étude pour les projets encore en étude (2026-12-26).
+        g.MapGet("/ingenieurs", async (ProjetsDbContext db, IUtilisateursLookup users, SuiviEtudes suivi, IHabilitations habilitations, ClaimsPrincipal user) =>
         {
             if (!Voit(user, Roles.IngenieurChef)) return Results.Forbid();
             var projets = await db.Projets.AsNoTracking().Where(p => !p.Supprime && p.Statut != StatutsProjet.Termine).OrderByDescending(p => p.DateCreation).ToListAsync();
             var ids = projets.Select(p => p.Id).ToList();
             var affectations = await db.Affectations.AsNoTracking().Where(a => ids.Contains(a.ProjetId) && a.Fonction == Fonctions.Ingenieur && a.Fin == null).ToListAsync();
             var dalles = await db.Dalles.AsNoTracking().Where(d => ids.Contains(d.ProjetId)).Select(d => new { d.ProjetId, d.EtapesFaites }).ToListAsync();
+            var jour = HeureMaroc.Aujourdhui;
+            var actifs = await users.ParRolesAsync(EtudeProjet.RolesIngenieur);
+            var etudes = (await suivi.ChargerAsync(SuiviEtudes.EnEtude(db))).ToDictionary(e => e.Projet.Id, e => EtudesProjetEndpoints.Affectation(e, actifs, jour));
             return Results.Ok(new
             {
-                personnes = (await users.ParRolesAsync([Roles.Ingenieur, Roles.IngenieurChef])).OrderBy(u => u.Nom).Select(u => new { id = u.Id, nom = u.Nom }),
+                peutAffecterEtude = await EtudesProjetEndpoints.PeutAffecterAsync(habilitations, user),
+                personnes = actifs.OrderBy(u => u.Nom).Select(u => new { id = u.Id, nom = u.Nom }),
                 projets = projets.Select(p => new
                 {
                     id = p.Id, code = p.Code, libelle = p.Libelle, statut = p.Statut, statutLabel = StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), bloque = p.Bloque,
                     dalles = dalles.Count(d => d.ProjetId == p.Id), realisees = dalles.Count(d => d.ProjetId == p.Id && d.EtapesFaites >= Etapes.Total),
-                    ingenieurs = affectations.Where(a => a.ProjetId == p.Id).Select(a => new { affectationId = a.Id, userId = a.UserId }),
+                    ingenieurs = affectations.Where(a => a.ProjetId == p.Id).Select(a => new { affectationId = a.Id, userId = a.UserId, nom = a.UserNom }),
+                    // Absent une fois l'étude terminée.
+                    etude = etudes.GetValueOrDefault(p.Id),
                 }),
             });
         });

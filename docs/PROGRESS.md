@@ -1,10 +1,18 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-26 (page Étude par projet) ; 2026-12-25 (dépassement du devis en pré-exécution) ; 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-26 (page Étude par projet, puis par jour et en agenda, alertes d'échéance) ; 2026-12-25 (dépassement du devis en pré-exécution) ; 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Page Étude par jour et en agenda, alertes d'échéance (2026-12-26, branche `prod-bct`, non déployé)
+
+- Fait : bascule Liste et Agenda comme le Planning, « À planifier » en tête, « Chez le client » en bas, filtre par date ; avis la veille, le jour même et en retard, avec leurs destinataires ; une seule alerte avec le Planning. Règles et points « À confirmer » : BUSINESS_RULES.md, « Étude des projets » ; conception : `docs/superpowers/specs/2026-12-26-etude-par-jour-design.md`.
+- Aucune migration. La fenêtre de la cloche ne dépasse plus le bas de l'écran au téléphone.
+- Vérifié : 715 tests unitaires et 142 tests d'intégration passés ; types, lint et build web ; parcours dans Chromium à 1440 et 390 px ; API de la page en 62 ms (médiane) avec 225 projets dont 150 en étude.
+- Non vérifié : vrais téléphones, Safari et Firefox, vraie notification du système (simulée dans le navigateur), données de production.
+- Reste : report sur `refonte-interface`.
 
 ## Page Étude par projet (2026-12-26, branche `prod-bct`, non déployé)
 

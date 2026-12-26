@@ -77,7 +77,7 @@ public class HabilitationsTests
     [InlineData("GET", "/api/factures/3f2a/pdf", Habilitations.Facturation, Habilitations.Lecture)]
     [InlineData("POST", "/api/encaissements/3f2a/annuler", Habilitations.Facturation, Habilitations.Ecriture)]
     [InlineData("GET", "/api/tresorerie/export.xlsx", Habilitations.Tresorerie, Habilitations.Lecture)]
-    [InlineData("POST", "/api/etudes/3f2a/fond-plan/deposer", Habilitations.Etude, Habilitations.Ecriture)]
+    [InlineData("PUT", "/api/etudes/projets/3f2a/ingenieur", Habilitations.Etude, Habilitations.Ecriture)]
     [InlineData("GET", "/api/execution/jours", Habilitations.Execution, Habilitations.Lecture)]
     [InlineData("POST", "/api/chantier/projets/3f2a/chefs", Habilitations.Chantier, Habilitations.Ecriture)]
     [InlineData("POST", "/api/execution/dossiers/3f2a/terminer", Habilitations.Execution, Habilitations.Ecriture)]

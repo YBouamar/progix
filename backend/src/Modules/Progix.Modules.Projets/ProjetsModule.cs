@@ -13,7 +13,7 @@ public class ProjetsModule : IModule
     public string Name => "Projets";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) =>
-        services.AddMemoryCache().AddScoped<ISyntheseProjets, Infrastructure.SyntheseProjets>().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersEtude>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<CircuitBct>().AddScoped<ICircuitBct>(sp => sp.GetRequiredService<CircuitBct>()).AddScoped<IContexteFichiers, FichiersRapportBct>().AddScoped<AccesPlanning>().AddScoped<PassageExecution>().AddScoped<SuiviEtudes>().AddScoped<EtudesProjet>().AddScoped<IIngenieurEtude>(sp => sp.GetRequiredService<EtudesProjet>()).AddScoped<IDemandesPlanning, DemandesPlanning>().AddScoped<IContexteFichiers, FichiersDemande>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IUsagesCommercial, UsagesCommercialProjets>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<IProjetsConsultables, ProjetsConsultables>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
+        services.AddMemoryCache().AddScoped<ISyntheseProjets, Infrastructure.SyntheseProjets>().AddScoped<IContexteFichiers, FichiersProjet>().AddScoped<IContexteFichiers, FichiersDalle>().AddScoped<IContexteFichiers, FichiersPlans>().AddScoped<CircuitBct>().AddScoped<ICircuitBct>(sp => sp.GetRequiredService<CircuitBct>()).AddScoped<IContexteFichiers, FichiersRapportBct>().AddScoped<AccesPlanning>().AddScoped<PassageExecution>().AddScoped<SuiviEtudes>().AddScoped<EtudesProjet>().AddScoped<IIngenieurEtude>(sp => sp.GetRequiredService<EtudesProjet>()).AddScoped<IDemandesPlanning, DemandesPlanning>().AddScoped<IContexteFichiers, FichiersDemande>().AddScoped<IContexteFichiers, FichiersPhotos>().AddScoped<IContexteFichiers, FichiersRapport>().AddScoped<IContexteFichiers, FichiersAdapt>().AddScoped<IUsagesCommercial, UsagesCommercialProjets>().AddScoped<IProjetsStatut, ProjetsLookup>().AddScoped<IProjetsLookup, ProjetsLookup>().AddScoped<IProjetsConsultables, ProjetsConsultables>().AddScoped<IFichesChantier, FichesChantier>().AddDbContext<ProjetsDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", ProjetsDbContext.Schema)));
 
@@ -50,7 +50,6 @@ public class ProjetsModule : IModule
         ControlePlansEndpoints.Map(app);
         ChantierEndpoints.Map(app);
         RegionsEndpoints.Map(app);
-        FondPlanEndpoints.Map(app);
         ATraiterEndpoints.Map(app);
     }
 

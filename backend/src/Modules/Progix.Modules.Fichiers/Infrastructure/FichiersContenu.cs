@@ -6,7 +6,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Fichiers.Infrastructure;
 
-/// <summary>Lecture et dépôt de contenus pour les autres modules (génération du fond de plan d'une étude).</summary>
+/// <summary>Lecture et dépôt de contenus pour les autres modules (exports ADAPT d'une dalle).</summary>
 public class FichiersContenu(FichiersDbContext db, Stockage stockage, ILogger<FichiersContenu> logger) : IFichiersContenu
 {
     private static FichierResume Resume(Fichier f) => new(f.Id, f.CibleId, f.Categorie, f.Nom, f.Taille, f.CreatedAt);

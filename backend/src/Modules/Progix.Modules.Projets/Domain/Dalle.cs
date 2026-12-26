@@ -47,7 +47,7 @@ public class Dalle : Entity
     /// <summary>Nombre d'étapes terminées, de 0 à 11. La dalle est réalisée à 11.</summary>
     public int EtapesFaites { get; set; }
 
-    /// <summary>Date à laquelle l'étude (plans d'exécution) est planifiée.</summary>
+    /// <summary>Jour prévu des plans d'exécution (menu Exécution), malgré son nom : la date de livraison de l'étude est celle du projet (<see cref="Projet.DateEtude"/>).</summary>
     public DateOnly? EtudePlanifiee { get; set; }
 
     // Fichiers de la dalle prêts pour les plans d'exécution (2026-12-24) : validés dans l'onglet Pré-exécution, le bureau de dessin est prévenu à ce moment-là.
@@ -56,7 +56,7 @@ public class Dalle : Entity
     /// <summary>Dalle déjà engagée à la mise en service : considérée comme validée, sans avis ni fichiers figés.</summary>
     public bool FichiersRepris { get; set; }
 
-    /// <summary>Clôture de l'étude de la dalle par un ingénieur affecté. Null tant que l'étude est ouverte.</summary>
+    /// <summary>Ancienne déclaration « étude terminée » (jusqu'au 2026-12-26), gardée pour l'historique : la validation des fichiers fait foi.</summary>
     public DateTime? EtudeTermineeLe { get; set; }
     public string? EtudeTermineePar { get; set; }
 

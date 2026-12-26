@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Progix.IntegrationTests.Infrastructure;
+using Progix.Modules.Fichiers.Infrastructure.Migrations;
 using Progix.Modules.Projets.Infrastructure.Migrations;
 using Progix.SharedKernel;
 
@@ -112,5 +113,36 @@ public class FichiersDallesTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal((true, false), ((await VueAsync(Dir, pid, d[5]))["fige"]!.GetValue<bool>(), (await VueAsync(Dir, pid, d[5]))["repris"]!.GetValue<bool>()));
         const string Prevue = "SELECT count(*) FROM projets.dalles WHERE \"Id\" = @id AND \"EtudePlanifiee\" IS NOT NULL";
         Assert.Equal((0, 1), (await Bd.EntierAsync(Prevue, d[4]), await Bd.EntierAsync(Prevue, d[3])));
+    }
+
+    [FactIntegration]
+    public async Task Les_pieces_d_etude_deviennent_des_fichiers_de_la_dalle_que_le_dessinateur_lit()
+    {
+        var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
+        var dalle = await Prep.DalleAsync(pid);
+        var long_ = new string('x', 251) + ".dwg";
+        var pieces = new Dictionary<Guid, string>
+        {
+            [await Bd.FichierAsync("etude_dalle", dalle, "coffrage", "PH RDC.dwg")] = "Plan de coffrage - PH RDC.dwg",
+            [await Bd.FichierAsync("etude_dalle", dalle, "coffrage", "Coffrage-PH.pdf")] = "Coffrage-PH.pdf",
+            [await Bd.FichierAsync("etude_dalle", dalle, "fond_plan", "FOND_DE_PLAN_1.dxf")] = "FOND_DE_PLAN_1.dxf",
+            [await Bd.FichierAsync("etude_dalle", dalle, "adapt", "R1.adm")] = "Sortie ADAPT - R1.adm",
+            [await Bd.FichierAsync("etude_dalle", dalle, "principe", long_)] = "Plan de principe - " + long_[^236..],
+            [await Bd.FichierAsync("dalle", dalle, nom: "Note.pdf")] = "Note.pdf",
+        };
+        for (var i = 0; i < 2; i++) await Bd.SqlAsync(PiecesEtudeVersDalles.Reprise + " SELECT @id;", pid); // Rejouable.
+        foreach (var role in new[] { Roles.Dessinateur, Roles.DessinateurChef, Roles.Ingenieur })
+        {
+            var (s, _) = await CompteAsync(role);
+            var lus = (await s.GetOk($"/api/fichiers?contexte=dalle&cibleId={dalle}"))["fichiers"]!.AsArray().ToDictionary(f => f!.Id(), f => f!.Texte("nom"));
+            Assert.Equal(pieces.OrderBy(p => p.Key), lus.OrderBy(p => p.Key));
+        }
+        // La clé du contenu ne bouge pas ; la validation des fichiers non plus, et personne n'est prévenu.
+        Assert.Equal(6, await Bd.EntierAsync("SELECT count(*) FROM fichiers.fichiers WHERE \"CibleId\" = @id AND \"Cle\" = 'test/' || replace(\"Id\"::text, '-', '')", dalle));
+        Assert.False((await VueAsync(Dir, pid, dalle))["valides"]!.GetValue<bool>());
+        var (chef, _) = await CompteAsync(Roles.DessinateurChef);
+        Assert.Empty(await AvisAsync(chef, dalle));
+        // L'ancien contexte n'existe plus.
+        await Session.Verifier(await Dir.GetAsync($"/api/fichiers?contexte=etude_dalle&cibleId={dalle}"), HttpStatusCode.NotFound, "ancien contexte");
     }
 }

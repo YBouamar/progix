@@ -13,7 +13,7 @@ public class DirecteurTests
     private static ClaimsPrincipal Compte(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
 
     /// <summary>Listes de rôles qui désignent des personnes à affecter ou à limiter, pas des droits d'agir.</summary>
-    private static readonly string[] PasDesDroits = ["EtudeDalle.RolesIngenieur", "EtudeProjet.RolesIngenieur", "ExecutionDalle.RolesDessinateur", "ChantierDalle.RolesChef", "NotificationsEtapes.RolesAffectes", "PerimetreChantier.RolesLimites",
+    private static readonly string[] PasDesDroits = ["EtudeProjet.RolesIngenieur", "ExecutionDalle.RolesDessinateur", "ChantierDalle.RolesChef", "NotificationsEtapes.RolesAffectes", "PerimetreChantier.RolesLimites",
         "DevisEndpoints.RolesIngenieurs", "EquipeEndpoints.RolesIngenieurs", "EquipeEndpoints.RolesDessinateurs", "EquipeEndpoints.RolesChefsChantier", "ProjetsEndpoints.RolesCommerciaux"];
 
     [Fact]

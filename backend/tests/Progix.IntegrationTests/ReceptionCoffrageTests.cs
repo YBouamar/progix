@@ -179,8 +179,13 @@ public class ReceptionCoffrageTests(BaseDeTest bd) : TestIntegration(bd)
         const string attendu = "A · 1er étage";
         var code = (await Dir.GetOk($"/api/projets/{pid}")).Texte("code");
         JsonNode Ligne(JsonNode vue, string liste) => vue[liste]!.AsArray().First(x => x!["dalleId"]!.GetValue<Guid>() == did)!;
-        foreach (var chemin in new[] { "/api/etudes", "/api/execution", "/api/chantier" })
+        foreach (var chemin in new[] { "/api/execution", "/api/chantier" })
             Assert.Equal(attendu, Ligne(await Dir.GetOk($"{chemin}?q={code}"), "items").Texte("emplacement"));
+        // Page Étude : une ligne par projet encore en étude, les dalles dedans (2026-12-26).
+        var etude = await Prep.ProjetAsync(await Prep.ClientAsync(), "APT");
+        await Prep.DalleAsync(etude.Id());
+        var ligne = Assert.Single((await Dir.GetOk($"/api/etudes?q={etude.Texte("code")}"))["items"]!.AsArray())!;
+        Assert.Equal(attendu, Assert.Single(ligne["dalles"]!.AsArray())!.Texte("emplacement"));
         await Bd.FixerEtapesAsync(pid, 3);
         Assert.Equal(attendu, Ligne(await Dir.GetOk("/api/logistique/commandes"), "commandes").Texte("emplacement"));
         Assert.Equal(attendu, (await Dir.GetOk($"/api/projets/{pid}/dalles/{did}/etapes"))["dalle"]!.Texte("emplacement"));

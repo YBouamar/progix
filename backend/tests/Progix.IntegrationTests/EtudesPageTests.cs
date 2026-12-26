@@ -133,7 +133,7 @@ public class EtudesPageTests(BaseDeTest bd) : TestIntegration(bd)
         }
         var (d1, d2) = (await EnvoyerAsync(pid), await EnvoyerAsync(suite));
         Assert.Equal("attente_client", await SituationAsync(Dir, code));
-        Assert.Empty((await Avis(cp, pid)).Where(a => a.Texte("genre") == "alerte"));
+        Assert.DoesNotContain(await Avis(cp, pid), a => a.Texte("genre") == "alerte");
         // Fixée pendant l'attente, elle vaut pour la suite.
         await DaterAsync(Dir, suite, Jour.AddDays(1));
         Assert.Equal("attente_client", await SituationAsync(Dir, codeSuite));

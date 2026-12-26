@@ -1,10 +1,19 @@
 # Avancement de PROGIX
 
-**Dernière mise à jour** : 2026-12-25 (dépassement du devis en pré-exécution) ; 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
+**Dernière mise à jour** : 2026-12-26 (page Étude par projet) ; 2026-12-25 (dépassement du devis en pré-exécution) ; 2026-12-24 (messagerie, retours planning et circuit d'exécution, mes tâches) ; 2026-12-23 (planning des demandes, informations client) ; 2026-11-24 (négoce retiré de main, conservé sur la branche `negoce`)
 
 **Négoce** (ventes directes, achats et stock) : retiré de `main` le 2026-11-24 pour la recette du post-tension, intégralement conservé sur la branche `negoce` (voir DECISIONS.md).
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
+
+## Page Étude par projet (2026-12-26, branche `prod-bct`, non déployé)
+
+- Fait : un ingénieur d'étude et une date de livraison par projet, le même composant dans toutes les pages, avancement calculé, page Étude refaite, cloche ; études par dalle, pièces et fond de plan retirés. Règles et points « À confirmer » : BUSINESS_RULES.md, « Étude des projets » ; conception : `docs/superpowers/specs/2026-12-26-page-etude-design.md`.
+- Migrations : `EtudeParProjet` (Projets : colonnes, index, reprise de l'ingénieur), `IngenieurEtudeDesBrouillons` (Devis : brouillons alignés, ancien nom gardé dans l'historique), `PiecesEtudeVersDalles` (Fichiers : les pièces passent dans les fichiers de la dalle).
+- À la mise en service : aucun projet n'a de date de livraison, à fixer ; un ingénieur ne voit plus que ses projets ; un brouillon peut changer d'ingénieur s'il différait de celui du projet.
+- Vérifié : 684 tests unitaires et 137 tests d'intégration passés ; types, lint et build web ; migrations jouées sur une base remplie par la version précédente, fichiers relus à l'identique ; parcours dans Chromium à 1440 et 390 px ; page en 80 ms (médiane) avec 225 projets dont 150 en étude.
+- Non vérifié : vrais téléphones, Safari et Firefox, données de production, vrai stockage MinIO.
+- Reste : report sur `refonte-interface`.
 
 ## Dépassement du devis en pré-exécution (2026-12-25, branche `prod-bct`, non déployé)
 
@@ -170,7 +179,7 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 ## Pas commencé
 
-- Fond de plan : voiles dessinés en U ou en traits séparés (Villa Karima : 16 % de la surface de voile retrouvée), réservations dessinées avec les traits des poutres (Villa Karima, RDC de Villa Anfa), correction d'un élément à l'unité dans l'aperçu (aujourd'hui la correction passe par le rôle des calques, puis AutoCAD).
+- (Sans objet depuis le retrait du 2026-12-26.) Fond de plan : voiles dessinés en U ou en traits séparés (Villa Karima : 16 % de la surface de voile retrouvée), réservations dessinées avec les traits des poutres (Villa Karima, RDC de Villa Anfa), correction d'un élément à l'unité dans l'aperçu (aujourd'hui la correction passe par le rôle des calques, puis AutoCAD).
 - Génération du plan de principe depuis la sortie ADAPT ; tracé des câbles (aucun plan d'exécution avec câbles reçu à ce jour).
 
 - Tests d'intégration avec base de données, tests frontend.

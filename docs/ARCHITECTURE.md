@@ -62,7 +62,7 @@ Facture 1--n LigneFacture, Encaissement, Avoir ; BonLivraison n--1 Facture
 
 ## 4. Contrats entre modules (`Contracts.cs`)
 
-`IPartenairesLookup`, `IUtilisateursLookup` (dont vérification du mot de passe pour signer), `IDevisLookup` (devis validés et prix net par dalle), `IProjetsLookup`, `IProjetsConsultables` (projets qu'une personne peut consulter), `IProjetsStatut` (passage En étude / retour Créé), `IReaffectationEntite` (renumérotation de tous les documents), `IContexteFichiers` (droits de dépôt par contexte), `IFichiersLookup`, `IVerificationDocuments` (QR code), `IDevisDocuments`, `IFichesChantier`, `IEncoursProjet` (rappel avant injection), `INotificationsDirection`.
+`IPartenairesLookup`, `IUtilisateursLookup` (dont vérification du mot de passe pour signer), `IDevisLookup` (devis validés et prix net par dalle), `IEtudesDevis` (état des devis et de la pré-exécution par dalle, en lot), `IIngenieurEtude` (ingénieur d'étude du projet), `IProjetsLookup`, `IProjetsConsultables` (projets qu'une personne peut consulter), `IProjetsStatut` (passage En étude / retour Créé), `IReaffectationEntite` (renumérotation de tous les documents), `IContexteFichiers` (droits de dépôt par contexte), `IFichiersLookup`, `IVerificationDocuments` (QR code), `IDevisDocuments`, `IFichesChantier`, `IEncoursProjet` (rappel avant injection), `INotificationsDirection`.
 
 ## 5. Flux principaux
 

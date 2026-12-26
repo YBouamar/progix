@@ -20,7 +20,6 @@ Aucun retour reçu à ce jour. À essayer avec des données réelles, et noter l
 - menus Exécution, Chantier, Logistique (« À commander ») et chiffres du menu ;
 - évaluation des dessinateurs, après saisie des dates d'arrivée (Paramétrage, Accès) ;
 - notifications : activer depuis la cloche sur chaque poste, essayer sur téléphone (passage par le service worker non essayé) ;
-- import du fond de plan DXF dans AutoCAD 2021 et ADAPT Builder.
 
 ## 3. Décisions à prendre (aucun code avant réponse)
 
@@ -30,7 +29,7 @@ Aucun retour reçu à ce jour. À essayer avec des données réelles, et noter l
 - Commercial créé par le bouton : il n'a pas de mot de passe connu ; faut-il un envoi d'invitation par courriel ?
 
 - Exécution, deux règles codées « à confirmer » : qui ouvre un dossier ; ce qu'il faut pour le terminer (plan, modèle, dessinateur, surface).
-- Étude : dépôt des pièces et réouverture, règle « à confirmer ».
+- Étude : les trois points « À confirmer » de BUSINESS_RULES.md, section « Étude des projets » (2026-12-26).
 - Mot de passe encore demandé pour saisir un paiement, alors qu'il est retiré des signatures : le garder ?
 - Évaluation des dessinateurs : le dessinateur en chef doit-il pouvoir régler les seuils et objectifs (aujourd'hui directeur et chef de projet) ?
 - Chiffre du menu Devis d'un ingénieur : ses brouillons seulement, ou aussi les devis à créer et sans ingénieur ?

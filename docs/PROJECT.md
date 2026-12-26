@@ -31,7 +31,7 @@ Rôles définis dans le code (`Progix.SharedKernel/Roles.cs`). « Voit les monta
 | `administrateur` | Administrateur | oui | Partie commerciale (clients, livraisons, factures, trésorerie) ; devis en consultation seule. |
 | `agent_commercial` | Agent commercial | non | Commercial (facultatif) d'un projet, choisi à sa création ; voit ses projets. |
 | `ingenieur_chef` | Ingénieur en chef | oui | Répartition des ingénieurs, performance. |
-| `ingenieur` | Ingénieur | oui | Validation BCT, rapports d'écrasement, devis (ingénieur du devis, trame de calcul) ; ingénieur de réalisation quand il est affecté au projet. |
+| `ingenieur` | Ingénieur | oui | Validation BCT, rapports d'écrasement, devis (trame de calcul) ; ingénieur d'étude ou d'exécution des projets où il est affecté. |
 | `dessinateur_chef` | Dessinateur en chef | non | Exécution des dalles (affectation des dessinateurs, dossiers, suivi par jour), plans d'exécution. |
 | `dessinateur` | Dessinateur | non | Plans d'exécution (étape 1). |
 | `responsable_logistique` | Responsable logistique | non | Réception du coffrage (étape 3), commande usine (étape 4), suivi logistique, stock, paramétrage des accessoires. |

@@ -24,6 +24,14 @@ const cleVu = (userId: string) => `progix-notifications-vu-${userId}`;
 function lire(cle: string) { try { return localStorage.getItem(cle); } catch { return null; } }
 function ecrire(cle: string, v: string) { try { localStorage.setItem(cle, v); } catch { /* stockage indisponible */ } }
 
+/**
+ * Échéance d'une étude : la veille, le jour même, en retard (2026-12-26). Ces avis naissent à minuit, quand PROGIX est le plus souvent fermé :
+ * l'ouverture suivante les annonce, une seule fois par appareil. Les autres avis déjà là à l'ouverture ne sonnent pas.
+ */
+const estEcheance = (a: Avis) => /-etude-(veille|jour|retard)-/.test(a.id);
+const cleAnnoncees = (userId: string) => `progix-notifications-echeances-${userId}`;
+const lireAnnoncees = (userId: string) => { try { return new Set(JSON.parse(lire(cleAnnoncees(userId)) ?? "[]") as string[]); } catch { return new Set<string>(); } };
+
 /** Affiche une notification du navigateur ; sur téléphone, elle passe par le service worker. */
 async function afficher(a: Avis, ouvrir: (lien: string) => void) {
   const options = { body: a.texte, tag: a.id, icon: "/icone-192.png", data: { lien: a.lien } };
@@ -80,13 +88,20 @@ export function Notifications({ userId }: { userId: string }) {
     if (!lues.some(Boolean)) return;
     const items = Object.values(sources.current).flat().sort((a, b) => (a.le < b.le ? 1 : -1));
     setAvis(items);
-    // Première lecture de la session : ce qui existe déjà ne sonne pas, seuls les avis apparus ensuite déclenchent une notification.
-    if (dejaMontres.current === null) { if (!seule) dejaMontres.current = new Set(items.map((a) => a.id)); return; }
-    const nouveaux = items.filter((a) => !dejaMontres.current!.has(a.id));
-    nouveaux.forEach((a) => dejaMontres.current!.add(a.id));
-    if (typeof Notification !== "undefined" && Notification.permission === "granted")
-      for (const a of nouveaux.slice(0, 5).reverse()) await afficher(a, ouvrir);
-  }, [ouvrir]);
+    // Première lecture de la session : ce qui existe déjà ne sonne pas, sauf les échéances d'étude ; ensuite, chaque avis apparu déclenche une notification.
+    const premiere = dejaMontres.current === null;
+    if (premiere && seule) return;
+    const connus = dejaMontres.current ?? new Set(items.filter((a) => !estEcheance(a)).map((a) => a.id));
+    dejaMontres.current = connus;
+    const annoncees = lireAnnoncees(userId);
+    const nouveaux = items.filter((a) => !connus.has(a.id) && !annoncees.has(a.id));
+    items.forEach((a) => connus.add(a.id));
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    if (sources.current.etudes) ecrire(cleAnnoncees(userId), JSON.stringify(sources.current.etudes.filter(estEcheance).map((a) => a.id)));
+    // Beaucoup de retards le même jour ne prennent pas la place des autres avis.
+    const parPriorite = [...nouveaux.filter((a) => !estEcheance(a) || a.niveau !== "retard"), ...nouveaux.filter((a) => estEcheance(a) && a.niveau === "retard")];
+    for (const a of parPriorite.slice(0, 5).reverse()) await afficher(a, ouvrir);
+  }, [ouvrir, userId]);
 
   useEffect(() => {
     dejaMontres.current = null;
@@ -135,10 +150,10 @@ export function Notifications({ userId }: { userId: string }) {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40" />
-        <Dialog.Content className="fixed right-3 top-[60px] z-50 w-[min(94vw,400px)] rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
+        <Dialog.Content className="fixed right-3 top-[60px] z-50 flex max-h-[calc(100dvh-72px)] w-[min(94vw,400px)] flex-col rounded-xl border border-bordure bg-white shadow-xl focus:outline-none lg:right-8">
           <div className="border-b border-bordure px-4 py-3">
             <Dialog.Title className="text-[15px] font-bold">Notifications</Dialog.Title>
-            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les dépassements du devis à valider ou validés, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; vos conversations non lues ; les dates d&apos;envoi du planning et de livraison des études, proches, dépassées ou à renouveler ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
+            <Dialog.Description className="text-[12px] text-secondaire">Les étapes qui attendent votre fonction, la suite donnée aux plans d&apos;exécution, les dépassements du devis à valider ou validés, les remarques de vos dalles, vos nouvelles affectations et les messages non lus de vos projets, depuis sept jours ; vos conversations non lues ; les dates d&apos;envoi du planning et de livraison des études, proches, dépassées ou à renouveler, un retard d&apos;étude restant affiché jusqu&apos;à la fin de l&apos;étude ; les informations reçues des clients, tant qu&apos;elles restent à traiter ; vos tâches confiées, commentées, terminées, ou à faire sans attendre.</Dialog.Description>
           </div>
           {permission !== "granted" && (
             <div className="border-b border-bordure bg-fond px-4 py-3 text-[13px]">
@@ -152,7 +167,7 @@ export function Notifications({ userId }: { userId: string }) {
               {permission === "absente" && <span>Ce navigateur n&apos;affiche pas de notifications : les avis restent consultables ici.</span>}
             </div>
           )}
-          <ul className="max-h-[60vh] overflow-y-auto">
+          <ul className="max-h-[60vh] min-h-0 overflow-y-auto">
             {avis.map((a) => (
               <li key={a.id} className="border-b border-bordure last:border-0">
                 <Dialog.Close asChild>

@@ -8,7 +8,8 @@ import { peutEcrire, useAuth } from "@/lib/auth";
 import { useListeStable } from "@/lib/liste-stable";
 import { useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate } from "@/lib/utils";
-import { Agenda, BarrePeriode, bornes, ecrire, plusJours, type EvenementAgenda, type Periode } from "@/components/agenda";
+import { Agenda, BarrePeriode, bornes, type EvenementAgenda, type Periode } from "@/components/agenda";
+import { OptionsDate, TitreGroupe } from "@/components/titre-jour";
 import { AttenteLignes } from "@/components/ui/attente";
 import { Badge } from "@/components/ui/badge";
 import { Bascule } from "@/components/ui/bascule";
@@ -16,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { DemandeForm } from "./demande-form";
 import { DemandeSheet } from "./demande-sheet";
-import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type DemandeDetail, type GroupeDemandes, type ListeDemandes, type ReferentielPlanning } from "./types";
+import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type DemandeDetail, type ListeDemandes, type ReferentielPlanning } from "./types";
 
 const PAGE = 50;
 /** Vue et période choisies : gardées sur l'appareil. */
@@ -143,11 +144,7 @@ function Planning() {
         {vue === "liste" && (
           <Select className="max-md:pl-2 max-md:pr-5 md:w-auto" aria-label="Filtrer par date limite" value={alerte === "retard" ? "retard" : quand} onChange={(e) => choisirQuand(e.target.value)}>
             <option value="">Date limite : toutes</option>
-            <option value="retard">En retard</option>
-            <option value="aujourdhui">Aujourd&apos;hui</option>
-            <option value="semaine">Cette semaine</option>
-            <option value="sans_date">Sans date</option>
-            <option value="periode">Du... au...</option>
+            <OptionsDate />
           </Select>
         )}
         <Select className={cn("max-md:pl-2 max-md:pr-5 md:w-auto md:max-w-64", vue === "agenda" && "max-md:col-span-2")} aria-label="Filtrer par ingénieur" value={ingenieur} onChange={(e) => filtre(e.target.value, setIngenieur)}>
@@ -223,26 +220,8 @@ type ActionsListe = { liste: ListeDemandes; onOuvrir: (id: string) => void; onMo
   /** Refus d'une date, par demande : gardé ici, la ligne pouvant changer de groupe entre-temps. */
   erreurs: Record<string, string>; onErreur: (id: string, message: string) => void };
 
-/** Titre d'un jour : le retard, aujourd'hui et demain se disent en toutes lettres. */
-function titreJour({ date, ouvertes }: GroupeDemandes, aujourdhui: string) {
-  if (!date) return "Sans date limite";
-  const jour = ecrire(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const jours = Math.round((Date.parse(aujourdhui) - Date.parse(date)) / 86_400_000);
-  const quand = jours > 0 && ouvertes > 0 ? `En retard de ${jours} jour${jours > 1 ? "s" : ""}` : jours === 0 ? "Aujourd'hui" : date === plusJours(aujourdhui, 1) ? "Demain" : "";
-  return quand ? `${quand} · ${jour}` : jour;
-}
-
 /** Les demandes de la page, jour par jour : celles sans date d'abord. */
 const parJour = (l: ListeDemandes) => l.groupes.map((g) => ({ g, items: l.items.filter((d) => d.dateLimite === g.date) }));
-
-function TitreGroupe({ g, montrees, aujourdhui }: { g: GroupeDemandes; montrees: number; aujourdhui: string }) {
-  return (
-    <span className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
-      <span className={cn("inline-block font-bold first-letter:uppercase", g.date && g.date < aujourdhui && g.ouvertes > 0 ? "text-rouge-texte" : g.date === aujourdhui ? "text-marine" : "text-texte")}>{titreJour(g, aujourdhui)}</span>
-      <span className="font-normal text-secondaire">{g.nb} demande{g.nb > 1 ? "s" : ""}{montrees < g.nb && `, dont ${montrees} sur cette page`}</span>
-    </span>
-  );
-}
 
 /** Date limite changée sur la ligne : enregistrée à la sortie du champ, à Entrée ou au choix dans le calendrier. */
 function DateLigne({ d, onDate, erreurs, onErreur, className }: { d: Demande; className?: string } & Pick<ActionsListe, "onDate" | "erreurs" | "onErreur">) {
@@ -274,7 +253,7 @@ function Cartes({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
     <div className="space-y-5 md:hidden">
       {parJour(liste).map(({ g, items }) => (
         <section key={g.date ?? "sans"}>
-          <h2 className="mb-2"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} /></h2>
+          <h2 className="mb-2"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></h2>
           <ul className="space-y-2">
             {items.map((d) => (
               <li key={d.id} className={cn("rounded-xl border border-l-4 border-bordure bg-white", d.alerte === "retard" ? "border-l-rouge-vif" : d.alerte === "proche" ? "border-l-gaine" : "border-l-bordure")}>
@@ -318,7 +297,7 @@ function Tableau({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
         <tbody className="divide-y divide-bordure">
           {parJour(liste).map(({ g, items }) => (
             <Fragment key={g.date ?? "sans"}>
-              <tr className="bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} /></th></tr>
+              <tr className="bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></th></tr>
               {items.map((d) => (
                 <tr key={d.id} onClick={() => onOuvrir(d.id)} className="cursor-pointer align-top hover:bg-fond">
                   <td className="min-w-[180px] px-3 py-3">

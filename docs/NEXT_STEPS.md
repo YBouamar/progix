@@ -29,7 +29,7 @@ Aucun retour reçu à ce jour. À essayer avec des données réelles, et noter l
 - Commercial créé par le bouton : il n'a pas de mot de passe connu ; faut-il un envoi d'invitation par courriel ?
 
 - Exécution, deux règles codées « à confirmer » : qui ouvre un dossier ; ce qu'il faut pour le terminer (plan, modèle, dessinateur, surface).
-- Étude : les trois points « À confirmer » de BUSINESS_RULES.md, section « Étude des projets » (2026-12-26).
+- Étude : les cinq points « À confirmer » de BUSINESS_RULES.md, section « Étude des projets » (2026-12-26).
 - Mot de passe encore demandé pour saisir un paiement, alors qu'il est retiré des signatures : le garder ?
 - Évaluation des dessinateurs : le dessinateur en chef doit-il pouvoir régler les seuils et objectifs (aujourd'hui directeur et chef de projet) ?
 - Chiffre du menu Devis d'un ingénieur : ses brouillons seulement, ou aussi les devis à créer et sans ingénieur ?

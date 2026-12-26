@@ -1,3 +1,5 @@
+import type { GroupeJour } from "@/components/titre-jour";
+
 export type Alerte = "aucune" | "proche" | "retard";
 export type Etat = "a_affecter" | "affectee" | "en_cours" | "envoyee" | "annulee";
 export type ProjetLie = { id: string; code: string; libelle: string; supprime: boolean };
@@ -19,9 +21,7 @@ export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "modifier"
 };
 
 type Compteurs = { retard: number; proche: number; aAffecter: number };
-/** Jour de date limite montré sur la page : son vrai total, et combien restent à traiter. */
-export type GroupeDemandes = { date: string | null; nb: number; ouvertes: number };
-export type ListeDemandes = { items: Demande[]; groupes: GroupeDemandes[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
+export type ListeDemandes = { items: Demande[]; groupes: GroupeJour[]; total: number; page: number; pageSize: number; compteurs: Compteurs; aujourdhui: string };
 export type AgendaDemandes = { items: Demande[]; sansDate: Demande[]; compteurs: Compteurs; aujourdhui: string };
 
 export type ReferentielPlanning = {

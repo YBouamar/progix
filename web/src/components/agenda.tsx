@@ -41,20 +41,22 @@ const TONS = {
   proche: "border-gaine bg-orange-fond text-orange-texte",
   envoyee: "border-vert-texte bg-vert-fond text-vert-texte",
   annulee: "border-bordure-forte bg-neutre-fond text-secondaire",
+  suspendue: "border-bordure-forte bg-neutre-fond text-secondaire",
   autre: "border-marine bg-marine/5 text-texte",
   planning: "border-violet-texte bg-violet-fond text-violet-texte",
 };
 
 /** Ce que l'agenda place à un jour : une demande du planning, une tâche... Le détail dit en texte ce que montre la couleur. */
-export type EvenementAgenda = { cle: string; jour: string | null; titre: string; detail: string; ton: keyof typeof TONS; barre?: boolean; onOuvrir: () => void };
+export type EvenementAgenda = { cle: string; jour: string | null; titre: string; detail: string; /** Ligne de plus, écrite en entier. */ suite?: string; ton: keyof typeof TONS; barre?: boolean; onOuvrir: () => void };
 
 /** Un événement dans l'agenda : son titre, puis son détail. */
 function Pastille({ e, large, entier }: { e: EvenementAgenda; large?: boolean; /** Titre sur plusieurs lignes, quand la place le permet. */ entier?: boolean }) {
   return (
-    <button type="button" onClick={e.onOuvrir} title={`${e.titre} · ${e.detail}`}
+    <button type="button" onClick={e.onOuvrir} title={[e.titre, e.detail, e.suite].filter(Boolean).join(" · ")}
       className={cn("block w-full min-w-0 cursor-pointer rounded-md border-l-[3px] px-2 py-1 text-left hover:brightness-95", large && "px-3 py-2", TONS[e.ton])}>
       <span className={cn("block font-semibold leading-tight", entier ? "break-words" : "truncate", large ? "text-[14px]" : "text-[12px]", e.barre && "line-through")}>{e.titre}</span>
       <span className={cn("block truncate leading-tight", large ? "mt-0.5 text-[12px]" : "text-[11px]")}>{e.detail}</span>
+      {e.suite && <span className={cn("block break-words leading-tight", large ? "text-[12px]" : "text-[11px]")}>{e.suite}</span>}
     </button>
   );
 }

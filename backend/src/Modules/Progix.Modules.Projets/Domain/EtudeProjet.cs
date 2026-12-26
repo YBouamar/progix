@@ -100,3 +100,86 @@ public static class DateEtude
         return date is not { } d ? SansDate : d < aujourdhui ? Retard : d <= aujourdhui.AddDays(1) ? Proche : AVenir;
     }
 }
+
+/// <summary>
+/// Avis d'échéance d'une étude (2026-12-26) : la veille, le jour même, puis en retard dès le lendemain. Trois avis distincts, chacun sa notification.
+/// </summary>
+public static class EcheanceEtude
+{
+    public const string Veille = "veille";
+    public const string Jour = "jour";
+    public const string Retard = "retard";
+
+    /// <summary>L'avis du jour et l'instant où il a commencé (minuit au Maroc), ou null tant que la date est plus lointaine.</summary>
+    public static (string Genre, DateTime Debut)? Pour(DateOnly livraison, DateOnly aujourdhui) =>
+        livraison < aujourdhui ? (Retard, HeureMaroc.DebutUtc(livraison.AddDays(1)))
+        : livraison == aujourdhui ? (Jour, HeureMaroc.DebutUtc(livraison))
+        : livraison == aujourdhui.AddDays(1) ? (Veille, HeureMaroc.DebutUtc(aujourdhui))
+        : null;
+
+    /// <summary>L'ingénieur d'étude reçoit les trois ; le directeur, le chef de projet et l'ingénieur en chef, le retard.</summary>
+    /// <param name="ingenieurActif">Un ingénieur d'étude en activité est affecté ; sinon la veille et le jour même vont à ceux qui affectent.</param>
+    public static bool Destinataire(string genre, bool ingenieur, bool ingenieurActif, bool affecte, bool voitTout) =>
+        ingenieur || (genre == Retard ? voitTout : affecte && !ingenieurActif);
+}
+
+/// <param name="Date">Jour de livraison, pour un groupe de ce jour.</param>
+/// <param name="Nb">Vrai nombre de projets du groupe, même coupé par la page ou par l'aperçu.</param>
+public sealed record GroupeEtudes(string Code, DateOnly? Date, int Nb, int Montres);
+/// <param name="Dates">Nombre de projets rangés à un jour : eux seuls se paginent.</param>
+public sealed record PageEtudes<T>(IReadOnlyList<T> Items, IReadOnlyList<GroupeEtudes> Groupes, int Page, int Dates);
+
+/// <summary>
+/// Rangement de la page Étude, comme le Planning (2026-12-26) : à planifier, puis jour par jour, puis chez le client, dont les dates suspendues ne se rangent pas à un jour.
+/// </summary>
+public static class RangementEtudes
+{
+    public const string APlanifier = "a_planifier";
+    public const string Jour = "jour";
+    public const string Client = "client";
+
+    /// <summary>Projets montrés d'office dans un groupe sans jour, pour qu'il ne repousse pas les jours.</summary>
+    public const int Apercu = 10;
+
+    public static string Groupe(string situation) => situation switch { DateEtude.Attente => Client, DateEtude.SansDate or DateEtude.Nouvelle => APlanifier, _ => Jour };
+
+    /// <summary>Filtre par date de livraison, les mêmes choix que dans le Planning. Une date suspendue n'est à aucun jour, et n'est pas « sans date ».</summary>
+    public static bool Retient(string? quand, DateOnly? du, DateOnly? au, string groupe, DateOnly? date, DateOnly aujourdhui)
+    {
+        var jour = groupe == Jour ? date : null;
+        var lundi = aujourdhui.AddDays(-(((int)aujourdhui.DayOfWeek + 6) % 7));
+        return quand switch
+        {
+            "retard" => jour < aujourdhui,
+            "aujourdhui" => jour == aujourdhui,
+            "semaine" => jour >= lundi && jour <= lundi.AddDays(6),
+            "sans_date" => groupe == APlanifier,
+            _ => true,
+        } && (du is null || jour >= du) && (au is null || jour <= au);
+    }
+
+    /// <summary>« À planifier » en tête de la première page, les jours de la page, puis « Chez le client ».</summary>
+    public static PageEtudes<T> Decouper<T>(IReadOnlyList<T> aPlanifier, IReadOnlyList<(T Element, DateOnly Date)> dates, IReadOnlyList<T> client, int page, int taille, bool toutAPlanifier, bool toutClient)
+    {
+        var n = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(dates.Count / (double)taille)));
+        var items = new List<T>();
+        var groupes = new List<GroupeEtudes>();
+        void SansJour(string code, IReadOnlyList<T> liste, bool tout)
+        {
+            if (liste.Count == 0) return;
+            var montres = tout ? liste : liste.Take(Apercu).ToList();
+            items.AddRange(montres);
+            groupes.Add(new(code, null, liste.Count, montres.Count));
+        }
+
+        if (n == 1) SansJour(APlanifier, aPlanifier, toutAPlanifier);
+        var totaux = dates.GroupBy(x => x.Date).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var jour in dates.Skip((n - 1) * taille).Take(taille).GroupBy(x => x.Date).OrderBy(g => g.Key))
+        {
+            items.AddRange(jour.Select(x => x.Element));
+            groupes.Add(new(Jour, jour.Key, totaux[jour.Key], jour.Count()));
+        }
+        SansJour(Client, client, toutClient);
+        return new(items, groupes, n, dates.Count);
+    }
+}

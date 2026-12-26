@@ -11,7 +11,7 @@ namespace Progix.Modules.Projets.Endpoints;
 
 /// <summary>
 /// Page Étude (refaite le 2026-12-26) : les projets en étude, du devis à la validation des fichiers de leurs dalles. Le directeur, le chef de projet et l'ingénieur en chef
-/// voient tout ; un ingénieur, les seuls projets dont il est l'ingénieur d'étude. Aucun montant.
+/// voient tout ; un ingénieur, les seuls projets dont il est l'ingénieur d'étude. Rangée jour par jour comme le Planning, ou en agenda avec « du » et « au ». Aucun montant.
 /// </summary>
 public static class EtudesEndpoints
 {
@@ -34,11 +34,9 @@ public static class EtudesEndpoints
         _ => e.Etape == filtre,
     };
 
-    /// <summary>En retard d'abord, puis par date, puis sans date ; ceux qui attendent le client ferment la marche.</summary>
-    private static int Rang(string situation) => situation switch { DateEtude.Retard => 0, DateEtude.Proche or DateEtude.AVenir => 1, DateEtude.SansDate or DateEtude.Nouvelle => 2, _ => 3 };
-
     public static void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/etudes", async (string? filtre, string? q, Guid? ingenieur, int? page, ProjetsDbContext db, SuiviEtudes suivi, IPartenairesLookup partenaires, IUtilisateursLookup users,
+        app.MapGet("/api/etudes", async (string? filtre, string? q, Guid? ingenieur, int? page, string? quand, DateOnly? livraisonDu, DateOnly? livraisonAu, DateOnly? du, DateOnly? au, bool? toutAPlanifier, bool? toutClient,
+            ProjetsDbContext db, SuiviEtudes suivi, IPartenairesLookup partenaires, IUtilisateursLookup users,
             IFichiersLookup fichiers, IHabilitations habilitations, ClaimsPrincipal user) =>
         {
             if (!user.AUnRole(EtudeProjet.RolesVue)) return Results.Forbid();
@@ -64,20 +62,45 @@ public static class EtudesEndpoints
 
             var jour = HeureMaroc.Aujourdhui;
             var liste = (await suivi.ChargerAsync(projets)).Select(e => (E: e, Situation: e.Situation(jour))).ToList();
-            var garde = liste.Where(x => Garde(x.E, filtre, x.Situation)).OrderBy(x => Rang(x.Situation)).ThenBy(x => Rang(x.Situation) < 2 ? x.E.Projet.DateEtude : null)
-                .ThenByDescending(x => x.E.Projet.DateCreation).ThenBy(x => x.E.Projet.Code).ToList();
-            var n = Math.Clamp(page ?? 1, 1, Math.Max(1, (int)Math.Ceiling(garde.Count / (double)TaillePage)));
-            var montres = garde.Skip((n - 1) * TaillePage).Take(TaillePage).Select(x => x.E).ToList();
+            object Compteur(string code, string label) => new { code, label, nb = liste.Count(x => Garde(x.E, code, x.Situation)) };
+            var compteurs = new[] { Compteur("", "Tous"), Compteur(AAffecter, "À affecter"), Compteur(EnRetard, "En retard"), Compteur(SansDate, "Sans date") }
+                .Concat(EtapesEtude.Ordre.Where(x => x != EtapesEtude.Terminee).Select(x => Compteur(x, EtapesEtude.Labels[x])));
+            var ingenieurs = actifs.Select(u => new { id = u.Id, nom = u.Nom, actif = true })
+                .Concat(affectes.Where(a => actifs.All(u => u.Id != a.UserId)).DistinctBy(a => a.UserId).Select(a => new { id = a.UserId, nom = a.UserNom, actif = false }));
+
+            // À planifier : ceux sans ingénieur d'abord. Dans un jour, les plus récents en tête.
+            var garde = liste.Where(x => Garde(x.E, filtre, x.Situation)).OrderByDescending(x => x.E.Projet.DateCreation).ThenBy(x => x.E.Projet.Code).ToLookup(x => RangementEtudes.Groupe(x.Situation));
+            var aPlanifier = garde[RangementEtudes.APlanifier].OrderBy(x => x.E.Ingenieur is null ? 0 : 1).Select(x => x.E);
+            var dates = garde[RangementEtudes.Jour].OrderBy(x => x.E.Date);
+
+            if (du is DateOnly debut && au is DateOnly fin)
+            {
+                object Evenement(ProjetEnEtude e) => new
+                {
+                    id = e.Projet.Id, code = e.Projet.Code, libelle = e.Projet.Libelle, bloque = e.Projet.Bloque, ingenieur = e.Ingenieur?.UserNom, date = e.Date,
+                    situation = e.Situation(jour), situationLabel = DateEtude.Labels[e.Situation(jour)], etapeLabel = EtapesEtude.Labels[e.Etape], lien = LiensProjet.Etude(e.Projet.Id, e.Etape),
+                };
+                return Results.Ok(new
+                {
+                    items = dates.Concat(garde[RangementEtudes.Client]).Where(x => x.E.Date >= debut && x.E.Date <= fin).OrderBy(x => x.E.Date).Select(x => Evenement(x.E)),
+                    sansDate = aPlanifier.Select(Evenement), clientSansDate = garde[RangementEtudes.Client].Count(x => x.E.Date is null), aujourdhui = jour, voitTout = tout, compteurs, ingenieurs,
+                });
+            }
+
+            bool Retient(ProjetEnEtude e, string groupe) => RangementEtudes.Retient(quand, livraisonDu, livraisonAu, groupe, e.Date, jour);
+            var ranges = RangementEtudes.Decouper(aPlanifier.Where(e => Retient(e, RangementEtudes.APlanifier)).ToList(),
+                dates.Where(x => x.E.Date is not null && Retient(x.E, RangementEtudes.Jour)).Select(x => (x.E, x.E.Date!.Value)).ToList(),
+                garde[RangementEtudes.Client].Select(x => x.E).Where(e => Retient(e, RangementEtudes.Client)).ToList(), page ?? 1, TaillePage, toutAPlanifier ?? false, toutClient ?? false);
+            var montres = ranges.Items;
             var noms = await partenaires.NomsAsync(montres.Select(e => e.Projet.ClientId).Distinct());
             var nombres = await fichiers.NombresAsync(FichiersDalle.Nom, montres.SelectMany(e => e.Dalles).Where(d => d.Etape == EtapesEtude.Fichiers).Select(d => d.Dalle.Id).ToList());
 
-            object Compteur(string code, string label) => new { code, label, nb = liste.Count(x => Garde(x.E, code, x.Situation)) };
             return Results.Ok(new
             {
                 items = montres.Select(e => new
                 {
                     id = e.Projet.Id, code = e.Projet.Code, libelle = e.Projet.Libelle, ville = e.Projet.Ville, client = noms.GetValueOrDefault(e.Projet.ClientId, ""), bloque = e.Projet.Bloque,
-                    nbDalles = e.Dalles.Count, terminees = e.Terminees, depassements = e.Dalles.Count(d => d.Depassement), etude = EtudesProjetEndpoints.Affectation(e, actifs, jour),
+                    groupe = RangementEtudes.Groupe(e.Situation(jour)), nbDalles = e.Dalles.Count, terminees = e.Terminees, depassements = e.Dalles.Count(d => d.Depassement), etude = EtudesProjetEndpoints.Affectation(e, actifs, jour),
                     dalles = e.Dalles.Select(d => new
                     {
                         id = d.Dalle.Id, reference = $"{e.Projet.Code}-{d.Dalle.Suffixe}", emplacement = d.Dalle.Emplacement, surface = d.Dalle.Surface,
@@ -86,11 +109,8 @@ public static class EtudesEndpoints
                         lien = LiensProjet.Etude(e.Projet.Id, d.Etape, d.Dalle.Id),
                     }),
                 }),
-                total = garde.Count, page = n, pageSize = TaillePage, aujourdhui = jour, voitTout = tout, peutAffecter = await EtudesProjetEndpoints.PeutAffecterAsync(habilitations, user),
-                compteurs = new[] { Compteur("", "Tous"), Compteur(AAffecter, "À affecter"), Compteur(EnRetard, "En retard"), Compteur(SansDate, "Sans date") }
-                    .Concat(EtapesEtude.Ordre.Where(x => x != EtapesEtude.Terminee).Select(x => Compteur(x, EtapesEtude.Labels[x]))),
-                ingenieurs = actifs.Select(u => new { id = u.Id, nom = u.Nom, actif = true })
-                    .Concat(affectes.Where(a => actifs.All(u => u.Id != a.UserId)).DistinctBy(a => a.UserId).Select(a => new { id = a.UserId, nom = a.UserNom, actif = false })),
+                groupes = ranges.Groupes, total = ranges.Groupes.Where(g => g.Code == RangementEtudes.Client).Sum(g => g.Nb) + ranges.Dates + aPlanifier.Count(e => Retient(e, RangementEtudes.APlanifier)),
+                totalDates = ranges.Dates, page = ranges.Page, pageSize = TaillePage, aujourdhui = jour, voitTout = tout, peutAffecter = await EtudesProjetEndpoints.PeutAffecterAsync(habilitations, user), compteurs, ingenieurs,
             });
         }).WithTags("Étude").RequireAuthorization();
 }

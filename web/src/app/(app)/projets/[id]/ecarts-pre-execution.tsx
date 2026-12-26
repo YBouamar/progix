@@ -14,7 +14,7 @@ import { type ChiffrageAdapt, FichierAdapt, FichiersEnAttente, MessagesImport, u
 import { ecartSurfaceAdapt } from "./adapt";
 import { type Accord, EtatDepassement, ValiderDepassements } from "./depassements";
 import { useFichiersDalles, ValidationDalle, type ValidationFichiers } from "./fichiers-dalles";
-import { type DalleSimple, FichiersDalle, IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "./remarques-dalles";
+import { type DalleSimple, FichiersDalle, IconeRemarques, useRemarquesDalles } from "./remarques-dalles";
 import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
 type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number; /** Zéro : non renseigné. */ ratioPassif: number; ancrages: number };
@@ -276,11 +276,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
               const ecartSurface = a && l && l.surface > 0 ? ecartSurfaceAdapt(a, l.surface) : 0;
               const d = r.c;
               const horsDevis = d && !d.devis;
-              const commentee = !!remarques?.remarques.some((x) => x.dalleId === r.id);
               const fond = d?.hausse && "bg-rouge-fond/50 shadow-[inset_4px_0_0_var(--color-rouge-vif)]";
               return (
-                <Fragment key={r.id}>
-                <tr data-plus-chere={d?.hausse || undefined} className={cn("border-t border-bordure", fond, commentee && "max-md:!border-b-0 max-md:!pb-1")}>
+                <tr key={r.id} data-plus-chere={d?.hausse || undefined} className={cn("border-t border-bordure", fond)}>
                   <td className="whitespace-nowrap px-2 py-2 align-top md:pl-3">
                     <div className="max-md:flex max-md:items-start max-md:gap-1.5 md:min-w-[116px] md:max-w-[150px]"><NomDalle reference={r.reference} emplacement={r.emplacement} /><div className="empty:hidden md:mt-1"><IconeRemarques dalleId={r.id} reference={r.reference} emplacement={r.emplacement} niveau={remarques} /></div></div>
                     {d?.hausse && <EtatDepassement d={d} peutValider={accorder} onValider={() => setAAccorder([d.dalleId])} />}
@@ -319,15 +317,6 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                     <td className="px-1.5 py-2 align-top md:min-w-[92px]">{d.ecarts.length > 0 ? boutonsEcarts(d.ecarts, niveauDalle(r)) : d.ecart ? <span className="text-[12px] text-attenue">Rien à motiver</span> : null}</td>
                   </>)}
                 </tr>
-                {commentee && (
-                  <tr className={cn(fond, "max-md:!pt-0")}>
-                    <td colSpan={cmp ? GRANDEURS.length + 4 : 3} className="px-2 pb-2 md:pl-3">
-                      {/* Largeur nulle puis étirée : un long texte n'élargit pas les colonnes. */}
-                      <div className="w-0 min-w-full"><RemarquesCompactes dalleId={r.id} reference={r.reference} emplacement={r.emplacement} niveau={remarques} /></div>
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
               );
             })}
           </tbody>

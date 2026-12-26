@@ -247,7 +247,6 @@ export function DallesDuNiveau({ code, projetId, niveau, dalles, titre, aide, fi
                   <Button size="sm" variant="outline" onClick={() => setDepot(d.id)} aria-label={`Fichiers de la dalle ${citerDalle(d)}`}><Paperclip size={14} />{lectureSeule || f?.fige ? "Voir les fichiers" : "Ajouter des fichiers"}{f && <span className="font-display text-[12px] text-secondaire">{f.fichiers}</span>}</Button>
                 </span>
               </div>
-              <RemarquesCompactes className="mt-2" dalleId={d.id} reference={d.reference} emplacement={d.emplacement} niveau={remarques} />
             </li>
           );
         })}

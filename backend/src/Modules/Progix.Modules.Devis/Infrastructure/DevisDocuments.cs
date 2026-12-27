@@ -25,7 +25,7 @@ public class DevisDocuments(DevisDbContext db) : IDevisDocuments, IVerificationD
         var d = await db.Devis.AsNoTracking().FirstOrDefaultAsync(x => x.Jeton == jeton, ct);
         if (d is null) return null;
         var fr = new CultureInfo("fr-FR");
-        return new DocumentVerifie("Devis", $"{d.Numero}, version {d.Version}", Entites.Labels.GetValueOrDefault(d.Entite, d.Entite),
+        return new DocumentVerifie("Devis", d.Numero, Entites.Labels.GetValueOrDefault(d.Entite, d.Entite),
             [new("Date du devis", d.DateDevis.ToString("dd/MM/yyyy")), new("Valable jusqu'au", d.Echeance.ToString("dd/MM/yyyy")),
              new("Surface totale", d.SurfaceTotale.ToString("N2", fr) + " m²"), new("Total TTC", d.TotalTTC.ToString("N2", fr) + " DH"),
              new("État", EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat))],

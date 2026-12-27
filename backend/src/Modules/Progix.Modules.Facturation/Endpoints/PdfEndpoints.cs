@@ -104,7 +104,7 @@ public static class PdfEndpoints
             var client = p is null ? null : await partenaires.LegalAsync(p.ClientId);
             if (e is null || p is null || client is null) return Results.Conflict(new { message = "Projet, client ou entité introuvable pour ce devis." });
             return Results.File(DocumentsPdf.Devis(d, p, client, e, d.Jeton is null ? "" : Lien(config, d.Jeton)), "application/pdf",
-                apercu == true ? null : d.Jeton is null ? $"{d.Numero}-v{d.Version}-brouillon.pdf" : $"{d.Numero}-v{d.Version}.pdf");
+                apercu == true ? null : d.Jeton is null ? $"{d.Numero}-brouillon.pdf" : $"{d.Numero}.pdf");
         }).WithTags("Documents PDF").RequireAuthorization(Policies.Devis);
 
         // Dossier du devis à remettre au client : le devis, ses conditions d'offre et les documents joints, dans un fichier ZIP.
@@ -121,7 +121,7 @@ public static class PdfEndpoints
             if (e is null || p is null || client is null) return Results.Conflict(new { message = "Projet, client ou entité introuvable pour ce devis." });
 
             var lien = d.Jeton is null ? "" : Lien(config, d.Jeton);
-            var nom = d.Jeton is null ? $"{d.Numero}-v{d.Version}-brouillon" : $"{d.Numero}-v{d.Version}";
+            var nom = d.Jeton is null ? $"{d.Numero}-brouillon" : d.Numero;
             var tampon = new MemoryStream();
             using (var zip = new System.IO.Compression.ZipArchive(tampon, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
             {

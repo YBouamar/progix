@@ -106,7 +106,7 @@ public static class ContratPdf
         P("L'absence d'un des intervenants précités le jour des réceptions se traduit par un accord de la réception du plancher.");
 
         Article("ARTICLE 5 : PRIX");
-        P($"Le prix de ces prestations est défini selon le devis {devis.Numero}, version {devis.Version}, joint en annexe à ce contrat. Ce devis, comprenant plan de principe et conditions de l'offre, doit être signé et cacheté par « Le Client » pour faire effet de bon de commande.");
+        P($"Le prix de ces prestations est défini selon le devis {devis.Numero}, joint en annexe à ce contrat. Ce devis, comprenant plan de principe et conditions de l'offre, doit être signé et cacheté par « Le Client » pour faire effet de bon de commande.");
         P("Le prix de chaque plancher est défini suivant les plans et charges (réservations, charges, etc.) transmis par « Le Client » au « Fournisseur ». Ces éléments sont récapitulés dans les plans de principe.");
         P("Tout changement ou modification des plans de la maîtrise d'œuvre entraînera une modification des prix. Le « Fournisseur » transmettra un nouveau devis, y compris plan de principe, au client pour validation ; il fera partie intégrante de ce contrat.");
         P("En cas d'augmentation des prix de la matière première ou des charges sociales, le « Fournisseur » avisera « Le Client » et lui transmettra un nouveau devis pour approbation, qui fera partie intégrante de ce contrat.");

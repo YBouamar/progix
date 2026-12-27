@@ -101,7 +101,7 @@ public static class DocumentsPdf
         // Brouillon : document de travail imprimé avant l'envoi, sans signature ni QR code de vérification.
         var brouillon = d.Etat == "brouillon";
         var titre = d.Etat switch { "brouillon" => "DEVIS (BROUILLON)", "annule" => "DEVIS (REJETÉ)", "remplace" => "DEVIS (REMPLACÉ)", "expire" => "DEVIS (EXPIRÉ)", _ => "DEVIS" };
-        var c = Charte.Ouvrir(e, titre, $"{d.Numero} · v{d.Version}", $"Du {Date(d.DateDevis)}");
+        var c = Charte.Ouvrir(e, titre, d.Numero, $"Du {Date(d.DateDevis)}");
         var s = c.S;
         if (partie != PartieDevis.ConditionsSeules)
         {
@@ -142,7 +142,7 @@ public static class DocumentsPdf
         // Conditions d'offre : elles font partie du devis et sont signées avec lui.
         if (partie == PartieDevis.Tout) s.AddPageBreak();
         c.TitreCorps("CONDITIONS D'OFFRE", "0cm", "0.1cm");
-        var refC = s.AddParagraph($"Devis {d.Numero}, version {d.Version}, du {Date(d.DateDevis)}"); refC.Format.Alignment = ParagraphAlignment.Center; refC.Format.Font.Color = Charte.Gris; refC.Format.SpaceAfter = "0.3cm";
+        var refC = s.AddParagraph($"Devis {d.Numero} du {Date(d.DateDevis)}"); refC.Format.Alignment = ParagraphAlignment.Center; refC.Format.Font.Color = Charte.Gris; refC.Format.SpaceAfter = "0.3cm";
         Paragraph Puce(string texte)
         {
             var x = s.AddParagraph("•  " + texte); x.Format.LeftIndent = "0.8cm"; x.Format.FirstLineIndent = "-0.4cm"; x.Format.SpaceBefore = "0.08cm"; x.Format.Alignment = ParagraphAlignment.Justify;

@@ -32,7 +32,7 @@ public class VerificationFacturation(FacturationDbContext db) : IVerificationDoc
 
         if (await db.Contrats.AsNoTracking().FirstOrDefaultAsync(c => c.Jeton == jeton, ct) is { } ctr)
             return new DocumentVerifie("Contrat", ctr.Numero, await Entite(ctr.Entite),
-                [L("Date du contrat", Date(ctr.DateContrat)), L("Fait à", ctr.Lieu), L("Sur le devis", ctr.DevisNumero)],
+                [L("Date du contrat", Date(ctr.DateContrat)), L("Fait à", ctr.Lieu), L("Sur le devis", ctr.DevisNumero.Split(',')[0])],
                 ctr.SignePar ?? "", ctr.SigneLe, ctr.Annule ? "Ce contrat a été annulé : il n'a plus de valeur." : null);
 
         if (await db.Courriers.AsNoTracking().FirstOrDefaultAsync(c => c.Jeton == jeton, ct) is { } co)

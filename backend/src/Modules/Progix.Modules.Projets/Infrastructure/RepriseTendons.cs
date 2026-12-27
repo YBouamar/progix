@@ -31,7 +31,7 @@ public static class RepriseTendons
 
             c.Lignes = anciens.Select((t, i) => new LigneCommande
             {
-                Numero = conflit ? t.Numero : numeros[i], Torons = t.Torons, Sens = t.Sens is "X" or "Y" ? t.Sens : "X", Prefixe = "", Nombre = 1,
+                Numero = conflit ? t.Numero : numeros[i], Torons = t.Torons, Sens = Orientations.Lire(t.Sens) ?? Orientations.X, Prefixe = "", Nombre = 1,
                 Longueur = t.Longueur, AncragesSaisis = t.Ancrages,
             }).ToList();
             c.NbCables = c.Lignes.Count;

@@ -148,6 +148,9 @@ public class LectureCablageAdaptTests
         var p = Lire(d, "PLAN_DE_CABLAGE_SUIVANT_INC.dxf", "X");
         Assert.True(p.Erreurs.Count == 0, string.Join(" | ", p.Erreurs));
         Assert.Equal([(1003, 10m, 1), (1004, 10m, 2)], p.Cables.Select(c => (c.Numero, c.Longueur, c.Troncons)).ToArray());
+        // Déposé dans la case X, avec des calques « TX_SUIVANT_INC » : il reste incliné.
+        Assert.Equal("INC", p.Orientation);
+        Assert.All(p.Cables, c => Assert.Equal("INC", c.Orientation));
     }
 
     [Fact]

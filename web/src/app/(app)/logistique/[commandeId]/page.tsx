@@ -52,14 +52,14 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
   const calcul = useMemo(() => {
     if (!d) return null;
     const parSysteme: Record<number, { tendons: number; gaine: number; ancrages: number }> = {};
-    let gaine = 0, torons = 0, x = 0, y = 0;
+    let gaine = 0, torons = 0, x = 0, y = 0, inc = 0;
     for (const t of d.tendons) {
       gaine += t.longueur; torons += t.longueur * t.torons;
-      if (t.sens === "Y") y++; else x++;
+      if (t.sens === "INC") inc++; else if (t.sens === "Y") y++; else x++;
       parSysteme[t.torons] ??= { tendons: 0, gaine: 0, ancrages: 0 };
       parSysteme[t.torons].tendons++; parSysteme[t.torons].gaine += t.longueur; parSysteme[t.torons].ancrages += t.ancrages;
     }
-    return { parSysteme, gaine, torons, x, y };
+    return { parSysteme, gaine, torons, x, y, inc };
   }, [d]);
 
   if (!d) {
@@ -139,7 +139,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
           <h3 className="text-[15px] font-bold">Tendons</h3>
           {calcul && d.tendons.length > 0 && (
             <div className="text-[13px] text-secondaire">
-              {d.tendons.length} tendons · {calcul.x} en X, {calcul.y} en Y · {formatNombre(calcul.gaine)} m de gaine · {formatNombre(calcul.torons)} m de torons
+              {d.tendons.length} tendons · {calcul.x} en X, {calcul.y} en Y{calcul.inc > 0 && `, ${calcul.inc} inclinés`} · {formatNombre(calcul.gaine)} m de gaine · {formatNombre(calcul.torons)} m de torons
             </div>
           )}
         </div>

@@ -37,7 +37,7 @@ export type DetailExecution = { execution: Execution; dossiers: Dossier[]; histo
 
 export const TON = { a_affecter: "orange", a_lancer: "neutre", en_cours: "violet", termine: "vert", arrete: "rouge" } as const;
 export const TON_BCT = { a_generer: "neutre", a_signer: "orange", pret: "orange", envoyee: "violet", non_validee: "rouge", validee: "vert" } as const;
-const PIECES: [string, string][] = [["plan", "Plan d'exécution"], ["modele", "Modèle de calcul"], ["cablage_x", "Plans de câblage X et inclinés (DXF)"], ["cablage_y", "Plans de câblage Y et inclinés (DXF)"], ["autre", "Autres fichiers"]];
+const PIECES: [string, string][] = [["plan", "Plan d'exécution"], ["modele", "Modèle de calcul"], ["cablage_x", "Plan de câblage X (DXF)"], ["cablage_y", "Plan de câblage Y (DXF)"], ["cablage_inc", "Plans de câblage inclinés, INC (DXF)"], ["autre", "Autres fichiers"]];
 
 /** Fiche d'exécution d'une dalle ouverte depuis le menu Exécution, dans un panneau latéral. */
 export function FicheExecution({ dalleId, dessinateurs, onClose }: { dalleId: string; dessinateurs: Personne[]; onClose: () => void }) {

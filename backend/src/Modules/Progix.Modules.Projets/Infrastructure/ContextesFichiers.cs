@@ -50,7 +50,7 @@ public class FichiersPlans(ProjetsDbContext db) : IContexteFichiers
     public static readonly string[] Roles = [SharedKernel.Roles.Dessinateur, SharedKernel.Roles.DessinateurChef, SharedKernel.Roles.Directeur, SharedKernel.Roles.ChefProjet];
 
     public string Contexte => VersionPlan.Contexte;
-    public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY];
+    public IReadOnlyList<string> Categories => [VersionPlan.Plan, VersionPlan.Modele, VersionPlan.Autre, VersionPlan.CablageX, VersionPlan.CablageY, VersionPlan.CablageInc];
     public bool PeutDeposer(ClaimsPrincipal user) => user.AUnRole(Roles);
 
     public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)

@@ -260,9 +260,9 @@ public static class CommandesEndpoints
 
             var plans = new List<PlanCablage>();
             var ecartes = new List<string>();
-            foreach (var (categorie, sens) in new[] { (VersionPlan.CablageX, "X"), (VersionPlan.CablageY, "Y") })
+            foreach (var (categorie, sens) in new[] { (VersionPlan.CablageX, "X"), (VersionPlan.CablageY, "Y"), (VersionPlan.CablageInc, Orientations.Incline) })
             {
-                // Une case peut recevoir plusieurs plans : les câbles inclinés ont le leur, déposé avec le plan X ou Y.
+                // Une case peut recevoir plusieurs plans ; celui des câbles inclinés est reconnu même déposé avec le plan X ou Y.
                 var deposes = await fichiers.ListerAsync(VersionPlan.Contexte, version.Id, categorie, ct);
                 var lus = new List<PlanCablage>();
                 foreach (var i in ApercuCablage.ALire(deposes.Select(f => f.Nom).ToList()))
@@ -273,6 +273,9 @@ public static class CommandesEndpoints
                 var (gardes, avis) = ApercuCablage.Retenir(lus);
                 plans.AddRange(gardes); ecartes.AddRange(avis);
             }
+            // Plan incliné redéposé dans sa case alors que l'ancien est resté avec X ou Y : celui de la case INC l'emporte.
+            var (inclines, avisInc) = ApercuCablage.Retenir(plans.Where(p => p.Orientation == Orientations.Incline).Reverse());
+            plans = [.. plans.Where(p => p.Orientation != Orientations.Incline), .. inclines]; ecartes.AddRange(avisInc);
             // Le PTTotal conservé avec la dalle donne les tendons un par un, pour le recoupement exact des longueurs et des extrémités actives.
             List<TendonAdapt>? tendonsPt = null;
             // Celui de la pré-exécution fait foi quand il existe ; sinon celui du devis.

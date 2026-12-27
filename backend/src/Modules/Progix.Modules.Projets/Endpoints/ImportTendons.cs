@@ -9,7 +9,7 @@ namespace Progix.Modules.Projets.Endpoints;
 
 /// <summary>
 /// Import des tendons d'une commande usine depuis un fichier JSON, Excel ou CSV.
-/// Trame : num, system (S1, S4...), orientation (x ou y), longueur (m), ancrages.
+/// Trame : num, system (S1, S4...), orientation (x, y ou inc), longueur (m), ancrages.
 /// </summary>
 public static class ImportTendons
 {
@@ -24,7 +24,7 @@ public static class ImportTendons
         return t.Length is > 0 and <= 9 && t.All(char.IsAsciiDigit) ? int.Parse(t).ToString("00") : null;
     }
 
-    public static string? Sens(string? s) => s?.Trim().ToUpperInvariant() is "X" or "Y" ? s.Trim().ToUpperInvariant() : null;
+    public static string? Sens(string? s) => Orientations.Lire(s);
 
     /// <summary>Contrôle commun à la saisie et à l'enregistrement.</summary>
     /// <param name="deja">Types d'ancrage déjà enregistrés sur la commande : acceptés même s'ils ne figurent plus dans la liste.</param>
@@ -35,7 +35,7 @@ public static class ImportTendons
         if (t.GroupBy(x => Numero(x.Numero)).FirstOrDefault(g => g.Count() > 1) is { } double_) return $"Le tendon {double_.Key} figure deux fois.";
         if (t.FirstOrDefault(x => !SystemesAncrage.Existe(x.Torons) && !(deja?.Contains(x.Torons) ?? false)) is { } inconnu)
             return $"Type d'ancrage S{inconnu.Torons} inconnu : les types existants sont {SystemesAncrage.Liste}.";
-        if (t.Any(x => Sens(x.Sens) is null)) return "L'orientation d'un tendon est X ou Y.";
+        if (t.Any(x => Sens(x.Sens) is null)) return "L'orientation d'un tendon est X, Y ou INC (incliné).";
         if (t.Any(x => x.Longueur is <= 0 or > 500)) return "La longueur d'un tendon est supérieure à 0 et au plus de 500 m.";
         if (t.Any(x => x.Ancrages is < 0 or > 99)) return "Le nombre d'ancrages d'un tendon est compris entre 0 et 99.";
         return null;
@@ -67,7 +67,7 @@ public static class ImportTendons
                     }
                     var aide = wb.AddWorksheet("Aide");
                     string[] lignes = ["Une ligne par tendon. Remplacez les deux lignes d'exemple.", "num : numéro du tendon, des chiffres seulement, unique dans la dalle (1, 2, 3...).", $"system : type d'ancrage, parmi {SystemesAncrage.Liste} (le nombre est celui des torons).",
-                        "orientation : x ou y.", "longueur : en mètres.", "ancrages : nombre d'ancrages du tendon (1 si la case est vide, 2 si la dalle double ses ancrages)."];
+                        "orientation : x, y ou inc (câble incliné).", "longueur : en mètres.", "ancrages : nombre d'ancrages du tendon (1 si la case est vide, 2 si la dalle double ses ancrages)."];
                     for (var r = 0; r < lignes.Length; r++) aide.Cell(r + 1, 1).Value = lignes[r];
                     ws.Columns().AdjustToContents(); aide.Column(1).AdjustToContents();
                     using var ms = new MemoryStream();
@@ -109,7 +109,7 @@ public static class ImportTendons
             if (!vus.Add(num)) { erreurs.Add($"{qui} : numéro en double."); continue; }
             var sys = (l[1] ?? "").Trim().TrimStart('S', 's');
             if (!int.TryParse(sys, out var torons) || !SystemesAncrage.Existe(torons)) { erreurs.Add($"{qui} : type d'ancrage « {l[1]} » inconnu, attendu {SystemesAncrage.Liste}."); continue; }
-            if (Sens(l[2]) is not { } sens) { erreurs.Add($"{qui} : orientation « {l[2]} » inconnue, attendu x ou y."); continue; }
+            if (Sens(l[2]) is not { } sens) { erreurs.Add($"{qui} : orientation « {l[2]} » inconnue, attendu x, y ou inc."); continue; }
             if (Nombre(l[3]) is not { } longueur || longueur is <= 0 or > 500) { erreurs.Add($"{qui} : longueur « {l[3]} » invalide."); continue; }
             // Colonne vide : 1 ancrage par tendon (décidé le 2026-12-03, comme le devis), 2 si la dalle double ses ancrages (2026-12-17).
             var ancrages = ancragesParDefaut;

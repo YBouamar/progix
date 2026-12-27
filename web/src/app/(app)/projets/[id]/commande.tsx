@@ -72,16 +72,16 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
   // Quantités calculées : gaine = longueur du tendon, torons = longueur × torons du système, ancrages = ceux du tendon.
   const calcul = useMemo(() => {
     const parSysteme: Record<number, { tendons: number; gaine: number; ancrages: number }> = {};
-    let gaine = 0, torons = 0, x = 0, y = 0;
+    let gaine = 0, torons = 0, x = 0, y = 0, inc = 0;
     for (const l of lignes) {
       const t = ent(l.torons), g = lireNombre(l.longueur);
       gaine += g; torons += g * t;
-      if (l.sens === "Y") y++; else x++;
+      if (l.sens === "INC") inc++; else if (l.sens === "Y") y++; else x++;
       if (!t) continue;
       parSysteme[t] ??= { tendons: 0, gaine: 0, ancrages: 0 };
       parSysteme[t].tendons++; parSysteme[t].gaine += g; parSysteme[t].ancrages += ent(l.ancrages);
     }
-    return { parSysteme, gaine, torons, x, y };
+    return { parSysteme, gaine, torons, x, y, inc };
   }, [lignes]);
 
   if (!vue) return null;
@@ -200,7 +200,7 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
                   </select>
                 </td>
                 <td className="w-24 px-1 py-1">
-                  <select className={CELL} disabled={lecture} aria-label={`Orientation, tendon ${l.numero}`} value={l.sens} onChange={(e) => majLigne(i, { sens: e.target.value })}><option value="X">X</option><option value="Y">Y</option></select>
+                  <select className={CELL} disabled={lecture} aria-label={`Orientation, tendon ${l.numero}`} value={l.sens} onChange={(e) => majLigne(i, { sens: e.target.value })}><option value="X">X</option><option value="Y">Y</option><option value="INC">INC</option></select>
                 </td>
                 <td className="w-28 px-1 py-1"><input className={cn(CELL, "text-right")} disabled={lecture} inputMode="decimal" aria-label={`Longueur, tendon ${l.numero}`} value={l.longueur} onChange={(e) => majLigne(i, { longueur: e.target.value })} /></td>
                 <td className="w-24 px-1 py-1"><input className={cn(CELL, "text-right")} disabled={lecture} inputMode="numeric" aria-label={`Ancrages, tendon ${l.numero}`} value={l.ancrages} onChange={(e) => majLigne(i, { ancrages: e.target.value })} /></td>
@@ -232,7 +232,7 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
 
       {lignes.length > 0 && (
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-md bg-fond px-3 py-2 text-[13px] sm:grid-cols-4">
-          <div><dt className="text-secondaire">Tendons</dt><dd className="font-display font-bold">{lignes.length} <span className="font-normal text-secondaire">· {calcul.x} en X, {calcul.y} en Y</span></dd></div>
+          <div><dt className="text-secondaire">Tendons</dt><dd className="font-display font-bold">{lignes.length} <span className="font-normal text-secondaire">· {calcul.x} en X, {calcul.y} en Y{calcul.inc > 0 && `, ${calcul.inc} inclinés`}</span></dd></div>
           <div><dt className="text-secondaire">Gaines</dt><dd className="font-display font-bold">{formatNombre(calcul.gaine)} m</dd></div>
           <div><dt className="text-secondaire">Torons</dt><dd className="font-display font-bold">{formatNombre(calcul.torons)} m</dd></div>
           <div>

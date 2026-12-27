@@ -13,7 +13,7 @@ public record CableDxf(int Numero, int Torons, string Orientation, decimal Longu
 public class PlanCablage
 {
     public string Nom { get; init; } = "";
-    /// <summary>X ou Y ; vide tant qu'elle n'est ni reconnue ni choisie.</summary>
+    /// <summary>X, Y ou INC ; vide tant qu'elle n'est ni reconnue ni choisie.</summary>
     public string Orientation { get; set; } = "";
     public bool OrientationDetectee { get; set; }
     public List<CableDxf> Cables { get; } = [];
@@ -137,7 +137,7 @@ public static partial class LectureCablageAdapt
         // Orientation : demandée, sinon reconnue dans le nom des calques ou du fichier.
         var (o, detectee) = Orientation(orientation, calques, nom);
         plan.Orientation = o; plan.OrientationDetectee = detectee;
-        if (o.Length == 0) plan.Erreurs.Add("L'orientation du plan (X ou Y) n'est pas reconnue : choisissez-la.");
+        if (o.Length == 0) plan.Erreurs.Add("L'orientation du plan (X, Y ou INC) n'est pas reconnue : choisissez-la.");
 
         Surface(plan, regions, ouvertures);
         Cartouche(plan, cartouche);
@@ -160,9 +160,15 @@ public static partial class LectureCablageAdapt
 
     private static string Texte(MText m) => Mise().Replace(m.Value ?? "", " ").Replace("�", "'").Trim();
 
+    [GeneratedRegex(@"SUIVANT[ _\-]*INC", RegexOptions.IgnoreCase)]
+    private static partial Regex SuivantInc();
+
     private static (string, bool) Orientation(string? demandee, IEnumerable<string> calques, string nom)
     {
-        if (demandee?.Trim().ToUpperInvariant() is "X" or "Y") return (demandee.Trim().ToUpperInvariant(), false);
+        // Un plan « SUIVANT INC » reste incliné, même déposé dans la case X ou Y : ADAPT nomme ses calques « TX_SUIVANT_INC ».
+        var voulue = Orientations.Lire(demandee);
+        if (voulue != Orientations.Incline && calques.Append(nom).Any(s => SuivantInc().IsMatch(s))) return (Orientations.Incline, true);
+        if (voulue is not null) return (voulue, false);
         foreach (var s in calques.Append(nom))
         {
             var u = s.ToUpperInvariant();

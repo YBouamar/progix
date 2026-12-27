@@ -6,6 +6,13 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
+## Orientation INC des câbles inclinés (2026-12-27, branche `prod-bct`, non déployé)
+
+- Fait : troisième orientation INC, en plus de X et Y (commande, vue logistique, import de fichier, lecture des plans, case facultative dans le dossier de plans). Règle : BUSINESS_RULES.md, « Câbles inclinés ». Aucune migration.
+- Vérifié : 728 tests unitaires et 143 tests d'intégration passés ; types, lint et build web ; parcours dans Chromium avec un plan incliné réel.
+- À la mise en service : passer en INC les 5 câbles ajoutés le 2026-12-27 à une commande.
+- Reste : report sur `refonte-interface`.
+
 ## Câbles inclinés dans la commande usine (2026-12-27, déployé en production le 2026-12-27)
 
 - Cause : la commande ne lisait que le dernier DXF de chaque case (X, Y) ; le plan des câbles inclinés, déposé dans la même case, était ignoré sans message. Corrigé : tous les plans DXF d'une case sont lus. Règles et point « À confirmer » : BUSINESS_RULES.md, à côté de la création de la commande depuis les plans ADAPT.

@@ -26,6 +26,11 @@ public class CommandeUsineModificationTests(BaseDeTest bd) : TestIntegration(bd)
         }
         Assert.Equal(["1002:10", "1003:16", "1004:18", "1005:11", "996:12"],
             await Modifier(Tendon("1002", 10m), Tendon("1005", 11m), Tendon("996", 12m, "Y"), Tendon("1003", 16m), Tendon("1004", 18m)));
+        // Orientation corrigée en INC : gardée en base et tracée.
+        await Dir.PutOk($"{c}/{cid}", new { surface = 100m, tendons = new[] { Tendon("1002", 10m), Tendon("1003", 16m, "inc"), Tendon("1004", 18m), Tendon("1005", 11m), Tendon("996", 12m, "Y") }, accessoires = Array.Empty<object>() });
+        var lu = (await Dir.GetOk($"{c}/{cid}"))["commande"]!;
+        Assert.Equal("INC", lu["tendons"]!.AsArray().First(t => t!.Texte("numero") == "1003")!.Texte("sens"));
+        Assert.Contains("X → INC", System.Text.RegularExpressions.Regex.Unescape(lu["modifications"]!.ToJsonString()));
         Assert.Equal(["1003:16", "1005:11", "996:13"], await Modifier(Tendon("1003", 16m), Tendon("1005", 11m), Tendon("996", 13m, "Y")));
     }
 }

@@ -47,17 +47,18 @@ public class ApercuCablageTests
         return p;
     }
 
-    /// <summary>Câbles inclinés : leur plan est déposé dans la même case que le plan X (ou Y) ; tous les plans de la case comptent.</summary>
+    /// <summary>Câbles inclinés : une orientation à part, INC, listée après X et Y.</summary>
     [Fact]
-    public void Plan_des_cables_inclines_depose_avec_le_plan_X_est_commande()
+    public void Les_cables_inclines_sont_commandes_a_part()
     {
         var x = Nomme("SUIVANT X.dxf", "X", (1, 2, 10m), (2, 1, 8m));
-        var inc = Nomme("SUIVANT INC.dxf", "X", (1003, 1, 16m), (1004, 1, 18.24m));
+        var inc = Nomme("SUIVANT INC.dxf", "INC", (1003, 1, 16m), (1004, 1, 18.24m));
         var y = Nomme("SUIVANT Y.dxf", "Y", (3, 1, 5m));
         var a = ApercuCablage.Composer([x, inc, y], null, 0, 0, [T("1", 2, 10m), T("2", 1, 8m), T("3", 1, 5m), T("1003", 1, 15.97m, 2), T("1004", 1, 18.22m)]);
         Assert.True(a.Importable, string.Join(" | ", a.Erreurs));
         Assert.Empty(a.Avertissements);
-        Assert.Equal(["01", "02", "1003", "1004", "03"], a.Lignes.Select(l => l.Numero));
+        Assert.Equal(["01:X", "02:X", "03:Y", "1003:INC", "1004:INC"], a.Lignes.Select(l => $"{l.Numero}:{l.Sens}"));
+        Assert.Equal(["X", "X", "Y", "INC"], a.Recap.Select(r => r.Sens));
         // Les câbles inclinés sont recoupés avec le PTTotal comme les autres.
         Assert.Equal((15.97m, 2), (a.Lignes.Single(l => l.Numero == "1003").Tracee, a.Lignes.Single(l => l.Numero == "1003").Actives));
     }
@@ -65,7 +66,7 @@ public class ApercuCablageTests
     [Fact]
     public void Plans_X_et_incline_sans_plan_Y_sont_signales()
     {
-        var a = ApercuCablage.Composer([Nomme("X.dxf", "X", (1, 2, 10m)), Nomme("INC.dxf", "X", (9, 1, 6m))], null, 0, 0);
+        var a = ApercuCablage.Composer([Nomme("X.dxf", "X", (1, 2, 10m)), Nomme("INC.dxf", "INC", (9, 1, 6m))], null, 0, 0);
         Assert.True(a.Importable);
         Assert.Contains(a.Avertissements, w => w.Contains("Aucun plan de câblage Y"));
     }

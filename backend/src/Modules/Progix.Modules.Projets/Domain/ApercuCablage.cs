@@ -9,7 +9,7 @@ public record LigneApercu(string Numero, int Torons, string Sens, decimal Tracee
 public record RecapApercu(string Sens, int Torons, int Cables, decimal Longueur);
 
 /// <summary>
-/// Commande proposée à partir des plans de câblage DXF (X, Y et câbles inclinés, déposés avec le plan X ou Y), recoupée avec le PTTotal quand il est connu.
+/// Commande proposée à partir des plans de câblage DXF (X, Y et câbles inclinés), recoupée avec le PTTotal quand il est connu.
 /// Rien n'est enregistré : c'est l'aperçu que l'utilisateur confirme.
 /// </summary>
 public class ApercuCablage
@@ -27,7 +27,7 @@ public class ApercuCablage
     public bool Importable => Erreurs.Count == 0 && Lignes.Count > 0;
 
     /// <summary>
-    /// Fichiers à lire parmi ceux d'une case (X ou Y), donnés du plus récent au plus ancien : le dernier de chaque nom, DXF seulement.
+    /// Fichiers à lire parmi ceux d'une case (X, Y ou INC), donnés du plus récent au plus ancien : le dernier de chaque nom, DXF seulement.
     /// Sans aucun DXF, le dernier fichier, pour que son refus soit expliqué.
     /// </summary>
     public static List<int> ALire(IReadOnlyList<string> noms)
@@ -72,7 +72,7 @@ public class ApercuCablage
         var paires = new Dictionary<(string, int), TendonAdapt>();
         var parNumero = pt.Where(t => int.TryParse(t.Etiquette, out _)).GroupBy(t => int.Parse(t.Etiquette)).ToDictionary(g => g.Key, g => g.First());
         var vus = new HashSet<int>();
-        foreach (var c in plans.SelectMany(p => p.Cables).OrderBy(c => c.Orientation).ThenBy(c => c.Numero))
+        foreach (var c in plans.SelectMany(p => p.Cables).OrderBy(c => Orientations.Rang(c.Orientation)).ThenBy(c => c.Numero))
         {
             if (!parNumero.TryGetValue(c.Numero, out var t)) { a.Avertissements.Add($"Tendon {c.Numero:00} ({c.Orientation}) absent du PTTotal."); continue; }
             vus.Add(c.Numero);
@@ -99,7 +99,7 @@ public class ApercuCablage
             a.Erreurs.AddRange(p.Erreurs.Select(e => $"{p.Nom} : {e}"));
             a.Avertissements.AddRange(p.Avertissements.Select(e => $"{p.Nom} : {e}"));
         }
-        // Une orientation peut compter plusieurs plans (câbles inclinés) ; il faut les deux orientations pour une commande complète.
+        // Une orientation peut compter plusieurs plans, et les câbles inclinés sont facultatifs ; il faut X et Y pour une commande complète.
         var complet = plans.Any(p => p.Orientation == "X") && plans.Any(p => p.Orientation == "Y");
         if (!complet)
             foreach (var manque in new[] { "X", "Y" }.Where(o => plans.All(p => p.Orientation != o)))
@@ -115,7 +115,7 @@ public class ApercuCablage
             a.Erreurs.Add($"Le tendon {g.Key:00} figure sur plusieurs plans ({string.Join(", ", g.Select(c => c.Nom))}) : un numéro de tendon ne se commande qu'une fois.");
 
         var paires = tendonsPt is { Count: > 0 } && complet && a.Erreurs.Count == 0 ? Apparier(plans, tendonsPt, a) : [];
-        foreach (var c in plans.SelectMany(p => p.Cables).OrderBy(c => c.Orientation).ThenBy(c => c.Numero))
+        foreach (var c in plans.SelectMany(p => p.Cables).OrderBy(c => Orientations.Rang(c.Orientation)).ThenBy(c => c.Numero))
         {
             // Extrémités actives : celles du tendon apparié dans le PTTotal, sinon la moyenne du système.
             paires.TryGetValue((c.Orientation, c.Numero), out var pair);
@@ -125,7 +125,7 @@ public class ApercuCablage
             var sur = Math.Round(act * surlongueurCm / 100m, 2);
             a.Lignes.Add(new LigneApercu(c.Numero.ToString("00"), c.Torons, c.Orientation, Math.Round(longueur, 2), act, sur, Math.Round(longueur + sur, 2), ancragesParTendon, pair?.Etiquette));
         }
-        foreach (var g in a.Lignes.GroupBy(l => (l.Sens, l.Torons)).OrderBy(g => g.Key.Sens).ThenBy(g => g.Key.Torons))
+        foreach (var g in a.Lignes.GroupBy(l => (l.Sens, l.Torons)).OrderBy(g => Orientations.Rang(g.Key.Sens)).ThenBy(g => g.Key.Torons))
             a.Recap.Add(new RecapApercu(g.Key.Sens, g.Key.Torons, g.Count(), g.Sum(l => l.Longueur)));
 
         // Recoupement avec le PTTotal : nombre de câbles par système.

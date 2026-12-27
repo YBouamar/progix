@@ -140,4 +140,19 @@ public class CommandeUsineTests
         finally { NiveauxDalle.Charger([]); }
         Assert.Equal("Rez-de-chaussée", Dalle.NiveauLabel(0));
     }
+
+    [Theory]
+    [InlineData("inc", "INC")]
+    [InlineData(" Incliné ", "INC")]
+    [InlineData("INCLINE", "INC")]
+    [InlineData("y", "Y")]
+    [InlineData("z", null)]
+    [InlineData("", null)]
+    public void Orientation_x_y_ou_inc(string saisie, string? attendu)
+    {
+        Assert.Equal(attendu, ImportTendons.Sens(saisie));
+        var csv = System.Text.Encoding.UTF8.GetBytes($"num;system;orientation;longueur;ancrages\r\n1;S4;{saisie};12,5;1\r\n");
+        var (tendons, erreurs, _) = ImportTendons.Lire("t.csv", csv);
+        if (attendu is null) Assert.Contains("inc", Assert.Single(erreurs)); else Assert.Equal(attendu, Assert.Single(tendons).Sens);
+    }
 }

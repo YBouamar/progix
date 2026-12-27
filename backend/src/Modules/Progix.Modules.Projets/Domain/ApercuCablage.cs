@@ -9,7 +9,7 @@ public record LigneApercu(string Numero, int Torons, string Sens, decimal Tracee
 public record RecapApercu(string Sens, int Torons, int Cables, decimal Longueur);
 
 /// <summary>
-/// Commande proposée à partir des deux plans de câblage DXF (X et Y), recoupée avec le PTTotal quand il est connu.
+/// Commande proposée à partir des plans de câblage DXF (X, Y et câbles inclinés, déposés avec le plan X ou Y), recoupée avec le PTTotal quand il est connu.
 /// Rien n'est enregistré : c'est l'aperçu que l'utilisateur confirme.
 /// </summary>
 public class ApercuCablage
@@ -25,6 +25,34 @@ public class ApercuCablage
     public bool SurfaceDifferente { get; set; }
 
     public bool Importable => Erreurs.Count == 0 && Lignes.Count > 0;
+
+    /// <summary>
+    /// Fichiers à lire parmi ceux d'une case (X ou Y), donnés du plus récent au plus ancien : le dernier de chaque nom, DXF seulement.
+    /// Sans aucun DXF, le dernier fichier, pour que son refus soit expliqué.
+    /// </summary>
+    public static List<int> ALire(IReadOnlyList<string> noms)
+    {
+        var dxf = Enumerable.Range(0, noms.Count).Where(i => noms[i].EndsWith(".dxf", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(i => noms[i].Trim().ToUpperInvariant()).ToList();
+        return dxf.Count > 0 || noms.Count == 0 ? dxf : [0];
+    }
+
+    /// <summary>
+    /// Plans d'une même case à retenir, donnés du plus récent au plus ancien : tous comptent (plan X et câbles inclinés, par exemple),
+    /// sauf l'ancienne version d'un plan, reconnue à ce qu'au moins la moitié de ses tendons figurent sur un plan plus récent. Elle est écartée avec un avertissement.
+    /// </summary>
+    public static (List<PlanCablage> Gardes, List<string> Avertissements) Retenir(IEnumerable<PlanCablage> plans)
+    {
+        var gardes = new List<PlanCablage>(); var avis = new List<string>();
+        foreach (var p in plans)
+        {
+            var numeros = p.Cables.Select(c => c.Numero).ToHashSet();
+            var plusRecent = numeros.Count == 0 ? null : gardes.FirstOrDefault(g => 2 * g.Cables.Select(c => c.Numero).Distinct().Count(numeros.Contains) >= numeros.Count);
+            if (plusRecent is null) gardes.Add(p);
+            else avis.Add($"{p.Nom} n'est pas repris : ses tendons figurent sur un plan déposé après lui, {plusRecent.Nom}.");
+        }
+        return (gardes, avis);
+    }
 
     /// <summary>
     /// Compose l'aperçu. La surlongueur (cm) s'ajoute à chaque extrémité active du câble ; les extrémités actives par câble viennent du PTTotal
@@ -71,9 +99,11 @@ public class ApercuCablage
             a.Erreurs.AddRange(p.Erreurs.Select(e => $"{p.Nom} : {e}"));
             a.Avertissements.AddRange(p.Avertissements.Select(e => $"{p.Nom} : {e}"));
         }
-        foreach (var g in plans.GroupBy(p => p.Orientation).Where(g => g.Key.Length > 0 && g.Count() > 1))
-            a.Erreurs.Add($"Deux plans portent l'orientation {g.Key} ({string.Join(" et ", g.Select(p => p.Nom))}) : il faut un plan X et un plan Y.");
-        if (plans.Count == 1) a.Avertissements.Add($"Un seul plan de câblage ({plans[0].Nom}) : la commande ne contiendra que les tendons {plans[0].Orientation}.");
+        // Une orientation peut compter plusieurs plans (câbles inclinés) ; il faut les deux orientations pour une commande complète.
+        var complet = plans.Any(p => p.Orientation == "X") && plans.Any(p => p.Orientation == "Y");
+        if (!complet)
+            foreach (var manque in new[] { "X", "Y" }.Where(o => plans.All(p => p.Orientation != o)))
+                a.Avertissements.Add($"Aucun plan de câblage {manque} : la commande ne contiendra que les tendons de {string.Join(" et ", plans.Select(p => p.Nom))}.");
 
         var actives = new Dictionary<int, int>();
         if (pt is not null)
@@ -81,10 +111,10 @@ public class ApercuCablage
                 actives[s.Torons] = s.ExtremitesActives > 0 ? Math.Max(1, (int)Math.Round((double)s.ExtremitesActives / s.Cables, MidpointRounding.AwayFromZero)) : 1;
 
         // Un numéro de tendon est unique dans la dalle, tous plans confondus.
-        foreach (var g in plans.SelectMany(p => p.Cables).GroupBy(c => c.Numero).Where(g => g.Count() > 1))
-            a.Erreurs.Add($"Le tendon {g.Key:00} figure sur plusieurs plans ({string.Join(", ", g.Select(c => c.Orientation))}) : un numéro de tendon ne se commande qu'une fois.");
+        foreach (var g in plans.SelectMany(p => p.Cables.Select(c => c.Numero).Distinct().Select(n => (Numero: n, p.Nom))).GroupBy(c => c.Numero).Where(g => g.Count() > 1))
+            a.Erreurs.Add($"Le tendon {g.Key:00} figure sur plusieurs plans ({string.Join(", ", g.Select(c => c.Nom))}) : un numéro de tendon ne se commande qu'une fois.");
 
-        var paires = tendonsPt is { Count: > 0 } && plans.Count == 2 && a.Erreurs.Count == 0 ? Apparier(plans, tendonsPt, a) : [];
+        var paires = tendonsPt is { Count: > 0 } && complet && a.Erreurs.Count == 0 ? Apparier(plans, tendonsPt, a) : [];
         foreach (var c in plans.SelectMany(p => p.Cables).OrderBy(c => c.Orientation).ThenBy(c => c.Numero))
         {
             // Extrémités actives : celles du tendon apparié dans le PTTotal, sinon la moyenne du système.
@@ -99,7 +129,7 @@ public class ApercuCablage
             a.Recap.Add(new RecapApercu(g.Key.Sens, g.Key.Torons, g.Count(), g.Sum(l => l.Longueur)));
 
         // Recoupement avec le PTTotal : nombre de câbles par système.
-        if (pt is not null && tendonsPt is not { Count: > 0 } && plans.Count == 2 && a.Erreurs.Count == 0)
+        if (pt is not null && tendonsPt is not { Count: > 0 } && complet && a.Erreurs.Count == 0)
         {
             var dxf = a.Lignes.GroupBy(l => l.Torons).ToDictionary(g => g.Key, g => g.Count());
             foreach (var t in dxf.Keys.Union(pt.Select(s => s.Torons)).OrderBy(t => t))

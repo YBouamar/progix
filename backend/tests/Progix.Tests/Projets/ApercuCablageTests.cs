@@ -40,11 +40,73 @@ public class ApercuCablageTests
         Assert.Contains(a.Erreurs, e => e.Contains("tendon 01"));
     }
 
-    [Fact]
-    public void Deux_plans_de_meme_orientation_sont_bloquants()
+    private static PlanCablage Nomme(string nom, string sens, params (int N, int S, decimal L)[] c)
     {
-        var a = ApercuCablage.Composer([Plan("X", null, (1, 2, 10m)), Plan("X", null, (2, 2, 5m))], null, 0, 0);
-        Assert.Contains(a.Erreurs, e => e.Contains("orientation X"));
+        var p = new PlanCablage { Nom = nom, Orientation = sens };
+        foreach (var (n, s, l) in c) p.Cables.Add(new CableDxf(n, s, sens, l, 0.5m, 1));
+        return p;
+    }
+
+    /// <summary>Câbles inclinés : leur plan est déposé dans la même case que le plan X (ou Y) ; tous les plans de la case comptent.</summary>
+    [Fact]
+    public void Plan_des_cables_inclines_depose_avec_le_plan_X_est_commande()
+    {
+        var x = Nomme("SUIVANT X.dxf", "X", (1, 2, 10m), (2, 1, 8m));
+        var inc = Nomme("SUIVANT INC.dxf", "X", (1003, 1, 16m), (1004, 1, 18.24m));
+        var y = Nomme("SUIVANT Y.dxf", "Y", (3, 1, 5m));
+        var a = ApercuCablage.Composer([x, inc, y], null, 0, 0, [T("1", 2, 10m), T("2", 1, 8m), T("3", 1, 5m), T("1003", 1, 15.97m, 2), T("1004", 1, 18.22m)]);
+        Assert.True(a.Importable, string.Join(" | ", a.Erreurs));
+        Assert.Empty(a.Avertissements);
+        Assert.Equal(["01", "02", "1003", "1004", "03"], a.Lignes.Select(l => l.Numero));
+        // Les câbles inclinés sont recoupés avec le PTTotal comme les autres.
+        Assert.Equal((15.97m, 2), (a.Lignes.Single(l => l.Numero == "1003").Tracee, a.Lignes.Single(l => l.Numero == "1003").Actives));
+    }
+
+    [Fact]
+    public void Plans_X_et_incline_sans_plan_Y_sont_signales()
+    {
+        var a = ApercuCablage.Composer([Nomme("X.dxf", "X", (1, 2, 10m)), Nomme("INC.dxf", "X", (9, 1, 6m))], null, 0, 0);
+        Assert.True(a.Importable);
+        Assert.Contains(a.Avertissements, w => w.Contains("Aucun plan de câblage Y"));
+    }
+
+    [Fact]
+    public void Retenir_garde_tous_les_plans_de_la_case()
+    {
+        var (gardes, avis) = ApercuCablage.Retenir([Nomme("X.dxf", "X", (1, 2, 10m), (2, 2, 10m)), Nomme("INC.dxf", "X", (9, 1, 6m))]);
+        Assert.Equal(["X.dxf", "INC.dxf"], gardes.Select(p => p.Nom));
+        Assert.Empty(avis);
+    }
+
+    /// <summary>Plan corrigé déposé sous un autre nom sans retirer l'ancien : le plus récent est retenu, et c'est dit.</summary>
+    [Fact]
+    public void Retenir_ecarte_l_ancienne_version_d_un_plan()
+    {
+        var (gardes, avis) = ApercuCablage.Retenir([
+            Nomme("X corrigé.dxf", "X", (1, 2, 11m), (2, 2, 10m)), Nomme("INC.dxf", "X", (9, 1, 6m)), Nomme("X.dxf", "X", (1, 2, 10m), (2, 2, 10m), (3, 2, 10m))]);
+        Assert.Equal(["X corrigé.dxf", "INC.dxf"], gardes.Select(p => p.Nom));
+        Assert.Contains("X.dxf", Assert.Single(avis));
+    }
+
+    /// <summary>Quelques numéros communs seulement : ce n'est pas une ancienne version, le doublon reste bloquant et nomme les deux plans.</summary>
+    [Fact]
+    public void Un_numero_commun_entre_X_et_incline_reste_bloquant()
+    {
+        var (gardes, _) = ApercuCablage.Retenir([Nomme("INC.dxf", "X", (3, 1, 6m), (9, 1, 6m)), Nomme("X.dxf", "X", (1, 2, 10m), (2, 2, 10m), (3, 2, 10m))]);
+        Assert.Equal(2, gardes.Count);
+        var a = ApercuCablage.Composer(gardes, null, 0, 0);
+        Assert.False(a.Importable);
+        Assert.Contains(a.Erreurs, e => e.Contains("tendon 03") && e.Contains("INC.dxf") && e.Contains("X.dxf"));
+    }
+
+    [Fact]
+    public void Fichiers_a_lire_dernier_de_chaque_nom_et_DXF_seulement()
+    {
+        // Du plus récent au plus ancien, comme la liste des fichiers.
+        Assert.Equal([0, 2], ApercuCablage.ALire(["X.dxf", "X.dwg", "INC.DXF", "x.dxf"]));
+        // Aucun DXF : le dernier fichier est lu, pour que son refus soit expliqué.
+        Assert.Equal([0], ApercuCablage.ALire(["X.dwg", "INC.dwg"]));
+        Assert.Empty(ApercuCablage.ALire([]));
     }
 
     [Fact]

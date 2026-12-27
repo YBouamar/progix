@@ -165,11 +165,13 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
             await AffecterAsync((await DemandeAsync(Dir, $"{m} {nom}")).Id(), date);
         async Task<HashSet<string>> F(string filtre) => [.. Libelles(await Dir.GetOk($"{P}?q={m}&{filtre}")).Select(l => l[(m.Length + 1)..])];
         Assert.Equal(["sans1", "sans2", "sans3"], (await F("quand=sans_date")).Order());
-        Assert.Equal(["jour1", "jour2"], (await F("quand=aujourdhui")).Order());
+        // Un lundi ou un dimanche, la demande de ce nom est aussi celle du jour.
+        string[] duJour = [.. new[] { "jour1", "jour2" }.Concat(Jour == lundi ? ["lundi"] : []).Concat(Jour == lundi.AddDays(6) ? ["dimanche"] : []).Order()];
+        Assert.Equal(duJour, (await F("quand=aujourdhui")).Order());
         Assert.Equal(["dimanche", "jour1", "jour2", "lundi"], (await F("quand=semaine")).Order());
         Assert.Equal(["loin"], await F($"limiteDu={lundi.AddDays(7):yyyy-MM-dd}"));
-        Assert.Equal(["lundi"], (await F($"limiteAu={lundi:yyyy-MM-dd}")));
-        Assert.Equal(["jour1", "jour2"], (await F($"limiteDu={Jour:yyyy-MM-dd}&limiteAu={Jour:yyyy-MM-dd}&etat=ouvertes")).Order());
+        Assert.Equal(Jour == lundi ? duJour : ["lundi"], (await F($"limiteAu={lundi:yyyy-MM-dd}")).Order());
+        Assert.Equal(duJour, (await F($"limiteDu={Jour:yyyy-MM-dd}&limiteAu={Jour:yyyy-MM-dd}&etat=ouvertes")).Order());
         Assert.Equal(lundi < Jour ? ["lundi"] : [], await F("alerte=retard"));
 
         // Première page de deux : le groupe sans date, coupé, garde son vrai total ; il continue en tête de la seconde.

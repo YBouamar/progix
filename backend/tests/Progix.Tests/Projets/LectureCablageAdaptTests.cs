@@ -137,6 +137,26 @@ public class LectureCablageAdaptTests
         Assert.Contains(Lire(d).Erreurs, e => e.Contains("Câble sans étiquette"));
     }
 
+    /// <summary>Câbles inclinés (plan « SUIVANT INC ») : longueur suivant leur pente, y compris un câble dessiné en deux morceaux séparés par un vide.</summary>
+    [Fact]
+    public void Cables_inclines()
+    {
+        var d = new Dessin("CABLAGE_TX_SUIVANT_INC_LYR_Current_plane");
+        d.Troncon3D(0, 0, -3, -4); d.Troncon3D(-3, -4, -6, -8);   // câble 1003 : 5 m + 5 m
+        d.Troncon3D(5, 0, 2, -4); d.Troncon3D(-1, -8, -4, -12);   // câble 1004 : 5 m, vide, 5 m dans le même axe incliné
+        d.Etiquette(1003, 1, 0.6, 0.8); d.Etiquette(1004, 1, 5.6, 0.8);
+        var p = Lire(d, "PLAN_DE_CABLAGE_SUIVANT_INC.dxf", "X");
+        Assert.True(p.Erreurs.Count == 0, string.Join(" | ", p.Erreurs));
+        Assert.Equal([(1003, 10m, 1), (1004, 10m, 2)], p.Cables.Select(c => (c.Numero, c.Longueur, c.Troncons)).ToArray());
+    }
+
+    [Fact]
+    public void Plan_exporte_sans_etiquettes_donne_un_seul_message()
+    {
+        var d = new Dessin(); d.Troncon3D(0, 0, 10, 0); d.Troncon3D(0, 3, 10, 3); d.Hauteur(1, 0.2);
+        Assert.Contains("aucune étiquette", Assert.Single(Lire(d).Erreurs));
+    }
+
     [Fact]
     public void Numero_en_double_dans_un_plan_est_bloquant()
     {

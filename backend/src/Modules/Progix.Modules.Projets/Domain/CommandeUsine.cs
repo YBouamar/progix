@@ -98,6 +98,8 @@ public class LigneCommande
     public decimal Gaine => Nombre * Longueur;
     public decimal MetresTorons => Gaine * Torons;
     public int Ancrages => AncragesSaisis ?? Nombre * 2;
+
+    public LigneCommande Copie() => (LigneCommande)MemberwiseClone();
 }
 
 /// <summary>Une modification d'une commande déjà soumise : qui, quand, dans quel état, et chaque changement en une ligne lisible.</summary>

@@ -118,7 +118,8 @@ public static class CommandesEndpoints
             if (l.Sens != neuf.Sens) diff.Add($"orientation {l.Sens} → {neuf.Sens}");
             if (l.Longueur != neuf.Longueur) diff.Add($"longueur {M(l.Longueur)} → {M(neuf.Longueur)}");
             if (l.Ancrages != neuf.AncragesSaisis) diff.Add($"ancrages {l.Ancrages} → {neuf.AncragesSaisis}");
-            if (diff.Count == 0) { lignes.Add(l); continue; }
+            // Recopiée : reprise telle quelle à une autre place de la liste, la ligne ferait échouer l'enregistrement (EF la repère par sa position).
+            if (diff.Count == 0) { lignes.Add(l.Copie()); continue; }
             neuf.Ajoutee = l.Ajoutee; neuf.ModifieLe = maintenant; neuf.Avant = l.Avant ?? Libelle(l.Torons, l.Sens, l.Longueur, l.Ancrages);
             lignes.Add(neuf);
             changements.Add($"Tendon {n} : {string.Join(", ", diff)}.");
@@ -258,12 +259,19 @@ public static class CommandesEndpoints
             if (version is null) return ProjetsEndpoints.Conflit("Aucun dossier de plans pour cette dalle : le dessinateur doit y déposer les plans de câblage DXF.");
 
             var plans = new List<PlanCablage>();
+            var ecartes = new List<string>();
             foreach (var (categorie, sens) in new[] { (VersionPlan.CablageX, "X"), (VersionPlan.CablageY, "Y") })
             {
-                var dernier = (await fichiers.ListerAsync(VersionPlan.Contexte, version.Id, categorie, ct)).FirstOrDefault();
-                if (dernier is null) continue;
-                if (await fichiers.LireAsync(VersionPlan.Contexte, dernier.Id, ct) is not { } lu) continue;
-                using (lu.Contenu) plans.Add(LectureCablageAdapt.Lire(lu.Contenu, dernier.Nom, sens));
+                // Une case peut recevoir plusieurs plans : les câbles inclinés ont le leur, déposé avec le plan X ou Y.
+                var deposes = await fichiers.ListerAsync(VersionPlan.Contexte, version.Id, categorie, ct);
+                var lus = new List<PlanCablage>();
+                foreach (var i in ApercuCablage.ALire(deposes.Select(f => f.Nom).ToList()))
+                {
+                    if (await fichiers.LireAsync(VersionPlan.Contexte, deposes[i].Id, ct) is not { } lu) continue;
+                    using (lu.Contenu) lus.Add(LectureCablageAdapt.Lire(lu.Contenu, deposes[i].Nom, sens));
+                }
+                var (gardes, avis) = ApercuCablage.Retenir(lus);
+                plans.AddRange(gardes); ecartes.AddRange(avis);
             }
             // Le PTTotal conservé avec la dalle donne les tendons un par un, pour le recoupement exact des longueurs et des extrémités actives.
             List<TendonAdapt>? tendonsPt = null;
@@ -272,6 +280,7 @@ public static class CommandesEndpoints
             if (adapt?.FichierPtId is { } ptId && await fichiers.LireAsync(AdaptDalle.Contexte, ptId, ct) is { } pt)
                 using (pt.Contenu) tendonsPt = LectureAdapt.Tendons(System.Text.Encoding.Latin1.GetString(pt.Contenu.ToArray()));
             var a = ApercuCablage.Composer(plans, adapt?.Systemes, surlongueur ?? 0, dalle.Surface, tendonsPt, dalle.AncragesParTendon);
+            a.Avertissements.InsertRange(0, ecartes);
             return Results.Ok(new
             {
                 version = version.Lettre, importable = a.Importable, erreurs = a.Erreurs, avertissements = a.Avertissements,

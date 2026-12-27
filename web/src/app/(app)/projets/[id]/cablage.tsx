@@ -16,7 +16,7 @@ export type ApercuCablage = {
 };
 
 /**
- * Commande tirée des deux plans de câblage DXF déposés par le dessinateur dans le dossier de plans :
+ * Commande tirée des plans de câblage DXF (X, Y et câbles inclinés) déposés par le dessinateur dans le dossier de plans :
  * aperçu des tendons, recoupement avec le PTTotal, surlongueur, puis import dans la commande (rien n'est enregistré avant « Enregistrer »).
  */
 export function ImportCablage({ open, onOpenChange, projetId, dalleId, dejaNumeros, surfaceCommande, onImporter }: {
@@ -54,7 +54,7 @@ export function ImportCablage({ open, onOpenChange, projetId, dalleId, dejaNumer
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} large title="Importer depuis les plans ADAPT (DXF)"
-      description="Les tendons sont lus dans les plans de câblage X et Y déposés par le dessinateur dans le dossier de plans."
+      description="Les tendons sont lus dans tous les plans de câblage déposés par le dessinateur dans le dossier de plans : X, Y et câbles inclinés."
       footer={<>
         <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
         <Button disabled={!apercu?.importable || charge} onClick={importer}>Importer {apercu?.importable ? `${apercu.lignes.length} tendons` : ""}</Button>

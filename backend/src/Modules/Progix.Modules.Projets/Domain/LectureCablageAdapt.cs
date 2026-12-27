@@ -143,6 +143,11 @@ public static partial class LectureCablageAdapt
         Cartouche(plan, cartouche);
 
         if (etiquettes.Count == 0 && troncons.Count == 0) { plan.Erreurs.Add("Aucun câble sur le calque « _Tendon » de ce plan."); return plan; }
+        if (etiquettes.Count == 0)
+        {
+            plan.Erreurs.Add("Le plan contient des câbles mais aucune étiquette « #n;S=torons » : leurs numéros et leurs torons sont inconnus. Dans ADAPT, affichez les étiquettes des câbles puis exportez de nouveau le plan.");
+            return plan;
+        }
         Cables(plan, troncons, etiquettes);
         return plan;
     }
@@ -244,19 +249,14 @@ public static partial class LectureCablageAdapt
         }
         Affecter(DistanceMax, _ => true);
 
-        // Axe du câble : X pour un plan suivant X, donc la coordonnée perpendiculaire est Y.
-        double Perp((double X, double Y) p) => plan.Orientation == "Y" ? p.X : p.Y;
-        bool Droite(Chaine c) => Math.Abs(Perp(c.A) - Perp(c.B)) <= Tolerance;
         var annexes = new Dictionary<int, List<Chaine>>();
         var restants = new List<int>();
         for (var j = 0; j < chaines.Count; j++)
         {
             if (etiquetee.ContainsKey(j)) continue;
             var c = chaines[j];
-            var candidats = Droite(c) && plan.Orientation.Length > 0
-                ? etiquetee.Keys.Where(k => Droite(chaines[k]) && Math.Abs(Perp(chaines[k].A) - Perp(c.A)) <= Tolerance)
-                    .Select(k => (K: k, D: new[] { Distance2(c.A, chaines[k].A), Distance2(c.A, chaines[k].B), Distance2(c.B, chaines[k].A), Distance2(c.B, chaines[k].B) }.Min())).OrderBy(x => x.D).ToList()
-                : [];
+            var candidats = etiquetee.Keys.Where(k => Alignees(chaines[k], c))
+                    .Select(k => (K: k, D: new[] { Distance2(c.A, chaines[k].A), Distance2(c.A, chaines[k].B), Distance2(c.B, chaines[k].A), Distance2(c.B, chaines[k].B) }.Min())).OrderBy(x => x.D).ToList();
             if (candidats.Count == 0) { restants.Add(j); continue; }
             if (candidats.Count > 1)
                 plan.Avertissements.Add($"Un tronçon de câble sans étiquette est aligné avec plusieurs câbles : il est rattaché au plus proche (n° {etiquettes[etiquetee[candidats[0].K].E].Numero:00}).");
@@ -298,6 +298,18 @@ public static partial class LectureCablageAdapt
             if (c.Longueur < LongueurMin) plan.Avertissements.Add($"Tendon {c.Numero:00} : longueur de {c.Longueur:0.00} m, inférieure à {LongueurMin:0} m.");
             if (c.Longueur > LongueurMax) plan.Avertissements.Add($"Tendon {c.Numero:00} : longueur de {c.Longueur:0.00} m, supérieure à {LongueurMax:0} m.");
         }
+    }
+
+    /// <summary>
+    /// Deux chaînes dans le même axe, quelle que soit son inclinaison : les bouts de la plus courte sont à 2 cm au plus de la droite qui porte la plus longue.
+    /// </summary>
+    private static bool Alignees(Chaine a, Chaine b)
+    {
+        var (l, c) = Distance2(a.A, a.B) >= Distance2(b.A, b.B) ? (a, b) : (b, a);
+        var d = Distance2(l.A, l.B);
+        if (d <= Tolerance) return false;
+        double Ecart((double X, double Y) p) => Math.Abs((l.B.X - l.A.X) * (p.Y - l.A.Y) - (l.B.Y - l.A.Y) * (p.X - l.A.X)) / d;
+        return Ecart(c.A) <= Tolerance && Ecart(c.B) <= Tolerance;
     }
 
     /// <summary>Colle b au bout de a si une extrémité de l'une touche une extrémité de l'autre (XY, 2 cm), en inversant au besoin.</summary>

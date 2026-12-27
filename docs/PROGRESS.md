@@ -6,13 +6,14 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
-## Câbles inclinés dans la commande usine (2026-12-27, branche `prod-bct`, non déployé)
+## Câbles inclinés dans la commande usine (2026-12-27, déployé en production le 2026-12-27)
 
 - Cause : la commande ne lisait que le dernier DXF de chaque case (X, Y) ; le plan des câbles inclinés, déposé dans la même case, était ignoré sans message. Corrigé : tous les plans DXF d'une case sont lus. Règles et point « À confirmer » : BUSINESS_RULES.md, à côté de la création de la commande depuis les plans ADAPT.
 - Corrigé aussi : l'enregistrement d'une commande déjà soumise échouait (erreur 500) quand un tendon s'ajoutait ou se retirait ailleurs qu'en fin de liste.
 - Un plan exporté d'ADAPT sans étiquettes donne un seul message clair. Aucune migration.
 - Vérifié : 722 tests unitaires et 143 tests d'intégration passés ; types, lint et build web ; plans réels rejoués à l'écran (22 tendons complétés à 27).
-- À la mise en service : une commande du 2026-12-26 est à compléter de ses 5 câbles inclinés ; une dalle a quatre plans exportés sans étiquettes, à exporter de nouveau.
+- Mise en service : la commande du 2026-12-26 a reçu ses 5 câbles inclinés (22 à 27 tendons, écriture directe en base à la demande de Yassine, tracée dans l'historique de la commande).
+- En attente : une dalle a quatre plans sans étiquettes, qui suivent un premier PTTotal (54 câbles) alors que le PTTotal retenu en compte 49 ; l'ingénieur doit dire lequel fait foi. Liste des 54 câbles remise en Excel, au format de la trame d'import.
 - Reste : report sur `refonte-interface`.
 
 ## Page Étude par jour et en agenda, alertes d'échéance (2026-12-26, branche `prod-bct`, non déployé)

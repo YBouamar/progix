@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
+import { ThemesEntiteProvider } from "@/lib/themes-entite";
 import { HorsLigne } from "@/components/hors-ligne";
 
 export const metadata: Metadata = {
@@ -36,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fr" className={`${policeTexte.variable} ${policeTitre.variable}`}>
       <body className="antialiased">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider><ThemesEntiteProvider>{children}</ThemesEntiteProvider></AuthProvider>
         <HorsLigne />
       </body>
     </html>

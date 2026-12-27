@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, CircleAlert } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDate, formatDateHeure, formatSurface, formatNombre } from "@/lib/utils";
+import { BadgeEntite } from "@/components/badge-entite";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -91,7 +92,7 @@ export default function FicheCommande({ params }: { params: Promise<{ commandeId
             <div className="flex flex-wrap items-center gap-2">
               <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} />
               <Badge ton={d.etat === "recue" ? "vert" : d.etat === "attente" || d.etat === "annulee" ? "neutre" : "orange"}>{d.etatLabel}</Badge>
-              <Badge>{d.entite} · {d.entiteLabel}</Badge>
+              <BadgeEntite entite={d.entite} long />
             </div>
             <h2 className="mt-2 text-2xl font-bold">Commande usine n° {d.numero}{d.numero === 1 ? " (initiale)" : " (complément)"}</h2>
             <div className="mt-1 text-secondaire">

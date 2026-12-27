@@ -45,10 +45,12 @@ public static class TresorerieEndpoints
             return Results.File(Pdf.ExportsTresorerie.Excel(j), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"tresorerie-{j.Debut:yyyy-MM}.xlsx");
         });
 
-        g.MapGet("/tresorerie/export.pdf", async (FacturationDbContext db, string? mois, string? entite, string? type, string? mode, string? q, ClaimsPrincipal user) =>
+        g.MapGet("/tresorerie/export.pdf", async (FacturationDbContext db, IThemesEntites themes, string? mois, string? entite, string? type, string? mode, string? q, ClaimsPrincipal user) =>
         {
             var j = await Charger(db, mois, entite, type, mode, q);
-            return Results.File(Pdf.ExportsTresorerie.Pdf(j, user.UserName()), "application/pdf", $"tresorerie-{j.Debut:yyyy-MM}.pdf");
+            // Couleur de la société filtrée ; sans filtre, couleur neutre.
+            var theme = j.Entite is { Length: > 0 } code ? await themes.ThemeAsync(code) : null;
+            return Results.File(Pdf.ExportsTresorerie.Pdf(j, user.UserName(), theme), "application/pdf", $"tresorerie-{j.Debut:yyyy-MM}.pdf");
         });
 
         g.MapPost("/depenses", async (DepenseInput input, FacturationDbContext db, ClaimsPrincipal user) =>

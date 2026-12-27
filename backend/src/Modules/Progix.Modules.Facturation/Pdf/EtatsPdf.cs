@@ -1,6 +1,7 @@
 using System.Globalization;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
+using MigraDoc.Rendering;
 using Progix.SharedKernel;
 
 namespace Progix.Modules.Facturation.Pdf;
@@ -134,7 +135,11 @@ public static class EtatsPdf
             }
             s.AddParagraph().Format.SpaceAfter = "0.15cm";
         }
-        return DocumentsPdf.Rendu(doc);
+        var rendu = new PdfDocumentRenderer { Document = doc };
+        rendu.RenderDocument();
+        using var ms = new MemoryStream();
+        rendu.PdfDocument.Save(ms);
+        return ms.ToArray();
     }
 
     /// <summary>

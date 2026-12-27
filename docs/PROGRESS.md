@@ -6,6 +6,13 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
+## Impressions : nouvelle charte et couleur de chaque société (2026-12-27, branche `prod-bct`)
+
+- Fait : charte des PDF de la refonte reportée sur `main` (facture, acompte, avoir, devis et conditions, bon de livraison, reçus, contrat, courriers, fiches de chantier, journal de trésorerie), police IBM Plex, couleur de la société choisie dans sa fiche. Contenu des documents inchangé.
+- Migration : `ThemeEntite` (Facturation), une colonne, Océan pour APT et Graphite pour BBR.
+- Non repris de la refonte : liseré des listes de projets, en-tête coloré de la fiche projet, ordres de fabrication imprimables.
+- À l'arrivée sur `refonte-interface` : ne pas reprendre cette migration, la refonte a déjà la colonne.
+
 ## Orientation INC des câbles inclinés (2026-12-27, déployé en production le 2026-12-27)
 
 - Fait : troisième orientation INC, en plus de X et Y (commande, vue logistique, import de fichier, lecture des plans, case facultative dans le dossier de plans). Règle : BUSINESS_RULES.md, « Câbles inclinés ». Aucune migration.

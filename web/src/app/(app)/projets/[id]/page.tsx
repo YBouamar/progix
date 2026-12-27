@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutSupprimerProjet, peutEcrire, peutGererCommercial, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
 import { AvisActualisation, messagerieSeule, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
+import { BadgeEntite } from "@/components/badge-entite";
 import { Badge } from "@/components/ui/badge";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Button } from "@/components/ui/button";
@@ -210,7 +211,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
               <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
-              <Badge>{p.entite} · {p.entiteLabel}</Badge>
+              <BadgeEntite entite={p.entite} long />
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>

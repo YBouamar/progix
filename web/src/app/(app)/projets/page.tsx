@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutGererProjets, peutSupprimerProjet, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
@@ -11,15 +11,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { AttenteLignes } from "@/components/ui/attente";
+import { CLES_FILTRES, FiltresActifs, PanneauFiltres, type ChoixFiltres, type Filtres } from "./filtres";
 import { ProjetSheet } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
 import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
+/** Dernière adresse de la liste, reprise par « Tous les projets » sur la fiche d'un projet. */
+const ADRESSE_LISTE = "progix.projets.liste";
 const ANNEE = new Date().getFullYear();
 
-/** L'adresse porte le filtre de statut (lien du tableau de bord) et la demande de création (recherche globale). */
+/** L'adresse porte tous les filtres : ils survivent à l'ouverture d'un projet, à un rechargement, et la liste filtrée se partage par son lien. */
 export default function ProjetsPage() {
   return <Suspense fallback={null}><Projets /></Suspense>;
 }
@@ -32,18 +35,22 @@ function Projets() {
   const suppression = peutSupprimerProjet(user);
   const [ref, setRef] = useState<Referentiel | null>(null);
   const [statut, setStatut] = useState(adresse.get("statut") ?? "");
-  const [entite, setEntite] = useState("");
+  const [entite, setEntite] = useState(adresse.get("entite") ?? "");
   // Le dessinateur en chef voit tout ce qui attend des plans, quelle que soit l'année du projet.
-  const [annee, setAnnee] = useState(user?.role === "dessinateur_chef" ? "" : String(ANNEE));
-  const [supprimes, setSupprimes] = useState(false);
-  const [saisie, setSaisie] = useState("");
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
+  const [annee, setAnnee] = useState(() => { const a = adresse.get("annee"); return a === "toutes" ? "" : a ?? (user?.role === "dessinateur_chef" ? "" : String(ANNEE)); });
+  const [supprimes, setSupprimes] = useState(adresse.get("supprimes") === "true");
+  const [saisie, setSaisie] = useState(adresse.get("q") ?? "");
+  const [q, setQ] = useState(saisie);
+  const [page, setPage] = useState(Math.max(1, Number(adresse.get("page")) || 1));
+  const [f, setF] = useState<Filtres>(() => Object.fromEntries(CLES_FILTRES.map((c) => [c, adresse.get(c) ?? ""])));
+  const [choix, setChoix] = useState<ChoixFiltres>({});
+  const [ouvert, setOuvert] = useState(false);
   const [data, setData] = useState<ProjetListe | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
 
   useEffect(() => { api<Referentiel>("/projets/referentiel").then(setRef).catch(() => undefined); }, []);
+  useEffect(() => { api<ChoixFiltres>("/projets/filtres").then(setChoix).catch(() => undefined); }, []);
 
   // « Nouveau projet » lancé depuis la recherche globale : la fiche de création s'ouvre, puis l'adresse est nettoyée.
   const demandeCreation = adresse.get("nouveau") === "1";
@@ -54,27 +61,55 @@ function Projets() {
   }, [demandeCreation, ecriture, router]);
 
   useEffect(() => {
+    if (saisie.trim() === q) return;
     const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
-  }, [saisie]);
+  }, [saisie, q]);
+
+  // Des dates de création précises remplacent la période.
+  const datesPrecises = !!(f.du || f.au);
+  const nbFiltres = CLES_FILTRES.filter((c) => f[c]).length;
+  const filtrer = (patch: Filtres) => { setF((x) => ({ ...x, ...patch })); setPage(1); };
+
+  useEffect(() => {
+    if (demandeCreation) return;
+    const p = new URLSearchParams(Object.entries({ statut, entite, q, ...f }).filter(([, v]) => v));
+    p.set("annee", annee || "toutes");
+    if (supprimes) p.set("supprimes", "true");
+    if (page > 1) p.set("page", String(page));
+    window.history.replaceState(null, "", `/projets?${p}`);
+    try { sessionStorage.setItem(ADRESSE_LISTE, `/projets?${p}`); } catch { /* stockage refusé : le retour ouvre la liste entière */ }
+  }, [statut, entite, annee, q, supprimes, page, f, demandeCreation]);
 
   const charger = useCallback(async () => {
     try {
       const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE), liste: "true", supprimes: String(supprimes) });
       if (statut) p.set("statut", statut);
       if (entite) p.set("entite", entite);
-      if (annee) p.set("annee", annee);
+      if (annee && !datesPrecises) p.set("annee", annee);
       if (q) p.set("q", q);
+      for (const c of CLES_FILTRES) if (f[c]) p.set(c, f[c]);
       setData(await api<ProjetListe>(`/projets?${p}`));
       setErreur("");
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, statut, entite, annee, q, supprimes]);
+  }, [page, statut, entite, annee, q, supprimes, f, datesPrecises]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("projet:") || x === "type:Dalle" || x === "type:EtapeDalle" || x === "type:VersionPlan"), () => { charger(); }, { forcer: true });
 
   useEffect(() => { charger(); }, [charger]);
+
+  // « Projets » cliqué dans le menu depuis la liste filtrée : l'adresse redevient nue, la liste repart entière.
+  const nue = adresse.toString() === "";
+  const etaitNue = useRef(true);
+  useEffect(() => {
+    if (nue && !etaitNue.current) {
+      setStatut(""); setEntite(""); setSaisie(""); setQ(""); setSupprimes(false); setF({}); setPage(1);
+      setAnnee(user?.role === "dessinateur_chef" ? "" : String(ANNEE));
+    }
+    etaitNue.current = nue;
+  }, [nue, user]);
 
   const compteurs = data?.compteurs ?? [];
   const onglets = [{ statut: "", label: "Tous", nb: compteurs.reduce((s, c) => s + c.nb, 0) }, ...compteurs];
@@ -103,7 +138,8 @@ function Projets() {
           <Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-attenue md:top-3" />
           <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Code, libellé, client ou ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
-        <Select className="w-auto max-md:flex-1" value={annee} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
+        <Select className="w-auto max-md:flex-1" value={datesPrecises ? "dates" : annee} disabled={datesPrecises} onChange={(e) => filtre(e.target.value, setAnnee)} aria-label="Période">
+          {datesPrecises && <option value="dates">Période : dates choisies</option>}
           <option value={ANNEE}>Période : {ANNEE}</option>
           <option value={ANNEE - 1}>{ANNEE - 1}</option>
           <option value="">Toutes</option>
@@ -112,12 +148,18 @@ function Projets() {
           <option value="">Entité : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
+        <Button variant="outline" className="max-md:flex-1" aria-expanded={ouvert} aria-controls="filtres-projets" onClick={() => setOuvert(!ouvert)}>
+          <SlidersHorizontal size={16} />Filtres{nbFiltres > 0 && ` (${nbFiltres})`}
+        </Button>
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
             onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />
           Projets supprimés
         </label>
       </div>
+
+      {ouvert && <PanneauFiltres f={f} choix={choix} types={ref?.types ?? []} onChange={filtrer} />}
+      <FiltresActifs f={f} choix={choix} types={ref?.types ?? []} onChange={filtrer} />
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 

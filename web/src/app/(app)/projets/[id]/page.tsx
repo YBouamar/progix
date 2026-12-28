@@ -403,9 +403,12 @@ function FichiersEtRemarques(props: React.ComponentProps<typeof DallesDuNiveau>)
   return <DallesDuNiveau {...props} validation={useFichiersDalles(props.projetId)} />;
 }
 
+/** Revient à la liste telle qu'elle était filtrée (adresse gardée par la page « Projets »). */
 function Retour() {
+  const [liste, setListe] = useState("/projets");
+  useEffect(() => { try { setListe(sessionStorage.getItem("progix.projets.liste") ?? "/projets"); } catch { /* stockage refusé */ } }, []);
   return (
-    <Link href="/projets" className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-secondaire hover:text-marine">
+    <Link href={liste} className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-secondaire hover:text-marine">
       <ArrowLeft size={15} />Tous les projets
     </Link>
   );

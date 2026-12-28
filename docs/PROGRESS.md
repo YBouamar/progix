@@ -6,6 +6,12 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
+## Filtres de la liste des projets (2026-12-28, non déployé)
+
+- Fait : bouton « Filtres » de la page Projets (équipe, intervenants, type, dates), filtres cumulables, rappelés sous la recherche et gardés dans l'adresse. Aucune migration. Règle dans BUSINESS_RULES.md.
+- Vérifié : tests d'intégration `FiltresProjetsTests`, écran essayé sur ordinateur et téléphone avec les données de démonstration.
+- À reporter sur `refonte-interface`.
+
 ## Impressions : nouvelle charte et couleur de chaque société (2026-12-27, déployé en production le 2026-12-27)
 
 - Fait : charte des PDF de la refonte reportée sur `main` (facture, acompte, avoir, devis et conditions, bon de livraison, reçus, contrat, courriers, fiches de chantier, journal de trésorerie), police IBM Plex, couleur de la société choisie dans sa fiche. Contenu des documents inchangé.

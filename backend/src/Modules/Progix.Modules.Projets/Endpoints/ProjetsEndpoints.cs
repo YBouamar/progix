@@ -25,7 +25,9 @@ public static class ProjetsEndpoints
             commerciaux = (await users.ParRolesAsync(RolesCommerciaux)).Select(u => new { id = u.Id, nom = u.Nom }),
         }));
 
-        g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, string? statut, string? entite,
+        g.MapGet("/filtres", async (ProjetsDbContext db, IPartenairesLookup partenaires) => Results.Ok(await FiltresProjets.ChoixAsync(db, partenaires)));
+
+        g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, [AsParameters] FiltresProjets filtres, string? statut, string? entite,
             int? annee, string? q, bool? supprimes, bool? liste, ClaimsPrincipal user, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
@@ -44,6 +46,8 @@ public static class ProjetsEndpoints
                 var clients = await partenaires.RechercherAsync(q);
                 query = query.Where(p => EF.Functions.ILike(p.Code, like) || EF.Functions.ILike(p.Libelle, like) || EF.Functions.ILike(p.Ville ?? "", like) || clients.Contains(p.ClientId));
             }
+
+            query = filtres.Appliquer(query, db);
 
             // Compteurs par statut, calculés avant le filtre de statut pour alimenter les onglets.
             var parStatut = await query.GroupBy(p => p.Statut).Select(x => new { Statut = x.Key, Nb = x.Count() }).ToListAsync();

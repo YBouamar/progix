@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ChevronUp, X } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -41,7 +41,7 @@ export const CLES_FILTRES = [...LISTES.map((l) => l.cle), "type", ...DATES.map((
 
 type Props = { f: Filtres; choix: ChoixFiltres; types: Ref[]; onChange: (patch: Filtres) => void };
 
-export function PanneauFiltres({ f, choix, types, onChange }: Props) {
+export function PanneauFiltres({ f, choix, types, onChange, onReplier }: Props & { onReplier: () => void }) {
   return (
     <div id="filtres-projets" className="mb-4 space-y-4 rounded-xl border border-bordure bg-white p-4">
       {GROUPES.map((g) => (
@@ -74,6 +74,9 @@ export function PanneauFiltres({ f, choix, types, onChange }: Props) {
           ))}
         </div>
       </fieldset>
+      <div className="flex justify-end border-t border-bordure pt-3">
+        <Button size="sm" variant="ghost" onClick={onReplier}><ChevronUp size={16} />Replier</Button>
+      </div>
     </div>
   );
 }

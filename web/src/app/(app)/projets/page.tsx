@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutGererProjets, peutSupprimerProjet, useAuth } from "@/lib/auth";
 import { cn, formatDate, formatSurface } from "@/lib/utils";
@@ -20,6 +20,7 @@ import { useActualisation } from "@/lib/temps-reel";
 const PAGE = 20;
 /** Dernière adresse de la liste, reprise par « Tous les projets » sur la fiche d'un projet. */
 const ADRESSE_LISTE = "progix.projets.liste";
+const PANNEAU = "progix.projets.filtres";
 const ANNEE = new Date().getFullYear();
 
 /** L'adresse porte tous les filtres : ils survivent à l'ouverture d'un projet, à un rechargement, et la liste filtrée se partage par son lien. */
@@ -44,7 +45,10 @@ function Projets() {
   const [page, setPage] = useState(Math.max(1, Number(adresse.get("page")) || 1));
   const [f, setF] = useState<Filtres>(() => Object.fromEntries(CLES_FILTRES.map((c) => [c, adresse.get(c) ?? ""])));
   const [choix, setChoix] = useState<ChoixFiltres>({});
+  // Panneau des filtres plié ou déplié : le choix est gardé sur l'appareil.
   const [ouvert, setOuvert] = useState(false);
+  useEffect(() => { try { setOuvert(localStorage.getItem(PANNEAU) === "1"); } catch { /* stockage refusé */ } }, []);
+  const plier = (oui: boolean) => { setOuvert(oui); try { localStorage.setItem(PANNEAU, oui ? "1" : "0"); } catch { /* stockage refusé */ } };
   const [data, setData] = useState<ProjetListe | null>(null);
   const [erreur, setErreur] = useState("");
   const [creation, setCreation] = useState(false);
@@ -148,8 +152,9 @@ function Projets() {
           <option value="">Entité : toutes</option>
           {ref?.entites.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
         </Select>
-        <Button variant="outline" className="max-md:flex-1" aria-expanded={ouvert} aria-controls="filtres-projets" onClick={() => setOuvert(!ouvert)}>
+        <Button variant="outline" className="max-md:flex-1" aria-expanded={ouvert} aria-controls="filtres-projets" title={ouvert ? "Replier les filtres" : "Déplier les filtres"} onClick={() => plier(!ouvert)}>
           <SlidersHorizontal size={16} />Filtres{nbFiltres > 0 && ` (${nbFiltres})`}
+          <ChevronDown size={16} className={cn("transition-transform", ouvert && "rotate-180")} />
         </Button>
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
           <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes}
@@ -158,7 +163,7 @@ function Projets() {
         </label>
       </div>
 
-      {ouvert && <PanneauFiltres f={f} choix={choix} types={ref?.types ?? []} onChange={filtrer} />}
+      {ouvert && <PanneauFiltres f={f} choix={choix} types={ref?.types ?? []} onChange={filtrer} onReplier={() => plier(false)} />}
       <FiltresActifs f={f} choix={choix} types={ref?.types ?? []} onChange={filtrer} />
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}

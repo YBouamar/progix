@@ -6,11 +6,12 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
-## Suppression logique d'un client ou partenaire (2026-12-29, non déployé)
+## Suppression logique d'un client ou partenaire (2026-12-29, déployé en production le 2026-12-29)
 
 - Fait : corbeille sur chaque ligne de Clients et partenaires, motif, case « Fiches supprimées », restauration ; règles dans BUSINESS_RULES.md, tests `ClientSuppressionTests`.
 - Migration : `SuppressionClient` (Partenaires), quatre colonnes ajoutées, aucune donnée modifiée.
-- À confirmer : refus tant qu'un projet actif utilise la fiche, motif obligatoire.
+- Confirmé par Yassine le 2026-12-29 : refus tant qu'un projet actif utilise la fiche, motif obligatoire, projet non restaurable sans ses fiches.
+- À reporter sur `refonte-interface`.
 
 ## Filtres de la liste des projets (2026-12-28, déployé en production le 2026-12-28)
 

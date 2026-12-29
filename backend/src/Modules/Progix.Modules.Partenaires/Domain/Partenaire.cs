@@ -72,6 +72,12 @@ public class Partenaire : Entity
 
     public bool Archive { get; set; }
 
+    /// <summary>Suppression logique : la fiche quitte les listes et les choix, ses projets et ses pièces gardent son nom ; elle se restaure.</summary>
+    public bool Supprime { get; set; }
+    public string? SuppressionMotif { get; set; }
+    public string? SuppressionPar { get; set; }
+    public DateTime? SuppressionLe { get; set; }
+
     /// <summary>D'où vient la fiche : voir <see cref="Provenances"/> ; null pour une saisie ou une reprise ordinaire.</summary>
     public string? Provenance { get; set; }
     /// <summary>Fiche remplie par le client lui-même, qu'une personne de l'entreprise doit encore contrôler.</summary>

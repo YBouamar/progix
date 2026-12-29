@@ -9,11 +9,21 @@ public interface IPartenairesLookup
     Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, PartenaireFiche>> FichesAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
 
+    /// <summary>Parmi ces fiches, celles qui sont supprimées : elles gardent leur nom sur l'existant, mais ne se choisissent plus.</summary>
+    Task<IReadOnlyList<Guid>> SupprimesAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
+
     /// <summary>Identité légale d'un client, pour les contrats et les factures.</summary>
     Task<PartenaireLegal?> LegalAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>État civil ou identité de société, pour rédiger un contrat ou un courrier.</summary>
     Task<IReadOnlyDictionary<Guid, PartenaireIdentite>> IdentitesAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
+}
+
+/// <summary>Projets non supprimés où une fiche sert de client, de propriétaire ou d'intervenant : ils empêchent sa suppression.</summary>
+public interface IProjetsDuPartenaire
+{
+    /// <summary>Codes de ces projets, triés.</summary>
+    Task<IReadOnlyList<string>> CodesActifsAsync(Guid partenaireId, CancellationToken ct = default);
 }
 
 public record PartenaireIdentite(Guid Id, string Nom, string Nature, string? Adresse, string? Ville, string? Telephone, string? Rc, string? Ice,

@@ -210,6 +210,20 @@ namespace Progix.Modules.Partenaires.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<DateTime?>("SuppressionLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SuppressionMotif")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SuppressionPar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("Supprime")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Telephone")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");

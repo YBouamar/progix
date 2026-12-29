@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, Gauge, Link2, ListChecks, Plus, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError, type Paged } from "@/lib/api";
-import { peutEcrire, useAuth, voitMontants } from "@/lib/auth";
-import { cn } from "@/lib/utils";
+import { peutEcrire, peutSupprimerClient, useAuth, voitMontants } from "@/lib/auth";
+import { cn, formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { PartenaireSheet } from "./partenaire-sheet";
 import { ImportPartenaires } from "./import";
 import { ImportWord } from "./import-word";
 import { DemanderInformations, SuiviInformations, type Lien } from "./informations";
+import { SupprimerClient } from "./suppression";
 import type { Compteur, PartenaireListItem } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 
@@ -44,6 +45,8 @@ function Clients() {
   const [importWord, setImportWord] = useState(false);
   // Liens de saisie envoyés aux clients : filtre des fiches à vérifier, suivi, et création.
   const [aVerifier, setAVerifier] = useState(false);
+  const suppression = peutSupprimerClient(user);
+  const [supprimes, setSupprimes] = useState(false);
   const [nbAVerifier, setNbAVerifier] = useState(0);
   const [nbATraiter, setNbATraiter] = useState(0);
   const [suivi, setSuivi] = useState<{ reception: string | null } | null>(null);
@@ -74,10 +77,11 @@ function Clients() {
       const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE) });
       if (type) p.set("type", type);
       if (q) p.set("q", q);
-      if (aVerifier) p.set("aVerifier", "true");
+      if (aVerifier && !supprimes) p.set("aVerifier", "true");
+      if (supprimes) p.set("supprimes", "true");
       const [liste, c] = await Promise.all([
         api<Paged<PartenaireListItem>>(`/partenaires?${p}`),
-        api<Compteur[]>("/partenaires/compteurs"),
+        api<Compteur[]>(`/partenaires/compteurs${supprimes ? "?supprimes=true" : ""}`),
       ]);
       setData(liste);
       setCompteurs(c);
@@ -87,7 +91,7 @@ function Clients() {
     } catch (e) {
       setErreur(e instanceof ApiError ? e.message : "Chargement impossible.");
     }
-  }, [page, type, q, aVerifier, ecriture]);
+  }, [page, type, q, aVerifier, supprimes, ecriture]);
   // Mises à jour en direct : la liste se relit quand une donnée qu'elle affiche est enregistrée, ici ou ailleurs.
   useActualisation((s) => s.some((x) => x.startsWith("client:") || x === "type:Contact" || x === "type:ReceptionInformations"), () => { charger(); }, { forcer: true });
 
@@ -110,13 +114,18 @@ function Clients() {
             </button>
           ))}
         </div>
-        <div className="relative ml-auto w-full md:max-w-xs">
+        {suppression && (
+          <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-semibold text-secondaire">
+            <input type="checkbox" className="h-4 w-4 accent-marine" checked={supprimes} onChange={(e) => { setSupprimes(e.target.checked); setPage(1); }} />Fiches supprimées
+          </label>
+        )}
+        <div className={cn("relative w-full md:max-w-xs", !suppression && "ml-auto")}>
           <Search size={16} className="pointer-events-none absolute left-3 top-3 text-attenue" />
           <Input className="pl-9" placeholder="Nom, ICE, CIN, ville" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        {(nbAVerifier > 0 || aVerifier) && (
+        {!supprimes && (nbAVerifier > 0 || aVerifier) && (
           <Button variant={aVerifier ? "default" : "outline"} aria-pressed={aVerifier} onClick={() => { setAVerifier(!aVerifier); setPage(1); }}>
             <ListChecks size={16} />À vérifier<span className={cn("rounded-full px-1.5 font-display text-[12px]", aVerifier ? "bg-white/20" : "bg-orange-fond text-orange-texte")}>{nbAVerifier}</span>
           </Button>
@@ -147,6 +156,7 @@ function Clients() {
               <th className="px-5 py-3 font-semibold">Téléphone</th>
               <th className="px-5 py-3 text-right font-semibold">Contacts</th>
               {voitMontants(user) && <th className="w-32" aria-label="Fiche 360°" />}
+              {suppression && <th className={supprimes ? "w-32" : "w-12"} aria-label={supprimes ? "Restaurer" : "Supprimer"} />}
             </tr>
           </thead>
           <tbody>
@@ -158,6 +168,7 @@ function Clients() {
                   <div className="font-display text-[12px] text-attenue">
                     {r.identifiant ? `${r.nature === "physique" ? "CIN" : "ICE"} ${r.identifiant}` : r.nature === "autre" ? "" : "Identifiant non renseigné"}
                   </div>
+                  {r.supprime && <div className="mt-0.5 break-words text-[12px] text-rouge-texte">Supprimé{r.suppressionLe ? ` le ${formatDate(r.suppressionLe)}` : ""} par {r.suppressionPar} : {r.suppressionMotif}</div>}
                 </td>
                 <td className="px-5 py-3">
                   <Badge ton={r.type === "client_final" ? "violet" : "neutre"}>{r.typeLabel}</Badge>
@@ -175,13 +186,14 @@ function Clients() {
                     </Link>
                   </td>
                 )}
+                {suppression && <td className="py-3 pr-3 text-right"><SupprimerClient fiche={r} onFait={charger} /></td>}
               </tr>
             ))}
           </tbody>
         </table>
         {data && data.items.length === 0 && (
           <div className="px-6 py-14 text-center">
-            <div className="font-display font-bold">Aucun partenaire ne correspond</div>
+            <div className="font-display font-bold">{supprimes && !q && !type ? "Aucune fiche supprimée" : "Aucun partenaire ne correspond"}</div>
             <div className="text-secondaire">Modifiez la recherche ou le type sélectionné.</div>
           </div>
         )}

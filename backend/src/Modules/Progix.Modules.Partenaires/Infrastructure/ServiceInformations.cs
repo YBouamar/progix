@@ -86,7 +86,7 @@ public class ServiceInformations(PartenairesDbContext db, ILogger<ServiceInforma
             Creer(r, client);
         }
 
-        var connus = await db.Partenaires.AsNoTracking().Where(p => p.Id != client.Id).ToListAsync(ct);
+        var connus = await db.Partenaires.AsNoTracking().Where(p => p.Id != client.Id && !p.Supprime).ToListAsync(ct);
         foreach (var (_, type, recu) in SaisiePublique.Partenaires(infos))
         {
             if (Rapprocher(connus, type, recu) is { } connu)
@@ -149,6 +149,7 @@ public class ServiceInformations(PartenairesDbContext db, ILogger<ServiceInforma
     public async Task<string?> EcrireAsync(ReceptionInformations r, Proposition x, CancellationToken ct = default)
     {
         if (await VerrouillerFicheAsync(x.PartenaireId, ct) is not { } p) return "Cette fiche n'existe plus.";
+        if (p.Supprime) return PartenairesEndpoints.MessageSupprimee;
         if (x.Champ == Proposition.Identite)
         {
             if (r.Contenu is not { } infos) return "Les informations reçues ont été effacées.";

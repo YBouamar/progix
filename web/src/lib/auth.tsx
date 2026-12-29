@@ -71,5 +71,7 @@ export const peutGererProjets = (u: User | null) => peutEcrire(u, "gestion_proje
 export const peutDiriger = (u: User | null) => !!u && ["directeur", "chef_projet"].includes(u.role);
 /** Suppression d'un projet : la direction sans condition, les ingénieurs tant que le projet n'a pas avancé (contrôlé par le serveur). */
 export const peutSupprimerProjet = (u: User | null) => peutDiriger(u) || (!!u && ["ingenieur_chef", "ingenieur"].includes(u.role));
+/** Suppression logique et restauration d'un client ou partenaire : directeur, chef de projet, responsable administratif. */
+export const peutSupprimerClient = (u: User | null) => (peutDiriger(u) || u?.role === "responsable_administratif") && peutEcrire(u, "clients");
 const MONTANTS = ["directeur", "chef_projet", "responsable_administratif", "administrateur", "ingenieur_chef", "ingenieur"];
 export const voitMontants = (u: User | null) => !!u && MONTANTS.includes(u.role);

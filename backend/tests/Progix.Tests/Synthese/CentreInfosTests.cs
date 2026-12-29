@@ -53,6 +53,7 @@ public class CentreInfosTests
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(ids.Where(Noms.ContainsKey).Distinct().ToDictionary(i => i, i => Noms[i]));
         public Task<IReadOnlyList<Guid>> RechercherAsync(string texte, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<Guid, PartenaireFiche>> FichesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> SupprimesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<PartenaireLegal?> LegalAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<Guid, PartenaireIdentite>> IdentitesAsync(IEnumerable<Guid> ids, CancellationToken ct = default) => throw new NotSupportedException();
     }

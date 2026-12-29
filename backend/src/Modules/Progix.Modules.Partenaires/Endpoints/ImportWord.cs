@@ -52,7 +52,7 @@ public static class ImportWord
             foreach (var (cle, f) in fiches)
             {
                 if (f.Action is not ("creer" or "existante" or "ignorer")) erreurs[$"{cle}.action"] = ["Choix inconnu."];
-                else if (f.Action == "existante" && !await db.Partenaires.AnyAsync(p => p.Id == f.PartenaireId)) erreurs[$"{cle}.action"] = ["Choisissez la fiche existante."];
+                else if (f.Action == "existante" && !await db.Partenaires.AnyAsync(p => p.Id == f.PartenaireId && !p.Supprime)) erreurs[$"{cle}.action"] = ["Choisissez la fiche existante."];
                 else if (f.Action == "creer")
                     foreach (var (champ, messages) in f.Fiche is null ? new() { ["action"] = ["Fiche absente."] } : PartenairesEndpoints.Valider(f.Fiche)) erreurs[$"{cle}.{champ}"] = messages;
             }
@@ -66,7 +66,7 @@ public static class ImportWord
                 // L'exonération de TVA et les contacts ne viennent pas de ces documents.
                 PartenairesEndpoints.Appliquer(p, f.Fiche! with { ExonereTva = false, Contacts = null });
                 if (await PartenairesEndpoints.TrouverDoublon(db, p.Ice, p.Cin, null) is { } d)
-                    return Results.Conflict(new { message = $"Un client ou partenaire existe déjà avec cet identifiant : {d.NomAffiche}. Utilisez sa fiche.", id = d.Id });
+                    return Results.Conflict(new { message = $"Un client ou partenaire existe déjà avec cet identifiant : {PartenairesEndpoints.Citer(d)}. Utilisez sa fiche.", id = d.Id });
                 if ((p.Ice ?? p.Cin) is { } identifiant && !identifiants.Add(identifiant)) return Conflit($"L'identifiant {identifiant} figure deux fois dans cette saisie.");
                 crees.Add(p);
             }

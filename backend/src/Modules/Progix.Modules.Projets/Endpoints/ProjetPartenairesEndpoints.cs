@@ -35,6 +35,7 @@ public static class ProjetPartenairesEndpoints
             {
                 var fiches = await partenaires.FichesAsync([pid]);
                 if (!fiches.TryGetValue(pid, out var fiche)) return ProjetsEndpoints.Conflit("Partenaire introuvable.");
+                if (lien?.PartenaireId != pid && (await partenaires.SupprimesAsync([pid])).Count > 0) return ProjetsEndpoints.Conflit("Cette fiche est supprimée : restaurez-la ou choisissez-en une autre.");
                 if (fiche.Type != role) return ProjetsEndpoints.Conflit("Le type de ce partenaire ne correspond pas au rôle.");
                 if (lien is null) db.ProjetPartenaires.Add(new ProjetPartenaire { ProjetId = id, Role = role, PartenaireId = pid });
                 else { lien.PartenaireId = pid; lien.UpdatedAt = DateTime.UtcNow; }

@@ -4,6 +4,7 @@ export type PartenaireListItem = {
   id: string; type: string; typeLabel: string; nature: "morale" | "physique" | "autre"; nom: string;
   identifiant: string | null; ville: string | null; telephone: string | null; email: string | null;
   exonereTva: boolean; archive: boolean; nbContacts: number; aVerifier: boolean;
+  supprime: boolean; suppressionMotif: string | null; suppressionPar: string | null; suppressionLe: string | null;
 };
 
 export type Contact = { id?: string | null; nom: string; fonction: string | null; telephone: string | null; email: string | null };

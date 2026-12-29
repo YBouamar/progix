@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,11 +16,11 @@ public static class PartenairesEndpoints
     {
         var g = app.MapGroup("/api/partenaires").WithTags("Clients et partenaires").RequireAuthorization();
 
-        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, bool? aVerifier, int page = 1, int pageSize = 20) =>
+        g.MapGet("/", async (PartenairesDbContext db, string? type, string? q, bool? archives, bool? aVerifier, bool? supprimes, int page = 1, int pageSize = 20) =>
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            var query = db.Partenaires.AsNoTracking().Where(p => p.Archive == (archives ?? false));
+            var query = supprimes == true ? db.Partenaires.AsNoTracking().Where(p => p.Supprime) : db.Partenaires.AsNoTracking().Where(p => !p.Supprime && p.Archive == (archives ?? false));
             if (!string.IsNullOrWhiteSpace(type)) query = query.Where(p => p.Type == type);
             if (aVerifier == true) query = query.Where(p => p.AVerifier);
             if (!string.IsNullOrWhiteSpace(q))
@@ -39,13 +40,14 @@ public static class PartenairesEndpoints
             var items = rows.Select(r => new PartenaireListItem(r.P.Id, r.P.Type,
                 TypesPartenaire.Labels.GetValueOrDefault(r.P.Type, r.P.Type), r.P.Nature, r.P.NomAffiche,
                 r.P.Nature == Natures.Physique ? r.P.Cin : r.P.Ice, r.P.Ville, r.P.Telephone, r.P.Email,
-                r.P.ExonereTva, r.P.Archive, r.Nb, r.P.AVerifier)).ToList();
+                r.P.ExonereTva, r.P.Archive, r.Nb, r.P.AVerifier,
+                r.P.Supprime, r.P.SuppressionMotif, r.P.SuppressionPar, r.P.SuppressionLe)).ToList();
             return Results.Ok(new PagedResult<PartenaireListItem>(items, total, page, pageSize));
         });
 
-        g.MapGet("/compteurs", async (PartenairesDbContext db) =>
+        g.MapGet("/compteurs", async (PartenairesDbContext db, bool? supprimes) =>
         {
-            var parType = await db.Partenaires.Where(p => !p.Archive)
+            var parType = await db.Partenaires.Where(p => supprimes == true ? p.Supprime : !p.Supprime && !p.Archive)
                 .GroupBy(p => p.Type).Select(x => new { Type = x.Key, Nb = x.Count() }).ToListAsync();
             return Results.Ok(TypesPartenaire.Labels.Select(t => new
             {
@@ -63,7 +65,7 @@ public static class PartenairesEndpoints
         g.MapGet("/doublon", async (PartenairesDbContext db, string? ice, string? cin, Guid? sauf) =>
         {
             var existant = await TrouverDoublon(db, Clean(ice), Clean(cin), sauf);
-            return Results.Ok(new { doublon = existant is not null, id = existant?.Id, nom = existant?.NomAffiche });
+            return Results.Ok(new { doublon = existant is not null, id = existant?.Id, nom = existant is null ? null : Citer(existant) });
         });
 
         // Doublons probables, toutes catégories : même nom (sans accents, casse ni ponctuation) ou même téléphone.
@@ -73,7 +75,7 @@ public static class PartenairesEndpoints
             var n = NomNormalise(nom);
             var t = Chiffres(telephone);
             if (n.Length < 3 && t.Length < 9) return Results.Ok(Array.Empty<object>());
-            var tous = await db.Partenaires.AsNoTracking().Where(p => p.Id != sauf).ToListAsync();
+            var tous = await db.Partenaires.AsNoTracking().Where(p => p.Id != sauf && !p.Supprime).ToListAsync();
             return Results.Ok(tous
                 .Select(p => new { p, nom = n.Length >= 3 && NomNormalise(p.NomAffiche) == n, tel = t.Length >= 9 && Chiffres(p.Telephone) == t })
                 .Where(x => x.nom || x.tel).Take(5)
@@ -101,6 +103,7 @@ public static class PartenairesEndpoints
         {
             var p = await db.Partenaires.Include(x => x.Contacts).FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            if (p.Supprime) return FicheSupprimee();
             var erreurs = Valider(input);
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
             if (input.Version is not null && input.Version != Version(p))
@@ -122,12 +125,53 @@ public static class PartenairesEndpoints
         {
             var p = await db.Partenaires.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            if (p.Supprime) return FicheSupprimee();
             p.Archive = archive;
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAuthorization(Policies.Commercial);
+
+        // Suppression logique (décidée le 2026-12-29) : directeur, chef de projet, responsable administratif. Une fiche encore utilisée par un projet actif ne se supprime pas.
+        g.MapPost("/{id:guid}/supprimer", async (Guid id, SuppressionInput input, PartenairesDbContext db, ServiceInformations service, IProjetsDuPartenaire projets, ClaimsPrincipal user) =>
+        {
+            if (!user.AUnRole(Policies.RolesSuppressionClient)) return Results.Forbid();
+            var motif = Clean(input.Motif);
+            if (motif is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
+            if (motif.Length > 500) return Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["500 caractères au plus."] });
+            await using var tx = await db.Database.BeginTransactionAsync();
+            if (await service.VerrouillerFicheAsync(id) is not { } p) return Results.NotFound();
+            if (p.Supprime) return Results.Conflict(new { message = "Cette fiche est déjà supprimée." });
+            var actifs = await projets.CodesActifsAsync(id);
+            if (actifs.Count > 0)
+                return Results.Conflict(new { message = $"Cette fiche ne peut pas être supprimée : elle est utilisée par {(actifs.Count == 1 ? "le projet" : $"{actifs.Count} projets,")} {string.Join(", ", actifs.Take(5))}{(actifs.Count > 5 ? "..." : "")}. Changez-la dans {(actifs.Count == 1 ? "ce projet" : "ces projets")} ou supprimez-{(actifs.Count == 1 ? "le" : "les")} d'abord." });
+            var (maintenant, par) = (DateTime.UtcNow, user.UserName());
+            (p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.UpdatedAt) = (true, motif, par, maintenant, maintenant);
+            // Un lien de saisie encore ouvert ne doit plus rien écrire sur cette fiche.
+            await db.DemandesInformations.Where(d => d.PartenaireId == id && d.Etat == EtatsLien.EnAttente)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.Etat, EtatsLien.Annule).SetProperty(d => d.AnnuleLe, maintenant).SetProperty(d => d.AnnulePar, par));
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.NoContent();
+        });
+
+        g.MapPost("/{id:guid}/restaurer", async (Guid id, PartenairesDbContext db, ClaimsPrincipal user) =>
+        {
+            if (!user.AUnRole(Policies.RolesSuppressionClient)) return Results.Forbid();
+            var p = await db.Partenaires.FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            if (!p.Supprime) return Results.Conflict(new { message = "Cette fiche n'est pas supprimée." });
+            (p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.UpdatedAt) = (false, null, null, null, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
     }
+
+    internal const string MessageSupprimee = "Cette fiche est supprimée : restaurez-la d'abord.";
+    internal static IResult FicheSupprimee() => Results.Conflict(new { message = MessageSupprimee });
+
+    /// <summary>Nom d'une fiche dans un message de doublon : une fiche supprimée garde son ICE ou sa CIN, il faut donc dire où la retrouver.</summary>
+    internal static string Citer(Partenaire p) => p.Supprime ? $"{p.NomAffiche} (fiche supprimée, à restaurer)" : p.NomAffiche;
 
     internal static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
@@ -144,7 +188,7 @@ public static class PartenairesEndpoints
 
     private static IResult Conflit(Partenaire d) => Results.Conflict(new
     {
-        message = $"Un client ou partenaire existe déjà avec cet identifiant : {d.NomAffiche}.",
+        message = $"Un client ou partenaire existe déjà avec cet identifiant : {Citer(d)}.",
         id = d.Id,
     });
 
@@ -228,7 +272,7 @@ public static class PartenairesEndpoints
         p.Civilite, p.Nom, p.Prenom, p.Cin, p.Nationalite, p.DateNaissance, p.LieuNaissance,
         p.Adresse, p.Ville, p.Telephone, p.Email, p.ExonereTva, p.Archive, p.CreatedAt, p.UpdatedAt,
         p.Contacts.OrderBy(c => c.Nom).Select(c => new ContactDto(c.Id, c.Nom, c.Fonction, c.Telephone, c.Email)).ToList(),
-        p.AttestationNumero, p.AttestationExpiration, p.Provenance, p.AVerifier, p.VerifieLe, p.VerifiePar, Version(p));
+        p.AttestationNumero, p.AttestationExpiration, p.Provenance, p.AVerifier, p.VerifieLe, p.VerifiePar, Version(p), p.Supprime);
 
     private static string Version(Partenaire p) => (p.UpdatedAt?.Ticks ?? 0).ToString();
 }

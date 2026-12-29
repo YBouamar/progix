@@ -43,6 +43,8 @@ public class PartenairesDbContext(DbContextOptions<PartenairesDbContext> options
             b.HasIndex(p => p.Ice).IsUnique().HasFilter("\"Ice\" IS NOT NULL");
             b.HasIndex(p => p.Cin).IsUnique().HasFilter("\"Cin\" IS NOT NULL");
             b.HasIndex(p => p.Type);
+            b.Property(p => p.SuppressionMotif).HasMaxLength(500);
+            b.Property(p => p.SuppressionPar).HasMaxLength(200);
             b.Property(p => p.Provenance).HasMaxLength(20);
             b.Property(p => p.VerifiePar).HasMaxLength(200);
             b.HasIndex(p => p.AVerifier).HasFilter("\"AVerifier\"");

@@ -14,7 +14,7 @@ import { FORM_VIDE, type Compteur, type PartenaireForm } from "./types";
 type Doublon = { doublon: boolean; id: string | null; nom: string | null };
 type Probable = { id: string; nom: string; ville: string | null; motif: string };
 
-export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onSaved }: {
+export function PartenaireSheet({ id, ecriture: droit, types, typeInitial, onClose, onSaved }: {
   id: string | null; ecriture: boolean; types: Compteur[]; typeInitial?: string; onClose: () => void; onSaved: (cree?: { id: string; nom: string }) => void;
 }) {
   const [f, setF] = useState<PartenaireForm>(typeInitial ? { ...FORM_VIDE, type: typeInitial } : FORM_VIDE);
@@ -24,7 +24,9 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   const [doublon, setDoublon] = useState<Doublon | null>(null);
   const [envoi, setEnvoi] = useState(false);
   // Contrôle des informations envoyées par le client, et version de la fiche lue : un enregistrement n'écrase pas ce qui est arrivé depuis.
-  const [controle, setControle] = useState<{ aVerifier: boolean; verifieLe: string | null; verifiePar: string | null; version: string; archive: boolean } | null>(null);
+  const [controle, setControle] = useState<{ aVerifier: boolean; verifieLe: string | null; verifiePar: string | null; version: string; archive: boolean; supprime: boolean } | null>(null);
+  // Une fiche supprimée se consulte ; elle se restaure depuis la liste.
+  const ecriture = droit && !controle?.supprime;
   const [demande, setDemande] = useState(false);
 
   /** Relit la fiche ; après une proposition acceptée, seul le champ concerné est repris, la saisie en cours reste. */
@@ -42,7 +44,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
       };
       const champ = seul === "nom" ? "raisonSociale" : seul;
       setF((x) => (!champ ? lue : champ in lue ? { ...x, [champ]: lue[champ as keyof PartenaireForm] } : x));
-      setControle({ aVerifier: !!d.aVerifier, verifieLe: d.verifieLe as string | null, verifiePar: d.verifiePar as string | null, version: s("version"), archive: !!d.archive });
+      setControle({ aVerifier: !!d.aVerifier, verifieLe: d.verifieLe as string | null, verifiePar: d.verifiePar as string | null, version: s("version"), archive: !!d.archive, supprime: !!d.supprime });
       setPret(true);
     }).catch((e) => setMessage(e instanceof ApiError ? e.message : "Chargement impossible."));
   }, [id]);
@@ -99,7 +101,7 @@ export function PartenaireSheet({ id, ecriture, types, typeInitial, onClose, onS
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}
       title={id ? (morale ? f.raisonSociale : `${f.prenom} ${f.nomFamille}`) || "Fiche" : "Nouveau client ou partenaire"}
-      description={ecriture ? "L'identité reste modifiable à tout moment." : "Consultation seule."}
+      description={ecriture ? "L'identité reste modifiable à tout moment." : controle?.supprime ? "Fiche supprimée, en consultation seule : restaurez-la depuis la liste pour la modifier." : "Consultation seule."}
       footer={ecriture ? (
         <>
           <Button variant="outline" onClick={onClose}>Annuler</Button>

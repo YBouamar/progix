@@ -6,7 +6,13 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
-## Filtres de la liste des projets (2026-12-28, non déployé)
+## Suppression logique d'un client ou partenaire (2026-12-29, non déployé)
+
+- Fait : corbeille sur chaque ligne de Clients et partenaires, motif, case « Fiches supprimées », restauration ; règles dans BUSINESS_RULES.md, tests `ClientSuppressionTests`.
+- Migration : `SuppressionClient` (Partenaires), quatre colonnes ajoutées, aucune donnée modifiée.
+- À confirmer : refus tant qu'un projet actif utilise la fiche, motif obligatoire.
+
+## Filtres de la liste des projets (2026-12-28, déployé en production le 2026-12-28)
 
 - Fait : bouton « Filtres » de la page Projets (équipe, intervenants, type, dates), filtres cumulables, rappelés sous la recherche et gardés dans l'adresse. Aucune migration. Règle dans BUSINESS_RULES.md.
 - Vérifié : tests d'intégration `FiltresProjetsTests`, écran essayé sur ordinateur et téléphone avec les données de démonstration.

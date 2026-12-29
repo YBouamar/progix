@@ -98,6 +98,9 @@ public static class Policies
     /// <summary>Suppression d'un projet : la direction sans condition, les ingénieurs tant que rien n'est engagé.</summary>
     public static readonly string[] RolesSuppressionProjet = [.. RolesDirection, Roles.IngenieurChef, Roles.Ingenieur];
 
+    /// <summary>Suppression logique et restauration d'un client ou partenaire (décidé le 2026-12-29) : chef de projet, responsable administratif, et le directeur.</summary>
+    public static readonly string[] RolesSuppressionClient = [.. RolesDirection, Roles.ResponsableAdministratif];
+
     /// <summary>
     /// Bordereau et envoi des plans au bureau de contrôle (décidé le 2026-12-22) : ces fonctions pour toute dalle, et le dessinateur affecté à la dalle.
     /// Les autres fonctions n'établissent plus ce bordereau, même depuis l'écran Courriers.

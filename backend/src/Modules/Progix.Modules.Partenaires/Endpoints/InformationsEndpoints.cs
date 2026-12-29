@@ -49,7 +49,7 @@ public static class InformationsEndpoints
                     reception = r is null ? null : new
                     {
                         r.Id, r.Etat, propositions = r.Propositions.Count(x => x.Etat == Proposition.EnAttente),
-                        aVerifier = r.Fiches.Count(f => fiches.GetValueOrDefault(f.PartenaireId)?.AVerifier == true),
+                        aVerifier = r.Fiches.Count(f => fiches.GetValueOrDefault(f.PartenaireId) is { AVerifier: true, Supprime: false }),
                     },
                 };
             }));
@@ -67,6 +67,7 @@ public static class InformationsEndpoints
             {
                 // Le verrou sur la fiche évite deux liens ouverts en même temps pour elle.
                 if (await service.VerrouillerFicheAsync(id) is not { } fiche) return Results.NotFound();
+                if (fiche.Supprime) return PartenairesEndpoints.FicheSupprimee();
                 if (fiche.Archive) return Conflit("Cette fiche est archivée : restaurez-la avant de demander ses informations.");
                 await db.DemandesInformations.Where(d => d.PartenaireId == id && d.Etat == EtatsLien.EnAttente && d.ExpireLe > maintenant)
                     .ExecuteUpdateAsync(s => s.SetProperty(d => d.Etat, EtatsLien.Annule).SetProperty(d => d.AnnuleLe, maintenant).SetProperty(d => d.AnnulePar, user.UserName()));
@@ -132,7 +133,9 @@ public static class InformationsEndpoints
             if (r.Etat != EtatsReception.Doublon || r.Contenu is not { } infos) return Conflit("Cette réception a déjà été traitée.");
             var visee = await db.DemandesInformations.Where(d => d.Id == r.DemandeId).Select(d => d.PartenaireId).FirstAsync();
             // Fiche qui porte l'identifiant aujourd'hui ; s'il s'est libéré, la réception suit son cours normal.
-            var cible = (await service.PorteurAsync(infos, visee))?.Id ?? visee;
+            var porteur = await service.PorteurAsync(infos, visee);
+            if (porteur?.Supprime == true) return Conflit($"{porteur.NomAffiche} est une fiche supprimée : restaurez-la avant de lui rattacher ces informations.");
+            var cible = porteur?.Id ?? visee;
             await service.AppliquerAsync(r, infos, cible, user.UserName());
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (PartenairesEndpoints.IdentifiantPris(e)) { return Conflit("Cet identifiant vient d'être pris par une autre fiche : recommencez."); }
@@ -159,6 +162,7 @@ public static class InformationsEndpoints
             var par = user.UserName();
             var p = await db.Partenaires.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            if (p.Supprime) return PartenairesEndpoints.FicheSupprimee();
             if (!p.AVerifier) return Conflit("Cette fiche n'est pas à vérifier.");
             (p.AVerifier, p.VerifieLe, p.VerifiePar) = (false, maintenant, par);
             await db.SaveChangesAsync();
@@ -179,8 +183,8 @@ public static class InformationsEndpoints
             var items = new List<object>();
             foreach (var x in recues)
             {
-                var propositions = x.R.Propositions.Count(p => p.Etat == Proposition.EnAttente);
-                var aVerifier = x.R.Fiches.Count(f => fiches.GetValueOrDefault(f.PartenaireId)?.AVerifier == true);
+                var propositions = x.R.Propositions.Count(p => p.Etat == Proposition.EnAttente && fiches.GetValueOrDefault(p.PartenaireId)?.Supprime != true);
+                var aVerifier = x.R.Fiches.Count(f => fiches.GetValueOrDefault(f.PartenaireId) is { AVerifier: true, Supprime: false });
                 var reste = new List<string>();
                 if (x.R.Etat == EtatsReception.Doublon) reste.Add("doublon à traiter");
                 if (propositions > 0) reste.Add(propositions == 1 ? "1 proposition à examiner" : $"{propositions} propositions à examiner");
@@ -217,7 +221,7 @@ public static class InformationsEndpoints
         return Results.Ok(new
         {
             r.Id, r.Etat, recueLe = r.CreatedAt, r.TraiteeLe, r.TraiteePar, r.Contenu, d.Repere, partenaire = d.PartenaireId is { } p ? fiches.GetValueOrDefault(p)?.NomAffiche : null,
-            doublon = porteur is null ? null : new { porteur.Id, nom = porteur.NomAffiche },
+            doublon = porteur is null ? null : new { porteur.Id, nom = PartenairesEndpoints.Citer(porteur) },
             fiches = r.Fiches.Where(f => fiches.ContainsKey(f.PartenaireId)).Select(f => fiches[f.PartenaireId] is var x
                 ? new { id = x.Id, nom = x.NomAffiche, typeLabel = TypesPartenaire.Labels.GetValueOrDefault(x.Type, x.Type), f.Action, x.AVerifier } : null),
             propositions = r.Propositions.Where(p => fiches.ContainsKey(p.PartenaireId)).Select(p => new

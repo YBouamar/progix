@@ -57,12 +57,13 @@ public static class ImportPartenaires
             if (lignes.Count == 0) return Conflit("Le fichier ne contient aucune ligne à importer.");
             if (lignes.Count > Max) return Conflit($"Le fichier contient {lignes.Count} lignes : {Max} au plus par import.");
 
-            var existants = await db.Partenaires.AsNoTracking().Select(p => new { p.Ice, p.Cin, p.RaisonSociale, p.Nom, p.Prenom, p.Civilite, p.Nature, p.Telephone }).ToListAsync();
+            var existants = await db.Partenaires.AsNoTracking().Select(p => new { p.Ice, p.Cin, p.RaisonSociale, p.Nom, p.Prenom, p.Civilite, p.Nature, p.Telephone, p.Supprime }).ToListAsync();
             var ices = existants.Where(p => p.Ice != null).Select(p => p.Ice!).ToHashSet();
             var cins = existants.Where(p => p.Cin != null).Select(p => p.Cin!).ToHashSet();
-            var noms = existants.Select(p => PartenairesEndpoints.NomNormalise(p.Nature != Natures.Physique ? p.RaisonSociale : $"{p.Civilite} {p.Prenom} {p.Nom}"))
+            // Une fiche supprimée garde son ICE ou sa CIN, mais son nom et son téléphone n'avertissent plus.
+            var noms = existants.Where(p => !p.Supprime).Select(p => PartenairesEndpoints.NomNormalise(p.Nature != Natures.Physique ? p.RaisonSociale : $"{p.Civilite} {p.Prenom} {p.Nom}"))
                 .Where(n => n.Length >= 3).ToHashSet();
-            var telephones = existants.Select(p => PartenairesEndpoints.Chiffres(p.Telephone)).Where(t => t.Length >= 9).ToHashSet();
+            var telephones = existants.Where(p => !p.Supprime).Select(p => PartenairesEndpoints.Chiffres(p.Telephone)).Where(t => t.Length >= 9).ToHashSet();
 
             var resultat = new List<LigneImport>();
             var aCreer = new List<Partenaire>();

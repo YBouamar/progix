@@ -110,7 +110,7 @@ public static class ProjetsEndpoints
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
             if (p.Supprime) return Conflit("Un projet supprimé est en lecture seule.");
-            var erreurs = await Valider(input, partenaires, db, p.TypeConstruction);
+            var erreurs = await Valider(input, partenaires, db, p);
             var commercial = await CommercialAsync(input.CommercialId, users, erreurs, p.CommercialId, p.CommercialNom);
             // Le code porte l'entité : elle ne change plus après la création.
             if (input.DateCreation is DateOnly d && d != p.DateCreation) erreurs["dateCreation"] = ["La date de création ne peut plus être modifiée."];
@@ -278,6 +278,11 @@ public static class ProjetsEndpoints
         {
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
+            var fiches = await db.ProjetPartenaires.Where(x => x.ProjetId == id).Select(x => x.PartenaireId).ToListAsync();
+            fiches.Add(p.ClientId);
+            if (p.ProprietaireId is { } proprietaire) fiches.Add(proprietaire);
+            if (await partenaires.SupprimesAsync(fiches) is { Count: > 0 } supprimees)
+                return Conflit($"Ce projet utilise une fiche supprimée ({string.Join(", ", (await partenaires.NomsAsync(supprimees)).Values.Order())}) : restaurez-la d'abord, dans Clients et partenaires.");
             p.Supprime = false;
             p.SuppressionMotif = p.SuppressionPar = null;
             p.SuppressionLe = null;
@@ -340,19 +345,23 @@ public static class ProjetsEndpoints
         return c;
     }
 
-    /// <param name="typeActuel">Type déjà porté par le projet : il reste accepté même s'il n'est plus proposé.</param>
-    private static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, string? typeActuel)
+    /// <param name="actuel">Projet modifié : son type, son client et son propriétaire restent acceptés, même s'ils ne sont plus proposés.</param>
+    private static async Task<Dictionary<string, string[]>> Valider(ProjetInput i, IPartenairesLookup partenaires, ProjetsDbContext db, Projet? actuel)
     {
         var e = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
         if (i.Entite is null || !Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
-        if (i.TypeConstruction != typeActuel && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
+        if (i.TypeConstruction != actuel?.TypeConstruction && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
         if (i.DateCreation is DateOnly dc && dc > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1))) e["dateCreation"] = ["La date de création ne peut pas être dans le futur."];
         var ids = new List<Guid> { i.ClientId };
         if (i.ProprietaireId is Guid pid) ids.Add(pid);
         var noms = await partenaires.NomsAsync(ids);
         if (i.ClientId == Guid.Empty || !noms.ContainsKey(i.ClientId)) e["clientId"] = ["Le client est obligatoire."];
         if (i.ProprietaireId is Guid p2 && !noms.ContainsKey(p2)) e["proprietaireId"] = ["Propriétaire introuvable."];
+        // Une fiche supprimée ne se choisit plus.
+        var supprimes = await partenaires.SupprimesAsync(ids);
+        if (i.ClientId != actuel?.ClientId && supprimes.Contains(i.ClientId)) e["clientId"] = ["Ce client est supprimé : restaurez sa fiche ou choisissez-en un autre."];
+        if (i.ProprietaireId is Guid p3 && p3 != actuel?.ProprietaireId && supprimes.Contains(p3)) e["proprietaireId"] = ["Cette fiche est supprimée : restaurez-la ou choisissez-en une autre."];
         return e;
     }
 

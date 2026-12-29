@@ -36,7 +36,7 @@ type Synthese = {
   paiements: PaiementClient[]; impayes: Impaye[];
   depenses: { parProjet: { projetCode: string; montant: number; nombre: number }[]; parCategorie: { categorie: string; montant: number }[] };
 };
-type Coordonnees = { ville: string | null; telephone: string | null; email: string | null; contacts: { nom: string; fonction: string | null; telephone: string | null; email: string | null }[] };
+type Coordonnees = { supprime: boolean; ville: string | null; telephone: string | null; email: string | null; contacts: { nom: string; fonction: string | null; telephone: string | null; email: string | null }[] };
 
 const STATUT_PROJET: Record<string, string> = { cree: "Créé", etude: "En étude", realisation: "En réalisation", termine: "Terminé" };
 const TON_FACTURE: Record<string, "neutre" | "orange" | "vert" | "rouge"> = { payee: "vert", partielle: "orange", retard: "rouge", impayee: "neutre", annulee: "neutre" };
@@ -106,6 +106,7 @@ export default function FicheClient({ params }: { params: Promise<{ id: string }
               {s.client.nature === "physique" ? "Personne physique" : s.client.nature === "morale" ? "Personne morale" : "Autre"}
               {s.client.identifiants ? ` · ${s.client.identifiants}` : ""}
             </div>
+            {coord?.supprime && <Badge ton="rouge" className="mr-1.5 mt-2">Fiche supprimée</Badge>}
             {s.client.exonereTva && <Badge ton="orange" className="mt-2">Exonéré de TVA</Badge>}
           </div>
           <div className="space-y-1 text-[13px] text-secondaire">

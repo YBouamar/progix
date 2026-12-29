@@ -47,7 +47,7 @@ export function CommerciauxParam({ integre, onChange }: { integre?: boolean; onC
       {!integre && <h2 className="text-[15px] font-bold">Projets : équipe commerciale</h2>}
       {!integre && (
         <p className="mt-1 text-[13px] text-secondaire">
-          Les agents commerciaux proposés sur la fiche du projet. « Retirer » le masque des listes en gardant le compte actif ; « Supprimer » désactive son compte et garde l&apos;historique : les projets et devis gardent son nom.
+          Les agents commerciaux proposés sur la fiche du projet et dans le Planning. Les ingénieurs, chefs de projet et directeurs actifs y sont aussi proposés, sans figurer ici. « Retirer » le masque des listes en gardant le compte actif ; « Supprimer » désactive son compte et garde l&apos;historique : les projets et devis gardent son nom.
         </p>
       )}
       <ul className={cn("divide-y divide-bordure rounded-lg border border-bordure", !integre && "mt-4")}>

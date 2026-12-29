@@ -22,7 +22,7 @@ public static class ProjetsEndpoints
             // Types proposés, dans l'ordre du Paramétrage ; un type désactivé reste affiché sur les projets qui le portent.
             types = (await db.TypesConstruction.AsNoTracking().OrderBy(t => t.Ordre).ToListAsync()).Select(t => new { code = t.Code, label = t.Libelle, actif = t.Actif }),
             statuts = StatutsProjet.Labels.Select(s => new { code = s.Key, label = s.Value }),
-            commerciaux = (await users.ParRolesAsync(RolesCommerciaux)).Select(u => new { id = u.Id, nom = u.Nom }),
+            commerciaux = await CommerciauxProposesAsync(users),
         }));
 
         g.MapGet("/filtres", async (ProjetsDbContext db, IPartenairesLookup partenaires) => Results.Ok(await FiltresProjets.ChoixAsync(db, partenaires)));
@@ -332,10 +332,18 @@ public static class ProjetsEndpoints
     internal static IResult MotifRequis() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["motif"] = ["Le motif est obligatoire."] });
 
-    /// <summary>Agents commerciaux proposés comme commercial du projet.</summary>
-    internal static readonly string[] RolesCommerciaux = [Roles.AgentCommercial];
+    /// <summary>
+    /// Fonctions qui peuvent être le commercial d'un projet ou d'une demande (étendu le 2026-12-29) : les agents commerciaux, les ingénieurs,
+    /// l'ingénieur en chef, le chef de projet et le directeur. Être choisi ne change ni la fonction ni les droits de la personne.
+    /// </summary>
+    internal static readonly string[] RolesCommerciaux = [Roles.AgentCommercial, Roles.Ingenieur, Roles.IngenieurChef, Roles.ChefProjet, Roles.Directeur];
 
-    /// <summary>Commercial choisi, vérifié parmi les agents commerciaux actifs ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
+    /// <summary>Commerciaux proposés, comptes actifs seulement : les agents commerciaux d'abord, puis les autres fonctions, par nom.</summary>
+    internal static async Task<IEnumerable<object>> CommerciauxProposesAsync(IUtilisateursLookup users) =>
+        (await users.ParRolesAsync(RolesCommerciaux)).OrderBy(u => u.Role == Roles.AgentCommercial ? 0 : 1).ThenBy(u => u.Nom).DistinctBy(u => u.Id)
+            .Select(u => new { id = u.Id, nom = u.Nom, agent = u.Role == Roles.AgentCommercial, fonction = Roles.Find(u.Role)?.Label ?? "" });
+
+    /// <summary>Commercial choisi, vérifié parmi les comptes actifs des fonctions permises ; null si aucun n'est choisi. Un commercial inchangé reste accepté, même devenu inactif.</summary>
     internal static async Task<UtilisateurFiche?> CommercialAsync(Guid? choisi, IUtilisateursLookup users, Dictionary<string, string[]> erreurs, Guid? actuelId, string? actuelNom)
     {
         if (choisi is not Guid cid) return null;

@@ -8,6 +8,7 @@ import { formatTaille } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
+import { OptionsCommerciaux } from "@/components/options-commerciaux";
 import type { DemandeDetail, ReferentielPlanning } from "./types";
 
 const ZONE = "w-full rounded-lg border border-bordure-forte bg-white px-3 py-2 text-sm focus:border-marine focus:outline-none focus:ring-2 focus:ring-marine/15";
@@ -70,7 +71,7 @@ export function DemandeForm({ demande, referentiel, aujourdhui, onClose, onSaved
           <Field label="Commercial" error={err("commercialId")}>
             <Select value={v.commercialId} onChange={poser("commercialId")}>
               <option value="">Non renseigné</option>
-              {referentiel.commerciaux.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              <OptionsCommerciaux liste={referentiel.commerciaux} />
               {demande?.commercialId && !referentiel.commerciaux.some((c) => c.id === demande.commercialId) && <option value={demande.commercialId}>{demande.commercial} (inactif)</option>}
             </Select>
           </Field>

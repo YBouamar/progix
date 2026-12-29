@@ -6,6 +6,11 @@
 
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
+
+## Commercial : ingénieurs et direction (2026-12-29, branche `prod-bct`)
+
+- Fait : ingénieurs, ingénieur en chef, chef de projet et directeur proposés comme commercial (fiche du projet, Planning), groupés après les agents. Test : `CommerciauxProposesTests`. Règle : BUSINESS_RULES.md, section 4.
+- Données de production du 2026-12-29 : 94 projets et 52 clients créés depuis la liste validée, cinq fiches en double retirées. Le planning de janvier 2027 est repris une seule fois par script, sans bouton d'import (choix de Yassine).
 ## Suppression logique d'un client ou partenaire (2026-12-29, déployé en production le 2026-12-29)
 
 - Fait : corbeille sur chaque ligne de Clients et partenaires, motif, case « Fiches supprimées », restauration ; règles dans BUSINESS_RULES.md, tests `ClientSuppressionTests`.

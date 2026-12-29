@@ -59,7 +59,7 @@ export function GererGrille({ onClose, onChange }: { onClose: () => void; onChan
 export function GererCommerciaux({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
   return (
     <Modal large open onOpenChange={(o) => !o && onClose()} title="Commerciaux"
-      description="Les agents commerciaux proposés sur la fiche du projet. Un commercial retiré reste affiché sur les projets qu'il porte déjà."
+      description="Les agents commerciaux proposés sur la fiche du projet. Les ingénieurs, chefs de projet et directeurs actifs sont aussi proposés, sans figurer ici. Un commercial retiré reste affiché sur les projets qu'il porte déjà."
       footer={<Button variant="outline" onClick={onClose}>Fermer</Button>}>
       <CommerciauxParam integre onChange={onChange} />
     </Modal>

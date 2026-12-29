@@ -9,6 +9,7 @@ import { peutEcrire, useAuth } from "@/lib/auth";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { PartenaireCombo } from "@/components/partenaire-combo";
+import { OptionsCommerciaux } from "@/components/options-commerciaux";
 import { PartenaireSheet } from "../clients/partenaire-sheet";
 import type { Compteur } from "../clients/types";
 import { BoutonGerer, GererCommerciaux, GererTypes } from "./gestion-listes";
@@ -168,7 +169,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, o
               <div className="flex gap-2">
                 <Select value={commercialId} aria-invalid={!!err("commercialId")} onChange={(e) => setCommercialId(e.target.value)}>
                   <option value="">Aucun</option>
-                  {referentiel.commerciaux.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                  <OptionsCommerciaux liste={referentiel.commerciaux} />
                   {projet?.commercialId && !referentiel.commerciaux.some((c) => c.id === projet.commercialId) && <option value={projet.commercialId}>{projet.commercial} (inactif)</option>}
                 </Select>
                 {peutEcrire(user, "commerciaux") && <BoutonGerer libelle="Gérer les commerciaux" onClick={() => setGestion("commerciaux")} />}

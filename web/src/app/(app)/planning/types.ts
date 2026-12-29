@@ -1,3 +1,4 @@
+import type { CommercialPropose } from "@/components/options-commerciaux";
 import type { GroupeJour } from "@/components/titre-jour";
 
 export type Alerte = "aucune" | "proche" | "retard";
@@ -25,7 +26,7 @@ export type ListeDemandes = { items: Demande[]; groupes: GroupeJour[]; total: nu
 export type AgendaDemandes = { items: Demande[]; sansDate: Demande[]; compteurs: Compteurs; aujourdhui: string };
 
 export type ReferentielPlanning = {
-  ingenieurs: { id: string; nom: string; actif: boolean }[]; commerciaux: { id: string; nom: string }[];
+  ingenieurs: { id: string; nom: string; actif: boolean }[]; commerciaux: CommercialPropose[];
   entites: { code: string; label: string }[]; etats: { code: string; label: string }[];
 };
 

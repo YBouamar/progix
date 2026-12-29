@@ -43,7 +43,7 @@ public static class PlanningEndpoints
             return Results.Ok(new
             {
                 ingenieurs = actifs.Select(u => new { id = u.Id, nom = u.Nom, actif = true }).Concat(anciens.Select(a => new { id = a.UserId, nom = a.UserNom, actif = false })),
-                commerciaux = (await users.ParRolesAsync(ProjetsEndpoints.RolesCommerciaux)).Select(u => new { id = u.Id, nom = u.Nom }),
+                commerciaux = await ProjetsEndpoints.CommerciauxProposesAsync(users),
                 entites = Entites.Labels.Select(e => new { code = e.Key, label = e.Value }),
                 etats = EtatsDemande.Labels.Select(e => new { code = e.Key, label = e.Value }),
             });

@@ -1,5 +1,6 @@
+import type { CommercialPropose } from "@/components/options-commerciaux";
 export type Ref = { code: string; label: string; actif?: boolean };
-export type Referentiel = { entites: Ref[]; types: Ref[]; statuts: Ref[]; commerciaux: { id: string; nom: string }[] };
+export type Referentiel = { entites: Ref[]; types: Ref[]; statuts: Ref[]; commerciaux: CommercialPropose[] };
 
 export type ProjetListItem = {
   id: string; code: string; libelle: string; client: string; ville: string | null; dateCreation: string; entite: string;

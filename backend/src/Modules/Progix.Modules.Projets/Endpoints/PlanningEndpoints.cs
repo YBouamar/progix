@@ -72,10 +72,12 @@ public static class PlanningEndpoints
             var ouvertes = query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat));
             var retards = ouvertes.Where(d => d.DateLimite < jour);
             var proches = ouvertes.Where(d => d.DateLimite >= jour && d.DateLimite <= demain);
-            var compteurs = new { retard = await retards.CountAsync(), proche = await proches.CountAsync(), aAffecter = await query.CountAsync(d => d.Etat == EtatsDemande.AAffecter) };
+            var compteurs = new { retard = await retards.CountAsync(), proche = await proches.CountAsync(), aAffecter = await query.CountAsync(d => d.Etat == EtatsDemande.AAffecter), aValider = await AValider(query).CountAsync() };
 
             query = alerte switch { AlerteDemande.Retard => retards, AlerteDemande.Proche => proches, _ => query };
             if (etat == "ouvertes") query = query.Where(d => EtatsDemande.Ouvertes.Contains(d.Etat));
+            else if (etat == "au_planning") query = query.Where(d => EtatsDemande.AuPlanning.Contains(d.Etat));
+            else if (etat == "a_valider") query = AValider(query);
             else if (!string.IsNullOrWhiteSpace(etat)) query = query.Where(d => d.Etat == etat);
 
             // Dans un jour : les demandes ouvertes d'abord, puis les envoyées et annulées, les plus récentes en tête.
@@ -89,7 +91,7 @@ public static class PlanningEndpoints
                 return Results.Ok(new
                 {
                     items = await Lire(query.Where(d => d.DateLimite >= debut && d.DateLimite <= fin).OrderBy(d => d.DateLimite).ThenBy(d => d.CreatedAt).Take(AgendaMax)),
-                    sansDate = await Lire(Trier(query.Where(d => d.DateLimite == null && EtatsDemande.Ouvertes.Contains(d.Etat))).Take(AgendaMax)),
+                    sansDate = await Lire(Trier(query.Where(d => d.DateLimite == null && EtatsDemande.AuPlanning.Contains(d.Etat))).Take(AgendaMax)),
                     compteurs, aujourdhui = jour,
                 });
 
@@ -173,6 +175,9 @@ public static class PlanningEndpoints
         Geste("commencer", AccesPlanning.Travaille, "Seuls un ingénieur affecté, le chef de projet et le directeur commencent une demande.", d => d.RefusCommencer(), (d, par) => d.Commencer(par));
         Geste("envoyer", AccesPlanning.Travaille, "Seuls un ingénieur affecté, le chef de projet et le directeur marquent une demande envoyée.", d => d.RefusEnvoyer(), (d, par) => d.Envoyer(par));
         Geste("annuler-envoi", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur annulent un envoi.", d => d.RefusAnnulerEnvoi(), (d, _) => d.AnnulerEnvoi());
+        // Validation (décidée le 2026-12-30) : elle seule fait sortir du planning une demande envoyée ou devenue un projet.
+        Geste("valider", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur valident une demande.", d => d.RefusValider(), (d, par) => d.Valider(par));
+        Geste("annuler-validation", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur annulent une validation.", d => d.RefusAnnulerValidation(), (d, _) => d.AnnulerValidation());
         Geste("retablir", (u, _) => AccesPlanning.Dirige(u), "Seuls le chef de projet et le directeur rétablissent une demande.", d => d.RefusRetablir(), (d, _) => d.Retablir());
 
         g.MapPost("/{id:guid}/annuler", (Guid id, MotifInput input, Contexte c) => c.AgirAsync(id, d =>
@@ -219,6 +224,7 @@ public static class PlanningEndpoints
                 demande = d is null ? null : new
                 {
                     id = d.Id, ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }), dateLimite = d.DateLimite,
+                    valideeLe = d.ValideeLe, valideePar = d.ValideePar,
                     etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, HeureMaroc.Aujourdhui), visible = await acces.VoitAsync(user, d.Id),
                 },
             });
@@ -277,6 +283,10 @@ public static class PlanningEndpoints
         }
     }
 
+    /// <summary>Attendent la validation du chef de projet ou du directeur : la même règle que <see cref="DemandePlanning.RefusValider"/>.</summary>
+    private static IQueryable<DemandePlanning> AValider(IQueryable<DemandePlanning> x) =>
+        x.Where(d => d.Etat == EtatsDemande.Envoyee || (d.ProjetId != null && EtatsDemande.Ouvertes.Contains(d.Etat)));
+
     private static string? Texte(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private static async Task<Dictionary<string, string[]>> AppliquerAsync(DemandePlanning d, DemandeInput i, IUtilisateursLookup users)
@@ -319,7 +329,7 @@ public static class PlanningEndpoints
             // Gestes proposés sur la ligne : modifier la fiche, changer la date limite.
             modifier = ecrit && d.RefusModifier() is null, affecter = affecte && d.RefusAffecter() is null, version = d.Version,
             id = d.Id, libelle = d.Libelle, client = d.Client, ville = d.Ville, commercial = d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
-            etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, remarque = d.Remarque,
+            etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, aValider = d.RefusValider() is null, remarque = d.Remarque,
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
             fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : siens.GetValueOrDefault(d.Id),
             projet = d.ProjetId is Guid pid ? projets.GetValueOrDefault(pid) : null,
@@ -342,12 +352,14 @@ public static class PlanningEndpoints
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom, affecteLe = i.AffecteLe, affectePar = i.AffectePar }),
             creePar = d.CreePar, creeLe = d.CreatedAt, commenceLe = d.CommenceLe, commencePar = d.CommencePar,
             envoyeeLe = d.EnvoyeeLe, envoyeePar = d.EnvoyeePar, envoyeeParDevis = d.EnvoyeeParDevis,
+            aValider = d.RefusValider() is null, valideeLe = d.ValideeLe, valideePar = d.ValideePar,
             annuleeLe = d.AnnuleeLe, annuleePar = d.AnnuleePar, annulationMotif = d.AnnulationMotif, projet, transformeeLe = d.TransformeeLe, transformeePar = d.TransformeePar,
             // Gestes proposés à l'écran ; l'API les contrôle de toute façon.
             gestes = new
             {
                 modifier = ecrit && d.RefusModifier() is null, affecter = ecrit && AccesPlanning.Affecte(user) && d.RefusAffecter() is null,
                 commencer = travaille && d.RefusCommencer() is null, envoyer = travaille && d.RefusEnvoyer() is null, annulerEnvoi = dirige && d.RefusAnnulerEnvoi() is null,
+                valider = dirige && d.RefusValider() is null, annulerValidation = dirige && d.RefusAnnulerValidation() is null,
                 annuler = dirige && d.RefusAnnuler() is null, retablir = dirige && d.RefusRetablir() is null,
                 transformer = travaille && d.RefusTransformer() is null && await habilitations.NiveauAsync(user, SharedKernel.Habilitations.GestionProjets) >= SharedKernel.Habilitations.Ecriture,
             },

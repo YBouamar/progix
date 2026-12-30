@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Pencil, Play, RotateCcw, Send, X } from "lucide-react";
+import { ArrowRight, Check, Pencil, Play, RotateCcw, Send, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutLire, useAuth } from "@/lib/auth";
 import { AvisActualisation, useActualisation } from "@/lib/temps-reel";
@@ -60,6 +60,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
     ["Date d'entrée", formatDate(d.dateEntree)], ["Enregistrée par", `${d.creePar}, le ${formatDateHeure(d.creeLe)}`],
     ...(d.commenceLe ? [["Commencée par", `${d.commencePar}, le ${formatDateHeure(d.commenceLe)}`] as [string, string]] : []),
     ...(d.envoyeeLe ? [["Envoyée par", `${d.envoyeePar}, le ${formatDateHeure(d.envoyeeLe)}${d.envoyeeParDevis ? " (envoi du devis)" : ""}`] as [string, string]] : []),
+    ...(d.valideeLe ? [["Validée par", `${d.valideePar}, le ${formatDateHeure(d.valideeLe)}`] as [string, string]] : []),
     ["Description", d.description], ["Remarque", d.remarque],
   ] : [];
   const g = d?.gestes;
@@ -68,12 +69,14 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
     <>
       <Sheet open onOpenChange={(o) => !o && onClose()} title={d?.libelle ?? "Demande"} description={d ? [d.client, d.ville].filter(Boolean).join(" · ") || "Client non renseigné" : undefined}
         actions={g?.modifier && <Button variant="outline" size="sm" className="max-md:h-10" onClick={() => setEdition(true)}><Pencil size={14} />Modifier</Button>}
-        footer={g && (g.annuler || g.retablir || g.annulerEnvoi || g.transformer || g.envoyer || g.commencer) ? <>
+        footer={g && (g.annuler || g.retablir || g.valider || g.annulerValidation || g.annulerEnvoi || g.transformer || g.envoyer || g.commencer) ? <>
           {g.annuler && <Button variant="outline" disabled={envoi} className="sm:mr-auto" onClick={() => { setErreur(""); setAnnulation(true); }}><X size={15} />Annuler la demande</Button>}
           {g.retablir && <Button disabled={envoi} onClick={() => agir("retablir")}><RotateCcw size={15} />Rétablir</Button>}
           {g.annulerEnvoi && <Button variant="outline" disabled={envoi} onClick={() => agir("annuler-envoi")}><RotateCcw size={15} />Annuler l&apos;envoi</Button>}
+          {g.annulerValidation && <Button variant="outline" disabled={envoi} onClick={() => agir("annuler-validation")}><RotateCcw size={15} />Annuler la validation</Button>}
           {g.envoyer && <Button variant="outline" disabled={envoi} onClick={() => agir("envoyer")}><Send size={15} />Marquer envoyée</Button>}
           {g.transformer && <Button disabled={envoi} onClick={transformer}><ArrowRight size={15} />Transformer en projet</Button>}
+          {g.valider && <Button disabled={envoi} title="La demande sort du planning ; sa date reste sur la fiche du projet" onClick={() => agir("valider")}><Check size={15} />Valider</Button>}
           {g.commencer && <Button disabled={envoi} onClick={() => agir("commencer")}><Play size={15} />Commencer</Button>}
         </> : undefined}>
         {erreur && !annulation && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
@@ -85,7 +88,8 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
             <div className="flex flex-wrap items-center gap-2">
               <Badge ton={TON_ETAT[d.etat]}>{d.etatLabel}</Badge>
               {d.alerte !== "aucune" && <Badge ton={d.alerte === "retard" ? "rouge" : "orange"}>{TEXTE_ALERTE[d.alerte]}</Badge>}
-              <span className="text-[13px] text-secondaire">{!d.dateLimite ? "Sans date limite" : ["envoyee", "annulee"].includes(d.etat) ? `Date limite : ${formatDate(d.dateLimite)}` : `À envoyer le ${formatDate(d.dateLimite)} au plus tard`}</span>
+              {d.aValider && <Badge>À valider</Badge>}
+              <span className="text-[13px] text-secondaire">{!d.dateLimite ? "Sans date limite" : ["envoyee", "validee", "annulee"].includes(d.etat) ? `Date limite : ${formatDate(d.dateLimite)}` : `À envoyer le ${formatDate(d.dateLimite)} au plus tard`}</span>
             </div>
 
             {d.etat === "annulee" && (
@@ -94,6 +98,8 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
                 <div className="text-[13px] text-secondaire">Par {d.annuleePar} le {formatDateHeure(d.annuleeLe)}. Motif : {d.annulationMotif}</div>
               </div>
             )}
+
+            {d.aValider && <p className="text-[13px] text-secondaire">Elle reste dans le planning jusqu&apos;à sa validation par le chef de projet ou le directeur.</p>}
 
             {d.projet && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-marine/5 px-4 py-3">

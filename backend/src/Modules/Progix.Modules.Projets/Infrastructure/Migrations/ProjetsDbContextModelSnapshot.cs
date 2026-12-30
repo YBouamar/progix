@@ -557,6 +557,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ValideeLe")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ValideePar")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");

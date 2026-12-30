@@ -7,6 +7,10 @@
 Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historique.
 
 
+
+## Planning : validation des demandes (2026-12-30, branche `prod-bct`)
+
+- Fait : état Validée, routes `valider` et `annuler-validation`, filtre et compteur « À valider », date prévue dans les informations du projet, migration `ValidationDemandePlanning`. Tests : `DemandePlanningTests`, `PlanningTests`.
 ## Commercial : ingénieurs et direction (2026-12-29, branche `prod-bct`)
 
 - Fait : ingénieurs, ingénieur en chef, chef de projet et directeur proposés comme commercial (fiche du projet, Planning), groupés après les agents. Test : `CommerciauxProposesTests`. Règle : BUSINESS_RULES.md, section 4.

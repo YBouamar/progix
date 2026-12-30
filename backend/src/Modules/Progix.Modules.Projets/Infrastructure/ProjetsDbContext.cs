@@ -392,7 +392,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(x => x.Remarque).HasMaxLength(DemandePlanning.TexteMax);
             b.Property(x => x.Etat).HasMaxLength(20);
             foreach (var par in new[] { nameof(DemandePlanning.CreePar), nameof(DemandePlanning.CommencePar), nameof(DemandePlanning.EnvoyeePar),
-                         nameof(DemandePlanning.AnnuleePar), nameof(DemandePlanning.TransformeePar) }) b.Property(par).HasMaxLength(200);
+                         nameof(DemandePlanning.ValideePar), nameof(DemandePlanning.AnnuleePar), nameof(DemandePlanning.TransformeePar) }) b.Property(par).HasMaxLength(200);
             b.Property(x => x.AnnulationMotif).HasMaxLength(DemandePlanning.MotifMax);
             b.Property(x => x.Version).IsConcurrencyToken();
             b.HasIndex(x => new { x.Etat, x.DateLimite });

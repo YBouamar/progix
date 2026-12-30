@@ -9,14 +9,18 @@ public static class EtatsDemande
     public const string Affectee = "affectee";
     public const string EnCours = "en_cours";
     public const string Envoyee = "envoyee";
+    public const string Validee = "validee";
     public const string Annulee = "annulee";
 
     /// <summary>Ni envoyée ni annulée : ces demandes sont surveillées.</summary>
     public static readonly string[] Ouvertes = [AAffecter, Affectee, EnCours];
 
+    /// <summary>Restent dans le planning (décidé le 2026-12-30) : devenue un projet ou envoyée, une demande n'en sort que validée ou annulée.</summary>
+    public static readonly string[] AuPlanning = [.. Ouvertes, Envoyee];
+
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
-        [AAffecter] = "À affecter", [Affectee] = "Affectée", [EnCours] = "En cours", [Envoyee] = "Envoyée", [Annulee] = "Annulée",
+        [AAffecter] = "À affecter", [Affectee] = "Affectée", [EnCours] = "En cours", [Envoyee] = "Envoyée", [Validee] = "Validée", [Annulee] = "Annulée",
     };
 }
 
@@ -72,6 +76,9 @@ public class DemandePlanning : Entity
     public string? EnvoyeePar { get; set; }
     /// <summary>Envoyée d'elle-même, par l'envoi d'un devis du projet lié.</summary>
     public bool EnvoyeeParDevis { get; set; }
+    /// <summary>Validation par le chef de projet ou le directeur : la demande sort du planning, sa date reste sur la fiche du projet.</summary>
+    public DateTime? ValideeLe { get; set; }
+    public string? ValideePar { get; set; }
     public DateTime? AnnuleeLe { get; set; }
     public string? AnnuleePar { get; set; }
     public string? AnnulationMotif { get; set; }
@@ -85,6 +92,7 @@ public class DemandePlanning : Entity
 
     /// <summary>Informations de la demande : modifiables même envoyée ou devenue un projet (2026-12-24), sans effet sur ce projet.</summary>
     public string? RefusModifier() =>
+        Etat == EtatsDemande.Validee ? "Cette demande est validée : elle ne se modifie plus. Le chef de projet ou le directeur peut annuler sa validation." :
         Etat == EtatsDemande.Annulee ? "Cette demande est annulée : elle ne se modifie plus. Le chef de projet ou le directeur peut la rétablir." : null;
 
     /// <summary>Ingénieurs et date limite : tant que la demande n'est ni envoyée ni annulée.</summary>
@@ -103,7 +111,7 @@ public class DemandePlanning : Entity
     {
         EtatsDemande.EnCours => null,
         EtatsDemande.Envoyee => "Cette demande est déjà envoyée.",
-        EtatsDemande.Annulee => RefusModifier(),
+        EtatsDemande.Annulee or EtatsDemande.Validee => RefusModifier(),
         _ => "Commencez la demande avant de la marquer envoyée.",
     };
 
@@ -112,6 +120,7 @@ public class DemandePlanning : Entity
     public string? RefusAnnuler() => Etat switch
     {
         EtatsDemande.Annulee => "Cette demande est déjà annulée.",
+        EtatsDemande.Validee => "Cette demande est validée : annulez d'abord sa validation.",
         EtatsDemande.Envoyee => "Cette demande est envoyée : annulez d'abord son envoi.",
         _ => null,
     };
@@ -121,8 +130,19 @@ public class DemandePlanning : Entity
     public string? RefusTransformer() =>
         ProjetId is not null ? "Cette demande est déjà devenue un projet."
         : Etat is EtatsDemande.EnCours or EtatsDemande.Envoyee ? null
-        : Etat == EtatsDemande.Annulee ? RefusModifier()
+        : Etat is EtatsDemande.Annulee or EtatsDemande.Validee ? RefusModifier()
         : "Commencez la demande avant de la transformer en projet.";
+
+    /// <summary>Se valide une demande envoyée, ou devenue un projet même si rien n'est encore envoyé.</summary>
+    public string? RefusValider() => Etat switch
+    {
+        EtatsDemande.Envoyee => null,
+        EtatsDemande.Validee => "Cette demande est déjà validée.",
+        EtatsDemande.Annulee => RefusModifier(),
+        _ => ProjetId is not null ? null : "Une demande se valide une fois envoyée ou devenue un projet.",
+    };
+
+    public string? RefusAnnulerValidation() => Etat == EtatsDemande.Validee ? null : "Cette demande n'est pas validée.";
 
     public void FixerLimite(DateOnly? date)
     {
@@ -158,6 +178,29 @@ public class DemandePlanning : Entity
         EnvoyeeLe = null;
         EnvoyeePar = null;
         EnvoyeeParDevis = false;
+    }
+
+    public void Valider(string par)
+    {
+        Etat = EtatsDemande.Validee;
+        ValideeLe = DateTime.UtcNow;
+        ValideePar = par;
+    }
+
+    /// <summary>La demande revient dans le planning : envoyée si elle l'avait été, sinon en cours.</summary>
+    public void AnnulerValidation()
+    {
+        Etat = EnvoyeeLe is not null ? EtatsDemande.Envoyee : EtatsDemande.EnCours;
+        ValideeLe = null;
+        ValideePar = null;
+    }
+
+    /// <summary>Devis envoyé après la validation : l'envoi est noté, la demande ne revient pas dans le planning.</summary>
+    public void NoterEnvoi(string par)
+    {
+        EnvoyeeLe = DateTime.UtcNow;
+        EnvoyeePar = par;
+        EnvoyeeParDevis = true;
     }
 
     public void Annuler(string motif, string par)

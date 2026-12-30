@@ -24,7 +24,7 @@ public class DemandePlanningTests
         foreach (var etat in new[] { EtatsDemande.AAffecter, EtatsDemande.Affectee, EtatsDemande.EnCours })
             Assert.Equal(attendue, AlerteDemande.Pour(Jour.AddDays(ecart), etat, Jour));
         // Envoyée ou annulée : plus rien à surveiller.
-        foreach (var etat in new[] { EtatsDemande.Envoyee, EtatsDemande.Annulee })
+        foreach (var etat in new[] { EtatsDemande.Envoyee, EtatsDemande.Validee, EtatsDemande.Annulee })
             Assert.Equal(AlerteDemande.Aucune, AlerteDemande.Pour(Jour.AddDays(ecart), etat, Jour));
     }
 
@@ -37,6 +37,7 @@ public class DemandePlanningTests
     [InlineData(EtatsDemande.Affectee, true, false, false, true, false, true, false)]
     [InlineData(EtatsDemande.EnCours, false, true, false, true, false, true, true)]
     [InlineData(EtatsDemande.Envoyee, false, false, true, false, false, true, true)]
+    [InlineData(EtatsDemande.Validee, false, false, false, false, false, false, false)]
     [InlineData(EtatsDemande.Annulee, false, false, false, false, true, false, false)]
     public void Chaque_etat_a_ses_gestes(string etat, bool commencer, bool envoyer, bool annulerEnvoi, bool annuler, bool retablir, bool modifier, bool transformer)
     {
@@ -75,6 +76,40 @@ public class DemandePlanningTests
         d.Commencer("Salma");
         d.SuivreAffectation();
         Assert.Equal((EtatsDemande.EnCours, "Salma"), (d.Etat, d.CommencePar));
+    }
+
+    /// <summary>Décidé le 2026-12-30 : se valide une demande envoyée, ou devenue un projet.</summary>
+    [Theory]
+    [InlineData(EtatsDemande.AAffecter, false, false)]
+    [InlineData(EtatsDemande.EnCours, false, false)]
+    [InlineData(EtatsDemande.EnCours, true, true)]
+    [InlineData(EtatsDemande.Envoyee, false, true)]
+    [InlineData(EtatsDemande.Envoyee, true, true)]
+    [InlineData(EtatsDemande.Validee, true, false)]
+    [InlineData(EtatsDemande.Annulee, true, false)]
+    public void Se_valide_une_demande_envoyee_ou_devenue_un_projet(string etat, bool projet, bool permise)
+    {
+        var d = Demande(etat);
+        if (projet) d.ProjetId = Guid.NewGuid();
+        Assert.Equal(permise, d.RefusValider() is null);
+        Assert.Equal(etat == EtatsDemande.Validee, d.RefusAnnulerValidation() is null);
+    }
+
+    [Fact]
+    public void Une_validation_annulee_rend_la_demande_a_son_etat()
+    {
+        var d = Demande(EtatsDemande.EnCours);
+        d.Valider("Karim");
+        Assert.Equal((EtatsDemande.Validee, "Karim"), (d.Etat, d.ValideePar));
+        Assert.DoesNotContain(d.Etat, EtatsDemande.AuPlanning);
+        d.AnnulerValidation();
+        Assert.Equal((EtatsDemande.EnCours, null, null), (d.Etat, d.ValideeLe, d.ValideePar));
+        // Devis envoyé pendant qu'elle était validée : elle revient envoyée.
+        d.Valider("Karim");
+        d.NoterEnvoi("Salma");
+        Assert.Equal(EtatsDemande.Validee, d.Etat);
+        d.AnnulerValidation();
+        Assert.Equal((EtatsDemande.Envoyee, true), (d.Etat, d.EnvoyeeParDevis));
     }
 
     [Fact]

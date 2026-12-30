@@ -13,8 +13,9 @@ public class DemandesPlanning(ProjetsDbContext db) : IDemandesPlanning
         if (id is not Guid demande) return;
         await db.VerrouillerDemandeAsync(demande, ct);
         var d = await db.DemandesPlanning.FirstAsync(x => x.Id == demande, ct);
-        if (d.RefusEnvoyer() is not null) return;
-        d.Envoyer(par, parDevis: true);
+        if (d.Etat == EtatsDemande.Validee && d.EnvoyeeLe is null) d.NoterEnvoi(par);
+        else if (d.RefusEnvoyer() is null) d.Envoyer(par, parDevis: true);
+        else return;
         d.Version++;
         d.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);

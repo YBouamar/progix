@@ -42,7 +42,7 @@ function Planning() {
   const [periode, setPeriode] = useState<Periode>("mois");
   const [ancre, setAncre] = useState(() => new Date().toLocaleDateString("fr-CA"));
   const [ref, setRef] = useState<ReferentielPlanning | null>(null);
-  const [etat, setEtat] = useState("ouvertes");
+  const [etat, setEtat] = useState("au_planning");
   const [alerte, setAlerte] = useState("");
   /** Filtre de la liste sur la date limite ; « En retard » est le même choix que le compteur du haut. */
   const [quand, setQuand] = useState("");
@@ -96,19 +96,20 @@ function Planning() {
   const choisirPeriode = (v: Periode) => { garder(CLE_PERIODE, v); setPeriode(v); };
   const ouvrir = (id: string) => router.push(`/planning?demande=${id}`, { scroll: false });
   const pages = liste ? Math.max(1, Math.ceil(liste.total / PAGE)) : 1;
-  const filtree = !!(q || ingenieur || entite || alerte || quand || etat !== "ouvertes");
-  const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("ouvertes"); setPage(1); };
+  const filtree = !!(q || ingenieur || entite || alerte || quand || etat !== "au_planning");
+  const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("au_planning"); setPage(1); };
   const modifier = (id: string) => { api<DemandeDetail>(`/planning/${id}`).then(setEdition).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible.")); };
 
   // Compteurs : un clic ne garde que ces demandes, un second clic les rend toutes.
   const puces = [
-    { cle: "retard", label: "En retard", nb: compteurs?.retard ?? 0, actif: alerte === "retard", ton: "border-rouge-vif/40 bg-rouge-fond text-rouge-texte", choix: () => { filtre(alerte === "retard" ? "" : "retard", setAlerte); setQuand(""); setEtat("ouvertes"); } },
-    { cle: "proche", label: "Dans les 24 h", nb: compteurs?.proche ?? 0, actif: alerte === "proche", ton: "border-gaine/60 bg-orange-fond text-orange-texte", choix: () => { filtre(alerte === "proche" ? "" : "proche", setAlerte); setQuand(""); setEtat("ouvertes"); } },
-    { cle: "a_affecter", label: "À affecter", nb: compteurs?.aAffecter ?? 0, actif: etat === "a_affecter", ton: "border-violet-texte/30 bg-violet-fond text-violet-texte", choix: () => { filtre(etat === "a_affecter" ? "ouvertes" : "a_affecter", setEtat); setAlerte(""); } },
+    { cle: "retard", label: "En retard", nb: compteurs?.retard ?? 0, actif: alerte === "retard", ton: "border-rouge-vif/40 bg-rouge-fond text-rouge-texte", choix: () => { filtre(alerte === "retard" ? "" : "retard", setAlerte); setQuand(""); setEtat("au_planning"); } },
+    { cle: "proche", label: "Dans les 24 h", nb: compteurs?.proche ?? 0, actif: alerte === "proche", ton: "border-gaine/60 bg-orange-fond text-orange-texte", choix: () => { filtre(alerte === "proche" ? "" : "proche", setAlerte); setQuand(""); setEtat("au_planning"); } },
+    { cle: "a_affecter", label: "À affecter", nb: compteurs?.aAffecter ?? 0, actif: etat === "a_affecter", ton: "border-violet-texte/30 bg-violet-fond text-violet-texte", choix: () => { filtre(etat === "a_affecter" ? "au_planning" : "a_affecter", setEtat); setAlerte(""); } },
+    { cle: "a_valider", label: "À valider", nb: compteurs?.aValider ?? 0, actif: etat === "a_valider", ton: "border-vert-texte/40 bg-vert-fond text-vert-texte", choix: () => { filtre(etat === "a_valider" ? "au_planning" : "a_valider", setEtat); setAlerte(""); setQuand(""); } },
   ];
   const enEvenement = (d: Demande): EvenementAgenda => ({
-    cle: d.id, jour: d.dateLimite, titre: d.libelle, detail: [TEXTE_ALERTE[d.alerte] || d.etatLabel, d.ingenieurs.map((i) => i.nom).join(", ")].filter(Boolean).join(" · "),
-    ton: d.alerte !== "aucune" ? d.alerte : d.etat === "envoyee" || d.etat === "annulee" ? d.etat : "autre", barre: d.etat === "annulee", onOuvrir: () => ouvrir(d.id),
+    cle: d.id, jour: d.dateLimite, titre: d.libelle, detail: [TEXTE_ALERTE[d.alerte] || d.etatLabel, d.aValider ? "à valider" : "", d.ingenieurs.map((i) => i.nom).join(", ")].filter(Boolean).join(" · "),
+    ton: d.alerte !== "aucune" ? d.alerte : d.etat === "envoyee" || d.etat === "validee" ? "envoyee" : d.etat === "annulee" ? d.etat : "autre", barre: d.etat === "annulee", onOuvrir: () => ouvrir(d.id),
   });
 
   return (
@@ -133,7 +134,8 @@ function Planning() {
           <Input type="search" className="h-11 pl-9 md:h-10" placeholder="Rechercher une demande" value={saisie} onChange={(e) => setSaisie(e.target.value)} />
         </div>
         <Select className="max-md:pl-2 max-md:pr-5 md:w-auto" aria-label="Filtrer par état" value={etat} onChange={(e) => { filtre(e.target.value, setEtat); setAlerte(""); }}>
-          <option value="ouvertes">État : à traiter</option>
+          <option value="au_planning">État : au planning</option>
+          <option value="a_valider">À valider</option>
           <option value="">Tous les états</option>
           {ref?.etats.map((e) => <option key={e.code} value={e.code}>{e.label}</option>)}
         </Select>
@@ -176,7 +178,7 @@ function Planning() {
           <Tableau liste={liste} onOuvrir={ouvrir} onModifier={modifier} onDate={charger} erreurs={erreursDates} onErreur={(id, m) => setErreursDates((x) => ({ ...x, [id]: m }))} />
           {liste.items.length === 0 && (
             <div className="rounded-xl border border-bordure bg-white px-6 py-14 text-center">
-              <div className="font-display font-bold">{filtree ? "Aucune demande ne correspond" : "Aucune demande à traiter"}</div>
+              <div className="font-display font-bold">{filtree ? "Aucune demande ne correspond" : "Aucune demande au planning"}</div>
               <div className="text-secondaire">{filtree ? "Modifiez la recherche ou les filtres." : ecriture ? "Enregistrez une demande dès son arrivée : son libellé suffit." : "Les demandes qui vous concernent s'afficheront ici."}</div>
             </div>
           )}
@@ -210,6 +212,7 @@ function Situation({ d }: { d: Demande }) {
     <span className="inline-flex flex-wrap gap-1">
       <Badge className="whitespace-nowrap" ton={TON_ETAT[d.etat]}>{d.etatLabel}</Badge>
       {d.alerte !== "aucune" && <Badge className="whitespace-nowrap" ton={d.alerte === "retard" ? "rouge" : "orange"}>{TEXTE_ALERTE[d.alerte]}</Badge>}
+      {d.aValider && <Badge className="whitespace-nowrap">À valider</Badge>}
     </span>
   );
 }

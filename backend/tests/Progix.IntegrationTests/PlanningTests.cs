@@ -399,4 +399,55 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
         await Prep.DevisValideAsync(pid);
         Assert.Equal("annulee", (await ing.GetOk($"{P}/{id}")).Texte("etat"));
     }
+
+    /// <summary>Décision de Yassine du 2026-12-30 : ni le passage en projet, ni l'envoi du devis ne sortent une demande du planning ; le chef de projet ou le directeur la valide.</summary>
+    [FactIntegration]
+    public async Task Devenue_un_projet_la_demande_reste_au_planning_jusqu_a_sa_validation()
+    {
+        var client = await Prep.ClientAsync();
+        var libelle = $"Reste {Preparation.Lettres(8)}";
+        var limite = Jour.AddDays(4);
+        var (ing, _, id) = await EnCoursAsync(libelle, limite);
+        var (cp, _) = await CompteAsync(Roles.ChefProjet);
+        var (chef, _) = await CompteAsync(Roles.IngenieurChef);
+        async Task<bool> AuPlanning(string etat = "au_planning") => Libelles(await Dir.GetOk($"{P}?q={libelle}&etat={etat}")).Count == 1;
+        async Task<int> AValider() => (await Dir.GetOk($"{P}?q={libelle}"))["compteurs"]!["aValider"]!.GetValue<int>();
+        async Task<JsonNode> Origine(Guid projet) => (await Dir.GetOk($"/api/projets/{projet}/demande"))["demande"]!;
+
+        await Refuse(Dir.PostAsync($"{P}/{id}/valider", new { }), HttpStatusCode.Conflict, "ni envoyée ni projet");
+        Assert.Equal(0, await AValider());
+
+        var pid = (await ing.PostOk($"{P}/{id}/projet", Fiche(client, libelle))).Id();
+        Assert.True(await AuPlanning() && await AuPlanning("a_valider"));
+        await Prep.DalleAsync(pid);
+        var devis = (await Dir.PostOk("/api/devis", new { projetId = pid })).Id();
+        await Dir.PostOk($"/api/devis/{devis}/relecture", new { valide = true });
+        await Dir.PostOk($"/api/devis/{devis}/envoyer");
+        Assert.Equal("envoyee", (await Dir.GetOk($"{P}/{id}")).Texte("etat"));
+        Assert.True(await AuPlanning() && await AuPlanning("a_valider"));
+        Assert.Equal(1, await AValider());
+        var agenda = await Dir.GetOk($"{P}?q={libelle}&etat=au_planning&du={Jour:yyyy-MM-dd}&au={limite:yyyy-MM-dd}");
+        Assert.Equal([libelle], Libelles(agenda));
+
+        // Ni l'ingénieur affecté, ni l'ingénieur en chef ne valident.
+        foreach (var s in new[] { ing, chef })
+        {
+            Assert.False((await s.GetOk($"{P}/{id}"))["gestes"]!["valider"]!.GetValue<bool>());
+            await Refuse(s.PostAsync($"{P}/{id}/valider", new { }), HttpStatusCode.Forbidden, "validation réservée");
+        }
+        var v = await cp.PostOk($"{P}/{id}/valider");
+        Assert.Equal("validee", v.Texte("etat"));
+        Assert.NotNull(v["valideeLe"]);
+        Assert.False(await AuPlanning());
+        Assert.True(await AuPlanning("validee"));
+        await Refuse(cp.PostAsync($"{P}/{id}/valider", new { }), HttpStatusCode.Conflict, "déjà validée");
+
+        // La date prévue reste lisible depuis le projet, même si celle de l'étude change ensuite.
+        Assert.Equal(limite.ToString("yyyy-MM-dd"), (await Origine(pid)).Texte("dateLimite"));
+        Assert.NotNull((await Origine(pid))["valideeLe"]);
+
+        await Refuse(ing.PostAsync($"{P}/{id}/annuler-validation", new { }), HttpStatusCode.Forbidden, "annulation réservée");
+        Assert.Equal("envoyee", (await Dir.PostOk($"{P}/{id}/annuler-validation")).Texte("etat"));
+        Assert.True(await AuPlanning());
+    }
 }

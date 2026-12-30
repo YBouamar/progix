@@ -17,7 +17,7 @@ import { DallesProjet } from "./dalles";
 import { EquipeProjet } from "./equipe";
 import { Documents } from "@/components/documents";
 import { IngenieurEtude } from "@/components/ingenieur-projet";
-import { DemandeOrigine } from "./demande-origine";
+import { DemandeOrigine, useDemandeOrigine } from "./demande-origine";
 import { DevisProjet } from "./devis";
 import { PreExecutionProjet } from "./pre-execution";
 import { DepensesProjet } from "./depenses";
@@ -113,6 +113,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   const [envoi, setEnvoi] = useState(false);
   const [reaffectation, setReaffectation] = useState(false);
   const [version, setVersion] = useState(0);
+  const demande = useDemandeOrigine(id, version);
   const [avancement, setAvancement] = useState<Avancement | null>(null);
   // Devis validés dont le devis signé et cacheté par le client n'est pas encore déposé : une alerte reste sur l'onglet tant qu'il en manque.
   const [devisSansPdf, setDevisSansPdf] = useState(0);
@@ -197,6 +198,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     ["Commercial", p.commercial ?? "Aucun"],
     ["Adresse du projet", [p.adresse, p.ville].filter(Boolean).join(", ") || "Non renseignée"],
     ["Date de création", `${formatDate(p.dateCreation)} · saisi par ${p.creePar}`],
+    ...(demande ? [["Date prévue au planning", demande.dateLimite ? formatDate(demande.dateLimite) : "Sans date"] as [string, string]] : []),
     ["Description", p.description || "Aucune description"],
   ];
 
@@ -292,7 +294,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           </dl>
         </Partie>
         <IngenieurEtude projetId={p.id} code="informations/ingenieur" lectureSeule={p.supprime} />
-        <DemandeOrigine key={`demande-${version}`} projetId={p.id} />
+        <DemandeOrigine d={demande} />
         </>
       )}
       {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onChange={charger}

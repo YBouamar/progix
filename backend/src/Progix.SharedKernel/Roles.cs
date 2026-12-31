@@ -80,10 +80,10 @@ public static class Policies
     /// <summary>Étude d'un projet (2026-12-26) : affecter son ingénieur, fixer sa date de livraison, voir tous les projets en étude.</summary>
     public static readonly string[] RolesAffectationEtude = [.. RolesDirection, Roles.IngenieurChef];
 
-    /// <summary>Forcer une étape sans ses préalables, ou le démarrage d'un projet « Créé » (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
+    /// <summary>Approuver les plans d'exécution avant l'ingénieur (2026-12-31) : le dessinateur en chef, ou en son absence l'ingénieur en chef, le chef de projet et le directeur.</summary>
     public static readonly string[] RolesApprobationPlans = [Roles.DessinateurChef, Roles.IngenieurChef, .. RolesDirection];
 
-    /// <summary>Forcer une étape de chantier, ou annuler un envoi au bureau de contrôle.</summary>
+    /// <summary>Forcer une étape sans ses préalables, ou le démarrage d'un projet « Créé » (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
     public static readonly string[] RolesForcageEtape = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 
     /// <summary>Motif sur un écart entre le devis validé et la pré-exécution (décidé le 2026-12-17) : direction, administratif et ingénieurs.</summary>

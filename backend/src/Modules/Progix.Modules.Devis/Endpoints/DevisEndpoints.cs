@@ -541,7 +541,7 @@ public static class DevisEndpoints
             // Devis validé : le devis signé et cacheté par le client est-il déposé ? Tant que non, une alerte reste affichée.
             pdfSigne = d.Etat == EtatsDevis.Valide ? await fichiers.NombreAsync(IDevisDocuments.ContexteSigne, d.Id) > 0 : (bool?)null,
             documents = await NombreDocumentsAsync(fichiers, d.Id),
-            autreIngenieur, actions = DevisEtatsEndpoints.Actions(d, user, derniere, autreIngenieur, parPoutres),
+            autreIngenieur, actions = DevisEtatsEndpoints.Actions(d, user, derniere, autreIngenieur),
             historique = d.Evenements.OrderByDescending(e => e.CreatedAt).Select(e => new { quand = e.CreatedAt, quoi = e.Quoi, qui = e.Qui }),
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {

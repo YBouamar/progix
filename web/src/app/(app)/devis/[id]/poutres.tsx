@@ -35,6 +35,15 @@ export const prixPoutreForm = (p: PoutreForm, types: number[], coefficient: numb
 /** Forme envoyée au serveur, qui relit les valeurs et recalcule les prix. */
 export const corpsPoutre = (p: PoutreForm, types: number[]) => ({ nom: p.nom.trim(), longueur: lireNombre(p.longueur), lue: p.lue, ...valeursPoutre(p, types) });
 
+/** Poutres d'une dalle reprises d'un fichier Excel : celle qui porte le même nom garde son fichier PTTotal lu, et les écarts sont signalés. */
+export function fusionnerPoutres(anciennes: PoutreForm[], lues: Omit<Poutre, "lue" | "prix">[]): PoutreForm[] {
+  return lues.map((l) => {
+    const avant = anciennes.find((p) => p.nom.trim().toLowerCase() === l.nom.toLowerCase());
+    const p = versPoutreForm({ ...l, prix: 0, lue: avant?.lue ?? null });
+    return avant ? { ...p, cle: avant.cle } : p;
+  });
+}
+
 /** Nombre de valeurs d'une poutre changées à la main par rapport à son fichier. */
 export function ecartsFichier(p: PoutreForm, types: number[]) {
   if (!p.lue) return 0;

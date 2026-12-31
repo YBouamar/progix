@@ -176,12 +176,13 @@ public static class PreExecutionEndpoints
         {
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
-            if (p!.ParPoutres) return DevisEndpoints.Conflit(DevisImportEndpoints.PasDeTramePoutres);
             PreExecutions.Synchroniser(p!, projet!.Dalles);
+            if (p!.ParPoutres)
+                return DevisImportEndpoints.Classeur(TramePoutres.Trame(DallesPoutres(p), p.CoefficientPoutre), $"trame-poutres-pre-execution-{projet.Code}.xlsx");
             var client = (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId);
             var grille = (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).ToList();
             var contenu = DevisImportEndpoints.TrameCalcul(CommeDevis(p!), projet, client?.Nom, grille, p!.Forfait);
-            return Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"trame-pre-execution-{projet.Code}.xlsx");
+            return DevisImportEndpoints.Classeur(contenu, $"trame-pre-execution-{projet.Code}.xlsx");
         }).RequireAuthorization(pol => pol.RequireAssertion(c => PeutModifier(c.User)));
 
         g.MapPost("/import", async (Guid projetId, IFormFile fichier, DevisDbContext db, IProjetsLookup projets) =>
@@ -189,8 +190,8 @@ public static class PreExecutionEndpoints
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour importer.");
-            if (p.ParPoutres) return DevisEndpoints.Conflit(DevisImportEndpoints.PasDeTramePoutres);
             PreExecutions.Synchroniser(p, projet!.Dalles);
+            if (p.ParPoutres) return TramePoutres.Analyser(fichier, DallesPoutres(p), p.CoefficientPoutre);
             return DevisImportEndpoints.Analyser(fichier, CommeDevis(p).Lignes, avecRemise: false);
         }).DisableAntiforgery().RequireAuthorization(pol => pol.RequireAssertion(c => PeutModifier(c.User)));
     }
@@ -203,6 +204,10 @@ public static class PreExecutionEndpoints
         var p = await db.PreExecutions.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.ProjetId == projetId);
         return p is null ? (null, projet, DevisEndpoints.Conflit("La pré-exécution de ce projet n'est pas commencée.")) : (p, projet, null);
     }
+
+    /// <summary>La dalle sert d'identifiant à l'écran, comme dans <see cref="CommeDevis"/>.</summary>
+    private static List<DallePoutres> DallesPoutres(PreExecution p) =>
+        p.Lignes.OrderBy(l => l.Ordre).Select(l => new DallePoutres(l.DalleId, l.Reference, l.Emplacement, l.Poutres)).ToList();
 
     /// <summary>Lignes de la pré-exécution sous la forme d'un devis, pour réutiliser la trame et la lecture Excel du devis.</summary>
     private static DevisEntete CommeDevis(PreExecution p) => new()

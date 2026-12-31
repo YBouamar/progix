@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { ForfaitProjet } from "../../projets/gestion-listes";
 import { ImportDevis, type LigneImport } from "./import";
+import { ImportPoutres } from "./import-poutres";
 import { FichiersAdapt } from "./fichiers-adapt";
 import { ImpressionDevis, type Controle } from "./impression";
 import { Documents } from "@/components/documents";
@@ -199,6 +200,13 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const modifierPoutres = (lid: string) => (modif: (ps: PoutreForm[]) => PoutreForm[], types: number[] = []) => {
     setF((x) => x && { ...x, systemes: [...new Set([...x.systemes, ...types])].sort((a, b) => a - b), lignes: x.lignes.map((l) => (l.id === lid ? { ...l, poutres: modif(l.poutres) } : l)) });
     setModifie(true); setMessage(null);
+  };
+
+  // Poutres reprises d'un fichier Excel : les dalles qu'il ne cite pas gardent les leurs.
+  const importerPoutres = (poutres: Map<string, PoutreForm[]>, types: number[], nombre: number) => {
+    setF((x) => x && { ...x, systemes: [...new Set([...x.systemes, ...types])].sort((a, b) => a - b), lignes: x.lignes.map((l) => ({ ...l, poutres: poutres.get(l.id) ?? l.poutres })) });
+    setModifie(true); setImportOuvert(false); setEtape(2);
+    setMessage({ ok: true, texte: `${nombre} poutre(s) importée(s). Vérifiez puis enregistrez le brouillon.` });
   };
 
   // Types d'ancrage existants (S1, S2, S3, S4, S7, S9, S12, S15) pas encore dans la grille.
@@ -386,8 +394,8 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             {d.annuleMotif && <> · Motif : {d.annuleMotif}</>}
             {d.autreIngenieur ? " · Ce projet est suivi par un autre ingénieur : vous pouvez le consulter, pas le modifier." : lecture && (d.etat === "brouillon" ? " · Consultation seule pour votre rôle" : " · Lecture seule")}
           </span>
-          {d.actions.trame && <a href={`/api/devis/${d.id}/import/modele`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond"><FileDown size={14} />Trame de calcul Excel</a>}
-          {d.actions.modifier && !parPoutres && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
+          {d.actions.trame && <a href={`/api/devis/${d.id}/import/modele`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond"><FileDown size={14} />{d.parPoutres ? "Télécharger la trame" : "Trame de calcul Excel"}</a>}
+          {d.actions.modifier && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
           {d.actions.valider && <Button size="sm" disabled={envoi} onClick={() => setValidation(true)}>Valider le devis</Button>}
           {d.actions.dupliquer && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("dupliquer")}>Dupliquer le devis</Button>}
           {d.actions.nouvelleVersion && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("nouvelle-version")}>Nouvelle version</Button>}
@@ -400,7 +408,9 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             <div className="mt-0.5 text-secondaire">Corrigez le brouillon : une fois modifié, il repart en relecture.</div>
           </div>
         )}
-        {importOuvert && <ImportDevis devisId={d.id} onClose={() => setImportOuvert(false)} onImporter={importer} />}
+        {importOuvert && (parPoutres
+          ? <ImportPoutres base={`/api/devis/${d.id}/import`} dalles={f.lignes} onClose={() => setImportOuvert(false)} onImporter={importerPoutres} />
+          : <ImportDevis devisId={d.id} onClose={() => setImportOuvert(false)} onImporter={importer} />)}
         {/* Les deux dossiers du devis côte à côte (l'un sous l'autre sur un petit écran). */}
         <div className="grid gap-x-6 md:grid-cols-2">
         {/* Dossier de l'offre : remis au client, il part avec le devis dans le dossier ZIP. */}

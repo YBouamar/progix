@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, FileSpreadsheet, LockOpen, Plus, X } from "lucide-react";
+import { FileDown, Check, FileSpreadsheet, LockOpen, Plus, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn, filtrerDecimal, formatDate, formatDH, lireNombre } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/input";
 import { AttenteFiche } from "@/components/ui/attente";
 import { Documents } from "@/components/documents";
 import { ImportDevis, type LigneImport } from "../../devis/[id]/import";
+import { ImportPoutres } from "../../devis/[id]/import-poutres";
 import { FichiersEtEcarts, signeEcart } from "./ecarts-pre-execution";
 import { Partie } from "@/components/ui/partie";
 import type { DalleSimple } from "./remarques-dalles";
@@ -184,6 +185,12 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, dalles, f
     setEtape("chiffrage");
     setMessage({ ok: true, texte: `${lignes.length} dalle(s) importée(s). Vérifiez puis enregistrez.` });
   };
+  // Poutres reprises d'un fichier Excel : les dalles qu'il ne cite pas gardent les leurs.
+  const importerPoutres = (poutres: Map<string, PoutreForm[]>, types: number[], nombre: number) => {
+    setF((x) => x && { systemes: [...new Set([...x.systemes, ...types])].sort((a, b) => a - b), lignes: x.lignes.map((l) => ({ ...l, poutres: poutres.get(l.dalleId) ?? l.poutres })) });
+    setModifie(true); setImportOuvert(false); setEtape("chiffrage");
+    setMessage({ ok: true, texte: `${nombre} poutre(s) importée(s). Vérifiez puis enregistrez.` });
+  };
   // Valeur du devis validé, montrée sous la saisie quand elle en diffère.
   const ecartDevis = (saisie: string, v: number | undefined) => (v !== undefined && Math.abs(lireNombre(saisie) - v) > 0.0001 ? v : undefined);
   const DuDevis = ({ v, d = 2 }: { v: number | undefined; d?: number }) =>
@@ -204,7 +211,8 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, dalles, f
         </div>
         {(p.peutModifier || p.peutValider) && !lectureSeule && (
           <div className="flex flex-wrap gap-2">
-            {!valide && p.peutModifier && !parPoutres && <Button variant="outline" disabled={envoi} onClick={() => setImportOuvert(true)}><FileSpreadsheet size={15} />Importer depuis Excel</Button>}
+            {!valide && p.peutModifier && parPoutres && <a href={`/api${base}/import/modele`} className="inline-flex items-center gap-2 rounded-lg border border-bordure-forte bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-fond"><FileDown size={15} />Télécharger la trame</a>}
+            {!valide && p.peutModifier && <Button variant="outline" disabled={envoi} onClick={() => setImportOuvert(true)}><FileSpreadsheet size={15} />Importer depuis Excel</Button>}
             {!valide && p.peutModifier && <Button variant="outline" disabled={envoi || !modifie} onClick={enregistrer}>Enregistrer</Button>}
             {!valide && p.peutValider && <Button disabled={envoi || modifie} title={modifie ? "Enregistrez d'abord vos modifications" : undefined} onClick={() => action("POST", "/valider", {}, "Chiffrage de la pré-exécution validé.")}><Check size={15} />Valider le chiffrage</Button>}
             {valide && p.peutValider && <Button variant="outline" disabled={envoi} onClick={() => action("POST", "/rouvrir", {}, "Pré-exécution rouverte.")}><LockOpen size={15} />Rouvrir</Button>}
@@ -371,7 +379,10 @@ export function PreExecutionProjet({ projetId, lectureSeule, onChange, dalles, f
         <Documents compact sansCadre onNombre={setFichiersEtude} key={`etude-${p.etat}`} contexte="pre_execution" cibleId={projetId} lectureSeule={lecture} />
       </Partie>
 
-      {importOuvert && <ImportDevis base={`/api${base}/import`} onClose={() => setImportOuvert(false)} onImporter={importer} />}
+      {importOuvert && (parPoutres
+        ? <ImportPoutres base={`/api${base}/import`} dalles={p.lignes.map((l, i) => ({ id: l.dalleId, reference: l.reference, emplacement: l.emplacement, poutres: f.lignes[i].poutres }))}
+            onClose={() => setImportOuvert(false)} onImporter={importerPoutres} />
+        : <ImportDevis base={`/api${base}/import`} onClose={() => setImportOuvert(false)} onImporter={importer} />)}
     </div>
   );
 }

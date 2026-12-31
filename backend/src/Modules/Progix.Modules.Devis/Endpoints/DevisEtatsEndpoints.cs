@@ -67,7 +67,7 @@ public static class DevisEtatsEndpoints
         return Aujourdhui.DayNumber - HeureMaroc.Jour(d.EnvoyeLe.Value).DayNumber >= JoursAvantRelance ? "à relancer" : null;
     }
 
-    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion, bool ferme = false, bool? parPoutres = null)
+    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion, bool ferme = false)
     {
         // Projet d'un autre ingénieur : on consulte et on télécharge la trame, on ne fait rien d'autre.
         var ecrit = !ferme && PeutEcrire(user);
@@ -75,8 +75,7 @@ public static class DevisEtatsEndpoints
         {
             modifier = d.Etat == EtatsDevis.Brouillon && ecrit,
             // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon.
-            // Projet Poutre : la trame des dalles ne s'applique pas.
-            trame = PeutEcrire(user) && !(parPoutres ?? d.ParPoutres),
+            trame = PeutEcrire(user),
             envoyer = d.Etat == EtatsDevis.Brouillon && ecrit,
             // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
             envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,

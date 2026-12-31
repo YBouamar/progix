@@ -8,10 +8,15 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Trame Excel des poutres (2026-12-31, branche `prod-bct`)
+
+- [décidé 2026-12-31, Yassine ; code] Fait : trame téléchargée et réimportée, devis et pré-exécution (`TramePoutres.cs`, `import-poutres.tsx`), fichier d'origine du client lu. Sans migration ni nouvelle route. Test : `PoutresTests`. Points à confirmer : BUSINESS_RULES.md, section 8, « Poutres ».
+- À reporter sur `refonte-interface`.
+
 ## Prix des poutres : devis, pré-exécution, livraison, facture (2026-12-31, branche `prod-bct`)
 
 - [décidé 2026-12-31, Yassine ; code] Fait : grille des poutres (devis et pré-exécution), lecture d'un PTTotal par poutre, coefficient au Paramétrage, contrôles avant envoi, PDF du devis, du bon et de la facture à la quantité 1. Migrations `Poutres` (Devis et Facturation). Tests : `PoutresTests` (unitaires et intégration). Points à confirmer : BUSINESS_RULES.md, section 8, « Poutres ».
-- Reste : la trame Excel des poutres ; la lecture du fichier ADM (étude à part) ; l'onglet Dalles d'un projet Poutre montre toujours la surface.
+- Reste : la lecture du fichier ADM (étude à part) ; l'onglet Dalles d'un projet Poutre montre toujours la surface.
 - À reporter sur `refonte-interface`.
 
 ## Type d'ouvrage : Post-Tension ou Poutre Post-Tension (2026-12-31, branche `prod-bct`)

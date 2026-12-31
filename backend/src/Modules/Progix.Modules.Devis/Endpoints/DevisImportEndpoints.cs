@@ -23,7 +23,7 @@ public static partial class DevisImportEndpoints
     [GeneratedRegex(@"^S\s*(\d{1,2})\s*(ancrages?|gaines?)$", RegexOptions.IgnoreCase)]
     private static partial Regex Systeme();
 
-    private static string Norme(string s) => new string(s.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD)
+    internal static string Norme(string s) => new string(s.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
 
     public static void Map(IEndpointRouteBuilder app)
@@ -38,24 +38,61 @@ public static partial class DevisImportEndpoints
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             var projet = await projets.ProjetAsync(d.ProjetId);
-            if (projet is not null && DevisEndpoints.EstPoutre(projet)) return DevisEndpoints.Conflit(PasDeTramePoutres);
+            if (ParPoutres(d, projet))
+                return Classeur(TramePoutres.Trame(Dalles(d), await CoefficientAsync(d, db)), $"trame-poutres-{d.Numero}-v{d.Version}.xlsx");
             var client = projet is null ? null : (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId);
             var grille = (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).ToList();
             var contenu = TrameCalcul(d, projet, client?.Nom, grille);
-            return Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"trame-calcul-{d.Numero}-v{d.Version}.xlsx");
+            return Classeur(contenu, $"trame-calcul-{d.Numero}-v{d.Version}.xlsx");
         });
 
-        g.MapPost("/", async (Guid id, IFormFile fichier, DevisDbContext db) =>
+        g.MapPost("/", async (Guid id, IFormFile fichier, DevisDbContext db, IProjetsLookup projets) =>
         {
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return DevisEndpoints.Conflit("Seul un devis en brouillon peut recevoir un import.");
-            if (d.ParPoutres) return DevisEndpoints.Conflit(PasDeTramePoutres);
+            if (ParPoutres(d, await projets.ProjetAsync(d.ProjetId))) return TramePoutres.Analyser(fichier, Dalles(d), await CoefficientAsync(d, db));
             return Analyser(fichier, d.Lignes);
         }).DisableAntiforgery();
     }
 
-    internal const string PasDeTramePoutres = "Projet Poutre : la trame des dalles ne s'applique pas. Les poutres se saisissent dans la grille ou par leurs fichiers PTTotal.";
+    /// <summary>Comme la fiche : un brouillon suit le type d'ouvrage du projet et le coefficient en vigueur.</summary>
+    private static bool ParPoutres(DevisEntete d, ProjetResume? projet) =>
+        d.Etat == EtatsDevis.Brouillon && projet is not null ? DevisEndpoints.EstPoutre(projet) : d.ParPoutres;
+
+    private static async Task<decimal> CoefficientAsync(DevisEntete d, DevisDbContext db) =>
+        d.Etat == EtatsDevis.Brouillon ? (await db.ParametresAsync()).CoefficientPoutre : d.CoefficientPoutre;
+
+    private static List<DallePoutres> Dalles(DevisEntete d) =>
+        d.Lignes.OrderBy(l => l.Ordre).Select(l => new DallePoutres(l.Id, l.Reference, l.Emplacement, l.Poutres)).ToList();
+
+    internal static IResult Classeur(byte[] contenu, string nom) =>
+        Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nom);
+
+    /// <summary>Ouvre le classeur envoyé, ou dit pourquoi il est refusé.</summary>
+    internal static (XLWorkbook? Classeur, IResult? Refus) Ouvrir(IFormFile fichier)
+    {
+        if (fichier.Length is 0 or > TailleMax) return (null, DevisEndpoints.Conflit("Le fichier Excel pèse au plus 5 Mo."));
+        try { return (new XLWorkbook(fichier.OpenReadStream()), null); }
+        catch { return (null, DevisEndpoints.Conflit("Fichier illisible : envoyez un classeur Excel au format .xlsx.")); }
+    }
+
+    /// <summary>Nombre d'une cellule : null si vide. Un nombre saisi comme texte (« 4,1 ») se lit avec la virgule décimale, pas comme 41.</summary>
+    internal static decimal? Nombre(IXLCell cell, out bool invalide)
+    {
+        invalide = false;
+        try
+        {
+            if (cell.IsEmpty()) return null;
+            if (cell.DataType == XLDataType.Number) return (decimal)cell.GetDouble();
+            var s = cell.GetString().Trim().Replace('\u00A0', ' ').Replace('\u202F', ' ').Replace(" ", "").Replace(',', '.');
+            if (s.Length == 0) return null;
+            if (decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) return x;
+        }
+        // Formule qu'on ne sait pas évaluer, nombre démesuré.
+        catch (Exception) { }
+        invalide = true; return null;
+    }
 
     /// <summary>
     /// Lecture d'une trame Excel remplie : une ligne par dalle reconnue par sa référence parmi les lignes cibles (devis ou pré-exécution).
@@ -64,10 +101,8 @@ public static partial class DevisImportEndpoints
     /// <param name="avecRemise">Lit la colonne facultative « Remise (DH/m²) » : un devis, pas une pré-exécution (chiffrée sans remise).</param>
     internal static IResult Analyser(IFormFile fichier, IReadOnlyList<LigneDevis> cibles, bool avecRemise = true)
     {
-        if (fichier.Length is 0 or > TailleMax) return DevisEndpoints.Conflit("Le fichier Excel pèse au plus 5 Mo.");
-        XLWorkbook wb;
-        try { wb = new XLWorkbook(fichier.OpenReadStream()); }
-        catch { return DevisEndpoints.Conflit("Fichier illisible : envoyez un classeur Excel au format .xlsx."); }
+        var (wb, refus) = Ouvrir(fichier);
+        if (wb is null) return refus!;
         using var _ = wb;
         var ws = wb.Worksheets.First();
         var derniere = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
@@ -91,18 +126,6 @@ public static partial class DevisImportEndpoints
         }
         if (colRef == 0) return DevisEndpoints.Conflit("Colonne « Référence » introuvable sur la première ligne. Partez du modèle Excel.");
         if (colActif == 0) return DevisEndpoints.Conflit("Colonne « Ratio actif » introuvable sur la première ligne. Partez du modèle Excel.");
-
-        decimal? Nombre(IXLCell cell, out bool invalide)
-        {
-            invalide = false;
-            if (cell.IsEmpty()) return null;
-            // Un nombre saisi comme texte (« 4,1 ») se lit avec la virgule décimale, pas comme 41.
-            if (cell.DataType == XLDataType.Number) return (decimal)cell.GetDouble();
-            var s = cell.GetString().Trim().Replace(' ', ' ').Replace(" ", "").Replace(',', '.');
-            if (s.Length == 0) return null;
-            if (decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) return x;
-            invalide = true; return null;
-        }
 
         // Ligne sans référence dont aucune valeur n'est saisie (cases vides ou à 0) : reste de mise en forme ou de recopie, ignorée.
         // Les colonnes calculées et inconnues ne comptent pas : une formule recopiée trop bas ne fait pas une dalle.
@@ -179,7 +202,7 @@ public static partial class DevisImportEndpoints
     /// Arrondi au centime dans la trame, identique à celui du devis et de la facture : un demi-centime exact va au centime pair,
     /// alors que ROUND d'Excel l'arrondit toujours vers le haut.
     /// </summary>
-    private static string Centime(string x)
+    internal static string Centime(string x)
     {
         var n = $"ROUND(({x})*10000,0)/200";
         return $"ROUND(ROUND({x},2)-IF({n}-INT({n})=0.25,0.01,0),2)";

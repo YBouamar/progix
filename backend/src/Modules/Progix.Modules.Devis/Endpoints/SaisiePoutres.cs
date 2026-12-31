@@ -16,7 +16,7 @@ public record PoutreLueInput(string? Fichier, decimal Poids, List<SystemeInput>?
 internal static class SaisiePoutres
 {
     public const int NomMax = 60;
-    private const int PoutresMax = 200;
+    public const int PoutresMax = 200;
     private const long TailleMax = 5 * 1024 * 1024;
 
     /// <summary>Motif de refus des poutres saisies, ou null.</summary>

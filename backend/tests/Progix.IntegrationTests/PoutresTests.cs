@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Progix.IntegrationTests.Infrastructure;
@@ -33,6 +34,105 @@ public class PoutresTests(BaseDeTest bd) : TestIntegration(bd)
 
     private static MultipartFormDataContent Fichier(string texte) => new() { { new ByteArrayContent(Encoding.Latin1.GetBytes(texte)), "fichier", "PTTotal.rtf" } };
 
+    private static MultipartFormDataContent Classeur(XLWorkbook wb)
+    {
+        var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return new() { { new ByteArrayContent(ms.ToArray()), "fichier", "poutres.xlsx" } };
+    }
+
+    private async Task<JsonNode> Importer(string url, XLWorkbook wb)
+    {
+        var r = await Dir.Client.PostAsync(url, Classeur(wb));
+        await Session.Verifier(r, HttpStatusCode.OK, "import des poutres");
+        return JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
+    }
+
+    private async Task<XLWorkbook> Modele(string url)
+    {
+        var r = await Dir.GetAsync($"{url}/modele");
+        await Session.Verifier(r, HttpStatusCode.OK, "trame des poutres");
+        return new XLWorkbook(await r.Content.ReadAsStreamAsync());
+    }
+
+    /// <summary>Une ligne de la trame : dalle, poutre, ancrages et gaine à 4 torons, poids.</summary>
+    private static void Ligne(IXLWorksheet ws, int ligne, string dalle, string nom, object? gaine, object? poids)
+    {
+        int Col(string titre) => ws.Row(1).CellsUsed().Single(c => c.GetString() == titre).Address.ColumnNumber;
+        ws.Cell(ligne, 1).Value = dalle; ws.Cell(ligne, Col("Poutre")).Value = nom; ws.Cell(ligne, Col("Longueur (m)")).Value = 44;
+        ws.Cell(ligne, Col("ANC 4")).Value = 2;
+        ws.Cell(ligne, Col("GAINE 4")).Value = XLCellValue.FromObject(gaine);
+        ws.Cell(ligne, Col("Poids (kg)")).Value = XLCellValue.FromObject(poids);
+    }
+
+    [FactIntegration]
+    public async Task La_trame_des_poutres_se_remplit_et_se_reimporte_sans_rien_enregistrer()
+    {
+        var client = await Prep.ClientAsync();
+        var projet = await Prep.ProjetAsync(client, "APT");
+        var pid = projet.Id();
+        await Dir.PutOk($"/api/projets/{pid}", new { libelle = projet.Texte("libelle"), clientId = client, entite = "APT", typeConstruction = "immeuble", ville = "Rabat", typeOuvrage = TypesOuvrage.PoutrePostTension });
+        await Prep.DalleAsync(pid);
+        await Prep.DalleAsync(pid, 180);
+        var devis = await Dir.PostOk("/api/devis", new { projetId = pid });
+        var url = $"/api/devis/{devis.Id()}/import";
+        string Ref(int i) => devis["lignes"]![i]!.Texte("reference");
+
+        using var wb = await Modele(url);
+        var ws = wb.Worksheet("Poutres");
+        // Dalles sans poutre : des lignes préparées, ignorées tant qu'elles restent vides.
+        Assert.Equal((Ref(0), Ref(1)), (ws.Cell(2, 1).GetString(), ws.Cell(5, 1).GetString()));
+        Assert.Empty((await Importer(url, wb))["lignes"]!.AsArray());
+
+        Ligne(ws, 2, Ref(0), "PPT N1", 28, 129);
+        Ligne(ws, 3, Ref(0), "PPT N2", 27, "125");
+        Ligne(ws, 4, Ref(0), "PPT N3", 30, 140);
+        var lu = await Importer(url, wb);
+        Assert.False(lu["sansDalle"]!.GetValue<bool>());
+        Assert.Equal([6903.50m, 6747.50m, 7310.00m], lu["lignes"]!.AsArray().Select(l => l!.Nombre("prix")));
+        Assert.Equal(20961.00m, lu["lignes"]!.AsArray().Sum(l => l!.Nombre("prix")));
+        // Rien n'est enregistré par l'import.
+        Assert.Equal(0m, (await Dir.GetOk($"/api/devis/{devis.Id()}")).Nombre("totalHT"));
+
+        Ligne(ws, 3, Ref(0), "ppt n1", 27, 125);
+        Ligne(ws, 4, "XX", "PPT N3", -1, 140);
+        Ligne(ws, 5, Ref(1), "PPT N4", "abc", null);
+        var erreurs = (await Importer(url, wb))["lignes"]!.AsArray();
+        Assert.True(erreurs[0]!["valide"]!.GetValue<bool>());
+        Assert.Contains("en double", erreurs[1]!.Texte("message"));
+        Assert.Contains("Dalle inconnue", erreurs[2]!.Texte("message"));
+        Assert.Contains("GAINE 4 : valeur négative", erreurs[2]!.Texte("message"));
+        Assert.Contains("GAINE 4 : valeur illisible", erreurs[3]!.Texte("message"));
+        Assert.Contains("Poids manquant", erreurs[3]!.Texte("message"));
+
+        // Fichier à la façon du client : titres au-dessus, nom de la poutre sous « NIVEAU », pas de colonne « Dalle ».
+        using var origine = new XLWorkbook();
+        var f = origine.AddWorksheet("Feuil1");
+        f.Cell("B2").Value = "SALLE";
+        string[] titres = ["NIVEAU", "LONGUEUR", "ANC 4", "GAINE 4", "GAINE 9", "WEIGHT", "RATIO Acier", "PRIX"];
+        for (var c = 0; c < titres.Length; c++) f.Cell(4, c + 2).Value = titres[c];
+        f.Cell("B5").Value = "PPT N1"; f.Cell("C5").Value = 44; f.Cell("D5").Value = 2; f.Cell("E5").Value = 28; f.Cell("G5").Value = 129;
+        f.Cell("I6").FormulaA1 = "D6*400";
+        f.Cell("B7").Value = "SUR TOTAL";
+        var sien = await Importer(url, origine);
+        Assert.True(sien["sansDalle"]!.GetValue<bool>());
+        var seule = Assert.Single(sien["lignes"]!.AsArray())!;
+        Assert.Equal(("PPT N1", 6903.50m, true), (seule.Texte("nom"), seule.Nombre("prix"), seule["valide"]!.GetValue<bool>()));
+
+        // Trame préremplie avec les poutres enregistrées, au devis puis à la pré-exécution.
+        object[] trois = [Poutre("PPT N1", 28, 129), Poutre("PPT N2", 27, 125), Poutre("PPT N3", 30, 140)];
+        await Dir.PutOk($"/api/devis/{devis.Id()}", Saisie(devis, 0, trois, [Poutre("PPT N4", 28, 129)]));
+        await Dir.PostOk($"/api/devis/{devis.Id()}/relecture", new { valide = true });
+        await Dir.PostOk($"/api/devis/{devis.Id()}/envoyer");
+        await Dir.PostOk($"/api/devis/{devis.Id()}/valider");
+        await Session.Verifier(await Dir.Client.PostAsync(url, Classeur(wb)), HttpStatusCode.Conflict, "devis émis");
+        var preUrl = $"/api/devis/projet/{pid}/pre-execution";
+        await Dir.PostOk(preUrl);
+        using var pre = await Modele($"{preUrl}/import");
+        var relu = await Importer($"{preUrl}/import", pre);
+        Assert.Equal(27864.50m, relu["lignes"]!.AsArray().Sum(l => l!.Nombre("prix")));
+    }
+
     [FactIntegration]
     public async Task Du_devis_a_la_facture_le_total_reste_celui_des_poutres()
     {
@@ -51,8 +151,7 @@ public class PoutresTests(BaseDeTest bd) : TestIntegration(bd)
         var url = $"/api/devis/{devis.Id()}";
         Assert.True(devis["parPoutres"]!.GetValue<bool>());
         Assert.Equal((0m, 0m), (devis.Nombre("totalHT"), devis.Nombre("surfaceTotale")));
-        Assert.False(devis["actions"]!["trame"]!.GetValue<bool>());
-        await Session.Verifier(await Dir.GetAsync($"{url}/import/modele"), HttpStatusCode.Conflict, "trame des dalles");
+        Assert.True(devis["actions"]!["trame"]!.GetValue<bool>());
 
         // Lecture d'un PTTotal : valeurs rendues, rien de chiffré.
         var r = await depot.Client.PostAsync($"{url}/pttotal", Fichier(PtTotal()));

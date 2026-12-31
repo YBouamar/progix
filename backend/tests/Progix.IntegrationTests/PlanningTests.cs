@@ -188,6 +188,27 @@ public class PlanningTests(BaseDeTest bd) : TestIntegration(bd)
     }
 
     [FactIntegration]
+    public async Task La_page_zero_ouvre_la_liste_sur_aujourd_hui_ou_le_prochain_jour()
+    {
+        var m = $"Jour{Preparation.Lettres()}";
+        async Task<(int Page, List<string?> Dates)> Lire(string filtre = "")
+        {
+            var r = await Dir.GetOk($"{P}?q={m}&pageSize=2&page=0{filtre}");
+            return (r["page"]!.GetValue<int>(), r["items"]!.AsArray().Select(i => i!["dateLimite"]?.GetValue<string>()).ToList());
+        }
+        await DemandeAsync(Dir, $"{m} sans date");
+        foreach (var n in new[] { -5, -3, -1 }) await AffecterAsync((await DemandeAsync(Dir, $"{m} {n}")).Id(), Jour.AddDays(n));
+        // Rien à venir : la première page.
+        Assert.Equal(1, (await Lire()).Page);
+        await AffecterAsync((await DemandeAsync(Dir, $"{m} demain")).Id(), Jour.AddDays(1));
+        // Sans date, puis trois jours passés : la première demande à venir est la cinquième, donc en page 3.
+        var (page, dates) = await Lire();
+        Assert.Equal(3, page);
+        Assert.Equal(Jour.AddDays(1).ToString("yyyy-MM-dd"), dates[0]);
+        Assert.Equal(1, (await Lire("&quand=retard")).Page);
+    }
+
+    [FactIntegration]
     public async Task Le_parcours_suit_ses_etats_et_l_annulation_exige_un_motif()
     {
         var (ing, ingId) = await CompteAsync(Roles.Ingenieur);

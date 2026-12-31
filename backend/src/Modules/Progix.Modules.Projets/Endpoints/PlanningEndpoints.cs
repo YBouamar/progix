@@ -50,11 +50,11 @@ public static class PlanningEndpoints
         });
 
         // Liste groupée par date limite, celles sans date d'abord, filtrée par limiteDu, limiteAu ou quand (retard, aujourdhui, semaine, sans_date).
+        // « page=0 » rend la page où tombe la première demande d'aujourd'hui ou après (la première s'il n'y en a pas).
         // Avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
         g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
             string? quand, DateOnly? limiteDu, DateOnly? limiteAu, DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
         {
-            page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
             var jour = HeureMaroc.Aujourdhui;
             var demain = jour.AddDays(1);
@@ -107,12 +107,19 @@ public static class PlanningEndpoints
             };
             if (limiteDu is DateOnly d1) query = query.Where(d => d.DateLimite >= d1);
             if (limiteAu is DateOnly d2) query = query.Where(d => d.DateLimite <= d2);
+            var total = await query.CountAsync();
+            if (page == 0)
+            {
+                var avant = await query.CountAsync(d => d.DateLimite == null || d.DateLimite < jour);
+                page = avant < total ? avant / pageSize + 1 : 1;
+            }
+            page = Math.Max(1, page);
             var ligne = await Trier(query).Skip((page - 1) * pageSize).Take(pageSize).Select(d => d.DateLimite).ToListAsync();
             // Jours montrés sur la page, avec leur vrai total : un groupe coupé par la page le garde.
             var (dates, sans) = (ligne.OfType<DateOnly>().Distinct().ToList(), ligne.Contains(null));
             var groupes = (await query.Where(d => d.DateLimite == null ? sans : dates.Contains(d.DateLimite.Value)).GroupBy(d => d.DateLimite)
                 .Select(x => new { date = x.Key, nb = x.Count(), ouvertes = x.Count(d => EtatsDemande.Ouvertes.Contains(d.Etat)) }).ToListAsync()).OrderBy(x => x.date is not null).ThenBy(x => x.date);
-            return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), groupes, total = await query.CountAsync(), page, pageSize, compteurs, aujourdhui = jour });
+            return Results.Ok(new { items = await Lire(Trier(query).Skip((page - 1) * pageSize).Take(pageSize)), groupes, total, page, pageSize, compteurs, aujourdhui = jour });
         });
 
         g.MapPost("/", async (DemandeInput input, ProjetsDbContext db, AccesPlanning acces, IHabilitations habilitations, IUtilisateursLookup users, ClaimsPrincipal user) =>

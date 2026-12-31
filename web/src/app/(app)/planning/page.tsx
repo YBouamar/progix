@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, List, Paperclip, Pencil, Plus, Search } from "lucide-react";
+import { CalendarDays, ChevronUp, List, Paperclip, Pencil, Plus, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { useListeStable } from "@/lib/liste-stable";
@@ -51,7 +51,8 @@ function Planning() {
   const [entite, setEntite] = useState("");
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
+  /** 0 : la page où tombe aujourd'hui, choisie par l'API. */
+  const [page, setPage] = useState(0);
   const [liste, montrer] = useListeStable<ListeDemandes>();
   const [agenda, setAgenda] = useState<AgendaDemandes | null>(null);
   const [erreur, setErreur] = useState("");
@@ -64,10 +65,18 @@ function Planning() {
   useEffect(() => { setVue(lire(CLE_VUE) === "agenda" ? "agenda" : "liste"); if (lire(CLE_PERIODE) === "semaine") setPeriode("semaine"); }, []);
   const chargerRef = useCallback(() => api<ReferentielPlanning>("/planning/referentiel").then(setRef).catch(() => undefined), []);
   useEffect(() => { void chargerRef(); }, [chargerRef]);
+  // La liste s'ouvre sur aujourd'hui ou le prochain jour : à l'ouverture, au changement de filtre et au retour de l'agenda, jamais à une relecture.
+  const viser = useRef(true);
+  const cible = useRef<ListeDemandes | null>(null);
+  const pageDuJour = useRef(0);
+  const auJour = () => { viser.current = true; pageDuJour.current = 0; setPage(0); };
+  /** Recherche et période saisie : depuis la première page, sans déplacer l'écran sous la frappe. */
+  const auDebut = () => { viser.current = false; setPage(1); };
   useEffect(() => {
-    const t = setTimeout(() => { setQ(saisie.trim()); setPage(1); }, 300);
+    if (saisie.trim() === q) return;
+    const t = setTimeout(() => { setQ(saisie.trim()); auDebut(); }, 300);
     return () => clearTimeout(t);
-  }, [saisie]);
+  }, [saisie, q]);
 
   const { du, au } = bornes(ancre, periode);
   const lecture = useRef(0);
@@ -76,11 +85,17 @@ function Planning() {
     // Seule la dernière lecture demandée s'affiche, quel que soit l'ordre des réponses.
     const n = ++lecture.current;
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, q, ...(vue === "agenda" ? { du, au } : { quand: quand === "periode" ? "" : quand, limiteDu: quand === "periode" ? entre.du : "", limiteAu: quand === "periode" ? entre.au : "", page: String(page), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, q, ...(vue === "agenda" ? { du, au } : { quand: quand === "periode" ? "" : quand, limiteDu: quand === "periode" ? entre.du : "", limiteAu: quand === "periode" ? entre.au : "", page: String(page || pageDuJour.current), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
     try {
       const r = await api<ListeDemandes | AgendaDemandes>(`/planning?${p}`);
       if (n !== lecture.current) return;
-      if (vue === "agenda") setAgenda(r as AgendaDemandes); else montrer(r as ListeDemandes);
+      if (vue === "agenda") setAgenda(r as AgendaDemandes);
+      else {
+        const l = r as ListeDemandes;
+        pageDuJour.current = l.page;
+        if (viser.current) { viser.current = false; cible.current = l; }
+        montrer(l);
+      }
       setErreur("");
     } catch (e) { if (n === lecture.current) setErreur(e instanceof ApiError ? e.message : "Chargement impossible."); }
   }, [vue, etat, alerte, quand, entre, ingenieur, entite, q, page, du, au, montrer]);
@@ -88,16 +103,26 @@ function Planning() {
   useEffect(() => { const t = setInterval(() => void charger(), RELECTURE); return () => clearInterval(t); }, [charger]);
   useActualisation((s) => s.includes("type:DemandePlanning") || s.includes("type:Fichier"), () => { void charger(); void chargerRef(); }, { forcer: true });
 
+  useLayoutEffect(() => {
+    if (vue !== "liste" || !liste || cible.current !== liste) return;
+    cible.current = null;
+    // Cartes (téléphone) ou tableau : seuls les titres affichés comptent. En tête de liste, rien à faire défiler.
+    const jours = [...document.querySelectorAll<HTMLElement>("[data-jour]")].filter((x) => x.offsetParent);
+    const i = jours.findIndex((x) => (x.dataset.jour ?? "") >= liste.aujourdhui);
+    if (i > 0) jours[i].scrollIntoView({ block: "start", behavior: "instant" });
+  }, [liste, vue]);
+
   const donnees = vue === "agenda" ? agenda : liste;
   const aujourdhui = donnees?.aujourdhui ?? new Date().toLocaleDateString("fr-CA");
   const compteurs = donnees?.compteurs;
-  const filtre = (v: string, set: (v: string) => void) => { set(v); setPage(1); };
-  const choisirVue = (v: "agenda" | "liste") => { garder(CLE_VUE, v); setVue(v); };
+  const filtre = (v: string, set: (v: string) => void) => { set(v); auJour(); };
+  const choisirVue = (v: "agenda" | "liste") => { garder(CLE_VUE, v); if (v === "liste" && vue !== v) auJour(); setVue(v); };
   const choisirPeriode = (v: Periode) => { garder(CLE_PERIODE, v); setPeriode(v); };
   const ouvrir = (id: string) => router.push(`/planning?demande=${id}`, { scroll: false });
+  const courante = page || liste?.page || 1;
   const pages = liste ? Math.max(1, Math.ceil(liste.total / PAGE)) : 1;
   const filtree = !!(q || ingenieur || entite || alerte || quand || etat !== "au_planning");
-  const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("au_planning"); setPage(1); };
+  const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("au_planning"); auJour(); };
   const modifier = (id: string) => { api<DemandeDetail>(`/planning/${id}`).then(setEdition).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible.")); };
 
   // Compteurs : un clic ne garde que ces demandes, un second clic les rend toutes.
@@ -155,8 +180,8 @@ function Planning() {
         </Select>
         {vue === "liste" && quand === "periode" && (
           <div className="col-span-2 grid grid-cols-2 gap-3 md:flex md:w-full" data-sans-saisie>
-            <Field label="Date limite du" className="md:w-44"><Input type="date" value={entre.du} onChange={(e) => { setEntre({ ...entre, du: e.target.value }); setPage(1); }} /></Field>
-            <Field label="au" className="md:w-44"><Input type="date" value={entre.au} onChange={(e) => { setEntre({ ...entre, au: e.target.value }); setPage(1); }} /></Field>
+            <Field label="Date limite du" className="md:w-44"><Input type="date" value={entre.du} onChange={(e) => { setEntre({ ...entre, du: e.target.value }); auDebut(); }} /></Field>
+            <Field label="au" className="md:w-44"><Input type="date" value={entre.au} onChange={(e) => { setEntre({ ...entre, au: e.target.value }); auDebut(); }} /></Field>
           </div>
         )}
       </div>
@@ -174,6 +199,7 @@ function Planning() {
       {vue === "liste" && !liste && !erreur && <div className="rounded-xl border border-bordure bg-white"><AttenteLignes /></div>}
       {vue === "liste" && liste && (
         <>
+          {courante > 1 && <Button variant="outline" className="mb-3 max-md:h-11 max-md:w-full" onClick={() => setPage(courante - 1)}><ChevronUp size={16} />Jours précédents</Button>}
           <Cartes liste={liste} onOuvrir={ouvrir} onModifier={modifier} onDate={charger} erreurs={erreursDates} onErreur={(id, m) => setErreursDates((x) => ({ ...x, [id]: m }))} />
           <Tableau liste={liste} onOuvrir={ouvrir} onModifier={modifier} onDate={charger} erreurs={erreursDates} onErreur={(id, m) => setErreursDates((x) => ({ ...x, [id]: m }))} />
           {liste.items.length === 0 && (
@@ -186,9 +212,9 @@ function Planning() {
             <span>{liste.total} demande{liste.total > 1 ? "s" : ""}</span>
             {liste.total > PAGE && (
               <span className="flex items-center gap-3">
-                Page {page} sur {pages}
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Précédent</Button>
-                <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Suivant</Button>
+                Page {courante} sur {pages}
+                <Button variant="outline" size="sm" disabled={courante <= 1} onClick={() => setPage(courante - 1)}>Précédent</Button>
+                <Button variant="outline" size="sm" disabled={courante >= pages} onClick={() => setPage(courante + 1)}>Suivant</Button>
               </span>
             )}
           </div>
@@ -255,7 +281,7 @@ function Cartes({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
   return (
     <div className="space-y-5 md:hidden">
       {parJour(liste).map(({ g, items }) => (
-        <section key={g.date ?? "sans"}>
+        <section key={g.date ?? "sans"} data-jour={g.date ?? undefined} className="scroll-mt-16">
           <h2 className="mb-2"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></h2>
           <ul className="space-y-2">
             {items.map((d) => (
@@ -300,7 +326,7 @@ function Tableau({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
         <tbody className="divide-y divide-bordure">
           {parJour(liste).map(({ g, items }) => (
             <Fragment key={g.date ?? "sans"}>
-              <tr className="bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></th></tr>
+              <tr data-jour={g.date ?? undefined} className="scroll-mt-20 bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></th></tr>
               {items.map((d) => (
                 <tr key={d.id} onClick={() => onOuvrir(d.id)} className="cursor-pointer align-top hover:bg-fond">
                   <td className="min-w-[180px] px-3 py-3">

@@ -8,6 +8,11 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Planning : la liste s'ouvre sur aujourd'hui (2026-12-31, branche `prod-bct`)
+
+- Fait : défilement jusqu'au premier jour à partir d'aujourd'hui, `page=0` sur `GET /api/planning` (page de ce jour), bouton « Jours précédents ». Sans migration. Test : `PlanningTests`. Règle : BUSINESS_RULES.md, section du planning.
+- À reporter sur `refonte-interface`.
+
 ## Approbation du dessinateur en chef et rapport BCT (2026-12-31, branche `prod-bct`)
 
 - Fait : approbation des plans avant l'ingénieur (`POST /plans/approuver`, renvoi avec motif, plusieurs dalles, avis dans la cloche), rapport obligatoire pour forcer l'étape 2, migration `ApprobationDessinateurChef`. Tests : `SituationPlansTests`, `CircuitPlansBctTests`, `CircuitBctTests`, `DessinateurChefTests`. Points à confirmer : BUSINESS_RULES.md, section du suivi.

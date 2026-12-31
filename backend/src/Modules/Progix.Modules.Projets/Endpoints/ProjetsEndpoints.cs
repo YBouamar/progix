@@ -21,6 +21,7 @@ public static class ProjetsEndpoints
             entites = Entites.Labels.Select(e => new { code = e.Key, label = e.Value }),
             // Types proposés, dans l'ordre du Paramétrage ; un type désactivé reste affiché sur les projets qui le portent.
             types = (await db.TypesConstruction.AsNoTracking().OrderBy(t => t.Ordre).ToListAsync()).Select(t => new { code = t.Code, label = t.Libelle, actif = t.Actif }),
+            typesOuvrage = TypesOuvrage.Labels.Select(t => new { code = t.Key, label = t.Value }),
             statuts = StatutsProjet.Labels.Select(s => new { code = s.Key, label = s.Value }),
             commerciaux = await CommerciauxProposesAsync(users),
         }));
@@ -67,7 +68,7 @@ public static class ProjetsEndpoints
                 p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut), p.Bloque, p.Supprime,
                 p.Supprime ? $"Supprimé le {p.SuppressionLe:dd/MM/yyyy} par {p.SuppressionPar}. Motif : {p.SuppressionMotif}" : null,
                 dalles.GetValueOrDefault(p.Id)?.Nb ?? 0, dalles.GetValueOrDefault(p.Id)?.Surface ?? 0,
-                ings.GetValueOrDefault((p.Id, Fonctions.Ingenieur), ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, ings.GetValueOrDefault((p.Id, Fonctions.IngenieurEtude), ""))).ToList();
+                ings.GetValueOrDefault((p.Id, Fonctions.Ingenieur), ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, ings.GetValueOrDefault((p.Id, Fonctions.IngenieurEtude), ""), p.TypeOuvrage)).ToList();
             return Results.Ok(new
             {
                 items, total, page, pageSize, limiteAuxPlans = plans, limiteAMesProjets = liste == true && PerimetreIngenieur.Restreint(user),
@@ -107,7 +108,7 @@ public static class ProjetsEndpoints
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).RequireAuthorization(Policies.Commercial);
 
-        g.MapPut("/{id:guid}", async (Guid id, ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users) =>
+        g.MapPut("/{id:guid}", async (Guid id, ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, IEnumerable<IVerrouTypeOuvrage> verrous, CancellationToken ct) =>
         {
             var p = await db.Projets.FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
@@ -118,6 +119,11 @@ public static class ProjetsEndpoints
             if (input.DateCreation is DateOnly d && d != p.DateCreation) erreurs["dateCreation"] = ["La date de création ne peut plus être modifiée."];
             if (input.Entite != p.Entite) erreurs["entite"] = ["L'entité émettrice ne peut plus être modifiée."];
             if (erreurs.Count > 0) return Results.ValidationProblem(erreurs);
+            // Le prix se calcule selon le type d'ouvrage : il ne change plus une fois un prix calculé.
+            if (input.TypeOuvrage is { } ouvrage && ouvrage != p.TypeOuvrage)
+                foreach (var v in verrous)
+                    if (await v.RefusAsync(id, ct) is { } refus)
+                        return Conflit($"Le type d'ouvrage ne peut plus être changé : {refus}, et le calcul du prix dépend de ce type.");
             Appliquer(p, input, commercial);
             p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -198,7 +204,7 @@ public static class ProjetsEndpoints
                 Entite = entite, DateCreation = date, CreePar = user.UserName(), CreeParId = user.UserId(), Libelle = libelle,
                 ClientId = p.ClientId, ProprietaireId = p.ProprietaireId, ProprietaireLibre = p.ProprietaireLibre, Adresse = p.Adresse, Ville = p.Ville,
                 TypeConstruction = p.TypeConstruction, Description = p.Description, CommercialId = p.CommercialId, CommercialNom = p.CommercialNom,
-                CommercialRepris = p.CommercialRepris, ForfaitPropre = p.ForfaitPropre,
+                CommercialRepris = p.CommercialRepris, ForfaitPropre = p.ForfaitPropre, TypeOuvrage = p.TypeOuvrage,
             };
             db.Projets.Add(n);
             await db.SaveChangesAsync(ct);
@@ -362,6 +368,7 @@ public static class ProjetsEndpoints
         if (string.IsNullOrWhiteSpace(i.Libelle)) e["libelle"] = ["Le libellé est obligatoire."];
         if (i.Entite is null || !Entites.Labels.ContainsKey(i.Entite)) e["entite"] = ["Entité inconnue."];
         if (i.TypeConstruction != actuel?.TypeConstruction && !await db.TypesConstruction.AnyAsync(t => t.Code == i.TypeConstruction && t.Actif)) e["typeConstruction"] = ["Type de construction inconnu ou plus proposé."];
+        if (i.TypeOuvrage is not null && !TypesOuvrage.Labels.ContainsKey(i.TypeOuvrage)) e["typeOuvrage"] = ["Type d'ouvrage inconnu."];
         if (i.DateCreation is DateOnly dc && dc > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1))) e["dateCreation"] = ["La date de création ne peut pas être dans le futur."];
         var ids = new List<Guid> { i.ClientId };
         if (i.ProprietaireId is Guid pid) ids.Add(pid);
@@ -385,6 +392,7 @@ public static class ProjetsEndpoints
         p.ProprietaireId = i.ProprietaireId;
         p.ProprietaireLibre = i.ProprietaireId is null && !string.IsNullOrWhiteSpace(i.ProprietaireLibre) ? i.ProprietaireLibre.Trim() : null;
         p.TypeConstruction = i.TypeConstruction;
+        p.TypeOuvrage = i.TypeOuvrage ?? p.TypeOuvrage;
         p.Adresse = string.IsNullOrWhiteSpace(i.Adresse) ? null : i.Adresse.Trim();
         p.Ville = string.IsNullOrWhiteSpace(i.Ville) ? null : i.Ville.Trim();
         p.Description = string.IsNullOrWhiteSpace(i.Description) ? null : i.Description.Trim();
@@ -403,6 +411,6 @@ public static class ProjetsEndpoints
             p.TypeConstruction, TypesConstruction.Libelle(p.TypeConstruction), p.CommercialId, p.CommercialNom, p.Description,
             p.Statut, StatutsProjet.Labels.GetValueOrDefault(p.Statut, p.Statut),
             p.Bloque, p.BlocageMotif, p.BlocagePar, p.BlocageLe,
-            p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.CreePar, p.CreatedAt, p.ForfaitPropre);
+            p.Supprime, p.SuppressionMotif, p.SuppressionPar, p.SuppressionLe, p.CreePar, p.CreatedAt, p.ForfaitPropre, TypeOuvrage: p.TypeOuvrage);
     }
 }

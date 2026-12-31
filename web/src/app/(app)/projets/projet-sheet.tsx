@@ -14,7 +14,7 @@ import { PartenaireSheet } from "../clients/partenaire-sheet";
 import type { Compteur } from "../clients/types";
 import { BoutonGerer, GererCommerciaux, GererTypes } from "./gestion-listes";
 import type { DepuisDemande } from "../planning/types";
-import type { ProjetDetail, Referentiel } from "./types";
+import { TYPES_OUVRAGE, type ProjetDetail, type Referentiel } from "./types";
 
 type Doublon = { doublon: boolean; id?: string; code?: string; client?: string; statut?: string };
 
@@ -37,6 +37,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, o
   // Types proposés (paramétrage), plus celui déjà porté par le projet s'il n'est plus proposé.
   const types = referentiel.types.filter((t) => t.actif !== false || t.code === projet?.typeConstruction);
   const [type, setType] = useState(projet?.typeConstruction ?? types[0]?.code ?? "");
+  const [ouvrage, setOuvrage] = useState(projet?.typeOuvrage ?? TYPES_OUVRAGE[0].code);
   const [commercialId, setCommercialId] = useState(projet?.commercialId ?? (referentielInitial.commerciaux.some((c) => c.id === depuis?.commercialId) ? depuis!.commercialId! : ""));
   const [description, setDescription] = useState(projet?.description ?? depuis?.description ?? "");
   const [adresse, setAdresse] = useState(projet?.adresse ?? "");
@@ -67,7 +68,7 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, o
       const corps = JSON.stringify({
         libelle, clientId: client.id ?? "00000000-0000-0000-0000-000000000000",
         proprietaireId: proprio.id, proprietaireLibre: proprio.id ? null : proprio.texte,
-        entite, typeConstruction: type, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
+        entite, typeConstruction: type, typeOuvrage: ouvrage, description, adresse, ville, dateCreation: dateCreation || null, commercialId: commercialId || null,
       });
       onSaved(await api<ProjetDetail>(projet ? `/projets/${projet.id}` : depuis ? `/planning/${depuis.id}/projet` : "/projets", { method: projet ? "PUT" : "POST", body: corps }));
     } catch (e) {
@@ -154,6 +155,20 @@ export function ProjetSheet({ projet, referentiel: referentielInitial, depuis, o
               {projet ? "L'entité émettrice ne peut plus être modifiée : elle figure dans le code du projet."
                 : "Le logo, la raison sociale et les mentions légales de l'entité figureront sur tous les documents du projet."}
             </p>
+          </div>
+
+          <div>
+            <span id="type-ouvrage" className="mb-1.5 block text-[13px] font-semibold text-secondaire">Type d&apos;ouvrage<span className="text-rouge-vif"> *</span></span>
+            <div role="radiogroup" aria-labelledby="type-ouvrage" className="grid grid-cols-2 gap-3">
+              {TYPES_OUVRAGE.map((t) => (
+                <button key={t.code} type="button" role="radio" aria-checked={ouvrage === t.code} onClick={() => setOuvrage(t.code)}
+                  className={cn("cursor-pointer rounded-lg border p-3 text-left font-semibold", ouvrage === t.code ? "border-marine bg-marine/5 ring-1 ring-marine" : "border-bordure-forte")}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {err("typeOuvrage") && <span className="mt-1 block text-[12px] text-rouge-texte">{err("typeOuvrage")}</span>}
+            {projet && <p className="mt-1.5 text-[12px] text-attenue">Il ne change plus dès qu&apos;un devis ou une pré-exécution est chiffré : le calcul du prix en dépend.</p>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

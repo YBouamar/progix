@@ -90,6 +90,8 @@ public class Projet : Entity
     public DateOnly DateCreation { get; set; } = HeureMaroc.Aujourdhui;
 
     public string TypeConstruction { get; set; } = "immeuble";
+    /// <summary>Dalles ou poutres en post-tension (<see cref="TypesOuvrage"/>) ; figé dès qu'un prix est calculé.</summary>
+    public string TypeOuvrage { get; set; } = TypesOuvrage.PostTension;
     public string? Description { get; set; }
 
     /// <summary>Agent commercial du projet, facultatif, choisi à la création. Les devis du projet le reprennent.</summary>

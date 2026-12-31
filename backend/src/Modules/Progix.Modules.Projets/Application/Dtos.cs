@@ -1,8 +1,11 @@
+using Progix.SharedKernel;
+
 namespace Progix.Modules.Projets.Application;
 
 public record ProjetListItem(Guid Id, string Code, string Libelle, string Client, string? Ville, DateOnly DateCreation, string Entite,
     string TypeConstruction, string TypeLabel, string Statut, string StatutLabel, bool Bloque,
-    bool Supprime, string? SuppressionInfo, int NbDalles, decimal Surface, string Ingenieurs, int DallesRealisees, string IngenieurEtude = "");
+    bool Supprime, string? SuppressionInfo, int NbDalles, decimal Surface, string Ingenieurs, int DallesRealisees, string IngenieurEtude = "",
+    string TypeOuvrage = TypesOuvrage.PostTension);
 
 public record ProjetDetail(Guid Id, string Code, string Libelle, string Entite, string EntiteLabel,
     Guid ClientId, string Client, Guid? ProprietaireId, string? ProprietaireLibre, string Proprietaire,
@@ -11,11 +14,14 @@ public record ProjetDetail(Guid Id, string Code, string Libelle, string Entite, 
     string Statut, string StatutLabel,
     bool Bloque, string? BlocageMotif, string? BlocagePar, DateTime? BlocageLe,
     bool Supprime, string? SuppressionMotif, string? SuppressionPar, DateTime? SuppressionLe,
-    string CreePar, DateTime CreatedAt, decimal? ForfaitPropre = null, bool PeutModifier = true);
+    string CreePar, DateTime CreatedAt, decimal? ForfaitPropre = null, bool PeutModifier = true,
+    string TypeOuvrage = TypesOuvrage.PostTension);
 
 public record ProjetInput(string Libelle, Guid ClientId, Guid? ProprietaireId, string? ProprietaireLibre,
     string Entite, string TypeConstruction, string? Description,
-    string? Adresse, string? Ville, DateOnly? DateCreation, Guid? CommercialId = null);
+    string? Adresse, string? Ville, DateOnly? DateCreation, Guid? CommercialId = null,
+    // Absent : Post-Tension à la création, inchangé à la modification.
+    string? TypeOuvrage = null);
 
 public record MotifInput(string? Motif);
 

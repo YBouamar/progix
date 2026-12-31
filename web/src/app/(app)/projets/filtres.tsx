@@ -4,7 +4,7 @@ import { ChevronUp, X } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
-import type { Ref } from "./types";
+import { TYPES_OUVRAGE, libelleOuvrage, type Ref } from "./types";
 
 /** Valeur d'un filtre pour les projets où l'information manque (même code que le serveur). */
 const AUCUN = "aucun";
@@ -37,7 +37,7 @@ const DATES = [
 const LISTES = GROUPES.flatMap((g) => g.listes);
 
 /** Tous les filtres du panneau, dans l'ordre d'affichage. */
-export const CLES_FILTRES = [...LISTES.map((l) => l.cle), "type", ...DATES.map((d) => d.cle)];
+export const CLES_FILTRES = [...LISTES.map((l) => l.cle), "type", "ouvrage", ...DATES.map((d) => d.cle)];
 
 type Props = { f: Filtres; choix: ChoixFiltres; types: Ref[]; onChange: (patch: Filtres) => void };
 
@@ -63,6 +63,12 @@ export function PanneauFiltres({ f, choix, types, onChange, onReplier }: Props &
       <fieldset>
         <legend className="mb-2 text-[13px] font-bold">Projet et dates</legend>
         <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-5">
+          <Field label="Type d'ouvrage">
+            <Select value={f.ouvrage ?? ""} onChange={(e) => onChange({ ouvrage: e.target.value })}>
+              <option value="">Tous</option>
+              {TYPES_OUVRAGE.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+            </Select>
+          </Field>
           <Field label="Type de construction">
             <Select value={f.type ?? ""} onChange={(e) => onChange({ type: e.target.value })}>
               <option value="">Tous</option>
@@ -87,8 +93,9 @@ export function FiltresActifs({ f, choix, types, onChange }: Props) {
     const liste = LISTES.find((l) => l.cle === cle);
     const date = DATES.find((d) => d.cle === cle);
     const valeur = date ? formatDate(f[cle]) : cle === "type" ? types.find((t) => t.code === f[cle])?.label
+      : cle === "ouvrage" ? libelleOuvrage(f[cle])
       : f[cle] === AUCUN ? liste?.vide?.toLowerCase() : choix[cle]?.find((x) => x.id === f[cle])?.nom;
-    return { cle, texte: `${date?.label ?? liste?.label ?? "Type"}${date ? " " : " : "}${valeur ?? "..."}` };
+    return { cle, texte: `${date?.label ?? liste?.label ?? (cle === "ouvrage" ? "Ouvrage" : "Type")}${date ? " " : " : "}${valeur ?? "..."}` };
   });
   if (actifs.length === 0) return null;
   return (

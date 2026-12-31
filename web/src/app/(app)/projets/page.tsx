@@ -14,7 +14,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { CLES_FILTRES, FiltresActifs, PanneauFiltres, type ChoixFiltres, type Filtres } from "./filtres";
 import { ProjetSheet } from "./projet-sheet";
 import { SupprimerProjet } from "./suppression";
-import { TON_STATUT, type ProjetListe, type Referentiel } from "./types";
+import { POUTRE, TON_STATUT, type ProjetListe, type Referentiel } from "./types";
 import { useActualisation } from "@/lib/temps-reel";
 
 const PAGE = 20;
@@ -184,6 +184,7 @@ function Projets() {
                 <span className={cn("flex-1 font-display text-[13px] font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</span>
                 <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
                 {p.bloque && <Badge ton="rouge">Bloqué</Badge>}
+                {p.typeOuvrage === POUTRE && <Badge ton="violet">Poutre</Badge>}
               </span>
               <span className="mt-0.5 block font-semibold">{p.libelle}</span>
               <span className="block text-[13px] text-secondaire">{[p.supprime ? p.suppressionInfo : p.client, p.ville].filter(Boolean).join(" · ")}</span>
@@ -226,7 +227,7 @@ function Projets() {
                 className={cn("cursor-pointer border-b border-bordure last:border-0 hover:bg-fond", p.supprime && "bg-fond text-secondaire")}>
                 <td className={cn("whitespace-nowrap px-2.5 py-3 font-display font-bold", p.supprime ? "text-secondaire" : "text-marine")}>{p.code}</td>
                 <td className="min-w-[190px] px-2.5 py-3">
-                  <div className="font-semibold">{p.libelle}</div>
+                  <div className="font-semibold">{p.libelle}{p.typeOuvrage === POUTRE && <Badge ton="violet" className="ml-2 align-middle">Poutre</Badge>}</div>
                   <div className="text-[13px] text-secondaire">{p.supprime ? p.suppressionInfo : p.client}</div>
                 </td>
                 <td className="px-2.5 py-3 text-secondaire">{p.ville}</td>

@@ -127,5 +127,5 @@ public class ProjetsLookup(ProjetsDbContext db, IDevisLookup devis, IContratsPro
 
     private static ProjetResume Resume(Projet p, IReadOnlyList<DalleResume> dalles, bool chantierCommence) =>
         new(p.Id, p.Code, p.Libelle, p.Entite, p.ClientId, p.TypeConstruction, p.Supprime, dalles, p.Bloque, p.Ville,
-            p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut, chantierCommence);
+            p.CommercialId, p.CommercialNom, TypesConstruction.Libelle(p.TypeConstruction), p.ForfaitPropre, TypesConstruction.Forfait(p.TypeConstruction), p.Statut, chantierCommence, p.TypeOuvrage);
 }

@@ -34,7 +34,7 @@ import { DallesDuNiveau } from "./remarques-dalles";
 import { useFichiersDalles } from "./fichiers-dalles";
 import { SituationProjet } from "./situation";
 import { PaiementsProjet } from "./paiements";
-import { TON_STATUT, type ProjetDetail, type Referentiel } from "../types";
+import { POUTRE, TON_STATUT, libelleOuvrage, type ProjetDetail, type Referentiel } from "../types";
 import { Partie, PlierTout } from "@/components/ui/partie";
 import { viserParties } from "@/lib/parties";
 
@@ -197,6 +197,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     ["Client", p.client],
     ["Propriétaire", p.proprietaire || "Non renseigné"],
     ["Entité émettrice", `${p.entiteLabel} (${p.entite})`],
+    ["Type d'ouvrage", libelleOuvrage(p.typeOuvrage)],
     ["Type de construction", p.typeLabel],
     ["Commercial", p.commercial ?? "Aucun"],
     ["Adresse du projet", [p.adresse, p.ville].filter(Boolean).join(", ") || "Non renseignée"],
@@ -218,6 +219,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
               <span className="font-display text-[15px] font-bold text-marine">{p.code}</span>
               <Badge ton={TON_STATUT[p.statut] ?? "neutre"}>{p.statutLabel}</Badge>
               <BadgeEntite entite={p.entite} long />
+              {p.typeOuvrage === POUTRE && <Badge ton="violet">Poutre</Badge>}
               {p.bloque && <Badge ton="rouge">Projet bloqué</Badge>}
               {p.supprime && <Badge ton="rouge">Supprimé</Badge>}
             </div>

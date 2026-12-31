@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Progix.Modules.Projets.Domain;
+using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets.Infrastructure;
 
@@ -65,6 +66,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(p => p.Ville).HasMaxLength(100);
             b.Property(p => p.TypeConstruction).HasMaxLength(40);
             b.Property(p => p.CommercialNom).HasMaxLength(200);
+            b.Property(p => p.TypeOuvrage).HasMaxLength(30).HasDefaultValue(TypesOuvrage.PostTension);
             b.Property(p => p.Description).HasMaxLength(2000);
             b.Property(p => p.Statut).HasMaxLength(20);
             b.Property(p => p.BlocageMotif).HasMaxLength(500);

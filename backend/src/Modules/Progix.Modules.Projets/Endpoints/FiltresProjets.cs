@@ -11,7 +11,7 @@ namespace Progix.Modules.Projets.Endpoints;
 /// ou « aucun » pour les projets où il n'est pas renseigné. Seules les affectations en cours comptent.
 /// </summary>
 public record FiltresProjets(string? Client, string? IngenieurEtude, string? IngenieurExecution, string? ChefChantier, string? Dessinateur,
-    string? Bet, string? Bct, string? Laboratoire, string? Architecte, string? Commercial, string? Type,
+    string? Bet, string? Bct, string? Laboratoire, string? Architecte, string? Commercial, string? Type, string? Ouvrage,
     DateOnly? Du, DateOnly? Au, DateOnly? EtudeDu, DateOnly? EtudeAu)
 {
     public const string Aucun = "aucun";
@@ -23,6 +23,7 @@ public record FiltresProjets(string? Client, string? IngenieurEtude, string? Ing
     {
         if (!string.IsNullOrWhiteSpace(Client)) { var c = Id(Client); projets = projets.Where(p => p.ClientId == c); }
         if (!string.IsNullOrWhiteSpace(Type)) projets = projets.Where(p => p.TypeConstruction == Type);
+        if (!string.IsNullOrWhiteSpace(Ouvrage)) projets = projets.Where(p => p.TypeOuvrage == Ouvrage);
         if (Commercial == Aucun) projets = projets.Where(p => p.CommercialId == null);
         else if (!string.IsNullOrWhiteSpace(Commercial)) { var c = Id(Commercial); projets = projets.Where(p => p.CommercialId == c); }
 

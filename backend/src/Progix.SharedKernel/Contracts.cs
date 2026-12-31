@@ -118,6 +118,15 @@ public interface IUsagesProjet
     Task<string?> UsageAsync(Guid projetId, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Ce qui empêche de changer le type d'ouvrage d'un projet (décidé le 2026-12-31) : côté devis, un devis ou une pré-exécution déjà chiffrés.
+/// La réponse est une phrase prête à afficher, ou null.
+/// </summary>
+public interface IVerrouTypeOuvrage
+{
+    Task<string?> RefusAsync(Guid projetId, CancellationToken ct = default);
+}
+
 /// <summary>Ce qui retient un élément paramétré dans un module : un libellé prêt à afficher après le nombre (« projet(s) ») et un nombre.</summary>
 public record UsageReferentiel(string Libelle, int Nombre);
 
@@ -325,7 +334,8 @@ public interface IDemandesPlanning
 /// <param name="ChantierCommence">Réception du coffrage faite sur au moins une dalle.</param>
 public record ProjetResume(Guid Id, string Code, string Libelle, string Entite, Guid ClientId, string TypeConstruction,
     bool Supprime, IReadOnlyList<DalleResume> Dalles, bool Bloque = false, string? Ville = null,
-    Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null, bool ChantierCommence = false)
+    Guid? CommercialId = null, string? CommercialNom = null, string? TypeLabel = null, decimal? ForfaitPropre = null, decimal? ForfaitType = null, string? Statut = null, bool ChantierCommence = false,
+    string TypeOuvrage = TypesOuvrage.PostTension)
 {
     /// <summary>
     /// Projet lancé : son chantier a commencé, ou il est terminé. Un devis peut encore s'y ajouter, en variante, et être validé par le client.

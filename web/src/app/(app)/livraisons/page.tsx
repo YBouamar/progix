@@ -73,7 +73,7 @@ export default function LivraisonsPage() {
                 <td className="whitespace-nowrap px-5 py-3 font-display text-secondaire">{formatDate(b.dateLivraison)}</td>
                 <td className="px-5 py-3"><div className="font-semibold">{b.projet}</div><div className="text-[13px] text-secondaire">{b.client}</div></td>
                 <td className="px-5 py-3 md:min-w-[180px]"><NomsDalles dalles={b.dalles} /></td>
-                <td className="whitespace-nowrap px-5 py-3 text-right font-display">{formatSurface(b.surface)}</td>
+                <td className="whitespace-nowrap px-5 py-3 text-right font-display">{b.parPoutres ? `${b.dalles.length} dalle${b.dalles.length > 1 ? "s" : ""}` : formatSurface(b.surface)}</td>
                 <td className="px-5 py-3"><Badge ton={b.facture ? "vert" : "neutre"}>{b.facture ? `Facturé · ${b.facture}` : "Non facturé"}</Badge>{!b.signePar && <div className="mt-1 text-[12px] text-orange-texte">À signer</div>}</td>
               </tr>
             ))}

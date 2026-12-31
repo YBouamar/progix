@@ -26,6 +26,8 @@ export type Facture = {
   totalHT: number; acompteDeduit: number; netHT: number; tauxTva: number; tva: number; totalTTC: number; regle: number;
   reste: number; statut: string; statutLabel: string; emisPar: string; emisLe: string; lignes: Ligne[] | null;
   signePar: string | null; signeLe: string | null;
+  /** Projet Poutre : lignes à la quantité 1, sans surface. */
+  parPoutres?: boolean;
   encaissements: Encaissement[] | null; plafondEspeces: number; avoirsTTC: number; du: number; avoirs: Avoir[] | null; effetsEnAttente: number; aCouvrir: number;
 };
 type Avoir = {
@@ -41,8 +43,8 @@ type Encaissement = {
 };
 export const TON: Record<string, "neutre" | "orange" | "vert" | "rouge" | "violet"> = { impayee: "neutre", partielle: "orange", retard: "rouge", payee: "vert", annulee: "violet" };
 /** Ligne d'un bon à facturer : « surface » est celle du bon (exécution), facturée par défaut ; « surfaceDalle » celle de la dalle. */
-type LigneBon = { dalleId: string; reference: string; emplacement: string; surface: number; surfaceDalle: number; ecartDalle: number; prixM2: number | null; montantHT: number; acomptePct: number };
-type Bon = { id: string; numero: string; dateLivraison: string; surface: number; surfaceDalle: number; facturable: boolean; totalHT: number; acompte: number; lignes: LigneBon[] };
+type LigneBon = { dalleId: string; reference: string; emplacement: string; surface: number; surfaceDalle: number; ecartDalle: number; prixM2: number | null; montantHT: number; acomptePct: number; /** Se facture à la quantité 1, sans surface ni réajustement. */ auForfait?: boolean };
+type Bon = { id: string; numero: string; dateLivraison: string; parPoutres?: boolean; surface: number; surfaceDalle: number; facturable: boolean; totalHT: number; acompte: number; lignes: LigneBon[] };
 /** Réajustement saisi à la création : nouvelle surface (texte saisi), type et motif. */
 type SaisieReajustement = { surface: string; type: string; motif: string };
 type Preparation = {
@@ -56,9 +58,9 @@ const ENTITES: Record<string, string> = { APT: "Africa PT / MK4", BBR: "BECOMAR"
 const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 const plus = (date: string, jours: number) => { const d = new Date(date); d.setDate(d.getDate() + jours); return iso(d); };
 
-function Apercu({ entite, numero, date, echeance, client, identifiants, projet, lignes, totalHT, acompte, tauxTva, acompteSeul }: {
+function Apercu({ entite, numero, date, echeance, client, identifiants, projet, lignes, totalHT, acompte, tauxTva, acompteSeul, parPoutres }: {
   entite: string; numero: string; date: string; echeance: string; client: string; identifiants: string | null; projet: string;
-  lignes: Ligne[]; totalHT: number; acompte: number; tauxTva: number; acompteSeul: boolean;
+  lignes: Ligne[]; totalHT: number; acompte: number; tauxTva: number; acompteSeul: boolean; parPoutres?: boolean;
 }) {
   const net = totalHT - acompte, tva = Math.round(net * tauxTva) / 100;
   return (
@@ -77,7 +79,7 @@ function Apercu({ entite, numero, date, echeance, client, identifiants, projet, 
       </dl>
       <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
         <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
-          <tr><th className="py-1.5 font-semibold">Désignation</th><th className="py-1.5 pl-4 text-right whitespace-nowrap font-semibold">m²</th><th className="py-1.5 text-right font-semibold">DH/m²</th><th className="py-1.5 text-right font-semibold">HT</th></tr>
+          <tr><th className="py-1.5 font-semibold">Désignation</th><th className="py-1.5 pl-4 text-right whitespace-nowrap font-semibold">{parPoutres ? "Qté" : "m²"}</th><th className="py-1.5 text-right font-semibold">{parPoutres ? "P.U. HT" : "DH/m²"}</th><th className="py-1.5 text-right font-semibold">HT</th></tr>
         </thead>
         <tbody>
           {lignes.map((l, i) => (
@@ -85,7 +87,7 @@ function Apercu({ entite, numero, date, echeance, client, identifiants, projet, 
               <td className="py-1.5">{l.libelle}</td>
               <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">
                 {l.surfaceOrigine != null && l.surfaceOrigine !== l.surface && <span className="mr-1.5 text-[11px] text-attenue line-through" title="Surface du bon, avant réajustement">{formatNombre(l.surfaceOrigine)}</span>}
-                {l.surface === null ? "" : formatNombre(l.surface)}
+                {l.surface === null ? (l.prixM2 === null ? "" : "1") : formatNombre(l.surface)}
               </td>
               <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">{l.prixM2 === null ? "" : formatNombre(l.prixM2)}</td>
               <td className="py-1.5 pl-4 text-right whitespace-nowrap font-display">{formatNombre(l.montantHT)}</td>
@@ -113,7 +115,7 @@ export function FicheFacture({ facture, onClose, onChange }: { facture: Facture;
       {facture.sansNumero && <NumeroterFacture facture={facture} onChange={onChange} />}
       <Apercu entite={facture.entite} numero={facture.sansNumero ? `Sans numéro (réf. interne ${facture.numero})` : facture.numero} date={facture.dateFacture} echeance={facture.echeance} client={facture.client}
         identifiants={facture.clientIdentifiants} projet={`${facture.projetCode} · ${facture.projet}`} lignes={facture.lignes ?? []}
-        totalHT={facture.totalHT} acompte={facture.acompteDeduit} tauxTva={facture.tauxTva} acompteSeul={facture.type === "acompte"} />
+        totalHT={facture.totalHT} acompte={facture.acompteDeduit} tauxTva={facture.tauxTva} acompteSeul={facture.type === "acompte"} parPoutres={facture.parPoutres} />
       <HistoriqueReajustements liste={facture.reajustements ?? []} />
       <SignatureDoc signePar={facture.signePar} signeLe={facture.signeLe} quoi="la facture" url={`/factures/${facture.id}`} onSigne={onChange} />
       <Avoirs facture={facture} onChange={onChange} />
@@ -168,7 +170,7 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
       const surface = s !== null && s > 0 ? s : l.surface;
       const montant = s !== null && s > 0 && l.prixM2 !== null ? montantDe(l.prixM2, surface) : l.montantHT;
       return {
-        libelle: `${l.reference} · ${l.emplacement}`, surface, surfaceOrigine: surface !== l.surface ? l.surface : null, prixM2: l.prixM2, montantHT: montant,
+        libelle: `${l.reference} · ${l.emplacement}`, surface: l.auForfait ? null : surface, surfaceOrigine: !l.auForfait && surface !== l.surface ? l.surface : null, prixM2: l.prixM2, montantHT: montant,
         acompte: partDe(montant, l.acomptePct),
       };
     }));
@@ -223,7 +225,7 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
                           <label className={cn("flex items-center gap-3 px-3 py-2.5", b.facturable ? "cursor-pointer" : "bg-fond text-secondaire", coche && "bg-marine/5")}>
                             <input type="checkbox" className="h-4 w-4 accent-marine" disabled={!b.facturable} checked={coche} onChange={(e) => setChoix(e.target.checked ? [...choix, b.id] : choix.filter((x) => x !== b.id))} />
                             <span className="font-display font-bold">{b.numero}</span>
-                            <span className="min-w-0 flex-1 text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => niveauDalle(l)).join(", ")} · {formatNombre(b.surface)} m²{b.surfaceDalle !== b.surface ? ` (dalles ${formatNombre(b.surfaceDalle)} m²)` : ""}</span>
+                            <span className="min-w-0 flex-1 text-[13px]">{formatDate(b.dateLivraison)} · {b.lignes.map((l) => niveauDalle(l)).join(", ")} · {b.parPoutres ? `${b.lignes.length} dalle${b.lignes.length > 1 ? "s" : ""}` : <>{formatNombre(b.surface)} m²{b.surfaceDalle !== b.surface ? ` (dalles ${formatNombre(b.surfaceDalle)} m²)` : ""}</>}</span>
                             <span className="font-display text-[13px]">{b.facturable ? `${formatDH(b.totalHT)} HT` : "Dalle absente du devis validé"}</span>
                           </label>
                         </li>
@@ -231,7 +233,7 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
                     })}
                     {prep.bons.length === 0 && <li className="px-3 py-2 text-[13px] text-attenue">Aucun bon de livraison à facturer pour ce projet.</li>}
                   </ul>
-                  <p className="mt-1.5 text-[12px] text-attenue">Une facture s&apos;établit uniquement à partir de bons de livraison. Un bon ne peut être facturé qu&apos;une fois ; plusieurs bons peuvent être regroupés sur une facture. Le prix au m² est repris du devis validé ; la surface facturée est celle du bon, la surface d&apos;exécution (commandes usine). Un écart avec la surface de la dalle est signalé et se réajuste si besoin.</p>
+                  <p className="mt-1.5 text-[12px] text-attenue">Une facture s&apos;établit uniquement à partir de bons de livraison. Un bon ne peut être facturé qu&apos;une fois ; plusieurs bons peuvent être regroupés sur une facture. {prep.bons.some((b) => b.parPoutres) ? "Projet Poutre : chaque dalle se facture à la quantité 1, au montant du devis validé." : "Le prix au m² est repris du devis validé ; la surface facturée est celle du bon, la surface d\u2019exécution (commandes usine). Un écart avec la surface de la dalle est signalé et se réajuste si besoin."}</p>
                 </div>
 
               {choix.length > 0 && (
@@ -262,7 +264,7 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
                   </div>
                 )}
                 <Apercu entite={prep.entite} numero={prep.sansNumero ? "Sans numéro, référence interne attribuée à l'émission" : "Numéro attribué à l'émission"} date={date} echeance={echeance} client={prep.client} identifiants={prep.clientIdentifiants}
-                  projet={`${prep.code} · ${prep.libelle}`} lignes={calcul.lignes} totalHT={calcul.totalHT} acompte={calcul.acompte} tauxTva={prep.tauxTva} acompteSeul={false} />
+                  projet={`${prep.code} · ${prep.libelle}`} lignes={calcul.lignes} totalHT={calcul.totalHT} acompte={calcul.acompte} tauxTva={prep.tauxTva} acompteSeul={false} parPoutres={prep.bons.some((b) => choix.includes(b.id) && b.parPoutres)} />
                 <p className="mt-1.5 text-[12px] text-attenue">Une fois émise, la facture ne peut plus être modifiée ni supprimée. Une erreur se corrige par un avoir.</p>
               </div>
             </>
@@ -368,7 +370,7 @@ function NumeroterFacture({ facture, onChange }: { facture: Facture; onChange: (
 function ReajustementsSaisie({ lignes, types, valeurs, onChange }: {
   lignes: LigneBon[]; types: { code: string; libelle: string }[]; valeurs: Record<string, SaisieReajustement>; onChange: (v: Record<string, SaisieReajustement>) => void;
 }) {
-  const auM2 = lignes.filter((l) => l.prixM2 !== null);
+  const auM2 = lignes.filter((l) => l.prixM2 !== null && !l.auForfait);
   if (auM2.length === 0) return null;
   const maj = (id: string, v: SaisieReajustement | null) => {
     const n = { ...valeurs };

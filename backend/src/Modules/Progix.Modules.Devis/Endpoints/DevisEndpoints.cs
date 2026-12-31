@@ -12,9 +12,9 @@ namespace Progix.Modules.Devis.Endpoints;
 public record CreationInput(Guid ProjetId);
 public record SystemeInput(int Torons, decimal Ancrages, decimal Gaine);
 /// <param name="RemiseM2">Remise de la dalle en DH/m² ; absente : celle déjà enregistrée est gardée.</param>
-public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true, decimal? RemiseM2 = null);
+public record LigneInput(Guid Id, decimal Surface, decimal RatioActif, decimal RatioPassif, List<SystemeInput>? Systemes, decimal? RatioPassifMoyen = null, bool EtageCommun = true, decimal? RemiseM2 = null, List<PoutreInput>? Poutres = null);
 public record EcheanceInput(string? Label, decimal Pourcentage, bool Retenue);
-public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances);
+public record ParametresDevisInput(int DureeValidite, string? Modalites, List<EcheanceInput>? Echeances, decimal? CoefficientPoutre = null);
 public record TrancheInput(decimal APartirDe, decimal Prix);
 public record ForfaitsInput(List<TrancheInput>? Tranches);
 
@@ -66,8 +66,10 @@ public static class DevisEndpoints
             if (echeances.Any(x => x.Pourcentage <= 0 || string.IsNullOrWhiteSpace(x.Label))) return Conflit("Chaque échéance a un libellé et un pourcentage supérieur à 0.");
             if (echeances.Sum(x => x.Pourcentage) > 100) return Conflit("Le total des échéances ne peut pas dépasser 100 %.");
             if (echeances.Count(x => x.Retenue) > 1) return Conflit("Une seule retenue de garantie est possible.");
+            if (input.CoefficientPoutre is <= 0 or > 100) return Conflit("Le coefficient des poutres est supérieur à 0 et au plus égal à 100.");
             var p = await db.Parametres.FirstOrDefaultAsync();
             if (p is null) db.Parametres.Add(p = new ParametresDevis());
+            if (input.CoefficientPoutre is { } coefficient) p.CoefficientPoutre = Math.Round(coefficient, 3);
             p.DureeValidite = input.DureeValidite;
             p.Modalites = string.IsNullOrWhiteSpace(input.Modalites) ? null : input.Modalites.Trim();
             p.Echeances = echeances.Select(x => new Echeance { Label = x.Label!.Trim(), Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList();
@@ -225,7 +227,8 @@ public static class DevisEndpoints
             var d = new DevisEntete
             {
                 Entite = projet.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{projet.Entite}:{aujourdhui.Year}"):00000}-{aujourdhui.Year}", ProjetId = projet.Id, DateDevis = aujourdhui,
-                CreePar = user.UserName(), ModalitesContrat = prm.Modalites, DureeValidite = prm.DureeValidite,
+                CreePar = user.UserName(), ModalitesContrat = EstPoutre(projet) ? SansSurface(prm.Modalites) : prm.Modalites, DureeValidite = prm.DureeValidite,
+                ParPoutres = EstPoutre(projet),
                 CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
                 Evenements = [new EvenementDevis { Quoi = "Devis créé", Qui = user.UserName() }],
                 Echeances = prm.Echeances.Select(x => new Echeance { Label = x.Label, Pourcentage = x.Pourcentage, Retenue = x.Retenue }).ToList(),
@@ -236,7 +239,7 @@ public static class DevisEndpoints
                     return l;
                 }).ToList(),
             };
-            Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
+            Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose, prm.CoefficientPoutre);
             db.Devis.Add(d);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -244,6 +247,16 @@ public static class DevisEndpoints
         });
 
         g.MapPost("/{id:guid}/adapt", ReprendreAdapt);
+
+        // Un PTTotal par poutre : lu et gardé au « Dossier Phase Devis », les valeurs vont dans la grille.
+        g.MapPost("/{id:guid}/pttotal", async (Guid id, IFormFile fichier, DevisDbContext db, ILecturePoutre lecture, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (!DevisEtatsEndpoints.PeutEcrire(user)) return Results.Forbid();
+            var d = await db.Devis.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (d is null) return Results.NotFound();
+            if (d.Etat != EtatsDevis.Brouillon) return Conflit("Seul un devis en brouillon est modifiable. Créez une nouvelle version.");
+            return await SaisiePoutres.LirePttotalAsync(fichier, IDevisDocuments.ContexteTravail, d.Id, lecture, depot, user, ct);
+        }).DisableAntiforgery();
 
         g.MapPut("/{id:guid}", async (Guid id, DevisInput input, DevisDbContext db, IProjetsLookup projets,
             IPartenairesLookup partenaires, IFichiersLookup fichiers, IIngenieurEtude etude, IProjetsStatut statut, ClaimsPrincipal user) =>
@@ -279,16 +292,18 @@ public static class DevisEndpoints
                 else if ((l.Systemes ?? []).FirstOrDefault(s => (s.Ancrages > 0 || s.Gaine > 0) && !SystemesAncrage.Existe(s.Torons) && !dejaSaisis.Contains(s.Torons)) is { } inconnu)
                     e["lignes"] = [$"Type d'ancrage S{inconnu.Torons} inconnu : les types existants sont {SystemesAncrage.Liste}."];
             }
+            if (SaisiePoutres.Refus(input.Lignes ?? [], SaisiePoutres.Torons(d.Lignes.Select(l => l.Poutres))) is { } refusPoutres) e["lignes"] = [refusPoutres];
+            var poutres = EstPoutre(projet);
             var prm = await db.ParametresAsync();
             // Une remise ne dépasse pas le prix de sa dalle : contrôle sur les prix à venir, avant toute écriture (la surface va sur la dalle).
-            if (!e.ContainsKey("lignes") && Remises.Refus(Essai(d, input.Lignes ?? [], remises, projet, prm.Forfaits)) is { Count: > 0 } refusRemise) e["remises"] = [.. refusRemise];
+            if (!e.ContainsKey("lignes") && Remises.Refus(Essai(d, input.Lignes ?? [], remises, projet, prm)) is { Count: > 0 } refusRemise) e["remises"] = [.. refusRemise];
             if (e.Count > 0) return Results.ValidationProblem(e);
 
             // Surface modifiée depuis le devis : elle s'enregistre sur la dalle, qui reste la seule source de la surface.
             // Seule compte une surface changée par rapport à celle du devis : une surface inchangée laisse la dalle telle quelle,
             // même si elle a été modifiée entre-temps depuis la fiche des dalles (le brouillon la reprend alors ci-dessous).
             var refusSurface = new List<string>();
-            foreach (var li in input.Lignes ?? [])
+            foreach (var li in poutres ? [] : input.Lignes ?? [])
             {
                 var l = d.Lignes.FirstOrDefault(x => x.Id == li.Id);
                 var dalle = l is null ? null : projet.Dalles.FirstOrDefault(x => x.Id == l.DalleId);
@@ -321,11 +336,13 @@ public static class DevisEndpoints
                 l.EtageCommun = li.EtageCommun;
                 l.RemiseM2 = remises[l.Id];
                 l.Systemes = SystemesSaisis(li);
+                if (li.Poutres is not null) l.Poutres = SaisiePoutres.Lire(li.Poutres);
             }
+            d.ParPoutres = poutres;
             // La surface vient toujours de la dalle : un brouillon reprend la surface à jour du projet.
             foreach (var l in d.Lignes)
                 if (projet.Dalles.FirstOrDefault(x => x.Id == l.DalleId) is { } dalle) { l.Surface = dalle.Surface; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; }
-            Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose);
+            Calcul.Recalculer(d, prm.Forfaits, await Exonere(projet, partenaires), projet.ForfaitImpose, prm.CoefficientPoutre);
             d.UpdatedAt = DateTime.UtcNow;
             // Reprendre seulement l'ingénieur du projet laisse la relecture valable (décidé le 2026-12-22) ; tout autre enregistrement la remet à faire.
             if ((d.IngenieurId == ingenieurAvant || ValidationDevis.Contenu(d) != avant) && ValidationDevis.ReinitialiserRevue(d)) db.Add(new EvenementDevis { DevisId = d.Id, Quoi = "Brouillon modifié : la relecture est à refaire", Qui = user.UserName() });
@@ -362,6 +379,7 @@ public static class DevisEndpoints
         if (d.Etat != EtatsDevis.Brouillon) return Conflit("Seul un devis en brouillon est modifiable. Créez une nouvelle version.");
         var projet = await projets.ProjetAsync(d.ProjetId, avecDalles: true);
         if (projet is null) return Results.NotFound();
+        if (EstPoutre(projet)) return Conflit("Projet Poutre : chaque poutre reçoit son propre fichier PTTotal.");
         var reprises = d.Lignes.Count(l => projet.Dalles.FirstOrDefault(x => x.Id == l.DalleId) is { } dalle && RepriseAdapt(l, dalle));
         if (reprises == 0) return Conflit("Aucune dalle de ce devis n'a de fichiers ADAPT importés : déposez d'abord les fichiers PTTotal et RebarTotal.");
         foreach (var l in d.Lignes)
@@ -381,10 +399,11 @@ public static class DevisEndpoints
             .OrderBy(s => s.Torons).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList();
 
     /// <summary>Le devis tel que la saisie le donnerait, sans rien écrire : mêmes surfaces, ratios et forfait que l'enregistrement.</summary>
-    private static DevisEntete Essai(DevisEntete d, List<LigneInput> saisies, Dictionary<Guid, decimal> remises, ProjetResume projet, IReadOnlyList<TrancheForfait> grille)
+    private static DevisEntete Essai(DevisEntete d, List<LigneInput> saisies, Dictionary<Guid, decimal> remises, ProjetResume projet, ParametresDevis prm)
     {
         var essai = new DevisEntete
         {
+            ParPoutres = EstPoutre(projet),
             Lignes = d.Lignes.Select(l =>
             {
                 var li = saisies.FirstOrDefault(x => x.Id == l.Id);
@@ -395,10 +414,11 @@ public static class DevisEndpoints
                 {
                     Ordre = l.Ordre, Reference = dalle?.Reference ?? l.Reference, Emplacement = dalle?.Emplacement ?? l.Emplacement, Surface = surface,
                     RatioActif = li?.RatioActif ?? l.RatioActif, Systemes = li is null ? l.Systemes : SystemesSaisis(li), RemiseM2 = remises[l.Id],
+                    Poutres = Poutres.Copier(li?.Poutres is { } saisies2 && SaisiePoutres.Refus([li], new HashSet<int>()) is null ? SaisiePoutres.Lire(saisies2) : l.Poutres),
                 };
             }).ToList(),
         };
-        Calcul.Recalculer(essai, grille, exonereTva: false, projet.ForfaitImpose);
+        Calcul.Recalculer(essai, prm.Forfaits, exonereTva: false, projet.ForfaitImpose, prm.CoefficientPoutre);
         return essai;
     }
 
@@ -433,6 +453,16 @@ public static class DevisEndpoints
                 },
                 detail = (string?)null, etape = 3,
             };
+        if (d.ParPoutres)
+        {
+            var completes = d.Lignes.Count(l => l.Poutres.Count > 0 && l.Poutres.All(p => p.Poids > 0));
+            var detail = $"Poutres chiffrées : {completes} dalle{(completes > 1 ? "s" : "")} sur {d.Lignes.Count}";
+            if (d.RevueEtat == RevuesDevis.Validee) return new { titre = "Validé en interne, à envoyer", detail = (string?)detail, etape = 3 };
+            if (d.RevueEtat == RevuesDevis.Refusee) return new { titre = "Refusé à la relecture, à corriger", detail = (string?)d.RevueRemarque, etape = 2 };
+            return d.Lignes.Count > 0 && completes == d.Lignes.Count ? new { titre = "Chiffré, à faire valider", detail = (string?)detail, etape = 3 }
+                : d.TotalHT > 0 ? new { titre = "Chiffrage à compléter", detail = (string?)detail, etape = 2 }
+                : new { titre = "Poutres à saisir", detail = (string?)"Un fichier PTTotal par poutre, ou saisie à la main", etape = 1 };
+        }
         var lus = d.Lignes.Count(l => dallesAvecFichiers?.Contains(l.DalleId) == true);
         var fichiers = lus == 0 ? "Aucun fichier ADAPT" : $"Fichiers ADAPT : {lus} dalle{(lus > 1 ? "s" : "")} sur {d.Lignes.Count}";
         var chiffre = d.Lignes.Count > 0 && d.Lignes.All(l => l.PrixM2 > 0 && l.RatioActif > 0);
@@ -449,7 +479,7 @@ public static class DevisEndpoints
     internal static bool PeutParametrer(ClaimsPrincipal u) => u.IsInRole(Roles.Directeur) || u.IsInRole(Roles.ChefProjet) || u.IsInRole(Roles.ResponsableAdministratif);
     private static object ParametresDto(ParametresDevis p, ClaimsPrincipal user) => new
     {
-        dureeValidite = p.DureeValidite, modalites = p.Modalites, modifiable = PeutParametrer(user), modifiePar = p.ModifiePar, modifieLe = p.ModifieLe,
+        dureeValidite = p.DureeValidite, modalites = p.Modalites, coefficientPoutre = p.CoefficientPoutre, modifiable = PeutParametrer(user), modifiePar = p.ModifiePar, modifieLe = p.ModifieLe,
         echeances = p.Echeances.Select(x => new { label = x.Label, pourcentage = x.Pourcentage, retenue = x.Retenue }),
     };
 
@@ -462,6 +492,12 @@ public static class DevisEndpoints
         modifiable, modifiePar = p.ModifiePar, modifieLe = p.ModifieLe,
         tranches = p.Forfaits.OrderBy(t => t.APartirDe).Select(t => new { aPartirDe = t.APartirDe, prix = t.Prix }),
     };
+
+    internal static bool EstPoutre(ProjetResume projet) => projet.TypeOuvrage == TypesOuvrage.PoutrePostTension;
+
+    /// <summary>Modalités d'une offre de poutres : sans les lignes au m² des modalités par défaut.</summary>
+    private static string? SansSurface(string? modalites) => modalites is null ? null
+        : string.Join('\n', modalites.Split('\n').Select(l => string.Join(". ", l.Split(". ").Where(x => !x.Contains("m²"))).TrimEnd()).Where(l => l.Length > 0).Select(l => l.EndsWith('.') ? l : l + "."));
 
     internal static IResult Conflit(string message) => Results.Conflict(new { message });
 
@@ -480,12 +516,15 @@ public static class DevisEndpoints
         var p = await projets.ProjetAsync(d.ProjetId, avecDalles: brouillon);
         var client = p is null ? null : (await partenaires.FichesAsync([p.ClientId])).GetValueOrDefault(p.ClientId);
         // Grille en vigueur, pour le calcul en direct d'un brouillon.
-        var grille = brouillon ? (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).Select(t => new { aPartirDe = t.APartirDe, prix = t.Prix }).ToList() : [];
+        var prm = brouillon ? await db.ParametresAsync() : null;
+        var grille = prm?.Forfaits.OrderBy(t => t.APartirDe).Select(t => new { aPartirDe = t.APartirDe, prix = t.Prix }).ToList() ?? [];
+        // Un brouillon suit le type d'ouvrage du projet et le coefficient en vigueur, comme à son enregistrement.
+        var parPoutres = brouillon && p is not null ? EstPoutre(p) : d.ParPoutres;
         return new
         {
             id = d.Id, numero = d.Numero, variante = d.Variante, version = d.Version, etat = d.Etat, etatLabel = EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat),
             projetId = d.ProjetId, projet = p?.Libelle, projetCode = p?.Code, entite = p?.Entite, typeConstruction = p?.TypeConstruction, typeLabel = p?.TypeLabel ?? p?.TypeConstruction,
-            client = client?.Nom, exonereTva = d.ExonereTva,
+            client = client?.Nom, exonereTva = d.ExonereTva, parPoutres, coefficientPoutre = prm?.CoefficientPoutre ?? d.CoefficientPoutre,
             dateDevis = d.DateDevis, dureeValidite = d.DureeValidite, echeance = d.Echeance,
             // Un brouillon affiche le commercial à jour du projet ; un devis émis garde celui de son émission.
             commercial = brouillon && p is not null ? p.CommercialNom : d.CommercialNom,
@@ -502,7 +541,7 @@ public static class DevisEndpoints
             // Devis validé : le devis signé et cacheté par le client est-il déposé ? Tant que non, une alerte reste affichée.
             pdfSigne = d.Etat == EtatsDevis.Valide ? await fichiers.NombreAsync(IDevisDocuments.ContexteSigne, d.Id) > 0 : (bool?)null,
             documents = await NombreDocumentsAsync(fichiers, d.Id),
-            autreIngenieur, actions = DevisEtatsEndpoints.Actions(d, user, derniere, autreIngenieur),
+            autreIngenieur, actions = DevisEtatsEndpoints.Actions(d, user, derniere, autreIngenieur, parPoutres),
             historique = d.Evenements.OrderByDescending(e => e.CreatedAt).Select(e => new { quand = e.CreatedAt, quoi = e.Quoi, qui = e.Qui }),
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {
@@ -510,6 +549,7 @@ public static class DevisEndpoints
                 ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, ratioPassifMoyen = l.RatioPassifMoyen, etageCommun = l.EtageCommun, prixM2 = l.PrixM2, montantHT = l.MontantHT, remiseM2 = l.RemiseM2, prixNet = l.PrixNet, montantNet = l.MontantNet,
                 systemes = l.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                 adapt = p?.Dalles.FirstOrDefault(x => x.Id == l.DalleId)?.Adapt is not null,
+                poutres = SaisiePoutres.Vue(l.Poutres),
             }),
         };
     }

@@ -124,8 +124,8 @@ public class PerimetreIngenieurTests(BaseDeTest bd) : TestIntegration(bd)
 
     private static Task<HttpResponseMessage> EnvoyerAsync(Session s, string methode, string chemin, object corps)
     {
-        // Les imports attendent un formulaire : sans lui la requête s'arrête avant d'atteindre la route.
-        if (chemin.EndsWith("/import"))
+        // Les imports et les PTTotal attendent un formulaire : sans lui la requête s'arrête avant d'atteindre la route.
+        if (chemin.EndsWith("/import") || chemin.EndsWith("/pttotal"))
             return s.Client.PostAsync(chemin, new MultipartFormDataContent { { new ByteArrayContent([1]), "fichier", "a.xlsx" } });
         return methode switch { "POST" => s.PostAsync(chemin, corps), "PUT" => s.PutAsync(chemin, corps), _ => s.DeleteAsync(chemin) };
     }

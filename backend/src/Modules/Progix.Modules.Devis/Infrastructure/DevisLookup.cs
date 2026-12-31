@@ -15,7 +15,8 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
             .Where(d => d.ProjetId == projetId && d.Etat == EtatsDevis.Valide).OrderByDescending(d => d.ValideLe).ToListAsync(ct);
         // Prix net de la dalle au devis : son prix au m² moins sa remise (un devis à l'ancien calcul porte sa remise unique sur chaque ligne).
         return rows.Select(d => new DevisValide(d.Id, d.Numero, d.Version, d.ValideLe ?? d.CreatedAt, d.NetHT,
-            d.Lignes.ToDictionary(l => l.DalleId, l => l.PrixNet), d.TotalTTC)).ToList();
+            d.Lignes.ToDictionary(l => l.DalleId, l => l.PrixNet), d.TotalTTC,
+            d.Lignes.Where(l => l.ParPoutres).Select(l => l.DalleId).ToHashSet())).ToList();
     }
 
     public async Task<IReadOnlyList<Guid>> ProjetsDuCommercialAsync(Guid userId, CancellationToken ct = default) =>
@@ -26,7 +27,7 @@ public class DevisLookup(DevisDbContext db) : IDevisLookup
         // Un brouillon reprend la surface à jour ; un devis remplacé ou annulé ne compte plus.
         var d = await db.Devis.AsNoTracking()
             .Where(x => (x.Etat == EtatsDevis.Envoye || x.Etat == EtatsDevis.Expire || x.Etat == EtatsDevis.Valide)
-                        && x.Lignes.Any(l => l.DalleId == dalleId && l.Surface != surface))
+                        && !x.ParPoutres && x.Lignes.Any(l => l.DalleId == dalleId && l.Surface != surface))
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
         return d is null ? null : $"{d.Numero} v{d.Version}";
     }

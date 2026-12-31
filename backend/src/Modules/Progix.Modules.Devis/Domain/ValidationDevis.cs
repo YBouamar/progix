@@ -69,6 +69,7 @@ public static class ValidationDevis
             {
                 l.Id, l.Reference, l.Emplacement, S = N(l.Surface), A = N(l.RatioActif), P = N(l.RatioPassif), M = N(l.RatioPassifMoyen ?? -1), l.EtageCommun, l.PrixM2, HT = N(l.MontantHT), R = N(l.RemiseM2),
                 Systemes = l.Systemes.Select(s => new { s.Torons, s.Ancrages, G = N(s.Gaine) }),
+                Poutres = l.Poutres.Select(p => new { p.Nom, L = N(p.Longueur), W = N(p.Poids), Px = N(p.Prix), Systemes = p.Systemes.Select(s => new { s.Torons, A = N(s.Ancrages), G = N(s.Gaine) }) }),
             }),
         });
     }

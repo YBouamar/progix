@@ -19,14 +19,15 @@ import { FichiersAdapt } from "./fichiers-adapt";
 import { ImpressionDevis, type Controle } from "./impression";
 import { Documents } from "@/components/documents";
 import type { Adapt } from "../../projets/[id]/adapt";
-import { chiffrer } from "@/lib/calcul-devis";
+import { chiffrer, chiffrerPoutres } from "@/lib/calcul-devis";
+import { corpsPoutre, ecartsFichier, PoutresDalle, TypesPoutres, typesDesPoutres, valeursPoutre, versPoutreForm, type PoutreForm } from "./poutres";
 import { forfaitDe, TON_ETAT, type DevisDetail } from "../types";
 import { ConfirmerSuppressionDevis } from "../suppression";
 import { PropositionContrat } from "../../projets/[id]/proposition-contrat";
 import { IconeRemarques, RemarquesCompactes, useRemarquesDalles } from "../../projets/[id]/remarques-dalles";
 import { citerDalle, NomDalle, optionDalle } from "@/components/dalle";
 
-type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }> };
+type LigneForm = { id: string; reference: string; emplacement: string; surface: string; ra: string; rp: string; rpm: string; commun: boolean; remise: string; sys: Record<number, { a: string; g: string }>; poutres: PoutreForm[] };
 type EcheanceForm = { label: string; pct: string; retenue: boolean };
 type Form = {
   variante: string; dateDevis: string; duree: string; motif: string; rpSaisi: string;
@@ -40,7 +41,8 @@ const filtrerRemise = (v: string) => filtrerDecimal(v).replace(/([.,]\d{2})\d+$/
 const CELL = "h-8 w-full min-w-0 rounded-md border border-bordure-forte bg-white px-2 text-right font-display text-[13px] focus:border-marine focus:outline-none disabled:border-transparent disabled:bg-transparent";
 
 function versForm(d: DevisDetail): Form {
-  const systemes = [...new Set(d.lignes.flatMap((l) => l.systemes.map((s) => s.torons)))].sort((a, b) => a - b);
+  const systemes = d.parPoutres ? typesDesPoutres(d.lignes.flatMap((l) => l.poutres ?? []))
+    : [...new Set(d.lignes.flatMap((l) => l.systemes.map((s) => s.torons)))].sort((a, b) => a - b);
   return {
     variante: d.variante ?? "", dateDevis: d.dateDevis, duree: String(d.dureeValidite),
     motif: d.remiseMotif ?? "", rpSaisi: fr(d.ratioPassifSaisi ?? 0),
@@ -49,6 +51,7 @@ function versForm(d: DevisDetail): Form {
     lignes: d.lignes.map((l) => ({
       id: l.id, reference: l.reference, emplacement: l.emplacement, surface: fr(l.surface), ra: fr(l.ratioActif), rp: fr(l.ratioPassif), rpm: fr(l.ratioPassifMoyen ?? 0), commun: l.etageCommun, remise: fr(l.remiseM2),
       sys: Object.fromEntries(l.systemes.map((s) => [s.torons, { a: fr(s.ancrages), g: fr(s.gaine) }])),
+      poutres: (l.poutres ?? []).map(versPoutreForm),
     })),
   };
 }
@@ -112,6 +115,13 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const voitFormules = ["directeur", "chef_projet", "responsable_administratif"].includes(user?.role ?? "");
   const calcul = useMemo(() => {
     if (!f || !d) return null;
+    const totalPct = f.echeances.reduce((a, e) => a + lireNombre(e.pct), 0);
+    // Projet Poutre : ni surface ni forfait, une dalle vaut la somme de ses poutres, la remise est en DH.
+    if (d.parPoutres) {
+      const c = chiffrerPoutres(f.lignes.map((l) => ({ poutres: l.poutres.map((p) => valeursPoutre(p, f.systemes)), remise: lireNombre(l.remise) })), d.coefficientPoutre ?? 2.5, d.exonereTva);
+      const rows = f.lignes.map((l, i) => ({ ...c.rows[i], id: l.id, montant: c.rows[i].montantNet, detail: [] as [string, string, boolean?][] }));
+      return { ...c, rows, ttc: c.ttc, totalPct, ratioActif: 0, ratioPassif: 0 };
+    }
     // Brouillon : forfait de la grille en vigueur selon la surface totale ; devis émis : forfait figé à son calcul.
     // Un forfait propre au projet remplace la grille.
     const forfaitPour = (surface: number) => d.etat === "brouillon" && (d.forfaitPropre || d.forfaitType) ? (d.forfaitPropre || d.forfaitType)! : d.etat === "brouillon" && d.tranchesForfait.length > 0 ? forfaitDe(d.tranchesForfait, surface) : d.forfait;
@@ -152,7 +162,6 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     });
     // Un devis à l'ancien calcul garde les totaux de son émission.
     const totaux = d.ancienCalcul ? { totalHT: d.totalHT, remiseTotale: d.remiseTotale, netHT: d.netHT, tva: d.tva, ttc: d.totalTTC } : c;
-    const totalPct = f.echeances.reduce((a, e) => a + lireNombre(e.pct), 0);
     return {
       rows, surfaceTotale, forfait, totalHT: totaux.totalHT, remiseTotale: totaux.remiseTotale, netHT: totaux.netHT, tva: totaux.tva, ttc: totaux.ttc, totalPct,
       ratioActif: surfaceTotale > 0 ? actif / surfaceTotale : 0, ratioPassif: surfaceCommune > 0 ? passif / surfaceCommune : 0,
@@ -186,6 +195,12 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
     majLigne(l.id, { sys: { ...l.sys, [t]: { a: l.sys[t]?.a ?? "", g: l.sys[t]?.g ?? "", [k]: v } } });
   const majEch = (i: number, patch: Partial<EcheanceForm>) => maj({ echeances: f.echeances.map((e, j) => (j === i ? { ...e, ...patch } : e)) });
 
+  // Changement des poutres d'une dalle : appliqué à la saisie du moment, un fichier pouvant finir d'être lu après d'autres frappes.
+  const modifierPoutres = (lid: string) => (modif: (ps: PoutreForm[]) => PoutreForm[], types: number[] = []) => {
+    setF((x) => x && { ...x, systemes: [...new Set([...x.systemes, ...types])].sort((a, b) => a - b), lignes: x.lignes.map((l) => (l.id === lid ? { ...l, poutres: modif(l.poutres) } : l)) });
+    setModifie(true); setMessage(null);
+  };
+
   // Types d'ancrage existants (S1, S2, S3, S4, S7, S9, S12, S15) pas encore dans la grille.
   const typesLibres = d.typesAncrage.filter((t) => !f.systemes.includes(t));
   const ajouterSysteme = () => {
@@ -195,7 +210,10 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   };
   const retirerSysteme = (t: number) => maj({
     systemes: f.systemes.filter((x) => x !== t),
-    lignes: f.lignes.map((l) => { const sys = { ...l.sys }; delete sys[t]; return { ...l, sys }; }),
+    lignes: f.lignes.map((l) => {
+      const sys = { ...l.sys }; delete sys[t];
+      return { ...l, sys, poutres: l.poutres.map((p) => { const x = { ...p.sys }; delete x[t]; return { ...p, sys: x }; }) };
+    }),
   });
 
   async function transition(chemin: string, corps?: object) {
@@ -243,10 +261,12 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         remiseMotif: f.motif, ratioPassifSaisi: lireNombre(f.rpSaisi) || null,
         echeances: f.echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pct), retenue: e.retenue })),
         modalitesContrat: f.contrat,
-        lignes: f.lignes.map((l) => ({
+        lignes: f.lignes.map((l) => d?.parPoutres ? {
+          id: l.id, surface: 0, ratioActif: 0, ratioPassif: 0, etageCommun: l.commun, remiseM2: lireNombre(l.remise), poutres: l.poutres.map((p) => corpsPoutre(p, f.systemes)),
+        } : {
           id: l.id, surface: lireNombre(l.surface), ratioActif: lireNombre(l.ra), ratioPassif: lireNombre(l.rp), ratioPassifMoyen: lireNombre(l.rpm) || null, etageCommun: l.commun, remiseM2: lireNombre(l.remise),
           systemes: f.systemes.map((t) => ({ torons: t, ancrages: lireNombre(l.sys[t]?.a ?? ""), gaine: lireNombre(l.sys[t]?.g ?? "") })),
-        })),
+        }),
       });
       const r = await api<DevisDetail>(`/devis/${id}`, { method: "PUT", body: corps });
       setD(r); setF({ ...versForm(r), systemes: f.systemes }); setModifie(false);
@@ -276,13 +296,17 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const horsCommun = visibles.filter((l) => !l.commun).map((l) => `${l.emplacement || l.reference} : ${ent(lireNombre(l.rpm) || lireNombre(l.rp), 2)}`);
   const ratiosOffre = [...(visibles.some((l) => l.commun) ? [`${ent(rpCommun, 2)} kg/m²`] : []), ...horsCommun].join(" ; ") || "Aucun";
   const brouillon = d.etat === "brouillon";
-  const etapeVue = etape ?? (!brouillon ? 3 : d.actions.modifier && d.totalHT === 0 ? 1 : 2);
+  // Projet Poutre : un PTTotal par poutre, déposé dans la grille ; pas d'étape des fichiers par dalle.
+  const parPoutres = !!d.parPoutres;
+  const etapeVue = etape ?? (!brouillon ? 3 : !parPoutres && d.actions.modifier && d.totalHT === 0 ? 1 : 2);
+  const nbPoutres = f.lignes.reduce((n, l) => n + l.poutres.length, 0);
   const nbAdapt = d.lignes.filter((l) => l.adapt).length;
-  const etapes: { n: 1 | 2 | 3; titre: string; detail: string }[] = [
+  const toutesEtapes: { n: 1 | 2 | 3; titre: string; detail: string }[] = [
     { n: 1, titre: "Fichiers ADAPT", detail: nbAdapt === 0 ? "PTTotal et RebarTotal de chaque dalle" : `${nbAdapt} dalle${nbAdapt > 1 ? "s" : ""} sur ${d.lignes.length} avec des fichiers lus` },
     { n: 2, titre: "Chiffrage", detail: calcul.ttc > 0 ? `${formatDH(calcul.ttc)} TTC` : "Prix, remise, échéances" },
     { n: 3, titre: "Impression et envoi", detail: brouillon ? "Aperçu, contrôles, envoi" : d.signePar ? "Signé, prêt à imprimer" : d.etatLabel },
   ];
+  const etapes = parPoutres ? toutesEtapes.filter((e) => e.n !== 1) : toutesEtapes;
 
   // Valeur lue dans les fichiers ADAPT quand la saisie s'en écarte, sinon undefined.
   const adaptDe = (l: LigneForm) => adapts[d.lignes.find((x) => x.id === l.id)?.dalleId ?? ""];
@@ -310,15 +334,30 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
   const sansActif = f.lignes.filter((l) => lireNombre(l.ra) <= 0);
   const sansRebar = f.lignes.filter((l) => { const a = adaptDe(l); return a ? !a.fichierRebar : lireNombre(l.rp) <= 0; });
   const refs = (ls: LigneForm[]) => ls.map(citerDalle).join(", ");
-  const controles: Controle[] = [
-    sansSurface.length === 0 ? { niveau: "bon", texte: "Toutes les dalles ont une surface." } : { niveau: "bloquant", texte: `Surface à renseigner : ${refs(sansSurface)}.` },
+  const sansPoutre = f.lignes.filter((l) => l.poutres.length === 0);
+  const sansPoids = f.lignes.filter((l) => l.poutres.some((p) => lireNombre(p.poids) <= 0));
+  const nbFichiers = f.lignes.reduce((n, l) => n + l.poutres.reduce((m, p) => m + ecartsFichier(p, f.systemes), 0), 0);
+  const communs: Controle[] = [
     pctOk ? { niveau: "bon", texte: "Les échéances font 100 %." } : { niveau: "bloquant", texte: `Les échéances font ${ent(calcul.totalPct, calcul.totalPct % 1 ? 2 : 0)} % : il faut 100 % pour envoyer.` },
     ...(modifie ? [{ niveau: "a_voir", texte: "Des modifications ne sont pas enregistrées : l'aperçu et l'envoi portent sur la version enregistrée." } as Controle] : []),
+  ];
+  const fin: Controle[] = [
+    ...(sansRemise.length > 0 ? [{ niveau: "a_voir", texte: `Sans remise, alors que d'autres dalles en ont une : ${refs(sansRemise)}.` } as Controle] : []),
+    ...(!d.ingenieurId ? [{ niveau: "a_voir", texte: "Le projet n'a pas d'ingénieur d'étude : affectez-le sur sa fiche." } as Controle] : []),
+  ];
+  const controles: Controle[] = parPoutres ? [
+    sansPoutre.length === 0 ? { niveau: "bon", texte: "Toutes les dalles ont des poutres." } : { niveau: "bloquant", texte: `Poutres à saisir : ${refs(sansPoutre)}.` },
+    sansPoids.length === 0 ? { niveau: "bon", texte: "Chaque poutre a un poids." } : { niveau: "bloquant", texte: `Poids d'une poutre à renseigner : ${refs(sansPoids)}.` },
+    ...communs,
+    ...(nbFichiers > 0 ? [{ niveau: "a_voir", texte: `${nbFichiers} valeur${nbFichiers > 1 ? "s" : ""} modifiée${nbFichiers > 1 ? "s" : ""} à la main par rapport aux fichiers PTTotal.` } as Controle] : []),
+    ...fin,
+  ] : [
+    sansSurface.length === 0 ? { niveau: "bon", texte: "Toutes les dalles ont une surface." } : { niveau: "bloquant", texte: `Surface à renseigner : ${refs(sansSurface)}.` },
+    ...communs,
     sansActif.length === 0 ? { niveau: "bon", texte: "Chaque dalle a un ratio actif." } : { niveau: "a_voir", texte: `Ratio actif à zéro (PTTotal manquant ou non saisi) : ${refs(sansActif)}. Le prix est calculé sans acier actif.` },
     ...(sansRebar.length > 0 ? [{ niveau: "a_voir", texte: `RebarTotal manquant ou ratio passif à zéro : ${refs(sansRebar)}. Il n'empêche pas l'envoi.` } as Controle] : []),
     ...(nbModifs > 0 ? [{ niveau: "a_voir", texte: `${nbModifs} valeur${nbModifs > 1 ? "s" : ""} du chiffrage modifiée${nbModifs > 1 ? "s" : ""} à la main par rapport aux fichiers ADAPT.` } as Controle] : []),
-    ...(sansRemise.length > 0 ? [{ niveau: "a_voir", texte: `Sans remise, alors que d'autres dalles en ont une : ${refs(sansRemise)}.` } as Controle] : []),
-    ...(!d.ingenieurId ? [{ niveau: "a_voir", texte: "Le projet n'a pas d'ingénieur d'étude : affectez-le sur sa fiche." } as Controle] : []),
+    ...fin,
   ];
 
   return (
@@ -348,7 +387,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             {d.autreIngenieur ? " · Ce projet est suivi par un autre ingénieur : vous pouvez le consulter, pas le modifier." : lecture && (d.etat === "brouillon" ? " · Consultation seule pour votre rôle" : " · Lecture seule")}
           </span>
           {d.actions.trame && <a href={`/api/devis/${d.id}/import/modele`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond"><FileDown size={14} />Trame de calcul Excel</a>}
-          {d.actions.modifier && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
+          {d.actions.modifier && !parPoutres && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}
           {d.actions.valider && <Button size="sm" disabled={envoi} onClick={() => setValidation(true)}>Valider le devis</Button>}
           {d.actions.dupliquer && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("dupliquer")}>Dupliquer le devis</Button>}
           {d.actions.nouvelleVersion && <Button size="sm" variant="outline" disabled={envoi} onClick={() => transition("nouvelle-version")}>Nouvelle version</Button>}
@@ -393,14 +432,20 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             <Input inputMode="numeric" disabled={lecture} value={f.duree} onChange={(e) => maj({ duree: e.target.value })} />
           </Field>
           <Field label="Échéance, calculée"><Input disabled value={echeance} /></Field>
-          <Field label="Type et forfait">
-            <Input disabled value={`${d.typeLabel ?? ""} · ${calcul.forfait} DH/m²${d.forfaitPropre ? " (propre au projet)" : d.forfaitType ? " (fixe pour ce type)" : ""}`} title={d.forfaitPropre ? "Forfait propre au projet : il remplace la grille." : d.forfaitType ? "Forfait fixe du type de construction : même prix quelle que soit la surface." : "Forfait de la grille, selon la surface totale du devis."} />
-            {!lecture && peutEcrire(user, "forfaits") && (
-              <div className="mt-1.5">
-                <ForfaitProjet projetId={d.projetId} forfaitPropre={d.forfaitPropre} peutGrille onSaved={() => { api<DevisDetail>(`/devis/${id}`).then(setD).catch(() => undefined); }} />
-              </div>
-            )}
-          </Field>
+          {parPoutres ? (
+            <Field label="Coefficient des poutres">
+              <Input disabled value={fr(d.coefficientPoutre ?? 2.5)} title="Réglé dans Paramétrage, valeurs proposées des devis ; un devis émis garde le sien." />
+            </Field>
+          ) : (
+            <Field label="Type et forfait">
+              <Input disabled value={`${d.typeLabel ?? ""} · ${calcul.forfait} DH/m²${d.forfaitPropre ? " (propre au projet)" : d.forfaitType ? " (fixe pour ce type)" : ""}`} title={d.forfaitPropre ? "Forfait propre au projet : il remplace la grille." : d.forfaitType ? "Forfait fixe du type de construction : même prix quelle que soit la surface." : "Forfait de la grille, selon la surface totale du devis."} />
+              {!lecture && peutEcrire(user, "forfaits") && (
+                <div className="mt-1.5">
+                  <ForfaitProjet projetId={d.projetId} forfaitPropre={d.forfaitPropre} peutGrille onSaved={() => { api<DevisDetail>(`/devis/${id}`).then(setD).catch(() => undefined); }} />
+                </div>
+              )}
+            </Field>
+          )}
         </div>
       </div>
 
@@ -409,7 +454,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           <li key={e.n} className="min-w-[220px] flex-1">
             <button type="button" onClick={() => setEtape(e.n)} aria-current={etapeVue === e.n ? "step" : undefined}
               className={cn("w-full cursor-pointer rounded-xl bg-white px-4 py-3 text-left", etapeVue === e.n ? "border-2 border-marine" : "border border-bordure hover:border-bordure-forte")}>
-              <div className={cn("text-[12px] font-semibold", etapeVue === e.n ? "text-marine" : "text-secondaire")}>Étape {e.n}{etapeVue === e.n ? ", affichée" : ""}</div>
+              <div className={cn("text-[12px] font-semibold", etapeVue === e.n ? "text-marine" : "text-secondaire")}>Étape {etapes.indexOf(e) + 1}{etapeVue === e.n ? ", affichée" : ""}</div>
               <div className="font-display text-[17px] font-bold">{e.titre}</div>
               <div className="text-[13px] text-secondaire">{e.detail}</div>
             </button>
@@ -417,7 +462,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
         ))}
       </ol>
 
-      {etapeVue === 1 && (
+      {etapeVue === 1 && !parPoutres && (
         <FichiersAdapt devis={d} modifiable={brouillon && d.actions.modifier} occupe={envoi}
           bloque={modifie ? "Enregistrez d'abord le brouillon" : null}
           onSaisir={() => setEtape(2)}
@@ -431,7 +476,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
       )}
 
       {etapeVue === 2 && <>
-      {brouillon && d.actions.modifier && avecAdapt > 0 && (
+      {brouillon && d.actions.modifier && !parPoutres && avecAdapt > 0 && (
         <div className={cn("mt-5 flex flex-wrap items-center gap-3 rounded-xl px-5 py-3.5", nbModifs > 0 ? "bg-orange-fond text-orange-texte" : "bg-vert-fond text-vert-texte")}>
           <div className="min-w-[260px] flex-1 text-[13px]">
             <span className="font-bold">{nbModifs > 0 ? `${nbModifs} valeur${nbModifs > 1 ? "s" : ""} diffère${nbModifs > 1 ? "nt" : ""} des fichiers ADAPT.` : "Chiffrage conforme aux fichiers ADAPT."}</span>{" "}
@@ -441,147 +486,191 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
             onClick={async () => { if (await transition("adapt")) setMessage({ ok: true, texte: "Chiffrage régénéré depuis les fichiers ADAPT." }); }}>Régénérer depuis les fichiers</Button>}
         </div>
       )}
-      <div className="mt-5 rounded-xl border border-bordure bg-white">
-        <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
-          <div>
-            <h3 className="text-[15px] font-bold">Calcul du prix par dalle</h3>
-            <p className="text-[13px] text-secondaire">
-              Ajoutez les types d&apos;ancrage utilisés (S4 compte 4 torons). La surface modifiée ici est enregistrée sur la dalle du projet, comme depuis la fiche des dalles.
-            </p>
-          </div>
-          {!lectureTechnique && typesLibres.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Select className="h-9 w-48" aria-label="Type d'ancrage à ajouter" value={nouveauSys} onChange={(e) => setNouveauSys(e.target.value)}>
-                <option value="">Type d&apos;ancrage...</option>
-                {typesLibres.map((t) => <option key={t} value={t}>S{t}</option>)}
-              </Select>
-              <Button size="sm" variant="outline" disabled={!nouveauSys} onClick={ajouterSysteme}><Plus size={14} />Ajouter le type d&apos;ancrage</Button>
+      {parPoutres ? (
+        <div className="mt-5 overflow-hidden rounded-xl border border-bordure bg-white">
+          <div className="flex flex-wrap items-end justify-between gap-3 px-4 py-4 md:px-6">
+            <div>
+              <h3 className="text-[15px] font-bold">Calcul du prix par poutre</h3>
+              <p className="text-[13px] text-secondaire">Une ou plusieurs poutres par dalle. Déposez le PTTotal de chaque poutre, ou saisissez ses ancrages, sa gaine et son poids.</p>
             </div>
+            <TypesPoutres types={f.systemes} existants={d.typesAncrage} lecture={lecture} onChange={(systemes) => maj({ systemes })} />
+          </div>
+          {f.lignes.map((l, i) => {
+            const r = calcul.rows[i];
+            return (
+              <Fragment key={l.id}>
+                <PoutresDalle dalle={l} poutres={l.poutres} types={f.systemes} coefficient={d.coefficientPoutre ?? 2.5} lecture={lecture} pttotal={`/devis/${d.id}/pttotal`}
+                  onModifier={modifierPoutres(l.id)} onRetirerType={retirerSysteme}
+                  entete={<>
+                    <IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} />
+                    {colRemise && (
+                      <label className="flex items-center gap-2 text-[12px] text-secondaire">Remise DH
+                        <input className={cn(CELL, "w-28", r.depasse && "border-rouge-texte bg-rouge-fond text-rouge-texte")} disabled={lecture} inputMode="decimal" placeholder="0,00" aria-invalid={r.depasse || undefined}
+                          aria-label={`Remise en DH, dalle ${l.reference}`} value={lecture ? ent(r.remise, 2) : l.remise} onChange={(e) => majLigne(l.id, { remise: filtrerRemise(e.target.value) })} />
+                      </label>
+                    )}
+                    {r.remise > 0 && <span className="text-[12px] text-secondaire">{formatDH(r.prix)} moins la remise</span>}
+                    <span data-montant-dalle={l.reference} className="font-display text-[15px] font-bold">{formatDH(r.montant)}</span>
+                  </>} />
+                {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
+                  <div className="px-4 pb-2.5"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                )}
+              </Fragment>
+            );
+          })}
+          <div className="flex justify-between gap-4 border-t-2 border-bordure-forte bg-fond px-4 py-2.5 font-bold md:px-6">
+            <span>Total, {nbPoutres} poutre{nbPoutres > 1 ? "s" : ""}</span><span className="font-display">{formatDH(d.ancienCalcul ? calcul.totalHT : calcul.netHT)}</span>
+          </div>
+          {voitFormules && (
+            <p className="border-t border-bordure px-4 py-3 text-[12px] text-attenue md:px-6">
+              Prix d&apos;une poutre = (Σ ancrages × 100 × n + Σ gaines × tarif + 1,05 × 12 × poids en kg) × {fr(d.coefficientPoutre ?? 2.5)}, où n est le nombre de torons ;
+              tarif de la gaine : 3 × n DH/m, et 2,80 DH/m pour un toron (S1).
+            </p>
           )}
         </div>
-        <div className="overflow-x-auto border-t border-bordure">
-          <table className="w-full text-left text-[13px]">
-            <thead className="bg-fond text-[11px] text-secondaire">
-              <tr>
-                <th rowSpan={2} className="sticky left-0 z-10 bg-fond px-4 py-2 font-semibold">Dalle</th>
-                <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Surface m²</th>
-                <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio actif</th>
-                <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio passif</th>
-                <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Ratio passif de la dalle pour l'offre. Vide : celui d'ADAPT (colonne voisine).">Ratio passif<br />de l&apos;offre</th>
-                <th rowSpan={2} className="px-2 py-2 text-center font-semibold" title="Coché : la dalle entre dans le ratio passif moyen. Décoché : elle est annoncée à part dans les conditions de l'offre, avec son propre ratio.">Étage<br />commun</th>
-                {f.systemes.map((t) => (
-                  <th key={t} colSpan={2} className="border-l border-bordure px-2 py-2 text-center font-semibold">
-                    Type d&apos;ancrage <span className="font-display text-texte">S{t}</span>
-                    {!lectureTechnique && (
-                      <button onClick={() => retirerSysteme(t)} aria-label={`Retirer le type d'ancrage S${t}`} className="ml-1 cursor-pointer align-middle text-attenue hover:text-rouge-texte"><X size={13} /></button>
-                    )}
-                  </th>
-                ))}
-                <th rowSpan={2} className="border-l border-bordure px-3 py-2 text-right font-semibold">Prix au m²</th>
-                {colRemise && <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Remise en DH/m², déduite du prix de la dalle">Remise<br />DH/m²</th>}
-                {colRemise && <th rowSpan={2} className="px-3 py-2 text-right font-semibold" title="Prix au m² remise déduite : celui du devis imprimé et de la facture">Prix net</th>}
-                <th rowSpan={2} className="px-4 py-2 text-right font-semibold">Montant HT</th>
-                <th rowSpan={2} />
-              </tr>
-              <tr>
-                {f.systemes.map((t) => (
-                  <Fragment key={t}>
-                    <th className="border-l border-bordure px-2 pb-2 text-right font-semibold">Ancr.</th>
-                    <th className="px-2 pb-2 text-right font-semibold">Gaine m</th>
-                  </Fragment>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {f.lignes.map((l, i) => {
-                const r = calcul.rows[i];
-                const estOuvert = ouvert === l.id;
-                return (
-                  <Fragment key={l.id}>
-                    <tr className="border-t border-bordure">
-                      <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
-                        <div className="flex w-[176px] items-start gap-2 sm:w-[216px]"><NomDalle className="flex-1" reference={l.reference} emplacement={l.emplacement} /><IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
-                      </td>
-                      <td className="w-24 min-w-[86px] px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
-                      <td className="w-20 min-w-[64px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
-                      <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].rp !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={l.rp} onChange={(e) => majLigne(l.id, { rp: e.target.value })} /><Lu v={parLigne[i].rp} /></td>
-                      <td className="w-20 px-1 py-2 align-top"><input className={CELL} disabled={lecture} inputMode="decimal" placeholder={l.rp || "0"} aria-label={`Ratio passif de l'offre, dalle ${l.reference}`} value={l.rpm} onChange={(e) => majLigne(l.id, { rpm: filtrerDecimal(e.target.value) })} /></td>
-                      <td className="w-14 px-1 py-2 text-center align-top"><input type="checkbox" className="mt-2 h-4 w-4 cursor-pointer accent-marine" disabled={lecture} aria-label={`Étage commun, dalle ${l.reference}`} checked={l.commun} onChange={(e) => majLigne(l.id, { commun: e.target.checked })} /></td>
-                      {f.systemes.map((t) => (
-                        <Fragment key={t}>
-                          <td className="w-20 min-w-[62px] border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.a !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={l.sys[t]?.a ?? ""} onChange={(e) => majSys(l, t, "a", e.target.value)} /><Lu v={parLigne[i].sys[t]?.a} d={0} /></td>
-                          <td className="w-24 min-w-[78px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.g !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={l.sys[t]?.g ?? ""} onChange={(e) => majSys(l, t, "g", e.target.value)} /><Lu v={parLigne[i].sys[t]?.g} /></td>
-                        </Fragment>
-                      ))}
-                      <td className="whitespace-nowrap border-l border-bordure px-3 py-2 text-right font-display font-bold">{ent(r.prix)} DH</td>
-                      {colRemise && (
-                        <td className="w-24 min-w-[84px] px-1 py-2 align-top">
-                          <input className={cn(CELL, r.depasse && "border-rouge-texte bg-rouge-fond text-rouge-texte")} disabled={lecture} inputMode="decimal" placeholder="0,00" aria-invalid={r.depasse || undefined}
-                            aria-label={`Remise au m², dalle ${l.reference}`} value={lecture ? ent(r.remise, 2) : l.remise} onChange={(e) => majLigne(l.id, { remise: filtrerRemise(e.target.value) })} />
-                          {r.depasse && <div className="mt-0.5 whitespace-nowrap text-right text-[10px] font-semibold text-rouge-texte">Prix : {ent(r.prix)} DH</div>}
-                        </td>
+      ) : (
+        <div className="mt-5 rounded-xl border border-bordure bg-white">
+          <div className="flex flex-wrap items-end justify-between gap-3 px-6 py-4">
+            <div>
+              <h3 className="text-[15px] font-bold">Calcul du prix par dalle</h3>
+              <p className="text-[13px] text-secondaire">
+                Ajoutez les types d&apos;ancrage utilisés (S4 compte 4 torons). La surface modifiée ici est enregistrée sur la dalle du projet, comme depuis la fiche des dalles.
+              </p>
+            </div>
+            {!lectureTechnique && typesLibres.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Select className="h-9 w-48" aria-label="Type d'ancrage à ajouter" value={nouveauSys} onChange={(e) => setNouveauSys(e.target.value)}>
+                  <option value="">Type d&apos;ancrage...</option>
+                  {typesLibres.map((t) => <option key={t} value={t}>S{t}</option>)}
+                </Select>
+                <Button size="sm" variant="outline" disabled={!nouveauSys} onClick={ajouterSysteme}><Plus size={14} />Ajouter le type d&apos;ancrage</Button>
+              </div>
+            )}
+          </div>
+          <div className="overflow-x-auto border-t border-bordure">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-fond text-[11px] text-secondaire">
+                <tr>
+                  <th rowSpan={2} className="sticky left-0 z-10 bg-fond px-4 py-2 font-semibold">Dalle</th>
+                  <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Surface m²</th>
+                  <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio actif</th>
+                  <th rowSpan={2} className="px-2 py-2 text-right font-semibold">Ratio passif</th>
+                  <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Ratio passif de la dalle pour l'offre. Vide : celui d'ADAPT (colonne voisine).">Ratio passif<br />de l&apos;offre</th>
+                  <th rowSpan={2} className="px-2 py-2 text-center font-semibold" title="Coché : la dalle entre dans le ratio passif moyen. Décoché : elle est annoncée à part dans les conditions de l'offre, avec son propre ratio.">Étage<br />commun</th>
+                  {f.systemes.map((t) => (
+                    <th key={t} colSpan={2} className="border-l border-bordure px-2 py-2 text-center font-semibold">
+                      Type d&apos;ancrage <span className="font-display text-texte">S{t}</span>
+                      {!lectureTechnique && (
+                        <button onClick={() => retirerSysteme(t)} aria-label={`Retirer le type d'ancrage S${t}`} className="ml-1 cursor-pointer align-middle text-attenue hover:text-rouge-texte"><X size={13} /></button>
                       )}
-                      {colRemise && <td className="whitespace-nowrap px-3 py-2 text-right font-display font-bold">{ent(r.prixNet, 2)} DH</td>}
-                      <td className="whitespace-nowrap px-4 py-2 text-right font-display font-bold">{formatDH(r.montant)}</td>
-                      <td className="pr-3">
-                        {voitFormules && <button onClick={() => setOuvert(estOuvert ? null : l.id)} aria-expanded={estOuvert} aria-label={`Détail du calcul, dalle ${l.reference}`}
-                          className="cursor-pointer rounded-md p-1.5 text-secondaire hover:bg-neutre-fond">{estOuvert ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>}
-                      </td>
-                    </tr>
-                    {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
-                      <tr>
-                        <td colSpan={nbCols} className="px-4 pb-2.5">
-                          {/* Reste à l'écran quand le tableau défile en largeur. */}
-                          <div className="sticky left-4 w-[min(40rem,calc(100vw-5rem))]"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                    </th>
+                  ))}
+                  <th rowSpan={2} className="border-l border-bordure px-3 py-2 text-right font-semibold">Prix au m²</th>
+                  {colRemise && <th rowSpan={2} className="px-2 py-2 text-right font-semibold" title="Remise en DH/m², déduite du prix de la dalle">Remise<br />DH/m²</th>}
+                  {colRemise && <th rowSpan={2} className="px-3 py-2 text-right font-semibold" title="Prix au m² remise déduite : celui du devis imprimé et de la facture">Prix net</th>}
+                  <th rowSpan={2} className="px-4 py-2 text-right font-semibold">Montant HT</th>
+                  <th rowSpan={2} />
+                </tr>
+                <tr>
+                  {f.systemes.map((t) => (
+                    <Fragment key={t}>
+                      <th className="border-l border-bordure px-2 pb-2 text-right font-semibold">Ancr.</th>
+                      <th className="px-2 pb-2 text-right font-semibold">Gaine m</th>
+                    </Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {f.lignes.map((l, i) => {
+                  const r = calcul.rows[i];
+                  const estOuvert = ouvert === l.id;
+                  return (
+                    <Fragment key={l.id}>
+                      <tr className="border-t border-bordure">
+                        <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-2">
+                          <div className="flex w-[176px] items-start gap-2 sm:w-[216px]"><NomDalle className="flex-1" reference={l.reference} emplacement={l.emplacement} /><IconeRemarques dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                        </td>
+                        <td className="w-24 min-w-[86px] px-1 py-2"><input className={CELL} disabled={lecture} inputMode="decimal" aria-label={`Surface, dalle ${l.reference}`} value={l.surface} onChange={(e) => majLigne(l.id, { surface: filtrerDecimal(e.target.value) })} /></td>
+                        <td className="w-20 min-w-[64px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].ra !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio actif, dalle ${l.reference}`} value={l.ra} onChange={(e) => majLigne(l.id, { ra: e.target.value })} /><Lu v={parLigne[i].ra} /></td>
+                        <td className="w-20 px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].rp !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ratio passif, dalle ${l.reference}`} value={l.rp} onChange={(e) => majLigne(l.id, { rp: e.target.value })} /><Lu v={parLigne[i].rp} /></td>
+                        <td className="w-20 px-1 py-2 align-top"><input className={CELL} disabled={lecture} inputMode="decimal" placeholder={l.rp || "0"} aria-label={`Ratio passif de l'offre, dalle ${l.reference}`} value={l.rpm} onChange={(e) => majLigne(l.id, { rpm: filtrerDecimal(e.target.value) })} /></td>
+                        <td className="w-14 px-1 py-2 text-center align-top"><input type="checkbox" className="mt-2 h-4 w-4 cursor-pointer accent-marine" disabled={lecture} aria-label={`Étage commun, dalle ${l.reference}`} checked={l.commun} onChange={(e) => majLigne(l.id, { commun: e.target.checked })} /></td>
+                        {f.systemes.map((t) => (
+                          <Fragment key={t}>
+                            <td className="w-20 min-w-[62px] border-l border-bordure px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.a !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Ancrages S${t}, dalle ${l.reference}`} value={l.sys[t]?.a ?? ""} onChange={(e) => majSys(l, t, "a", e.target.value)} /><Lu v={parLigne[i].sys[t]?.a} d={0} /></td>
+                            <td className="w-24 min-w-[78px] px-1 py-2 align-top"><input className={cn(CELL, parLigne[i].sys[t]?.g !== undefined && CELL_MODIF)} disabled={lectureTechnique} inputMode="decimal" aria-label={`Gaine S${t}, dalle ${l.reference}`} value={l.sys[t]?.g ?? ""} onChange={(e) => majSys(l, t, "g", e.target.value)} /><Lu v={parLigne[i].sys[t]?.g} /></td>
+                          </Fragment>
+                        ))}
+                        <td className="whitespace-nowrap border-l border-bordure px-3 py-2 text-right font-display font-bold">{ent(r.prix)} DH</td>
+                        {colRemise && (
+                          <td className="w-24 min-w-[84px] px-1 py-2 align-top">
+                            <input className={cn(CELL, r.depasse && "border-rouge-texte bg-rouge-fond text-rouge-texte")} disabled={lecture} inputMode="decimal" placeholder="0,00" aria-invalid={r.depasse || undefined}
+                              aria-label={`Remise au m², dalle ${l.reference}`} value={lecture ? ent(r.remise, 2) : l.remise} onChange={(e) => majLigne(l.id, { remise: filtrerRemise(e.target.value) })} />
+                            {r.depasse && <div className="mt-0.5 whitespace-nowrap text-right text-[10px] font-semibold text-rouge-texte">Prix : {ent(r.prix)} DH</div>}
+                          </td>
+                        )}
+                        {colRemise && <td className="whitespace-nowrap px-3 py-2 text-right font-display font-bold">{ent(r.prixNet, 2)} DH</td>}
+                        <td className="whitespace-nowrap px-4 py-2 text-right font-display font-bold">{formatDH(r.montant)}</td>
+                        <td className="pr-3">
+                          {voitFormules && <button onClick={() => setOuvert(estOuvert ? null : l.id)} aria-expanded={estOuvert} aria-label={`Détail du calcul, dalle ${l.reference}`}
+                            className="cursor-pointer rounded-md p-1.5 text-secondaire hover:bg-neutre-fond">{estOuvert ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>}
                         </td>
                       </tr>
-                    )}
-                    {estOuvert && voitFormules && (
-                      <tr className="bg-fond">
-                        <td colSpan={nbCols} className="px-4 py-3">
-                          <div className="max-w-xl">
-                            <div className="mb-1 text-[12px] font-bold">Détail du calcul · {optionDalle(l)}</div>
-                            {r.detail.map(([k, v, gras], j) => (
-                              <div key={j} className={cn("flex justify-between gap-6 py-0.5", gras && "font-bold")}>
-                                <span>{k}</span><span className="font-display">{v}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-bordure-forte bg-fond font-display font-bold">
-                <td className="sticky left-0 z-10 bg-fond px-4 py-2.5 font-sans">Total et ratios moyens</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right">{ent(calcul.surfaceTotale, 2)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right" title="Ratio actif moyen, pondéré par la surface des dalles">{ent(calcul.ratioActif, 2)}</td>
-                <td className="px-3 py-2 text-right align-top" title="Ratio passif moyen calculé, pondéré par la surface des dalles">
-                  <div className="whitespace-nowrap">{ent(calcul.ratioPassif, 2)}</div>
-                  <div className="mt-1 font-sans text-[11px] font-normal text-secondaire">Saisi</div>
-                  <input aria-label="Ratio passif moyen saisi, en kg/m²" inputMode="decimal" disabled={lecture} placeholder="—" value={f.rpSaisi}
-                    onChange={(e) => maj({ rpSaisi: filtrerDecimal(e.target.value) })} className={CELL} />
-                </td>
-                <td className="px-3 py-2.5 text-right align-top font-sans text-[11px] font-normal text-secondaire" title="Ratio passif moyen des étages communs annoncé dans l'offre">Moyen<div className="mt-1 font-display text-[13px] font-bold text-texte">{ent(rpCommun, 2)}</div></td>
-                <td className="px-2 py-2.5 text-center align-top font-sans text-[11px] font-normal text-secondaire" title="Dalles des étages communs">{f.lignes.filter((l) => l.commun).length} / {f.lignes.length}</td>
-                {f.systemes.length > 0 && <td colSpan={f.systemes.length * 2} className="border-l border-bordure px-3 py-2.5 font-sans text-[12px] font-normal text-secondaire">Ratios en kg/m², pondérés par la surface</td>}
-                <td className="border-l border-bordure" />
-                {colRemise && <td colSpan={2} />}
-                <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(d.ancienCalcul ? calcul.totalHT : calcul.netHT)}</td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
+                      {remarques?.remarques.some((x) => x.dalleId === dalleDe(l.id)) && (
+                        <tr>
+                          <td colSpan={nbCols} className="px-4 pb-2.5">
+                            {/* Reste à l'écran quand le tableau défile en largeur. */}
+                            <div className="sticky left-4 w-[min(40rem,calc(100vw-5rem))]"><RemarquesCompactes dalleId={dalleDe(l.id)} reference={l.reference} emplacement={l.emplacement} niveau={remarques} /></div>
+                          </td>
+                        </tr>
+                      )}
+                      {estOuvert && voitFormules && (
+                        <tr className="bg-fond">
+                          <td colSpan={nbCols} className="px-4 py-3">
+                            <div className="max-w-xl">
+                              <div className="mb-1 text-[12px] font-bold">Détail du calcul · {optionDalle(l)}</div>
+                              {r.detail.map(([k, v, gras], j) => (
+                                <div key={j} className={cn("flex justify-between gap-6 py-0.5", gras && "font-bold")}>
+                                  <span>{k}</span><span className="font-display">{v}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-bordure-forte bg-fond font-display font-bold">
+                  <td className="sticky left-0 z-10 bg-fond px-4 py-2.5 font-sans">Total et ratios moyens</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right">{ent(calcul.surfaceTotale, 2)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right" title="Ratio actif moyen, pondéré par la surface des dalles">{ent(calcul.ratioActif, 2)}</td>
+                  <td className="px-3 py-2 text-right align-top" title="Ratio passif moyen calculé, pondéré par la surface des dalles">
+                    <div className="whitespace-nowrap">{ent(calcul.ratioPassif, 2)}</div>
+                    <div className="mt-1 font-sans text-[11px] font-normal text-secondaire">Saisi</div>
+                    <input aria-label="Ratio passif moyen saisi, en kg/m²" inputMode="decimal" disabled={lecture} placeholder="—" value={f.rpSaisi}
+                      onChange={(e) => maj({ rpSaisi: filtrerDecimal(e.target.value) })} className={CELL} />
+                  </td>
+                  <td className="px-3 py-2.5 text-right align-top font-sans text-[11px] font-normal text-secondaire" title="Ratio passif moyen des étages communs annoncé dans l'offre">Moyen<div className="mt-1 font-display text-[13px] font-bold text-texte">{ent(rpCommun, 2)}</div></td>
+                  <td className="px-2 py-2.5 text-center align-top font-sans text-[11px] font-normal text-secondaire" title="Dalles des étages communs">{f.lignes.filter((l) => l.commun).length} / {f.lignes.length}</td>
+                  {f.systemes.length > 0 && <td colSpan={f.systemes.length * 2} className="border-l border-bordure px-3 py-2.5 font-sans text-[12px] font-normal text-secondaire">Ratios en kg/m², pondérés par la surface</td>}
+                  <td className="border-l border-bordure" />
+                  {colRemise && <td colSpan={2} />}
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right">{formatDH(d.ancienCalcul ? calcul.totalHT : calcul.netHT)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {voitFormules && (
+            <p className="border-t border-bordure px-6 py-3 text-[12px] text-attenue">
+              Prix au m² = ENT( (Σ ancrages × 100 × n + Σ gaines × 3 × n) / surface + ratio actif × 12 × 1,05 + forfait ) + 1, où n est le nombre de torons du type d&apos;ancrage (S4 : n = 4)
+            </p>
+          )}
         </div>
-        {voitFormules && (
-          <p className="border-t border-bordure px-6 py-3 text-[12px] text-attenue">
-            Prix au m² = ENT( (Σ ancrages × 100 × n + Σ gaines × 3 × n) / surface + ratio actif × 12 × 1,05 + forfait ) + 1, où n est le nombre de torons du type d&apos;ancrage (S4 : n = 4)
-          </p>
-        )}
-      </div>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
@@ -599,10 +688,10 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           ) : (
             <div className="rounded-xl border border-bordure bg-white p-6">
               <h3 className="mb-1 text-[15px] font-bold">Remise par dalle</h3>
-              <p className="mb-4 text-[13px] text-secondaire">En DH/m², déduite du prix de chaque dalle : le devis et la facture portent le même prix net.</p>
+              <p className="mb-4 text-[13px] text-secondaire">{parPoutres ? "En DH, déduite du montant de la dalle" : "En DH/m², déduite du prix de chaque dalle"} : le devis et la facture portent le même prix net.</p>
               {!lecture && (
                 <div className="mb-4 flex flex-wrap items-end gap-3">
-                  <Field label="Remise (DH/m²)" className="w-36">
+                  <Field label={parPoutres ? "Remise (DH)" : "Remise (DH/m²)"} className="w-36">
                     <Input inputMode="decimal" placeholder="0,00" value={remiseTous} onChange={(e) => setRemiseTous(filtrerRemise(e.target.value))} />
                   </Field>
                   <Button variant="outline" disabled={remiseTous.trim() === ""} onClick={() => maj({ lignes: f.lignes.map((l) => ({ ...l, remise: fr(lireNombre(remiseTous)) })) })}>Appliquer à toutes les dalles</Button>
@@ -660,11 +749,11 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           <h3 className="mb-4 text-[15px] font-bold">Totaux</h3>
           <dl className="space-y-2">
             {([
-              ["Surface totale", `${formatNombre(calcul.surfaceTotale)} m²`],
+              ...(parPoutres ? [["Poutres", String(nbPoutres)]] : [["Surface totale", `${formatNombre(calcul.surfaceTotale)} m²`],
               ["Ratio actif moyen, pondéré", `${ent(calcul.ratioActif, 2)} kg/m²`],
               ["Ratio passif moyen des étages communs, calculé", `${ent(calcul.ratioPassif, 2)} kg/m²`],
               ...(lireNombre(f.rpSaisi) > 0 ? [["Ratio passif saisi", `${ent(lireNombre(f.rpSaisi), 2)} kg/m²`]] : []),
-              ["Ratio passif de l'offre", ratiosOffre],
+              ["Ratio passif de l'offre", ratiosOffre]]),
               ...(d.ancienCalcul
                 ? [["Total HT", formatDH(calcul.totalHT)], ...(calcul.remiseTotale > 0 ? [["Remise", `− ${formatDH(calcul.remiseTotale)}`], ["Net HT", formatDH(calcul.netHT)]] : [])]
                 : [...(calcul.remiseTotale > 0 ? [["Remise totale, déjà déduite", formatDH(calcul.remiseTotale)]] : []), ["Total HT", formatDH(calcul.netHT)]]),

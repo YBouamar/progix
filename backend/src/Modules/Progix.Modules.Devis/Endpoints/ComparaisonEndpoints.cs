@@ -146,7 +146,7 @@ public static class ComparaisonEndpoints
     private static object Vue(ControleEcarts.Resultat r, ClaimsPrincipal user)
     {
         var c = r.Comparaison;
-        object Mesure(MesureDalle m) => new { surface = m.Surface, ratioActif = m.RatioActif, torons = m.Torons, prixM2 = m.PrixM2, montantHT = m.MontantHT, ratioPassif = m.RatioPassif, ancrages = m.Ancrages };
+        object Mesure(MesureDalle m) => new { surface = m.Surface, ratioActif = m.RatioActif, torons = m.Torons, prixM2 = m.PrixM2, montantHT = m.MontantHT, ratioPassif = m.RatioPassif, ancrages = m.Ancrages, poids = m.Poids };
         object Ancrages(IReadOnlyList<EcartAncrages> l) => l.Select(a => new { torons = a.Torons, devis = a.Devis, preExecution = a.PreExecution });
         var aValider = Depassements.AValider(c, r.Accords);
         object Accord(AccordDepassement a) => new { id = a.Id, par = a.ValidePar, le = a.CreatedAt, commentaire = a.Commentaire, montantDevis = a.MontantDevis, montantPreExecution = a.MontantPreExecution };
@@ -160,7 +160,7 @@ public static class ComparaisonEndpoints
         var actifs = r.Ecarts.Where(e => e.Actif).ToList();
         return new
         {
-            disponible = true,
+            disponible = true, parPoutres = r.Devis.ParPoutres,
             devis = new { id = r.Devis.Id, numero = r.Devis.Numero, version = r.Devis.Version },
             preExecution = r.Pre is null ? null : new { etat = r.Pre.Etat },
             peutMotiver = PeutMotiver(user) && !r.Projet.Supprime,

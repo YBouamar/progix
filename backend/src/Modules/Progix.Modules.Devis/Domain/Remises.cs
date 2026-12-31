@@ -21,14 +21,23 @@ public static class Remises
 
     private static string Dalle(LigneDevis l) => NomDalle.Citer(l.Reference, l.Emplacement);
 
-    private static bool Depasse(LigneDevis l) => l.PrixM2 > 0 && l.RemiseM2 > l.PrixM2;
+    /// <summary>Borne de saisie d'une remise en DH sur une dalle de poutres encore sans prix.</summary>
+    public const decimal MaximumPoutres = 100_000_000m;
+
+    private static string Unite(LigneDevis l) => l.ParPoutres ? "DH" : "DH/m²";
+
+    private static decimal Borne(LigneDevis l) => l.ParPoutres ? MaximumPoutres : Maximum;
+
+    private static string PrixDe(LigneDevis l) => l.ParPoutres ? Nb(l.MontantHT) : l.PrixM2.ToString();
+
+    private static bool Depasse(LigneDevis l) => l.PrixUnitaire > 0 && l.RemiseM2 > l.PrixUnitaire;
 
     /// <summary>Motifs de refus d'un devis calculé, une phrase par dalle fautive ; vide si toutes les remises sont possibles.</summary>
-    public static List<string> Refus(DevisEntete d) => d.Lignes.OrderBy(l => l.Ordre).Where(l => l.RemiseM2 < 0 || l.RemiseM2 > Maximum || Depasse(l))
+    public static List<string> Refus(DevisEntete d) => d.Lignes.OrderBy(l => l.Ordre).Where(l => l.RemiseM2 < 0 || l.RemiseM2 > Borne(l) || Depasse(l))
         .Select(l => l.RemiseM2 < 0
             ? $"Dalle {Dalle(l)} : la remise ne peut pas être négative."
-            : l.PrixM2 <= 0 ? $"Dalle {Dalle(l)} : la remise dépasse {Nb(Maximum)} DH/m²."
-            : $"Dalle {Dalle(l)} : la remise de {Nb(l.RemiseM2)} DH/m² dépasse son prix de {l.PrixM2} DH/m².").ToList();
+            : l.PrixUnitaire <= 0 ? $"Dalle {Dalle(l)} : la remise dépasse {Nb(Borne(l))} {Unite(l)}."
+            : $"Dalle {Dalle(l)} : la remise de {Nb(l.RemiseM2)} {Unite(l)} dépasse son prix de {PrixDe(l)} {Unite(l)}.").ToList();
 
     /// <summary>
     /// Recalcul automatique (dalle modifiée ou supprimée dans le projet, copie, reprise ADAPT) : une remise passée au-dessus du prix de sa dalle
@@ -39,8 +48,8 @@ public static class Remises
         var ramenees = new List<string>();
         foreach (var l in d.Lignes.OrderBy(l => l.Ordre).Where(Depasse))
         {
-            ramenees.Add($"{Dalle(l)}, de {Nb(l.RemiseM2)} à {Nb(l.PrixM2)} DH/m²");
-            l.RemiseM2 = l.PrixM2;
+            ramenees.Add($"{Dalle(l)}, de {Nb(l.RemiseM2)} à {Nb(l.PrixUnitaire)} {Unite(l)}");
+            l.RemiseM2 = l.PrixUnitaire;
         }
         if (ramenees.Count > 0) Calcul.Totaliser(d);
         return ramenees;

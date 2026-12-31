@@ -11,6 +11,8 @@ public static class TypesFacture
 /// <summary>Facture. Une fois émise, elle ne se modifie pas et ne se supprime pas : une erreur se corrige par un avoir.</summary>
 public class Facture : Entity
 {
+    /// <summary>Facture de dalles de poutres : quantité 1 par dalle. Figé à l'émission.</summary>
+    public bool ParPoutres { get; set; }
     /// <summary>
     /// Numéro FAC-XXXXX-AAAA, par entité et par an, ou numéro saisi à la main (société à numérotation manuelle). Facture émise sans numéro
     /// (<see cref="SansNumero"/>) : porte sa référence interne SN-XXXXX-AAAA jusqu'à la saisie du numéro définitif.

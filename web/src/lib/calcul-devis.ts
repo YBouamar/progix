@@ -76,3 +76,33 @@ export function chiffrer(lignes: LigneCalcul[], forfaitPour: (surfaceTotale: num
     tva: enNombre(tva), ttc: enNombre(netTotal + tva),
   };
 }
+
+/** Tarif de la gaine d'une poutre, en DH/m : 3 × n, sauf 2,80 pour un toron. */
+const tarifGainePoutre = (torons: number): Exact => (torons === 1 ? { n: BigInt(280), e: 2 } : exact(3 * torons));
+
+/** Prix d'une poutre = (Σ ancrages × 100 × n + Σ gaine × tarif(n) + 1,05 × 12 × poids) × coefficient, au centime (`Devis/Domain/Poutres.cs`). */
+export function prixPoutre(systemes: SystemeCalcul[], poids: number, coefficient: number) {
+  const somme = systemes.reduce<Exact>((s, x) => plus(s, plus(fois(exact(x.ancrages), exact(100 * x.torons)), fois(exact(arrondir(x.gaine)), tarifGainePoutre(x.torons)))),
+    fois(exact(arrondir(poids)), { n: BigInt(126), e: 1 }));
+  return enNombre(centimes(fois(somme, exact(coefficient))));
+}
+
+/** Devis de poutres : une dalle vaut la somme de ses poutres, la remise est en DH sur la dalle. Même forme que `chiffrer`. */
+export function chiffrerPoutres(lignes: { poutres: { systemes: SystemeCalcul[]; poids: number }[]; remise: number }[], coefficient: number, exonereTva: boolean) {
+  let brutTotal = ZERO, netTotal = ZERO;
+  const rows = lignes.map((l) => {
+    const brut = l.poutres.reduce((a, p) => a + centimes(exact(prixPoutre(p.systemes, p.poids, coefficient))), ZERO);
+    const remise = centimes(exact(l.remise));
+    const net = brut > remise ? brut - remise : ZERO;
+    brutTotal += brut; netTotal += net;
+    return {
+      surface: 0, prix: enNombre(brut), remise: enNombre(remise), prixNet: enNombre(net), montantBrut: enNombre(brut), montantNet: enNombre(net),
+      depasse: brut > ZERO && remise > brut,
+    };
+  });
+  const tva = exonereTva ? ZERO : centimes(fois(deCentimes(netTotal), exact(0.2)));
+  return {
+    rows, surfaceTotale: 0, forfait: 0, totalHT: enNombre(brutTotal), remiseTotale: enNombre(brutTotal - netTotal), netHT: enNombre(netTotal),
+    tva: enNombre(tva), ttc: enNombre(netTotal + tva),
+  };
+}

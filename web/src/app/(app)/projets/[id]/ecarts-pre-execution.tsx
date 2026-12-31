@@ -17,12 +17,12 @@ import { useFichiersDalles, ValidationDalle, type ValidationFichiers } from "./f
 import { type DalleSimple, FichiersDalle, IconeRemarques, useRemarquesDalles } from "./remarques-dalles";
 import { citerDalle, niveauDalle, NomDalle } from "@/components/dalle";
 
-type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number; /** Zéro : non renseigné. */ ratioPassif: number; ancrages: number };
+type Mesure = { surface: number; ratioActif: number; torons: number; prixM2: number; montantHT: number; /** Zéro : non renseigné. */ ratioPassif: number; ancrages: number; /** Projet Poutre : poids des aciers, en kg. */ poids: number };
 /** Ancrages d'un type au devis et en pré-exécution, seulement s'ils diffèrent. */
 type Ancrages = { torons: number; devis: number; preExecution: number }[];
 type Motif = { le: string; par: string; texte: string; valeurDevis: number; valeurPreExecution: number };
 type Ecart = {
-  id: string; dalleId: string | null; nature: "prix" | "torons" | "surface"; natureLabel: string; source: string; sourceLabel: string;
+  id: string; dalleId: string | null; nature: "prix" | "torons" | "surface" | "poids"; natureLabel: string; source: string; sourceLabel: string;
   valeurDevis: number; valeurPreExecution: number; ecart: number; hausse: boolean; justifie: boolean; detecteLe: string; motifs: Motif[];
 };
 export type Ligne = {
@@ -39,7 +39,7 @@ type Comparaison =
 
 /** Écart signé, dans la seule convention de l'onglet : devis moins pré-exécution (décidé le 2026-12-11). */
 export const signeEcart = (n: number, f: (v: number) => string) => (n > 0 ? "+ " : n < 0 ? "− " : "") + f(Math.abs(n));
-const valeur = (nature: Ecart["nature"], v: number) => (nature === "prix" ? formatDH(v) : nature === "surface" ? `${formatNombre(v)} m²` : String(v));
+const valeur = (nature: Ecart["nature"], v: number) => (nature === "prix" ? formatDH(v) : nature === "surface" ? `${formatNombre(v)} m²` : nature === "poids" ? `${formatNombre(v)} kg` : String(v));
 
 const GRANDEURS: { cle: keyof Mesure; titre: string; format: (v: number) => string }[] = [
   { cle: "surface", titre: "Surface", format: (v) => `${formatNombre(v)} m²` },
@@ -50,8 +50,14 @@ const GRANDEURS: { cle: keyof Mesure; titre: string; format: (v: number) => stri
 ];
 /** Nombre d'ancrages : entier, sauf saisie décimale. */
 const nbAncrages = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+/** Projet Poutre : ni surface, ni ratio, ni torons ; poids, ancrages et montant. */
+const GRANDEURS_POUTRES: typeof GRANDEURS = [
+  { cle: "poids", titre: "Poids", format: (v) => `${formatNombre(v)} kg` },
+  { cle: "ancrages", titre: "Ancrages", format: (v) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) },
+  GRANDEURS[GRANDEURS.length - 1],
+];
 const nul = (v: number) => Math.abs(v) < 0.005;
-const sansEcart = (l: Ligne | null) => !!l?.ecart && GRANDEURS.every((g) => nul(l.ecart![g.cle])) && nul(l.ecart.ratioPassif) && l.ancrages.length === 0;
+const sansEcart = (l: Ligne | null, grandeurs = GRANDEURS) => !!l?.ecart && grandeurs.every((g) => nul(l.ecart![g.cle])) && nul(l.ecart.ratioPassif) && l.ancrages.length === 0;
 const s = (n: number) => (n > 1 ? "s" : "");
 
 /** Écart de plus sous une grandeur (ratio passif, ancrages), montré seulement quand il existe, avec les deux valeurs. */
@@ -87,6 +93,7 @@ function Cellule({ g, devis, pre, ecart, ancrages, repris, fort }: { g: (typeof 
             {ancrages.map((a) => <div key={a.torons} className="text-[11px] text-secondaire">S{a.torons} : {nbAncrages(a.devis)} → {nbAncrages(a.preExecution)}</div>)}
           </EcartDePlus>
         )}
+        {g.cle === "ancrages" && ancrages.map((a) => <div key={a.torons} className="text-[11px] text-secondaire">S{a.torons} : {nbAncrages(a.devis)} → {nbAncrages(a.preExecution)}</div>)}
       </div>
     </td>
   );
@@ -122,8 +129,10 @@ function FichiersPourLeDessin({ dalleId, reference, validation, lectureSeule, on
  * Porte aussi les fichiers de chaque dalle et leur validation, possibles même chiffrage validé : une seule liste de dalles dans l'onglet.
  * Les fichiers restent utilisables sans la comparaison. Reste monté quand une autre étape est affichée : les fichiers en attente ne se perdent pas.
  */
-export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, valide, modifie, occupe, cle, onGenerer, onSaisir, onImporte, dalles: duProjet, fichiersOuverts, onFermer }: {
+export function FichiersEtEcarts({ visible, parPoutres, chiffrage, lecture, lectureSeule, valide, modifie, occupe, cle, onGenerer, onSaisir, onImporte, dalles: duProjet, fichiersOuverts, onFermer }: {
   visible: boolean; chiffrage: ChiffrageAdapt;
+  /** Projet Poutre : les PTTotal se déposent poutre par poutre au chiffrage ; ici, les écarts et les fichiers de dessin. */
+  parPoutres?: boolean;
   /** Pré-exécution non modifiable ; `lectureSeule` : projet supprimé. */
   lecture: boolean; lectureSeule?: boolean; valide: boolean; modifie: boolean; occupe: boolean;
   /** Change à chaque enregistrement : la comparaison est relue. */
@@ -171,6 +180,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
 
   const cmp = c?.disponible && c.preExecution ? c : null;
   const { dalles, jeu } = imp;
+  const grandeurs = parPoutres ? GRANDEURS_POUTRES : GRANDEURS;
+  // Poutres encore reprises du devis : aucune n'a reçu son nouveau PTTotal.
+  const sansNouveau = (dalleId: string) => !(chiffrage.lignes as { dalleId: string; poutres?: { lue: unknown }[] }[]).find((x) => x.dalleId === dalleId)?.poutres?.some((x) => x.lue);
   // Toutes les dalles du projet, puis celles que seuls le chiffrage ou la comparaison connaissent encore.
   const comparables = (cmp?.dalles ?? []).filter((x) => x.devis || x.preExecution);
   const rangs = [...new Set([...(duProjet ?? []).map((d) => d.id), ...imp.lignes.map(({ l }) => l.dalleId), ...comparables.map((x) => x.dalleId)])].map((id) => {
@@ -184,7 +196,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
       id, reference: source.reference, emplacement: source.emplacement, l: ligne?.l ?? null, a, c, retiree,
       // Des fichiers de dalle pour toute dalle qui existe encore.
       existe: duProjet ? !!projet : !!ligne && !retiree,
-      repris: !!dalles && !a?.fichierPt && !a?.fichierRebar && sansEcart(c),
+      repris: parPoutres ? sansEcart(c, grandeurs) && sansNouveau(id) : !!dalles && !a?.fichierPt && !a?.fichierRebar && sansEcart(c),
     };
   });
   const lusNb = rangs.reduce((n, r) => n + (r.a?.fichierPt ? 1 : 0) + (r.a?.fichierRebar ? 1 : 0), 0);
@@ -206,7 +218,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
     attendues.length > 0 && <Badge key="depassements" ton="rouge">{attendues.length} dépassement{s(attendues.length)} à valider</Badge>,
     cheres.length > attendues.length && <Badge key="accords" ton="vert">{cheres.length - attendues.length} dépassement{s(cheres.length - attendues.length)} validé{s(cheres.length - attendues.length)}</Badge>,
     aValider > 0 && <Badge key="valider" ton="orange">Fichiers à valider : {aValider}</Badge>,
-    !!dalles && lusNb === 0 && <Badge key="lus" ton="orange">Aucun export ADAPT lu</Badge>,
+    !parPoutres && !!dalles && lusNb === 0 && <Badge key="lus" ton="orange">Aucun export ADAPT lu</Badge>,
     nbRemarques > 0 && <Badge key="remarques" ton="orange">{nbRemarques} remarque{s(nbRemarques)}</Badge>,
     cmp && <Badge key="sens" ton="violet">Écart = devis moins pré-exécution</Badge>,
   ].filter(Boolean).slice(0, 4);
@@ -218,7 +230,7 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
           title={e.motifs[0] ? `Motif de ${e.motifs[0].par} le ${formatDateHeure(e.motifs[0].le)} : ${e.motifs[0].texte}` : motiver ? "Ajouter un motif" : undefined}
           className={cn("inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-left text-[11px] leading-tight max-md:min-h-11 max-md:px-3 font-semibold hover:underline disabled:cursor-default disabled:no-underline",
             e.justifie ? "bg-vert-fond text-vert-texte" : "bg-neutre-fond text-neutre-texte")}>
-          {e.nature === "prix" ? "Montant" : e.nature === "torons" ? "Torons" : "Surface"}{e.justifie ? " : motivé" : ""}
+          {e.nature === "prix" ? "Montant" : e.nature === "torons" ? "Torons" : e.nature === "poids" ? "Poids" : "Surface"}{e.justifie ? " : motivé" : ""}
           {!e.justifie && motiver && <MessageSquarePlus size={12} className="shrink-0" aria-hidden />}
         </button>
       ))}
@@ -230,10 +242,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
       badges={badges.length > 0 && badges}>
       <div className="space-y-3 px-4 pb-4 md:px-6">
         {valide && <div role="status" className="rounded-lg bg-fond px-4 py-3 text-[13px] text-secondaire">La pré-exécution est validée : rouvrez-la pour déposer de nouveaux exports ADAPT.</div>}
-        <ZoneDepot imp={imp} compacte={lusNb > 0} />
-        {!dalles && !imp.erreur && <div role="status" className="text-[13px] text-secondaire">Chargement des fichiers des dalles...</div>}
-        <MessagesImport imp={imp} />
-        <FichiersEnAttente imp={imp} />
+        {!parPoutres && <ZoneDepot imp={imp} compacte={lusNb > 0} />}
+        {!parPoutres && !dalles && !imp.erreur && <div role="status" className="text-[13px] text-secondaire">Chargement des fichiers des dalles...</div>}
+        {!parPoutres && <><MessagesImport imp={imp} /><FichiersEnAttente imp={imp} /></>}
         {indisponible && <div role="alert" className="rounded-lg bg-orange-fond px-4 py-2.5 text-[13px] text-orange-texte">Comparaison avec le devis indisponible.</div>}
         {attendues.length > 0 && (
           <div role="alert" className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">
@@ -263,9 +274,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
             <tr>
               <th className="px-2 py-2 font-semibold md:pl-3">Dalle</th>
               <th className="px-1.5 py-2 font-semibold">Fichiers</th>
-              <th className="px-1.5 py-2 font-semibold">Lu dans les fichiers</th>
+              {!parPoutres && <th className="px-1.5 py-2 font-semibold">Lu dans les fichiers</th>}
               {cmp && <>
-                {GRANDEURS.map((g) => <th key={g.cle} className="px-1 py-2 text-right font-semibold">{g.titre}</th>)}
+                {grandeurs.map((g) => <th key={g.cle} className="px-1 py-2 text-right font-semibold">{g.titre}</th>)}
                 <th className="px-1.5 py-2 font-semibold">Motifs</th>
               </>}
             </tr>
@@ -288,8 +299,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                   </td>
                   <td className="px-1.5 py-2 align-top max-md:!block max-md:!text-left">
                     <div className="min-w-0 space-y-1.5 text-[12px] md:w-[184px]">
-                      {l && !dalles && <div className="text-attenue">{imp.erreur ? "Exports ADAPT indisponibles" : "Chargement..."}</div>}
-                      {l && dalles && !r.retiree && (["pt", "rebar"] as const).map((genre) => (
+                      {!parPoutres && l && !dalles && <div className="text-attenue">{imp.erreur ? "Exports ADAPT indisponibles" : "Chargement..."}</div>}
+                      {!parPoutres && l && dalles && !r.retiree && (["pt", "rebar"] as const).map((genre) => (
                         <div key={genre} className="min-w-0">
                           <FichierAdapt imp={imp} a={a} genre={genre} dalleId={r.id} reference={r.reference} empile />
                         </div>
@@ -297,23 +308,25 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
                       {r.existe && <FichiersPourLeDessin dalleId={r.id} reference={r.reference} validation={validation} lectureSeule={lectureSeule} onOuvrir={() => setDepot(r.id)} />}
                     </div>
                   </td>
-                  <td className="px-1.5 py-2 align-top text-[12px]">
-                    {a && (a.fichierPt || a.fichierRebar) && (
-                      <div className="space-y-0.5 md:w-[88px]">
-                        {a.fichierPt && a.systemes.map((x) => <div key={x.torons}>S{x.torons} : {x.ancrages} ancr., <span className="whitespace-nowrap">{formatNombre(x.gaine)} m</span></div>)}
-                        {a.fichierPt && !cmp && <div>Ratio actif : {formatNombre(a.ratioActif)}</div>}
-                        {a.fichierRebar && <div>Ratio passif : {formatNombre(a.ratioPassif)}</div>}
-                        {ecartSurface !== 0 && <div className="text-orange-texte">Surface du fichier : {formatNombre(a.surfacePlancher)} m², écart de {formatNombre(Math.abs(ecartSurface))}</div>}
-                        {l && !valide && aReprendre(l, a) && <div className="font-semibold text-orange-texte">Pas encore repris au chiffrage</div>}
-                      </div>
-                    )}
-                  </td>
+                  {!parPoutres && (
+                    <td className="px-1.5 py-2 align-top text-[12px]">
+                      {a && (a.fichierPt || a.fichierRebar) && (
+                        <div className="space-y-0.5 md:w-[88px]">
+                          {a.fichierPt && a.systemes.map((x) => <div key={x.torons}>S{x.torons} : {x.ancrages} ancr., <span className="whitespace-nowrap">{formatNombre(x.gaine)} m</span></div>)}
+                          {a.fichierPt && !cmp && <div>Ratio actif : {formatNombre(a.ratioActif)}</div>}
+                          {a.fichierRebar && <div>Ratio passif : {formatNombre(a.ratioPassif)}</div>}
+                          {ecartSurface !== 0 && <div className="text-orange-texte">Surface du fichier : {formatNombre(a.surfacePlancher)} m², écart de {formatNombre(Math.abs(ecartSurface))}</div>}
+                          {l && !valide && aReprendre(l, a) && <div className="font-semibold text-orange-texte">Pas encore repris au chiffrage</div>}
+                        </div>
+                      )}
+                    </td>
+                  )}
                   {cmp && (!d ? (
-                    <td colSpan={GRANDEURS.length + 1} className="px-2 py-2 align-top text-[12px] text-attenue">
+                    <td colSpan={grandeurs.length + 1} className="px-2 py-2 align-top text-[12px] text-attenue">
                       {valide ? "Ajoutée après la validation du chiffrage : aucun écart à calculer." : "Sans ligne de pré-exécution : aucun écart à calculer."}
                     </td>
                   ) : <>
-                    {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={d.devis} pre={d.preExecution} ecart={d.ecart} ancrages={d.ancrages} repris={r.repris} />)}
+                    {grandeurs.map((g) => <Cellule key={g.cle} g={g} devis={d.devis} pre={d.preExecution} ecart={d.ecart} ancrages={d.ancrages} repris={r.repris} />)}
                     <td className="px-1.5 py-2 align-top md:min-w-[92px]">{d.ecarts.length > 0 ? boutonsEcarts(d.ecarts, niveauDalle(r)) : d.ecart ? <span className="text-[12px] text-attenue">Rien à motiver</span> : null}</td>
                   </>)}
                 </tr>
@@ -324,9 +337,9 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
             <tfoot>
               <tr className={cn("border-t-2 border-bordure-forte", cmp.total.hausse ? "bg-rouge-fond" : "bg-fond")}>
                 <td data-label="" className="px-2 py-2.5 align-top font-bold max-md:!block max-md:!text-left max-md:before:!hidden md:pl-3">{partielles ? "Total des dalles comparées" : "Total du projet"}</td>
-                <td className="px-1.5 py-2.5 align-top text-[12px] text-secondaire">{dalles ? `${lusNb} fichier${s(lusNb)} lu${s(lusNb)} sur ${chiffrage.lignes.length * 2}` : null}</td>
-                <td className="max-md:!hidden" />
-                {GRANDEURS.map((g) => <Cellule key={g.cle} g={g} devis={cmp.total!.devis} pre={cmp.total!.preExecution} ecart={cmp.total!.ecart} ancrages={cmp.total!.ancrages} repris={totalRepris} fort />)}
+                <td className="px-1.5 py-2.5 align-top text-[12px] text-secondaire">{!parPoutres && dalles ? `${lusNb} fichier${s(lusNb)} lu${s(lusNb)} sur ${chiffrage.lignes.length * 2}` : null}</td>
+                {!parPoutres && <td className="max-md:!hidden" />}
+                {grandeurs.map((g) => <Cellule key={g.cle} g={g} devis={cmp.total!.devis} pre={cmp.total!.preExecution} ecart={cmp.total!.ecart} ancrages={cmp.total!.ancrages} repris={totalRepris} fort />)}
                 <td className="px-1.5 py-2.5 align-top md:min-w-[92px]">{cmp.total.ecarts.length > 0 && boutonsEcarts(cmp.total.ecarts, "Total du projet")}</td>
               </tr>
             </tfoot>
@@ -340,18 +353,21 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
           « Valider les fichiers » déclare les fichiers de la dalle prêts pour les plans d&apos;exécution et prévient le dessinateur en chef, dalle par dalle ;
           c&apos;est distinct de la validation du chiffrage. PTTotal et RebarTotal servent au chiffrage et ne sont pas concernés.
         </p>
-        <p>
-          La surface du PTTotal, arrondie au m², devient celle de la pré-exécution ; la dalle du projet garde la sienne.
-          Un type d&apos;ancrage absent de la liste ({chiffrage.typesAncrage.map((t) => `S${t}`).join(", ")}) refuse le fichier et dit pourquoi.
-        </p>
-        {cmp && (
+        {!parPoutres && <>
           <p>
-            Torons : tendons × torons du type d&apos;ancrage (un tendon par ancrage, deux ancrages par tendon sur une dalle dont les ancrages sont doublés).
-            Total : ratios pondérés par la surface, prix moyen au m².
-            Le ratio passif et les ancrages ne s&apos;affichent qu&apos;en cas d&apos;écart ; un ratio passif absent d&apos;un côté n&apos;en est pas un, et il n&apos;entre pas dans le prix.
-            {partielles && " Une dalle absente du devis ou de la pré-exécution n'entre pas dans le total."}
+            La surface du PTTotal, arrondie au m², devient celle de la pré-exécution ; la dalle du projet garde la sienne.
+            Un type d&apos;ancrage absent de la liste ({chiffrage.typesAncrage.map((t) => `S${t}`).join(", ")}) refuse le fichier et dit pourquoi.
           </p>
-        )}
+          {cmp && (
+            <p>
+              Torons : tendons × torons du type d&apos;ancrage (un tendon par ancrage, deux ancrages par tendon sur une dalle dont les ancrages sont doublés).
+              Total : ratios pondérés par la surface, prix moyen au m².
+              Le ratio passif et les ancrages ne s&apos;affichent qu&apos;en cas d&apos;écart ; un ratio passif absent d&apos;un côté n&apos;en est pas un, et il n&apos;entre pas dans le prix.
+              {partielles && " Une dalle absente du devis ou de la pré-exécution n'entre pas dans le total."}
+            </p>
+          )}
+        </>}
+        {parPoutres && <p>Poutres : le PTTotal de chaque poutre se dépose au chiffrage détaillé. Les écarts portent sur le poids, les ancrages et le montant.</p>}
       </div>
       {cmp && cmp.historique.length > 0 && (
         <details className="border-t border-bordure px-4 py-3 text-[12px] md:px-6">
@@ -366,7 +382,8 @@ export function FichiersEtEcarts({ visible, chiffrage, lecture, lectureSeule, va
         </details>
       )}
 
-      {!lecture && (
+      {!lecture && parPoutres && <div className="flex justify-end border-t border-bordure px-4 py-4 md:px-6"><Button variant="outline" onClick={onSaisir}>Saisir les poutres</Button></div>}
+      {!lecture && !parPoutres && (
         <div className="flex flex-wrap items-center gap-3 border-t border-bordure px-4 py-4 md:px-6">
           <div className="min-w-[240px] flex-1 text-[13px] text-secondaire">
             {lusNb === 0 ? "Aucun fichier lu pour l'instant. Vous pouvez aussi saisir les ratios, les ancrages et les gaines à la main."

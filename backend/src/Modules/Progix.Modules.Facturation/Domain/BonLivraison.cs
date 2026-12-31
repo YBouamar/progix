@@ -5,6 +5,8 @@ namespace Progix.Modules.Facturation.Domain;
 /// <summary>Bon de livraison. Une fois émis, il ne se modifie pas et ne se supprime pas.</summary>
 public class BonLivraison : Entity
 {
+    /// <summary>Projet Poutre : chaque dalle se livre quantité 1, sans surface. Figé à l'émission.</summary>
+    public bool ParPoutres { get; set; }
     /// <summary>Numéro BL-XXXXX-AAAA, attribué à l'émission.</summary>
     public string Numero { get; set; } = "";
 

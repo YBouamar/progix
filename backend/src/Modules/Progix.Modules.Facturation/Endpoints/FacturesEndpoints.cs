@@ -110,14 +110,15 @@ public static class FacturesEndpoints
                     return new
                     {
                         // Surface du bon (exécution), facturée par défaut (2026-12-17) ; surface des dalles à côté, pour montrer l'écart.
-                        id = b.Id, numero = b.Numero, dateLivraison = b.DateLivraison, surface = b.SurfaceAffichee, surfaceDalle = b.Surface,
+                        id = b.Id, numero = b.Numero, dateLivraison = b.DateLivraison, surface = b.SurfaceAffichee, surfaceDalle = b.Surface, parPoutres = b.ParPoutres,
                         facturable = lignes.All(l => l.Prix != null),
                         totalHT = lignes.Sum(l => l.Montant), acompte = lignes.Sum(l => l.Acompte),
                         // Le pourcentage d'acompte permet à l'écran de recalculer l'aperçu d'une ligne réajustée.
                         lignes = lignes.Select(l => new
                         {
                             dalleId = l.Ligne.DalleId, reference = l.Ligne.Reference, emplacement = l.Ligne.Emplacement, surface = l.Quantite,
-                            surfaceDalle = l.Ligne.Surface, ecartDalle = SurfaceFacturation.EcartDalle(l.Ligne), prixM2 = l.Prix, montantHT = l.Montant, acomptePct = l.AcomptePct,
+                            surfaceDalle = l.Ligne.Surface, ecartDalle = l.AuForfait ? 0 : SurfaceFacturation.EcartDalle(l.Ligne), prixM2 = l.Prix, montantHT = l.Montant, acomptePct = l.AcomptePct,
+                            auForfait = l.AuForfait,
                         }),
                     };
                 }),
@@ -163,8 +164,13 @@ public static class FacturesEndpoints
                     var c = Chiffrer(ctx, l);
                     if (c.Prix is null) return Conflit($"La dalle {NomDalle.Citer(l.Reference, l.Emplacement)} ne figure dans aucun devis validé : son prix est inconnu.");
                     decimal? origine = null;
+                    // Bon de poutres sans dalle de poutres au devis (type du projet changé depuis) : rien ne donne la quantité.
+                    if (!c.AuForfait && bons.Any(b => b.ParPoutres && b.Id == l.BonLivraisonId))
+                        return Conflit($"La dalle {NomDalle.Citer(l.Reference, l.Emplacement)} a été livrée en poutres mais son devis validé n'en chiffre pas.");
+                    f.ParPoutres |= c.AuForfait;
                     if (reaj.TryGetValue(l.DalleId, out var r))
                     {
+                        if (c.AuForfait) return Conflit($"La dalle {NomDalle.Citer(l.Reference, l.Emplacement)} se facture à la quantité 1 : pas de réajustement de surface.");
                         // Réajustement de la surface facturée (2026-12-17) : le montant et l'acompte déduit suivent la surface réajustée.
                         var surface = Math.Round(r.Surface, 2);
                         if (surface == c.Quantite) return Conflit($"La surface réajustée de la dalle {NomDalle.Citer(l.Reference, l.Emplacement)} est égale à celle du bon ({c.Quantite.ToString("N2", Fr)} m²).");
@@ -176,7 +182,7 @@ public static class FacturesEndpoints
                             Par = user.UserName(), Le = DateTime.UtcNow,
                         });
                     }
-                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = c.Quantite, PrixM2 = c.Prix, MontantHT = c.Montant, SurfaceOrigine = origine });
+                    f.Lignes.Add(new LigneFacture { Ordre = ordre++, Libelle = $"{l.Reference} · {l.Emplacement}", DalleId = l.DalleId, Surface = c.AuForfait ? null : c.Quantite, PrixM2 = c.Prix, MontantHT = c.Montant, SurfaceOrigine = origine });
                     f.AcompteDeduit += c.Acompte;
                 }
                 f.TotalHT = f.Lignes.Sum(x => x.MontantHT);
@@ -311,16 +317,18 @@ public static class FacturesEndpoints
 
     /// <summary>Prix d'une dalle livrée : celui du devis validé le plus récent qui la contient. L'acompte de ce devis est déduit au prorata.</summary>
     /// <param name="surface">Surface réajustée à la facturation, à la place de celle du bon.</param>
-    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte, decimal Quantite, decimal AcomptePct) Chiffrer(Ctx c, LigneLivraison l, decimal? surface = null)
+    private static (LigneLivraison Ligne, decimal? Prix, decimal Montant, decimal Acompte, decimal Quantite, decimal AcomptePct, bool AuForfait) Chiffrer(Ctx c, LigneLivraison l, decimal? surface = null)
     {
         // Surface facturée par défaut : celle du bon, la surface d'exécution (2026-12-17).
-        var quantite = surface ?? SurfaceFacturation.ParDefaut(l);
         var d = c.Devis.FirstOrDefault(x => x.PrixNet.ContainsKey(l.DalleId));
-        if (d is null) return (l, null, 0, 0, quantite, 0);
+        // Dalle de poutres : quantité 1, le montant est son prix net au devis.
+        var forfait = d?.Forfaitaire(l.DalleId) == true;
+        var quantite = forfait ? 1 : surface ?? SurfaceFacturation.ParDefaut(l);
+        if (d is null) return (l, null, 0, 0, quantite, 0, false);
         var prix = d.PrixNet[l.DalleId];
         var montant = Math.Round(prix * quantite, 2);
         var pct = Math.Min(100, c.AcomptePct(d.Id));
-        return (l, prix, montant, Math.Round(montant * pct / 100m, 2), quantite, pct);
+        return (l, prix, montant, Math.Round(montant * pct / 100m, 2), quantite, pct, forfait);
     }
 
     internal static DateOnly Jour => Aujourdhui;
@@ -336,7 +344,7 @@ public static class FacturesEndpoints
     /// <param name="numerotationManuelle">La société numérote à la main : « Saisir le numéro » au lieu de « Attribuer le numéro ».</param>
     internal static object Dto(Facture f, bool detail, IEnumerable<Encaissement>? paiements = null, bool numerotationManuelle = false, IReadOnlyDictionary<Guid, string>? emplacements = null) => new
     {
-        id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero,
+        id = f.Id, numero = f.Numero, ancienNumero = f.AncienNumero, parPoutres = f.ParPoutres,
         sansNumero = f.SansNumero, referenceInterne = f.ReferenceInterne, numeroteLe = f.NumeroteLe, numerotePar = f.NumerotePar, numerotationManuelle,
         numeroAffiche = f.SansNumero ? $"Sans numéro · {f.Numero}" : f.Numero, entite = f.Entite, type = f.Type, projetId = f.ProjetId, projetCode = f.ProjetCode, projet = f.ProjetLibelle,
         client = f.ClientNom, clientIdentifiants = f.ClientIdentifiants, clientAdresse = f.ClientAdresse,

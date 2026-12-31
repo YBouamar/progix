@@ -45,8 +45,12 @@ public static class Calcul
     }
 
     /// <param name="forfaitPropre">Forfait propre au projet : s'il est renseigné (positif), il remplace la grille.</param>
-    public static void Recalculer(DevisEntete d, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre = null)
+    /// <param name="coefficient">Coefficient des poutres en vigueur ; absent : celui que le devis porte déjà.</param>
+    public static void Recalculer(DevisEntete d, IReadOnlyList<TrancheForfait> grille, bool exonereTva, decimal? forfaitPropre = null, decimal? coefficient = null)
     {
+        if (d.ParPoutres) { RecalculerPoutres(d, exonereTva, coefficient); return; }
+        d.CoefficientPoutre = 0;
+        foreach (var l in d.Lignes) { l.ParPoutres = false; l.Poutres = []; }
         d.SurfaceTotale = d.Lignes.Sum(l => l.Surface);
         d.Forfait = forfaitPropre is > 0 ? forfaitPropre.Value : Forfait(grille, d.SurfaceTotale);
         foreach (var l in d.Lignes)
@@ -56,6 +60,23 @@ public static class Calcul
         }
         d.ExonereTva = exonereTva;
         // Un devis au calcul d'avant le 2026-12-24 ne se recalcule qu'en revenant en brouillon : il passe alors à la remise par dalle.
+        d.AncienCalcul = false;
+        d.RemiseM2 = 0;
+        Totaliser(d);
+    }
+
+    /// <summary>Devis de poutres : ni surface, ni ratio, ni forfait ; le montant d'une dalle est la somme de ses poutres.</summary>
+    private static void RecalculerPoutres(DevisEntete d, bool exonereTva, decimal? coefficient)
+    {
+        d.CoefficientPoutre = coefficient ?? (d.CoefficientPoutre > 0 ? d.CoefficientPoutre : Poutres.CoefficientParDefaut);
+        d.SurfaceTotale = 0; d.Forfait = 0; d.RatioPassifSaisi = null;
+        foreach (var l in d.Lignes)
+        {
+            l.ParPoutres = true;
+            l.Surface = 0; l.PrixM2 = 0; l.RatioActif = 0; l.RatioPassif = 0; l.RatioPassifMoyen = null; l.EtageCommun = true; l.Systemes = [];
+            l.MontantHT = Poutres.Chiffrer(l.Poutres, d.CoefficientPoutre);
+        }
+        d.ExonereTva = exonereTva;
         d.AncienCalcul = false;
         d.RemiseM2 = 0;
         Totaliser(d);

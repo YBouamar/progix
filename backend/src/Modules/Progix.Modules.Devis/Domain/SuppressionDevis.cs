@@ -8,7 +8,7 @@ namespace Progix.Modules.Devis.Domain;
 public static class SuppressionDevis
 {
     public static bool SansDonnees(DevisEntete d) => d.Lignes.All(l =>
-        l.RatioActif == 0 && l.RatioPassif == 0 && l.RatioPassifMoyen is null && l.Systemes.All(s => s.Ancrages == 0 && s.Gaine == 0));
+        l.RatioActif == 0 && l.RatioPassif == 0 && l.RatioPassifMoyen is null && l.Systemes.All(s => s.Ancrages == 0 && s.Gaine == 0) && l.Poutres.All(Poutres.Vide));
 
     public static bool Supprimable(DevisEntete d) => d.Etat == EtatsDevis.Brouillon && SansDonnees(d);
 }

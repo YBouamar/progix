@@ -8,10 +8,15 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Prix des poutres : devis, pré-exécution, livraison, facture (2026-12-31, branche `prod-bct`)
+
+- [décidé 2026-12-31, Yassine ; code] Fait : grille des poutres (devis et pré-exécution), lecture d'un PTTotal par poutre, coefficient au Paramétrage, contrôles avant envoi, PDF du devis, du bon et de la facture à la quantité 1. Migrations `Poutres` (Devis et Facturation). Tests : `PoutresTests` (unitaires et intégration). Points à confirmer : BUSINESS_RULES.md, section 8, « Poutres ».
+- Reste : la trame Excel des poutres ; la lecture du fichier ADM (étude à part) ; l'onglet Dalles d'un projet Poutre montre toujours la surface.
+- À reporter sur `refonte-interface`.
+
 ## Type d'ouvrage : Post-Tension ou Poutre Post-Tension (2026-12-31, branche `prod-bct`)
 
 - [décidé 2026-12-31, Yassine ; code] Fait : choix à la création et à la modification (Planning compris), repère « Poutre », filtre de la liste, suivi à l'extraction, type figé dès qu'un prix est calculé. Migration `TypeOuvrage` (Projets). Test : `TypeOuvrageTests`. Point à confirmer : BUSINESS_RULES.md, section 4.
-- Reste : le calcul et les écrans des poutres (devis, pré-exécution) ; d'ici là un devis de projet Poutre se chiffre comme des dalles.
 - À reporter sur `refonte-interface`.
 
 ## Périmètre de l'ingénieur (2026-12-31, branche `prod-bct`)

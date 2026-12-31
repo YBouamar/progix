@@ -100,6 +100,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<decimal>("CoefficientPoutre")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
+
                     b.Property<Guid?>("CommercialId")
                         .HasColumnType("uuid");
 
@@ -164,6 +168,9 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("ParPoutres")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
@@ -364,6 +371,15 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<int>("Ordre")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ParPoutres")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Poutres")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<int>("PrixM2")
                         .HasColumnType("integer");
 
@@ -426,6 +442,12 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<int>("Ordre")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Poutres")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<Guid>("PreExecutionId")
                         .HasColumnType("uuid");
 
@@ -468,6 +490,12 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("CoefficientPoutre")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasDefaultValue(2.5m);
+
                     b.Property<int>("DureeValidite")
                         .HasColumnType("integer");
 
@@ -492,6 +520,10 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("CoefficientPoutre")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -520,6 +552,9 @@ namespace Progix.Modules.Devis.Infrastructure.Migrations
                     b.Property<decimal>("Forfait")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
+
+                    b.Property<bool>("ParPoutres")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");

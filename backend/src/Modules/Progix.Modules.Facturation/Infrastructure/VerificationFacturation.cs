@@ -47,7 +47,7 @@ public class VerificationFacturation(FacturationDbContext db) : IVerificationDoc
 
         if (await db.BonsLivraison.AsNoTracking().Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Jeton == jeton, ct) is { } bl)
             return new DocumentVerifie("Bon de livraison", bl.Numero, await Entite(bl.Entite),
-                [L("Date de livraison", Date(bl.DateLivraison)), L("Dalles livrées", string.Join(", ", bl.Lignes.OrderBy(l => l.Ordre).Select(l => l.Reference))), L("Surface livrée", bl.Surface.ToString("N2", Fr) + " m²")],
+                [L("Date de livraison", Date(bl.DateLivraison)), L("Dalles livrées", string.Join(", ", bl.Lignes.OrderBy(l => l.Ordre).Select(l => l.Reference))), bl.ParPoutres ? L("Quantité livrée", bl.Lignes.Count.ToString()) : L("Surface livrée", bl.Surface.ToString("N2", Fr) + " m²")],
                 bl.SignePar ?? "", bl.SigneLe, null);
 
         if (await db.Encaissements.AsNoTracking().FirstOrDefaultAsync(x => x.Jeton == jeton, ct) is { } x)

@@ -67,7 +67,7 @@ public static class DevisEtatsEndpoints
         return Aujourdhui.DayNumber - HeureMaroc.Jour(d.EnvoyeLe.Value).DayNumber >= JoursAvantRelance ? "à relancer" : null;
     }
 
-    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion, bool ferme = false)
+    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion, bool ferme = false, bool? parPoutres = null)
     {
         // Projet d'un autre ingénieur : on consulte et on télécharge la trame, on ne fait rien d'autre.
         var ecrit = !ferme && PeutEcrire(user);
@@ -75,7 +75,8 @@ public static class DevisEtatsEndpoints
         {
             modifier = d.Etat == EtatsDevis.Brouillon && ecrit,
             // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon.
-            trame = PeutEcrire(user),
+            // Projet Poutre : la trame des dalles ne s'applique pas.
+            trame = PeutEcrire(user) && !(parPoutres ?? d.ParPoutres),
             envoyer = d.Etat == EtatsDevis.Brouillon && ecrit,
             // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
             envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,
@@ -114,12 +115,18 @@ public static class DevisEtatsEndpoints
             // Dernier moment où le devis suit l'ingénieur d'étude du projet : envoyé, il garde le sien.
             if (await db.Devis.AsNoTracking().Where(x => x.Id == id && x.Etat == EtatsDevis.Brouillon).Select(x => (Guid?)x.ProjetId).FirstOrDefaultAsync() is Guid pid && PeutEcrire(user))
                 await SuivreAsync(pid, etude, etudes, user);
+            var typeProjet = await db.Devis.AsNoTracking().Where(x => x.Id == id).Select(x => (Guid?)x.ProjetId).FirstOrDefaultAsync() is Guid idProjet
+                ? (await projets.ProjetAsync(idProjet))?.TypeOuvrage : null;
             return await Transition(id, db, projets, partenaires, fichiers, user, d =>
             {
                 if (!PeutEcrire(user)) return "Votre rôle permet de consulter les devis, pas de les envoyer.";
                 if (d.Etat != EtatsDevis.Brouillon) return "Seul un brouillon peut être envoyé.";
                 if (ValidationDevis.RefusEnvoi(d) is { } relecture) return relecture;
-                if (d.Lignes.FirstOrDefault(l => l.Surface <= 0) is { } sansSurface)
+                if (typeProjet is not null && d.ParPoutres != (typeProjet == TypesOuvrage.PoutrePostTension))
+                    return "Le type d'ouvrage du projet a changé : enregistrez le brouillon avant de l'envoyer.";
+                if (d.ParPoutres && SaisiePoutres.RefusComplet(d.Lignes.OrderBy(l => l.Ordre).Select(l => (l.Reference, l.Emplacement, (IReadOnlyList<PoutreLigne>)l.Poutres))) is { } incomplet)
+                    return incomplet;
+                if (!d.ParPoutres && d.Lignes.FirstOrDefault(l => l.Surface <= 0) is { } sansSurface)
                     return $"La dalle {NomDalle.Citer(sansSurface.Reference, sansSurface.Emplacement)} n'a pas de surface : renseignez-la ou importez ses fichiers ADAPT avant l'envoi.";
                 if (d.Echeances.Sum(e => e.Pourcentage) != 100) return "Le total des modalités de paiement doit faire 100 % avant l'envoi.";
                 if (d.Echeance < Aujourdhui) return "L'échéance du devis est déjà passée : corrigez la date ou la durée de validité.";
@@ -215,6 +222,7 @@ public static class DevisEtatsEndpoints
                 Entite = d.Entite, Numero = $"DEV-{await db.NumeroSuivantAsync($"devis:{d.Entite}:{jour.Year}"):00000}-{jour.Year}", Version = 1, ProjetId = d.ProjetId, DateDevis = jour,
                 DureeValidite = d.DureeValidite, CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom,
                 RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi, ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
+                ParPoutres = DevisEndpoints.EstPoutre(projet),
                 Variante = d.Variante is { Length: > 0 } v ? $"{v} (copie)" : $"Copie de {d.Numero}",
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
                 Evenements = [new EvenementDevis { Quoi = $"Dupliqué à partir du devis {d.Numero}, version {d.Version}", Qui = user.UserName() }],
@@ -228,10 +236,11 @@ public static class DevisEtatsEndpoints
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
+                        Poutres = Poutres.Copier(ancienne?.Poutres ?? []),
                     };
                 }).ToList(),
             };
-            Calcul.Recalculer(n, prm.Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            Calcul.Recalculer(n, prm.Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose, prm.CoefficientPoutre);
             ReprendreRemises(n, user);
             db.Devis.Add(n);
             await db.SaveChangesAsync();
@@ -259,7 +268,7 @@ public static class DevisEtatsEndpoints
                 Numero = d.Numero, Entite = d.Entite, Version = d.Version + 1, ProjetId = d.ProjetId, DateDevis = Aujourdhui, DureeValidite = d.DureeValidite,
                 CommercialId = projet.CommercialId, CommercialNom = projet.CommercialNom, IngenieurId = ingenieur?.Id, IngenieurNom = ingenieur?.Nom, RemiseMotif = d.RemiseMotif, RatioPassifSaisi = d.RatioPassifSaisi,
                 Echeances = d.Echeances.Select(e => new Echeance { Label = e.Label, Pourcentage = e.Pourcentage, Retenue = e.Retenue }).ToList(),
-                ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(),
+                ModalitesContrat = d.ModalitesContrat, CreePar = user.UserName(), ParPoutres = DevisEndpoints.EstPoutre(projet),
                 Evenements = [new EvenementDevis { Quoi = $"Version {d.Version + 1} créée à partir de la version {d.Version}", Qui = user.UserName() }],
                 Lignes = projet.Dalles.Select((dalle, i) =>
                 {
@@ -270,10 +279,12 @@ public static class DevisEtatsEndpoints
                         RatioActif = ancienne?.RatioActif ?? 0, RatioPassif = ancienne?.RatioPassif ?? 0, RatioPassifMoyen = ancienne?.RatioPassifMoyen, EtageCommun = ancienne?.EtageCommun ?? true,
                         RemiseM2 = ancienne?.RemiseM2 ?? 0,
                         Systemes = (ancienne?.Systemes ?? []).Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList(),
+                        Poutres = Poutres.Copier(ancienne?.Poutres ?? []),
                     };
                 }).ToList(),
             };
-            Calcul.Recalculer(n, (await db.ParametresAsync()).Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose);
+            var prm = await db.ParametresAsync();
+            Calcul.Recalculer(n, prm.Forfaits, await DevisEndpoints.Exonere(projet, partenaires), projet.ForfaitImpose, prm.CoefficientPoutre);
             ReprendreRemises(n, user);
             d.Etat = EtatsDevis.Remplace;
             d.RemplaceLe = DateTime.UtcNow;

@@ -61,6 +61,11 @@ public class DevisEntete : Entity
     /// <summary>Motif unique des remises, obligatoire dès qu'une dalle en a une.</summary>
     public string? RemiseMotif { get; set; }
 
+    /// <summary>Devis d'un projet Poutre Post-Tension : seules les poutres des dalles se chiffrent.</summary>
+    public bool ParPoutres { get; set; }
+    /// <summary>Coefficient du prix des poutres, celui du dernier calcul du devis ; 0 sur un devis de dalles.</summary>
+    public decimal CoefficientPoutre { get; set; }
+
     public List<Echeance> Echeances { get; set; } = [];
     public string? ModalitesContrat { get; set; }
 
@@ -145,14 +150,21 @@ public class LigneDevis : Entity
     /// <summary>Montant avant remise : prix au m² × surface.</summary>
     public decimal MontantHT { get; set; }
 
-    /// <summary>Remise de la dalle, en DH/m² sur son prix unitaire (décidée le 2026-12-24).</summary>
+    /// <summary>Dalle chiffrée par ses poutres : pas de surface ni de prix au m², elle se livre et se facture à la quantité 1.</summary>
+    public bool ParPoutres { get; set; }
+    public List<PoutreLigne> Poutres { get; set; } = [];
+
+    /// <summary>Remise de la dalle, en DH/m² sur son prix unitaire (décidée le 2026-12-24) ; en DH sur la dalle quand elle est chiffrée par poutres.</summary>
     public decimal RemiseM2 { get; set; }
 
-    /// <summary>Prix net au m² : celui du devis imprimé, de la facture et des paiements.</summary>
-    public decimal PrixNet => Math.Max(0, PrixM2 - RemiseM2);
+    /// <summary>Prix unitaire : au m², ou celui de la dalle entière quand elle est chiffrée par poutres (quantité 1).</summary>
+    public decimal PrixUnitaire => ParPoutres ? MontantHT : PrixM2;
+
+    /// <summary>Prix unitaire net : celui du devis imprimé, de la facture et des paiements.</summary>
+    public decimal PrixNet => Math.Max(0, PrixUnitaire - RemiseM2);
 
     /// <summary>Montant de la ligne, remise déduite, arrondi au centime comme la ligne de facture.</summary>
-    public decimal MontantNet => Math.Round(PrixNet * Surface, 2);
+    public decimal MontantNet => ParPoutres ? PrixNet : Math.Round(PrixNet * Surface, 2);
 }
 
 /// <summary>Un système est désigné par son nombre de torons.</summary>
@@ -181,6 +193,9 @@ public class ParametresDevis
 
     /// <summary>Grille unique des forfaits en DH/m², par tranche de surface totale du devis, tous types de construction confondus.</summary>
     public List<TrancheForfait> Forfaits { get; set; } = [];
+
+    /// <summary>Coefficient du prix des poutres (2,5 par défaut).</summary>
+    public decimal CoefficientPoutre { get; set; } = Poutres.CoefficientParDefaut;
     public string? ModifiePar { get; set; }
     public DateTime? ModifieLe { get; set; }
 

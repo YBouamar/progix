@@ -95,12 +95,13 @@ public class SyntheseFacturation(FacturationDbContext db, ISyntheseDevis devis, 
         var fiches = await partenaires.FichesAsync(clientDe.Values.Distinct(), ct);
         return bons.Select(b =>
         {
-            var prix = commandes.GetValueOrDefault(b.ProjetId)?.PrixNet;
+            var commande = commandes.GetValueOrDefault(b.ProjetId);
             // Surface livrée : celle imprimée sur le bon et facturée par défaut (surface d'exécution figée à l'émission, celle de la dalle à défaut).
             var lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l =>
             {
-                var p = prix is not null && prix.TryGetValue(l.DalleId, out var x) ? x : 0;
-                return new LigneBonSynthese(l.DalleId, l.Reference, l.Emplacement, l.SurfaceAffichee, p, Math.Round(p * l.SurfaceAffichee, 2));
+                var p = commande is not null && commande.PrixNet.TryGetValue(l.DalleId, out var x) ? x : 0;
+                var forfait = b.ParPoutres || commande?.Forfaitaire(l.DalleId) == true;
+                return new LigneBonSynthese(l.DalleId, l.Reference, l.Emplacement, l.SurfaceAffichee, p, Math.Round(p * (forfait ? 1 : l.SurfaceAffichee), 2), forfait);
             }).ToList();
             var ht = lignes.Sum(l => l.MontantHT);
             var client = clientDe.GetValueOrDefault(b.ProjetId);

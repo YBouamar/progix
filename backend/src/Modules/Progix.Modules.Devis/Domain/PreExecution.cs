@@ -25,6 +25,9 @@ public class PreExecution : Entity
     public decimal Forfait { get; set; }
     public decimal SurfaceTotale { get; set; }
     public decimal TotalHT { get; set; }
+    /// <summary>Projet Poutre : mêmes poutres que le devis validé, et son coefficient.</summary>
+    public bool ParPoutres { get; set; }
+    public decimal CoefficientPoutre { get; set; }
     public string CreePar { get; set; } = "";
     public DateTime? ValideeLe { get; set; }
     public string? ValideePar { get; set; }
@@ -48,6 +51,7 @@ public class LignePreExecution : Entity
     public decimal RatioActif { get; set; }
     public decimal RatioPassif { get; set; }
     public List<SystemeLigne> Systemes { get; set; } = [];
+    public List<PoutreLigne> Poutres { get; set; } = [];
     public int PrixM2 { get; set; }
     public decimal MontantHT { get; set; }
 }
@@ -72,12 +76,14 @@ public static class PreExecutions
         var p = new PreExecution
         {
             ProjetId = projetId, DevisId = devis.Id, DevisNumero = devis.Numero, DevisVersion = devis.Version, Forfait = devis.Forfait, CreePar = par,
+            ParPoutres = devis.ParPoutres, CoefficientPoutre = devis.CoefficientPoutre,
             Lignes = dalles.Select((dalle, i) =>
             {
                 var l = devis.Lignes.FirstOrDefault(x => x.DalleId == dalle.Id);
                 return new LignePreExecution
                 {
                     DalleId = dalle.Id, Ordre = i, Reference = dalle.Reference, Emplacement = dalle.Emplacement, Surface = dalle.Surface,
+                    Poutres = Poutres.Copier(l?.Poutres ?? [], avecLecture: false),
                     RatioActif = l?.RatioActif ?? 0, RatioPassif = l?.RatioPassif ?? 0,
                     Systemes = l?.Systemes.Select(s => new SystemeLigne { Torons = s.Torons, Ancrages = s.Ancrages, Gaine = s.Gaine }).ToList() ?? [],
                 };
@@ -99,7 +105,7 @@ public static class PreExecutions
             var dalle = dalles[i];
             var l = p.Lignes.FirstOrDefault(x => x.DalleId == dalle.Id);
             if (l is null) p.Lignes.Add(l = new LignePreExecution { PreExecutionId = p.Id, DalleId = dalle.Id });
-            l.Ordre = i; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; l.Surface = l.SurfaceSaisie ?? dalle.Surface;
+            l.Ordre = i; l.Reference = dalle.Reference; l.Emplacement = dalle.Emplacement; l.Surface = p.ParPoutres ? 0 : l.SurfaceSaisie ?? dalle.Surface;
         }
     }
 
@@ -137,6 +143,12 @@ public static class PreExecutions
     {
         foreach (var l in p.Lignes)
         {
+            if (p.ParPoutres)
+            {
+                l.Surface = 0; l.PrixM2 = 0;
+                l.MontantHT = Poutres.Chiffrer(l.Poutres, p.CoefficientPoutre);
+                continue;
+            }
             l.PrixM2 = Calcul.PrixM2(l.Systemes, l.Surface, l.RatioActif, p.Forfait);
             l.MontantHT = Math.Round(l.PrixM2 * l.Surface, 2);
         }

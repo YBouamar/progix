@@ -38,6 +38,7 @@ public static partial class DevisImportEndpoints
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             var projet = await projets.ProjetAsync(d.ProjetId);
+            if (projet is not null && DevisEndpoints.EstPoutre(projet)) return DevisEndpoints.Conflit(PasDeTramePoutres);
             var client = projet is null ? null : (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId);
             var grille = (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).ToList();
             var contenu = TrameCalcul(d, projet, client?.Nom, grille);
@@ -49,9 +50,12 @@ public static partial class DevisImportEndpoints
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
             if (d is null) return Results.NotFound();
             if (d.Etat != EtatsDevis.Brouillon) return DevisEndpoints.Conflit("Seul un devis en brouillon peut recevoir un import.");
+            if (d.ParPoutres) return DevisEndpoints.Conflit(PasDeTramePoutres);
             return Analyser(fichier, d.Lignes);
         }).DisableAntiforgery();
     }
+
+    internal const string PasDeTramePoutres = "Projet Poutre : la trame des dalles ne s'applique pas. Les poutres se saisissent dans la grille ou par leurs fichiers PTTotal.";
 
     /// <summary>
     /// Lecture d'une trame Excel remplie : une ligne par dalle reconnue par sa référence parmi les lignes cibles (devis ou pré-exécution).

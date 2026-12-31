@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 
 type Echeance = { label: string; pourcentage: string; retenue: boolean };
-type Devis = { dureeValidite: number; modalites: string | null; modifiable: boolean; echeances: { label: string; pourcentage: number; retenue: boolean }[] };
+type Devis = { dureeValidite: number; modalites: string | null; coefficientPoutre: number; modifiable: boolean; echeances: { label: string; pourcentage: number; retenue: boolean }[] };
 type Coulis = { cimentType: string | null; cimentKg: number | null; cimentTemperature: number | null; eau: string | null; eauLitres: number | null; adjuvantType: string | null; adjuvantGrammes: number | null; modifiable: boolean };
 type Message = { ok: boolean; texte: string } | null;
 const fr = (n: number | null) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
@@ -23,16 +23,17 @@ export function DevisParam() {
   const [v, setV] = useState<Devis | null>(null);
   const [duree, setDuree] = useState("");
   const [modalites, setModalites] = useState("");
+  const [coefficient, setCoefficient] = useState("");
   const [echeances, setEcheances] = useState<Echeance[]>([]);
   const [message, setMessage] = useState<Message>(null);
-  const charger = (r: Devis) => { setV(r); setDuree(String(r.dureeValidite)); setModalites(r.modalites ?? ""); setEcheances(r.echeances.map((e) => ({ label: e.label, pourcentage: fr(e.pourcentage), retenue: e.retenue }))); };
+  const charger = (r: Devis) => { setV(r); setDuree(String(r.dureeValidite)); setModalites(r.modalites ?? ""); setCoefficient(fr(r.coefficientPoutre)); setEcheances(r.echeances.map((e) => ({ label: e.label, pourcentage: fr(e.pourcentage), retenue: e.retenue }))); };
   useEffect(() => { api<Devis>("/parametres/devis").then(charger).catch(() => undefined); }, []);
   if (!v) return null;
   const maj = (i: number, x: Partial<Echeance>) => { setEcheances(echeances.map((e, j) => (j === i ? { ...e, ...x } : e))); setMessage(null); };
   const total = echeances.reduce((s, e) => s + lireNombre(e.pourcentage), 0);
   const enregistrer = async () => {
     try {
-      charger(await api<Devis>("/parametres/devis", { method: "PUT", body: JSON.stringify({ dureeValidite: parseInt(duree, 10) || 0, modalites, echeances: echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pourcentage), retenue: e.retenue })) }) }));
+      charger(await api<Devis>("/parametres/devis", { method: "PUT", body: JSON.stringify({ dureeValidite: parseInt(duree, 10) || 0, modalites, coefficientPoutre: lireNombre(coefficient), echeances: echeances.map((e) => ({ label: e.label, pourcentage: lireNombre(e.pourcentage), retenue: e.retenue })) }) }));
       setMessage({ ok: true, texte: "Valeurs enregistrées." });
     } catch (e) { setMessage({ ok: false, texte: e instanceof ApiError ? e.message : "Enregistrement impossible." }); }
   };
@@ -41,6 +42,8 @@ export function DevisParam() {
       <h2 className="text-[15px] font-bold">Devis : valeurs proposées</h2>
       <p className="mt-1 text-[13px] text-secondaire">Reprises à la création de chaque devis, où elles restent modifiables. Les devis déjà créés ne changent pas.</p>
       <div className="mt-4 max-w-xs"><Field label="Durée de validité, en jours"><Input inputMode="numeric" disabled={!v.modifiable} value={duree} onChange={(e) => { setDuree(e.target.value); setMessage(null); }} /></Field></div>
+      <div className="mt-4 max-w-xs"><Field label="Coefficient du prix des poutres"><Input inputMode="decimal" disabled={!v.modifiable} value={coefficient} onChange={(e) => { setCoefficient(e.target.value); setMessage(null); }} /></Field></div>
+      <p className="mt-1 text-[12px] text-attenue">Projets Poutre Post-Tension. Il s&apos;applique aux brouillons à leur prochain enregistrement ; les devis émis gardent le leur.</p>
       <div className="mt-4 text-[13px] font-semibold text-secondaire">Modalités de paiement</div>
       <div className="mt-2 space-y-2">
         {echeances.map((e, i) => (

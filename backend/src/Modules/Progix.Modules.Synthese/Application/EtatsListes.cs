@@ -14,6 +14,8 @@ namespace Progix.Modules.Synthese.Application;
 public partial class Constructeur
 {
     private const string Mesure = "m²";
+    /// <summary>Dalle de poutres : quantité 1.</summary>
+    private const string Unite = "U";
 
     private static string NomClient(Ctx ctx, Guid id, string? defaut = null) => ctx.Nom(id) is { Length: > 0 } n ? n : defaut ?? "";
 
@@ -283,8 +285,8 @@ public partial class Constructeur
             var v = new Dictionary<string, object?>
             {
                 ["client"] = ctx.Nom(b.ClientId), ["commercial"] = CommercialDe(ctx, b.ProjetId), ["numero"] = b.Numero, ["date"] = b.Date,
-                ["projet"] = Attache(ctx, b.ProjetId), ["article"] = l.Reference, ["produit"] = Designation(l.Emplacement), ["mesure"] = Mesure,
-                ["quantite"] = l.Surface, ["ht"] = l.MontantHT, ["entite"] = b.Entite,
+                ["projet"] = Attache(ctx, b.ProjetId), ["article"] = l.Reference, ["produit"] = Designation(l.Emplacement), ["mesure"] = l.AuForfait ? Unite : Mesure,
+                ["quantite"] = l.AuForfait ? 1m : l.Surface, ["ht"] = l.MontantHT, ["entite"] = b.Entite,
             };
             if (factures is not null) v["facture"] = b.FactureId is { } id ? factures.GetValueOrDefault(id) : null;
             return L(v, LienProjet(b.ProjetId), b.Entite);
@@ -294,7 +296,7 @@ public partial class Constructeur
     {
         var bons = OrdreBons(ctx, await Bons(ctx, ct)).ToList();
         var lignes = bons.SelectMany(b => LignesLivrees(ctx, b)).ToList();
-        return ([Nb("Dalles livrées", lignes.Count), I("Surface livrée", T.Surface, lignes.Sum(l => Calculs.EnDecimal(l.Valeurs["quantite"]))),
+        return ([Nb("Dalles livrées", lignes.Count), I("Surface livrée", T.Surface, lignes.Where(l => (string?)l.Valeurs["mesure"] == Mesure).Sum(l => Calculs.EnDecimal(l.Valeurs["quantite"]))),
                 I("Montant HT", T.Montant, lignes.Sum(l => Calculs.EnDecimal(l.Valeurs["ht"])))],
             [new SectionEtat(null, ColonnesProduitsLivres, lignes, "Aucun produit livré pour ces critères.")]);
     }
@@ -468,8 +470,8 @@ public partial class Constructeur
                 return x.P.Dalles.Where(z => x.C.PrixNet.ContainsKey(z.Id) && !livrees.Contains(z.Id)).Select(z => L(new Dictionary<string, object?>
                 {
                     ["client"] = ctx.Nom(x.P.ClientId), ["code"] = x.P.Code, ["libelle"] = x.P.Libelle, ["commercial"] = x.P.CommercialNom, ["entite"] = x.P.Entite,
-                    ["article"] = z.Reference, ["produit"] = Designation(z.Emplacement), ["mesure"] = Mesure, ["quantite"] = z.Surface,
-                    ["prix"] = x.C.PrixNet[z.Id], ["ht"] = Math.Round(x.C.PrixNet[z.Id] * z.Surface, 2),
+                    ["article"] = z.Reference, ["produit"] = Designation(z.Emplacement), ["mesure"] = x.C.Forfaitaire(z.Id) ? Unite : Mesure, ["quantite"] = x.C.Quantite(z.Id, z.Surface),
+                    ["prix"] = x.C.PrixNet[z.Id], ["ht"] = Math.Round(x.C.PrixNet[z.Id] * x.C.Quantite(z.Id, z.Surface), 2),
                 }, LienProjet(x.P.Id), x.P.Entite));
             }).ToList();
             return (indicateurs,

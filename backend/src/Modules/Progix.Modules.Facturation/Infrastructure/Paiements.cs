@@ -31,7 +31,7 @@ public static class Paiements
             var v = valides.FirstOrDefault(x => x.PrixNet.ContainsKey(d.Id));
             if (v is null) continue;
             var ttcSurHt = v.NetHT > 0 ? v.TotalTTC / v.NetHT : 1;
-            dues.Add(new DalleDue(d.Id, d.Reference, d.Emplacement, Math.Round(v.PrixNet[d.Id] * d.Surface * ttcSurHt, 2)));
+            dues.Add(new DalleDue(d.Id, d.Reference, d.Emplacement, Math.Round(v.PrixNet[d.Id] * v.Quantite(d.Id, d.Surface) * ttcSurHt, 2)));
         }
         return dues;
     }
@@ -67,7 +67,7 @@ public static class Paiements
             var d = valides.FirstOrDefault(x => x.Id == f.DevisId);
             if (p is null || d is null) continue;
             var dalles = p.Dalles.Where(x => d.PrixNet.ContainsKey(x.Id)).ToList();
-            f.Parts = Imputation.Repartir(f.TotalTTC, dalles.Select(x => (x.Id, d.PrixNet[x.Id] * x.Surface)).ToList())
+            f.Parts = Imputation.Repartir(f.TotalTTC, dalles.Select(x => (x.Id, d.PrixNet[x.Id] * d.Quantite(x.Id, x.Surface))).ToList())
                 .Select(x => new PartFacture { DalleId = x.Cle, MontantTTC = x.Montant, Reference = dalles.First(v => v.Id == x.Cle).Reference }).ToList();
         }
         await db.SaveChangesAsync(ct);

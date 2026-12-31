@@ -28,10 +28,11 @@ public class SyntheseDevis(DevisDbContext db) : ISyntheseDevis
         {
             // Prix net d'une dalle : celui du devis validé le plus récent qui la contient (règle de la facture), remise de la dalle déduite.
             var prix = new Dictionary<Guid, decimal>();
+            var auForfait = new HashSet<Guid>();
             foreach (var d in g.OrderByDescending(d => d.ValideLe ?? d.CreatedAt))
                 foreach (var l in d.Lignes)
-                    prix.TryAdd(l.DalleId, l.PrixNet);
-            return new CommandeProjet(g.Key, g.Sum(d => d.NetHT), g.Sum(d => d.TotalTTC), g.Min(d => d.ValideLe ?? d.CreatedAt), prix);
+                    if (prix.TryAdd(l.DalleId, l.PrixNet) && l.ParPoutres) auForfait.Add(l.DalleId);
+            return new CommandeProjet(g.Key, g.Sum(d => d.NetHT), g.Sum(d => d.TotalTTC), g.Min(d => d.ValideLe ?? d.CreatedAt), prix, auForfait);
         });
     }
 }

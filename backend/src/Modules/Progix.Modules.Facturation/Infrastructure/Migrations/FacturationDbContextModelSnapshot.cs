@@ -179,6 +179,9 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("ParPoutres")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ProjetId")
                         .HasColumnType("uuid");
 
@@ -773,6 +776,9 @@ namespace Progix.Modules.Facturation.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("ParPoutres")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("ProjetCode")
                         .IsRequired()

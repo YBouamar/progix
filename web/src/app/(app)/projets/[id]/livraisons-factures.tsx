@@ -49,7 +49,7 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
               const b = bons?.find((x) => x.dalles.some((l) => l.dalleId === d.id));
               return (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-[13px] md:px-6">
-                  <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} suite={formatSurface(d.surfaceExecution)} />
+                  <NomDalle enLigne reference={d.reference} emplacement={d.emplacement} suite={d.parPoutres ? undefined : formatSurface(d.surfaceExecution)} />
                   <span className="ml-auto flex items-center gap-2 max-md:w-full max-md:justify-between">
                     <Badge ton={b?.facture ? "vert" : b ? "violet" : d.livrable ? "orange" : "neutre"}>{b?.facture ? `Facturée · ${b.facture}` : d.livrable ? "Prête à livrer" : d.etat}</Badge>
                     {livre && d.livrable && !prep.refus && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setCreation({ quoi: "bon", dalles: [d.id] })}>Livrer cette dalle</Button>}
@@ -74,7 +74,7 @@ export function LivraisonsFactures({ projetId, lectureSeule, onChange }: { proje
                     <span className="font-display text-[14px] font-bold text-marine">{b.numero}</span>
                     <span className="text-secondaire">{formatDate(b.dateLivraison)}</span>
                     <NomsDalles enLigne dalles={b.dalles} />
-                    <span className="ml-auto font-display">{formatSurface(b.surface)}</span>
+                    <span className="ml-auto font-display">{b.parPoutres ? `${b.dalles.length} dalle${b.dalles.length > 1 ? "s" : ""}` : formatSurface(b.surface)}</span>
                     {!b.signePar && <Badge ton="orange">À signer</Badge>}
                     <Badge ton={b.facture ? "vert" : "neutre"}>{b.facture ? `Facturé · ${b.facture}` : "Non facturé"}</Badge>
                   </button>

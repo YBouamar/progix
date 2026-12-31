@@ -33,7 +33,7 @@ public static class DocumentsPdf
         if (!acompte) refs.Add(("Bon(s) de livraison", f.Origine));
         c.Parties("Facturé à", f.ClientNom, f.ClientAdresse, f.ClientIdentifiants, refs);
 
-        var t = c.Tableau([(3.6, "Référence", false), (5.9, "Désignation", false), (2.0, "Qté (m²)", true), (1.9, "P.U. HT", true), (2.6, "Total HT", true), (1.4, "TVA", true)], true);
+        var t = c.Tableau([(3.6, "Référence", false), (5.9, "Désignation", false), (2.0, f.ParPoutres ? "Qté" : "Qté (m²)", true), (1.9, "P.U. HT", true), (2.6, "Total HT", true), (1.4, "TVA", true)], true);
         var n = 0;
         foreach (var l in f.Lignes.OrderBy(x => x.Ordre))
         {
@@ -41,7 +41,7 @@ public static class DocumentsPdf
             var i = l.DalleId is null ? -1 : l.Libelle.IndexOf(" · ", StringComparison.Ordinal);
             Charte.LigneAvecGras(t, 4,
                 i > 0 ? l.Libelle[..i] : (++n).ToString("000"),
-                i > 0 ? $"Dalle en béton précontraint par post-tension, {l.Libelle[(i + 3)..]}" : l.Libelle,
+                i > 0 ? DesignationDalle(f.ParPoutres, l.Libelle[(i + 3)..]) : l.Libelle,
                 l.Surface is null ? "1" : Nb(l.Surface.Value), Nb(l.PrixM2 ?? l.MontantHT), Nb(l.MontantHT), $"{f.TauxTva:0.##} %");
         }
         // Réajustements de surface (2026-12-17) : rappelés sous le tableau, avec la surface du bon, la surface facturée et leur type.
@@ -72,6 +72,9 @@ public static class DocumentsPdf
         c.Signature(f.SignePar ?? "", f.SigneLe ?? f.CreatedAt, lienVerification, "cette facture");
         return c.Rendu();
     }
+
+    private static string DesignationDalle(bool poutres, string emplacement) =>
+        $"{(poutres ? "Poutres" : "Dalle")} en béton précontraint par post-tension, {emplacement}";
 
     public static byte[] Avoir(Avoir a, Facture f, ParametresEntite e, string lienVerification)
     {
@@ -117,7 +120,7 @@ public static class DocumentsPdf
 
             var objet = s.AddParagraph();
             objet.AddFormattedText("Objet : ", new Font { Color = Charte.GrisDoux });
-            objet.AddFormattedText("dalles en béton précontraint par post-tension, étude et réalisation.", new Font(Polices.DemiGras));
+            objet.AddFormattedText($"{(d.ParPoutres ? "poutres" : "dalles")} en béton précontraint par post-tension, étude et réalisation.", new Font(Polices.DemiGras));
             objet.Format.SpaceAfter = "0.3cm";
 
             // Les ratios d'acier (actif, passif) servent au chiffrage interne : ils ne figurent pas sur le devis remis au client.
@@ -169,7 +172,7 @@ public static class DocumentsPdf
             ratio.AddFormattedText("(sans gaines et sans poutres BA)", TextFormat.Bold);
             ratio.AddText(" : " + string.Join(" ; ", valeurs) + ".");
         }
-        Puce("Quantités : mesurées selon le plan ; seules les ouvertures entourées par des supports (voiles ou poutres) seront déduites.");
+        if (!d.ParPoutres) Puce("Quantités : mesurées selon le plan ; seules les ouvertures entourées par des supports (voiles ou poutres) seront déduites.");
         Puce("Modification du prix : ces prix peuvent être modifiés en fonction des cours de la matière première.");
 
         c.Rubrique("Prestations à notre charge :");
@@ -208,10 +211,12 @@ public static class DocumentsPdf
     /// </summary>
     internal static ((double Largeur, string Titre, bool Droite)[] Colonnes, List<string[]> Lignes, List<(string, string)> Totaux, string? Remise) ContenuDevis(DevisDocument d)
     {
-        var totaux = new List<(string, string)> { ("Surface totale", Nb(d.SurfaceTotale) + " m²") };
+        var totaux = new List<(string, string)>();
+        if (!d.ParPoutres) totaux.Add(("Surface totale", Nb(d.SurfaceTotale) + " m²"));
         if (d.AncienCalcul && d.RemiseTotale > 0) { totaux.Add(("Total HT avant remise", DH(d.TotalHT))); totaux.Add(($"Remise de {Nb(d.RemiseM2)} DH par m²", "- " + DH(d.RemiseTotale))); }
         totaux.Add(("Total hors taxes (HT)", DH(d.NetHT)));
         totaux.Add((d.ExonereTva ? "TVA (0 %, client exonéré)" : "Montant de la TVA (20 %)", DH(d.Tva)));
+        if (d.ParPoutres) return ContenuPoutres(d, totaux);
         if (!d.RemiseParDalle)
             return ([(4.0, "Référence", false), (7.0, "Désignation", false), (2.2, "Surface (m²)", true), (1.6, "P.U. HT", true), (2.6, "Total HT", true)],
                 d.Lignes.Select(l => new[] { l.Reference, l.Emplacement, Nb(l.Surface), Nb(l.PrixM2), Nb(l.MontantHT) }).ToList(), totaux, null);
@@ -220,17 +225,31 @@ public static class DocumentsPdf
             $"Prix et remises en DH hors taxes par m². Remise totale accordée : {DH(d.RemiseTotale)} HT, déjà déduite.");
     }
 
+    /// <summary>Devis de poutres : par dalle, ses poutres et leur prix, quantité 1 et montant ; aucune surface.</summary>
+    private static ((double Largeur, string Titre, bool Droite)[] Colonnes, List<string[]> Lignes, List<(string, string)> Totaux, string? Remise) ContenuPoutres(DevisDocument d, List<(string, string)> totaux)
+    {
+        string Designation(DevisDocumentLigne l) =>
+            string.Join("\n", new[] { l.Emplacement }.Concat((l.Poutres ?? []).Select(p => $"{p.Nom} : {DH(p.Prix)}")));
+        if (!d.RemiseParDalle)
+            return ([(4.0, "Référence", false), (8.8, "Désignation", false), (1.4, "Qté", true), (3.2, "Total HT", true)],
+                d.Lignes.Select(l => new[] { l.Reference, Designation(l), "1", Nb(l.MontantHT) }).ToList(), totaux, null);
+        return ([(3.4, "Référence", false), (6.4, "Désignation", false), (1.0, "Qté", true), (2.2, "P.U. HT", true), (2.0, "Remise", true), (2.4, "Total HT", true)],
+            d.Lignes.Select(l => new[] { l.Reference, Designation(l), "1", Nb(l.MontantHT), Nb(l.RemiseM2), Nb(l.MontantNet) }).ToList(), totaux,
+            $"Prix et remises en DH hors taxes par dalle. Remise totale accordée : {DH(d.RemiseTotale)} HT, déjà déduite.");
+    }
+
     public static byte[] Livraison(BonLivraison b, ProjetResume p, PartenaireLegal client, ParametresEntite e, string lienVerification)
     {
         var c = Charte.Ouvrir(e, "BON DE LIVRAISON", b.Numero, $"Livré le {Date(b.DateLivraison)}",
             complement: b.AncienNumero is null ? null : $"Ancien numéro : {b.AncienNumero}");
         c.Parties("Client", client.Nom, client.Adresse, client.Identifiants, [("Projet", $"{p.Code} · {p.Libelle}")]);
 
-        var t = c.Tableau([(4.2, "Référence", false), (10.4, "Dalle livrée", false), (2.8, "Surface (m²)", true)], true);
+        var t = c.Tableau([(4.2, "Référence", false), (10.4, "Dalle livrée", false), (2.8, b.ParPoutres ? "Qté" : "Surface (m²)", true)], true);
         foreach (var l in b.Lignes.OrderBy(x => x.Ordre))
-            Charte.Ligne(t, l.Reference, $"Dalle en béton précontraint par post-tension, {l.Emplacement}", Nb(l.SurfaceAffichee));
+            Charte.Ligne(t, l.Reference, DesignationDalle(b.ParPoutres, l.Emplacement), b.ParPoutres ? "1" : Nb(l.SurfaceAffichee));
         // Surface d'exécution (commandes usine) depuis le 2026-12-17 ; un bon plus ancien garde la surface imprimée à son émission.
-        c.Totaux([("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.SurfaceAffichee) + " m²");
+        if (b.ParPoutres) c.Totaux([], "Nombre de dalles livrées", b.Lignes.Count.ToString());
+        else c.Totaux([("Nombre de dalles", b.Lignes.Count.ToString())], "Surface totale livrée", Nb(b.SurfaceAffichee) + " m²");
 
         c.Signature(b.SignePar ?? "", b.SigneLe ?? b.CreatedAt, lienVerification, "ce bon de livraison",
             "Reçu par le client : nom, date, cachet et signature");

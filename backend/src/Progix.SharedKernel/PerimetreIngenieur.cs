@@ -113,13 +113,13 @@ public static partial class RoutesEcriture
 
         // Devis et pré-exécution
         ("POST /api/devis", Corps(P, "projetId")),
-        ("PUT /api/devis/{id}", Piece("devis")), ("DELETE /api/devis/{id}", Piece("devis")), ("POST /api/devis/{id}/adapt", Piece("devis")),
+        ("PUT /api/devis/{id}", Piece("devis")), ("DELETE /api/devis/{id}", Piece("devis")), ("POST /api/devis/{id}/adapt", Piece("devis")), ("POST /api/devis/{id}/pttotal", Piece("devis")),
         ("POST /api/devis/{id}/import", Piece("devis")), ("POST /api/devis/{id}/signer", Piece("devis")), ("POST /api/devis/{id}/envoyer", Piece("devis")),
         ("POST /api/devis/{id}/relecture", Piece("devis")), ("POST /api/devis/{id}/valider", Piece("devis")), ("POST /api/devis/{id}/annuler", Piece("devis")),
         ("POST /api/devis/{id}/dupliquer", Piece("devis")), ("POST /api/devis/{id}/nouvelle-version", Piece("devis")),
         ("POST /api/devis/projet/{projetId}/comparaison/motifs", Projet("projetId")), ("POST /api/devis/projet/{projetId}/comparaison/depassements/valider", Projet("projetId")),
         ("POST /api/devis/projet/{projetId}/pre-execution", Projet("projetId")), ("PUT /api/devis/projet/{projetId}/pre-execution", Projet("projetId")),
-        ("POST /api/devis/projet/{projetId}/pre-execution/adapt", Projet("projetId")), ("POST /api/devis/projet/{projetId}/pre-execution/import", Projet("projetId")),
+        ("POST /api/devis/projet/{projetId}/pre-execution/adapt", Projet("projetId")), ("POST /api/devis/projet/{projetId}/pre-execution/pttotal", Projet("projetId")), ("POST /api/devis/projet/{projetId}/pre-execution/import", Projet("projetId")),
         ("POST /api/devis/projet/{projetId}/pre-execution/valider", Projet("projetId")), ("POST /api/devis/projet/{projetId}/pre-execution/rouvrir", Projet("projetId")),
 
         // Contrats, courriers, livraisons, factures, encaissements, dépenses du projet

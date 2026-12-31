@@ -12,16 +12,17 @@ import { NomDalle } from "@/components/dalle";
 
 export type Bon = {
   id: string; numero: string; ancienNumero: string | null; dateLivraison: string; projetId: string; projetCode: string; projet: string; entite: string; client: string;
-  surface: number; emisPar: string; emisLe: string; signePar: string | null; signeLe: string | null; facture: string | null; dalles: { dalleId: string; reference: string; emplacement: string; surface: number }[];
+  surface: number; /** Projet Poutre : chaque dalle se livre à la quantité 1, sans surface. */ parPoutres?: boolean; emisPar: string; emisLe: string; signePar: string | null; signeLe: string | null; facture: string | null; dalles: { dalleId: string; reference: string; emplacement: string; surface: number }[];
 };
 /** « surfaceExecution » : surface des commandes usine non annulées (celle de la dalle à défaut), portée par le bon (2026-12-17). */
-export type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; surfaceExecution: number; livrable: boolean; etat: string };
+export type DalleLivrable = { id: string; reference: string; emplacement: string; surface: number; surfaceExecution: number; livrable: boolean; etat: string; parPoutres?: boolean };
 export type PreparationBon = { projetId: string; code: string; libelle: string; entite: string; client: string; refus: string | null; dalles: DalleLivrable[] };
 type ProjetOption = { id: string; code: string; libelle: string; client: string };
 
 const ENTITES: Record<string, string> = { APT: "Africa PT / MK4", BBR: "BECOMAR" };
 
-function Apercu({ entite, numero, date, client, projet, dalles }: {
+function Apercu({ entite, numero, date, client, projet, dalles, parPoutres }: {
+  parPoutres?: boolean;
   entite: string; numero: string; date: string; client: string; projet: string; dalles: { reference: string; emplacement: string; surface: number }[];
 }) {
   return (
@@ -39,16 +40,16 @@ function Apercu({ entite, numero, date, client, projet, dalles }: {
       </dl>
       <table className="tableau-cartes mt-4 w-full text-left text-[13px]">
         <thead className="border-b border-bordure-forte text-[11px] text-secondaire">
-          <tr><th className="py-1.5 font-semibold">Dalle</th><th className="py-1.5 text-right font-semibold">Surface</th></tr>
+          <tr><th className="py-1.5 font-semibold">Dalle</th><th className="py-1.5 text-right font-semibold">{parPoutres ? "Qté" : "Surface"}</th></tr>
         </thead>
         <tbody>
           {dalles.map((d) => (
             <tr key={d.reference} className="border-b border-bordure">
               <td className="py-1.5"><NomDalle enLigne reference={d.reference} emplacement={d.emplacement} /></td>
-              <td className="py-1.5 text-right font-display">{formatSurface(d.surface)}</td>
+              <td className="py-1.5 text-right font-display">{parPoutres ? 1 : formatSurface(d.surface)}</td>
             </tr>
           ))}
-          <tr><td className="py-1.5 font-bold">Total</td><td className="py-1.5 text-right font-display font-bold">{formatSurface(dalles.reduce((s, d) => s + d.surface, 0))}</td></tr>
+          <tr><td className="py-1.5 font-bold">{parPoutres ? "Nombre de dalles livrées" : "Total"}</td><td className="py-1.5 text-right font-display font-bold">{parPoutres ? dalles.length : formatSurface(dalles.reduce((s, d) => s + d.surface, 0))}</td></tr>
         </tbody>
       </table>
       {dalles.length === 0 && <div className="mt-3 text-[13px] text-attenue">Sélectionnez au moins une dalle.</div>}
@@ -60,7 +61,7 @@ function Apercu({ entite, numero, date, client, projet, dalles }: {
 export function FicheBon({ bon, onClose, onChange }: { bon: Bon; onClose: () => void; onChange: (b: Bon) => void }) {
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} title={bon.numero} description={`Émis le ${formatDate(bon.emisLe)} par ${bon.emisPar}${bon.ancienNumero ? ` · ancien numéro ${bon.ancienNumero}` : ""}`}>
-      <Apercu entite={bon.entite} numero={bon.numero} date={bon.dateLivraison} client={bon.client} projet={`${bon.projetCode} · ${bon.projet}`} dalles={bon.dalles} />
+      <Apercu entite={bon.entite} numero={bon.numero} date={bon.dateLivraison} client={bon.client} projet={`${bon.projetCode} · ${bon.projet}`} dalles={bon.dalles} parPoutres={bon.parPoutres} />
       <SignatureDoc<{ signePar: string; signeLe: string }> signePar={bon.signePar} signeLe={bon.signeLe} quoi="le bon de livraison" url={`/livraisons/${bon.id}`}
         onSigne={(r) => onChange({ ...bon, signePar: r.signePar, signeLe: r.signeLe })} />
     </Sheet>
@@ -159,8 +160,8 @@ export function CreationBon({ projetId, dalles: initiales, onClose, onEmis }: { 
                         onChange={(e) => setChoix(e.target.checked ? [...choix, d.id] : choix.filter((x) => x !== d.id))} />
                       <NomDalle className="flex-1" attenue={!possible} reference={d.reference} emplacement={d.emplacement} />
                       <span className="text-right font-display text-[13px]">
-                        {formatSurface(d.surfaceExecution)}
-                        {d.surfaceExecution !== d.surface && <span className="block text-[11px] font-normal text-orange-texte">dalle {formatSurface(d.surface)}</span>}
+                        {d.parPoutres ? "Qté 1" : formatSurface(d.surfaceExecution)}
+                        {!d.parPoutres && d.surfaceExecution !== d.surface && <span className="block text-[11px] font-normal text-orange-texte">dalle {formatSurface(d.surface)}</span>}
                       </span>
                       <span className={cn("text-[12px] max-md:w-full max-md:pl-7 md:w-44 md:text-right", d.livrable ? "font-semibold text-vert-texte" : "text-secondaire")}>{d.etat}</span>
                     </label>
@@ -171,12 +172,12 @@ export function CreationBon({ projetId, dalles: initiales, onClose, onEmis }: { 
             </ul>
             <p className="mt-1.5 text-[12px] text-attenue">
               Une dalle devient livrable dès que sa commande usine est préparée (étape 4). Une dalle déjà livrée ne peut pas figurer sur un second bon de livraison.
-              Le bon porte la surface d&apos;exécution (commandes usine non annulées, celle de la dalle à défaut) ; elle est facturée par défaut.
+              {" "}{prep.dalles.some((d) => d.parPoutres) ? "Projet Poutre : chaque dalle est livrée et facturée à la quantité 1." : "Le bon porte la surface d\u2019exécution (commandes usine non annulées, celle de la dalle à défaut) ; elle est facturée par défaut."}
             </p>
           </div>
           <div>
             <div className="mb-1.5 text-[13px] font-semibold text-secondaire">Aperçu avant émission</div>
-            <Apercu entite={prep.entite} numero="Numéro attribué à l'émission" date={date} client={prep.client} projet={`${prep.code} · ${prep.libelle}`} dalles={selection} />
+            <Apercu entite={prep.entite} numero="Numéro attribué à l'émission" date={date} client={prep.client} projet={`${prep.code} · ${prep.libelle}`} dalles={selection} parPoutres={prep.dalles.some((d) => d.parPoutres)} />
             <p className="mt-1.5 text-[12px] text-attenue">Une fois émis, le bon de livraison ne peut plus être modifié ni supprimé.</p>
           </div>
         </div>

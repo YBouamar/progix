@@ -74,6 +74,8 @@ public static class PreExecutionEndpoints
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour la modifier.");
 
             var dejaSaisis = p.Lignes.SelectMany(l => l.Systemes.Select(s => s.Torons)).ToHashSet();
+            if (SaisiePoutres.Refus(input.Lignes ?? [], SaisiePoutres.Torons(p.Lignes.Select(l => l.Poutres))) is { } refusPoutres)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["lignes"] = [refusPoutres] });
             foreach (var l in input.Lignes ?? [])
             {
                 if (l.RatioActif < 0 || l.RatioPassif < 0 || l.Surface < 0 || (l.Systemes ?? []).Any(s => s.Torons is < 1 or > 99 || s.Ancrages < 0 || s.Gaine < 0))
@@ -88,6 +90,11 @@ public static class PreExecutionEndpoints
             {
                 // Chaque ligne envoyée porte l'identifiant de sa dalle.
                 if (p.Lignes.FirstOrDefault(x => x.DalleId == li.Id) is not { } l) continue;
+                if (p.ParPoutres)
+                {
+                    if (li.Poutres is not null) l.Poutres = SaisiePoutres.Lire(li.Poutres);
+                    continue;
+                }
                 // Surface envoyée : celle des nouveaux plans ; égale à celle de la dalle (ou 0), la ligne suit la dalle.
                 PreExecutions.SaisirSurface(l, li.Surface, projet.Dalles.First(d => d.Id == l.DalleId).Surface);
                 l.RatioActif = li.RatioActif;
@@ -110,6 +117,7 @@ public static class PreExecutionEndpoints
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour la modifier.");
+            if (p.ParPoutres) return DevisEndpoints.Conflit("Projet Poutre : chaque poutre reçoit son propre fichier PTTotal.");
             PreExecutions.Synchroniser(p, projet!.Dalles);
             var visees = input?.Dalles is { Count: > 0 } choisies ? choisies.ToHashSet() : null;
             var reprises = 0;
@@ -123,6 +131,16 @@ public static class PreExecutionEndpoints
             return Results.Ok(await Detail(p, db, user, false, projet.Dalles));
         });
 
+        // Nouveau PTTotal d'une poutre : lu et gardé avec les fichiers d'étude de la pré-exécution.
+        g.MapPost("/pttotal", async (Guid projetId, IFormFile fichier, DevisDbContext db, IProjetsLookup projets, ILecturePoutre lecture, IFichiersContenu depot, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (!PeutModifier(user)) return Results.Forbid();
+            var (p, _, refus) = await ChargerAsync(projetId, db, projets);
+            if (refus is not null) return refus;
+            if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour la modifier.");
+            return await SaisiePoutres.LirePttotalAsync(fichier, FichiersPreExecution.Code, projetId, lecture, depot, user, ct);
+        }).DisableAntiforgery();
+
         // Validation : la pré-exécution est figée, ses fichiers d'étude aussi. Elle se rouvre au besoin.
         g.MapPost("/valider", async (Guid projetId, DevisDbContext db, IProjetsLookup projets, IControleEcarts ecarts, ClaimsPrincipal user) =>
         {
@@ -132,7 +150,9 @@ public static class PreExecutionEndpoints
             if (p!.Etat == EtatsPreExecution.Validee) return DevisEndpoints.Conflit("Cette pré-exécution est déjà validée.");
             PreExecutions.Synchroniser(p, projet!.Dalles);
             PreExecutions.Recalculer(p);
-            if (p.Lignes.Any(l => l.RatioActif <= 0)) return DevisEndpoints.Conflit("Chaque dalle doit avoir un ratio actif avant la validation.");
+            if (p.ParPoutres && SaisiePoutres.RefusComplet(p.Lignes.OrderBy(l => l.Ordre).Select(l => (l.Reference, l.Emplacement, (IReadOnlyList<PoutreLigne>)l.Poutres))) is { } incomplet)
+                return DevisEndpoints.Conflit(incomplet);
+            if (!p.ParPoutres && p.Lignes.Any(l => l.RatioActif <= 0)) return DevisEndpoints.Conflit("Chaque dalle doit avoir un ratio actif avant la validation.");
             p.Etat = EtatsPreExecution.Validee; p.ValideeLe = DateTime.UtcNow; p.ValideePar = user.UserName(); p.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             await ecarts.SynchroniserAsync(projetId);
@@ -156,6 +176,7 @@ public static class PreExecutionEndpoints
         {
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
+            if (p!.ParPoutres) return DevisEndpoints.Conflit(DevisImportEndpoints.PasDeTramePoutres);
             PreExecutions.Synchroniser(p!, projet!.Dalles);
             var client = (await partenaires.FichesAsync([projet.ClientId])).GetValueOrDefault(projet.ClientId);
             var grille = (await db.ParametresAsync()).Forfaits.OrderBy(t => t.APartirDe).ToList();
@@ -168,6 +189,7 @@ public static class PreExecutionEndpoints
             var (p, projet, refus) = await ChargerAsync(projetId, db, projets);
             if (refus is not null) return refus;
             if (p!.Etat != EtatsPreExecution.EnCours) return DevisEndpoints.Conflit("Pré-exécution validée : rouvrez-la pour importer.");
+            if (p.ParPoutres) return DevisEndpoints.Conflit(DevisImportEndpoints.PasDeTramePoutres);
             PreExecutions.Synchroniser(p, projet!.Dalles);
             return DevisImportEndpoints.Analyser(fichier, CommeDevis(p).Lignes, avecRemise: false);
         }).DisableAntiforgery().RequireAuthorization(pol => pol.RequireAssertion(c => PeutModifier(c.User)));
@@ -207,7 +229,7 @@ public static class PreExecutionEndpoints
             ecartHT = totalDevis - p.TotalHT, ecartPct = totalDevis > 0 ? Math.Round((totalDevis - p.TotalHT) / totalDevis * 100, 1) : (decimal?)null,
             creePar = p.CreePar, creeLe = p.CreatedAt, valideeLe = p.ValideeLe, valideePar = p.ValideePar,
             peutModifier = PeutModifier(user) && !supprime, peutValider = PeutValider(user) && !supprime, typesAncrage = SystemesAncrage.Torons,
-            fichiersLus = dalles.Any(d => d.AdaptPreExecution is not null),
+            fichiersLus = dalles.Any(d => d.AdaptPreExecution is not null), parPoutres = p.ParPoutres, coefficientPoutre = p.CoefficientPoutre,
             devis = devis is null ? null : new { id = devis.Id, numero = devis.Numero, version = devis.Version, totalHT = devis.TotalHT, surfaceTotale = devis.SurfaceTotale },
             lignes = p.Lignes.OrderBy(l => l.Ordre).Select(l =>
             {
@@ -218,8 +240,10 @@ public static class PreExecutionEndpoints
                     surfaceDalle = dalles.FirstOrDefault(x => x.Id == l.DalleId)?.Surface ?? l.Surface,
                     ratioActif = l.RatioActif, ratioPassif = l.RatioPassif, prixM2 = l.PrixM2, montantHT = l.MontantHT,
                     systemes = l.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
+                    poutres = SaisiePoutres.Vue(l.Poutres),
                     devis = d is null ? null : new
                     {
+                        poutres = SaisiePoutres.Vue(d.Poutres),
                         surface = d.Surface, ratioActif = d.RatioActif, ratioPassif = d.RatioPassif, prixM2 = d.PrixM2, montantHT = d.MontantHT,
                         systemes = d.Systemes.Select(s => new { torons = s.Torons, ancrages = s.Ancrages, gaine = s.Gaine }),
                     },

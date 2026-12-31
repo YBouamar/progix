@@ -205,4 +205,16 @@ public class LectureAdaptTests
         // La dalle la plus proche a déjà son RebarTotal : l'autre est proposée.
         Assert.Equal(a, RapprochementAdapt.Proposer(201.30m, LectureAdapt.Genre.Armatures, [Dalle(a, 230.45m), Dalle(b, 198.00m, 198.00m, rebar: true)]));
     }
+
+    [Fact]
+    public void Poutre_ancrages_des_extremites_actives_gaine_et_poids_du_plan_courant()
+    {
+        var p = LectureAdapt.Poutre(Pt());
+        Assert.Null(p.Erreur);
+        Assert.Equal(2456.20m, p.Poids);
+        // Ancrages = cumul de « Stressing ends » (et non un par câble).
+        Assert.Equal([(1, 2, 31.38m), (2, 2, 13.94m), (3, 1, 10.35m)], p.Systemes.Select(s => (s.Torons, s.Ancrages, s.Gaine)));
+        Assert.Contains("PTTotal", LectureAdapt.Poutre(Rebar()).Erreur);
+        Assert.Contains("RTF", LectureAdapt.Poutre("autre").Erreur);
+    }
 }

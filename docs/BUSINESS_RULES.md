@@ -331,6 +331,16 @@ Remplace l'étude dalle par dalle du 2026-11-11 (plusieurs ingénieurs par dalle
 - [décidé 2026-12-22, code] **Après la validation d'un devis par le client**, PROGIX propose de générer le contrat à qui peut l'établir ; le contrat établi, il propose d'affecter l'ingénieur d'exécution. Les deux propositions se refusent et rien n'est créé sans accord.
 - [décidé 2026-12-22, Yassine, code] **Ingénieur du devis** : se choisit aussi depuis la fiche du projet, sur un devis en brouillon. Le changer ne remet plus la relecture interne à faire, depuis la fiche comme depuis l'éditeur quand c'est la seule modification.
 
+### Poutres (projet Poutre Post-Tension, décidé le 2026-12-31)
+
+- [décidé 2026-12-31, Yassine ; code] Une dalle porte une ou plusieurs **poutres**. Seules les poutres se calculent : ni surface, ni ratio, ni forfait. Le prix de la dalle est la somme des prix de ses poutres. Les dalles d'un projet Post-Tension ne changent pas.
+- [décidé 2026-12-31, Yassine ; code] **Prix d'une poutre** = (Σ ancrages × 100 × n + Σ gaine × tarif(n) + 1,05 × 12 × poids en kg) × coefficient, au centime ; n = nombre de torons ; tarif(n) = 3 × n DH/m, sauf **2,80 DH/m pour n = 1** (les dalles gardent 3). Référence (Excel du client) : 2 ancrages S4, 28 m, 129 kg = 6 903,50 DH.
+- [décidé 2026-12-31, Yassine ; code] **Coefficient** 2,5 par défaut, réglable dans les valeurs proposées des devis (Paramétrage) ; un devis émis garde celui de son calcul.
+- [décidé 2026-12-31, Yassine ; code] Poutre : nom (« PPT N1 »), longueur indicative (sans effet sur le prix ; ratio kg/ml affiché), ancrages et gaine par type, poids. **Un fichier PTTotal par poutre** : ancrages d'un type = somme de « Stressing ends » (« Doubler les ancrages » ne s'applique pas), gaine = somme « Tendon/Duct Length », poids = Weight du total du plan courant. Tout reste modifiable ; une valeur différente du fichier est signalée.
+- [décidé 2026-12-31, Yassine ; code] Pré-exécution : les poutres du devis validé, puis les nouveaux PTTotal ; comparaison devis moins pré-exécution sur le poids, les ancrages et le montant ; accord de dépassement sur le montant. Envoi du devis et validation de la pré-exécution refusés si une dalle n'a pas de poutre ou une poutre pas de poids.
+- [décidé 2026-12-31, Yassine ; code] PDF du devis : par dalle, ses poutres et leur prix, quantité 1 ; aucun m², ni ratio passif ni forfait dans les conditions. Bon de livraison et facture : quantité 1 par dalle, au prix net du devis, sans réajustement de surface.
+- **À confirmer** (choix les plus simples, non décidés) : remise d'une dalle de poutres en DH sur la dalle (motif obligatoire, plafonnée à son prix) ; les modalités proposées qui citent le « m² » sont retirées d'un nouveau devis de poutres ; un brouillon prend le coefficient en vigueur à chaque enregistrement, la pré-exécution celui du devis validé ; écart de poids relevé, pas d'écart de torons pour les poutres ; les PTTotal sont gardés dans le « Dossier Phase Devis » et les fichiers d'étude de la pré-exécution ; la trame Excel des dalles et l'import sont fermés pour un projet Poutre (la trame des poutres reste à faire).
+
 ## 9. Facturation et paiements
 
 - [décidé 2026-10-28, code] **Une facture se crée uniquement à partir d'un bon de livraison.** Plus de facture d'acompte : le paiement à la signature se saisit comme un paiement sur les dalles, sans facture. Les factures d'acompte déjà émises restent consultables et leur acompte reste déduit au prorata des factures de livraison qui suivent (montant de la dalle × pourcentage d'acompte du devis).
@@ -376,7 +386,7 @@ Remplace l'étude dalle par dalle du 2026-11-11 (plusieurs ingénieurs par dalle
 
 ## 13. Points mis de côté
 
-Formule poutre, tableaux de commande, tableaux de mise en tension / injection : à reprendre plus tard, rien à coder sans nouvelle décision.
+Tableaux de commande, tableaux de mise en tension / injection : à reprendre plus tard, rien à coder sans nouvelle décision.
 
 ## 14. Synthèse (décidée le 2026-12-17, Yassine)
 

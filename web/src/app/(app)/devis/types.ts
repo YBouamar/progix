@@ -25,9 +25,14 @@ export type Ligne = {
   prixM2: number; montantHT: number; systemes: Systeme[];
   /** Remise de la dalle (DH/m²), prix net et montant remise déduite : ceux du devis imprimé et de la facture. */
   remiseM2: number; prixNet: number; montantNet: number;
+  /** Projet Poutre : les poutres de la dalle, dont `montantHT` est la somme des prix. */
+  poutres?: Poutre[];
   /** Brouillon : la dalle a des fichiers ADAPT importés, que le devis peut reprendre. */
   adapt?: boolean;
 };
+/** Valeurs lues dans le fichier d'une poutre : elles signalent ce qui a été changé à la main. */
+export type PoutreLue = { fichier: string; poids: number; systemes: Systeme[] };
+export type Poutre = { nom: string; longueur: number; poids: number; prix: number; systemes: Systeme[]; lue: PoutreLue | null };
 export type Echeance = { label: string; pourcentage: number; retenue: boolean };
 
 export type DevisDetail = {
@@ -36,6 +41,8 @@ export type DevisDetail = {
   dateDevis: string; dureeValidite: number; echeance: string; commercial: string | null; ingenieurId: string | null; ingenieur: string | null;
   /** Devis émis avant la remise par dalle (2026-12-24) : remise unique `remiseM2` retirée à la fin, montants figés. */
   ancienCalcul: boolean; remiseM2: number; remiseMotif: string | null; ratioPassifSaisi: number | null; forfaitPropre: number | null; forfaitType: number | null; echeances: Echeance[]; modalitesContrat: string | null;
+  /** Projet Poutre Post-Tension : les dalles se chiffrent par poutres, avec ce coefficient. */
+  parPoutres?: boolean; coefficientPoutre?: number;
   forfait: number; tranchesForfait: Tranche[]; typesAncrage: number[]; surfaceTotale: number; totalHT: number; remiseTotale: number; netHT: number; tva: number; totalTTC: number;
   signePar: string | null; signeLe: string | null; signable: boolean;
   creePar: string; lignes: Ligne[]; info: string; alerte: string | null; annuleMotif: string | null;

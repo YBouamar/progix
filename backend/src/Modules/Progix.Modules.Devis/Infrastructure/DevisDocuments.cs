@@ -14,20 +14,21 @@ public class DevisDocuments(DevisDbContext db) : IDevisDocuments, IVerificationD
         if (d is null) return null;
         return new DevisDocument(d.Id, d.Numero, d.Version, d.Entite, d.ProjetId, d.Etat, EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat), d.DateDevis, d.Echeance, d.CommercialNom,
             // Une dalle sans surface ou sans prix ne figure pas sur le document remis au client (elle reste sur l'écran du devis).
-            d.Lignes.Where(l => l.Surface > 0 && l.PrixM2 > 0).OrderBy(l => l.Ordre)
-                .Select(l => new DevisDocumentLigne(l.Reference, l.Emplacement, l.Surface, l.RatioActif, l.RatioPassif, l.PrixM2, l.MontantHT, l.RatioPassifMoyen, l.EtageCommun, l.RemiseM2, l.PrixNet, l.MontantNet)).ToList(),
+            d.Lignes.Where(l => l.ParPoutres ? l.MontantHT > 0 : l.Surface > 0 && l.PrixM2 > 0).OrderBy(l => l.Ordre)
+                .Select(l => new DevisDocumentLigne(l.Reference, l.Emplacement, l.Surface, l.RatioActif, l.RatioPassif, l.PrixM2, l.MontantHT, l.RatioPassifMoyen, l.EtageCommun, l.RemiseM2, l.PrixNet, l.MontantNet,
+                    l.ParPoutres ? l.Poutres.Select(p => new PoutreDocument(p.Nom, p.Prix)).ToList() : null)).ToList(),
             d.SurfaceTotale, d.TotalHT, d.RemiseM2, d.RemiseTotale, d.NetHT, d.ExonereTva, d.Tva, d.TotalTTC,
-            d.Echeances.Select(e => new KeyValuePair<string, decimal>(e.Label, e.Pourcentage)).ToList(), d.ModalitesContrat, d.SignePar, d.SigneLe, d.Jeton, d.RatioPassifSaisi, d.AncienCalcul);
+            d.Echeances.Select(e => new KeyValuePair<string, decimal>(e.Label, e.Pourcentage)).ToList(), d.ModalitesContrat, d.SignePar, d.SigneLe, d.Jeton, d.RatioPassifSaisi, d.AncienCalcul, d.ParPoutres);
     }
 
     public async Task<DocumentVerifie?> TrouverAsync(string jeton, CancellationToken ct = default)
     {
-        var d = await db.Devis.AsNoTracking().FirstOrDefaultAsync(x => x.Jeton == jeton, ct);
+        var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Jeton == jeton, ct);
         if (d is null) return null;
         var fr = new CultureInfo("fr-FR");
         return new DocumentVerifie("Devis", d.Numero, Entites.Labels.GetValueOrDefault(d.Entite, d.Entite),
             [new("Date du devis", d.DateDevis.ToString("dd/MM/yyyy")), new("Valable jusqu'au", d.Echeance.ToString("dd/MM/yyyy")),
-             new("Surface totale", d.SurfaceTotale.ToString("N2", fr) + " m²"), new("Total TTC", d.TotalTTC.ToString("N2", fr) + " DH"),
+             d.ParPoutres ? new("Poutres", d.Lignes.Sum(l => l.Poutres.Count).ToString()) : new("Surface totale", d.SurfaceTotale.ToString("N2", fr) + " m²"), new("Total TTC", d.TotalTTC.ToString("N2", fr) + " DH"),
              new("État", EtatsDevis.Labels.GetValueOrDefault(d.Etat, d.Etat))],
             d.SignePar ?? "", d.SigneLe,
             d.Etat switch

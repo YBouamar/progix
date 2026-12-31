@@ -139,9 +139,17 @@ public interface IUsagesCommercial
     Task<IReadOnlyList<UsageReferentiel>> UsagesAsync(Guid commercialId, CancellationToken ct = default);
 }
 
-/// <param name="PrixNet">Prix net au m² par dalle : prix du devis moins la remise de la dalle.</param>
+/// <param name="PrixNet">Prix unitaire net par dalle : prix du devis moins la remise de la dalle. Au m², ou pour la dalle entière si elle est au forfait.</param>
 /// <param name="TotalTTC">Montant TTC du devis : c'est le « commandé » du reste dû.</param>
-public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0);
+/// <param name="AuForfait">Dalles chiffrées par leurs poutres (projet Poutre) : livrées et facturées quantité 1, quelle que soit leur surface.</param>
+public record DevisValide(Guid Id, string Numero, int Version, DateTime ValideLe, decimal NetHT, IReadOnlyDictionary<Guid, decimal> PrixNet, decimal TotalTTC = 0,
+    IReadOnlySet<Guid>? AuForfait = null)
+{
+    public bool Forfaitaire(Guid dalleId) => AuForfait?.Contains(dalleId) == true;
+
+    /// <summary>Quantité à valoriser au prix net : la surface, ou 1 pour une dalle au forfait.</summary>
+    public decimal Quantite(Guid dalleId, decimal surface) => Forfaitaire(dalleId) ? 1 : surface;
+}
 
 /// <summary>Accès en lecture aux projets et à leurs dalles pour les autres modules.</summary>
 public interface IProjetsLookup
@@ -480,7 +488,8 @@ public interface IDevisDocuments
 public record DevisDocument(Guid Id, string Numero, int Version, string Entite, Guid ProjetId, string Etat, string EtatLabel, DateOnly DateDevis, DateOnly Echeance,
     string? Commercial, IReadOnlyList<DevisDocumentLigne> Lignes, decimal SurfaceTotale, decimal TotalHT, decimal RemiseM2, decimal RemiseTotale, decimal NetHT,
     bool ExonereTva, decimal Tva, decimal TotalTTC, IReadOnlyList<KeyValuePair<string, decimal>> Echeances, string? Modalites, string? SignePar, DateTime? SigneLe, string? Jeton, decimal? RatioPassifSaisi = null,
-    bool AncienCalcul = false)
+    bool AncienCalcul = false,
+    bool ParPoutres = false)
 {
     /// <summary>Remise par dalle à montrer ligne par ligne (2026-12-24) : au moins une dalle remisée, hors devis à l'ancien calcul.</summary>
     public bool RemiseParDalle => !AncienCalcul && Lignes.Any(l => l.RemiseM2 > 0);
@@ -511,7 +520,22 @@ public record DevisDocument(Guid Id, string Numero, int Version, string Entite, 
 /// <param name="MontantHT">Montant avant remise.</param>
 /// <param name="RemiseM2">Remise de la dalle en DH/m² ; PrixNet et MontantNet en tiennent compte.</param>
 public record DevisDocumentLigne(string Reference, string Emplacement, decimal Surface, decimal RatioActif, decimal RatioPassif, int PrixM2, decimal MontantHT, decimal? RatioPassifMoyen = null, bool EtageCommun = true,
-    decimal RemiseM2 = 0, decimal PrixNet = 0, decimal MontantNet = 0);
+    decimal RemiseM2 = 0, decimal PrixNet = 0, decimal MontantNet = 0, IReadOnlyList<PoutreDocument>? Poutres = null);
+
+/// <summary>Poutre d'une dalle sur le devis remis au client : son nom et son prix.</summary>
+public record PoutreDocument(string Nom, decimal Prix);
+
+/// <summary>
+/// Lecture d'un PTTotal d'ADAPT pour une poutre (un fichier par poutre), tenue par le module Projets : poids des aciers, puis par type
+/// les ancrages (colonne « Stressing ends ») et la gaine (« Tendon/Duct Length »). Séparée de la saisie pour qu'une autre source puisse s'y brancher.
+/// </summary>
+public interface ILecturePoutre
+{
+    PoutreLueFichier Lire(string rtf);
+}
+
+/// <param name="Erreur">Motif de refus du fichier ; renseigné, le reste ne vaut rien.</param>
+public record PoutreLueFichier(decimal Poids, IReadOnlyList<SystemeAdaptResume> Systemes, string? Erreur = null);
 
 /// <summary>Fiches de chantier d'une dalle (auto-contrôle, mise en tension, injection), prêtes à imprimer.</summary>
 public interface IFichesChantier
@@ -708,8 +732,14 @@ public record DevisSynthese(Guid Id, string Numero, int Version, string? Variant
 /// Commande d'un projet : ses devis validés (le « commandé » du reste dû). <paramref name="PrixNet"/> donne le prix net au m² de chaque dalle commandée,
 /// pris dans le devis validé le plus récent qui la contient (même règle que la facture).
 /// </summary>
-public record CommandeProjet(Guid ProjetId, decimal NetHT, decimal TotalTTC, DateTime PremiereValidation, IReadOnlyDictionary<Guid, decimal> PrixNet)
+public record CommandeProjet(Guid ProjetId, decimal NetHT, decimal TotalTTC, DateTime PremiereValidation, IReadOnlyDictionary<Guid, decimal> PrixNet,
+    IReadOnlySet<Guid>? AuForfait = null)
 {
+    public bool Forfaitaire(Guid dalleId) => AuForfait?.Contains(dalleId) == true;
+
+    /// <summary>Quantité à valoriser au prix net : la surface, ou 1 pour une dalle au forfait.</summary>
+    public decimal Quantite(Guid dalleId, decimal surface) => Forfaitaire(dalleId) ? 1 : surface;
+
     public IReadOnlyCollection<Guid> DallesCommandees => PrixNet.Keys.ToList();
 }
 
@@ -792,7 +822,7 @@ public record BonSynthese(Guid Id, string Numero, string Entite, Guid ProjetId, 
 
 /// <param name="Surface">Surface livrée : celle imprimée sur le bon (surface d'exécution figée à l'émission, celle de la dalle à défaut).</param>
 /// <param name="MontantHT">Surface livrée au prix net de la dalle dans le devis validé le plus récent qui la contient.</param>
-public record LigneBonSynthese(Guid DalleId, string Reference, string Emplacement, decimal Surface, decimal PrixNet, decimal MontantHT);
+public record LigneBonSynthese(Guid DalleId, string Reference, string Emplacement, decimal Surface, decimal PrixNet, decimal MontantHT, bool AuForfait = false);
 
 public record DepenseSynthese(Guid Id, string Entite, DateOnly Date, string Libelle, string? Categorie, decimal Montant, string Mode, Guid? ProjetId, string? ProjetCode,
     string? DalleReference);

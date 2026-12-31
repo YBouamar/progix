@@ -211,6 +211,37 @@ internal static class LectureAdapt
         return groupes.Values.OrderBy(s => s.Torons).ToList();
     }
 
+    /// <summary>
+    /// PTTotal d'une poutre (2026-12-31) : ancrages d'un type = cumul de « Stressing ends » de ses câbles (ni un par câble, ni doublement),
+    /// gaine = cumul de « Tendon/Duct Length », poids = colonne Weight du plan courant (Summary), à défaut le total de Summary by Type.
+    /// </summary>
+    public static PoutreLueFichier Poutre(string rtf)
+    {
+        static PoutreLueFichier Refus(string erreur) => new(0, [], erreur);
+        if (!rtf.StartsWith(@"{\rtf")) return Refus("Ce fichier n'est pas un export RTF d'ADAPT (fichier .rtf ou .rtf.doc).");
+        var doc = Lire(rtf);
+        if (doc.Genre != Genre.Precontrainte) return Refus("Une poutre se lit dans son export PTTotal (PT TOTALS).");
+        if (Cables(doc, out var erreur) is not { } cables) return Refus($"PTTotal : {erreur}.");
+        if (cables.Count == 0) return Refus("PTTotal : aucun câble sur le plan courant (Current plane).");
+        if (cables.FirstOrDefault(s => !SystemesAncrage.Existe(s.Torons)) is { } inconnu)
+            return Refus($"PTTotal : câbles à {inconnu.Torons} torons (S{inconnu.Torons}), type d'ancrage inconnu ; les types existants sont {SystemesAncrage.Liste}.");
+        if (Poids(doc) is not { } poids) return Refus("PTTotal : poids introuvable (tableau Summary, colonne Weight).");
+        return new(poids, cables.Select(s => new SystemeAdaptResume(s.Torons, s.ExtremitesActives, s.LongueurGaines)).ToList());
+    }
+
+    private static decimal? Poids(Document doc)
+    {
+        foreach (var (premiere, ligne) in new[] { ("Reference Plane", PlanCourant), ("Type #", "Total") })
+        {
+            var k = doc.Lignes.FindIndex(l => l.FirstOrDefault() == premiere && l.Contains("Weight"));
+            if (k < 0) continue;
+            var col = doc.Lignes[k].IndexOf("Weight");
+            var total = doc.Lignes.Skip(k + 1).FirstOrDefault(l => l.FirstOrDefault() == ligne);
+            if (total is not null && total.Count > col && Nombre(total[col]) is decimal p) return Math.Round(p, 2);
+        }
+        return null;
+    }
+
     /// <summary>Tendons du plan courant d'un PTTotal, un par ligne du tableau. Null si le fichier n'est pas un PTTotal lisible.</summary>
     public static List<TendonAdapt>? Tendons(string rtf)
     {

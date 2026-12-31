@@ -8,10 +8,12 @@ public static class NaturesEcart
     public const string Prix = "prix";
     public const string Torons = "torons";
     public const string Surface = "surface";
+    /// <summary>Poids des aciers d'un projet Poutre (2026-12-31).</summary>
+    public const string Poids = "poids";
 
-    public static readonly IReadOnlyList<string> Toutes = [Prix, Torons, Surface];
+    public static readonly IReadOnlyList<string> Toutes = [Prix, Torons, Surface, Poids];
 
-    public static string Label(string nature) => nature switch { Prix => "Prix", Torons => "Nombre de torons", Surface => "Surface", _ => nature };
+    public static string Label(string nature) => nature switch { Prix => "Prix", Torons => "Nombre de torons", Surface => "Surface", Poids => "Poids", _ => nature };
 }
 
 /// <summary>
@@ -35,12 +37,12 @@ public static class SourcesExecution
 /// <summary>Surface (m²), ratios actif et passif (kg/m²), nombre de torons et d'ancrages, prix au m² et montant hors taxe d'une dalle ou d'un total, au devis ou en pré-exécution.</summary>
 /// <param name="RatioPassif">Zéro : non renseigné (2026-12-25), jamais un écart.</param>
 /// <param name="Ancrages">Ancrages comptés tels qu'ils sont chiffrés, doublés ou non.</param>
-public record MesureDalle(decimal Surface, int Torons, decimal MontantHT, decimal RatioActif = 0, decimal PrixM2 = 0, decimal RatioPassif = 0, decimal Ancrages = 0)
+public record MesureDalle(decimal Surface, int Torons, decimal MontantHT, decimal RatioActif = 0, decimal PrixM2 = 0, decimal RatioPassif = 0, decimal Ancrages = 0, decimal Poids = 0)
 {
     /// <summary>Écart affiché dans tout l'onglet (décidé le 2026-12-11) : devis moins pré-exécution, négatif quand la pré-exécution dépasse le devis.</summary>
     public static MesureDalle Ecart(MesureDalle devis, MesureDalle pre) =>
         new(devis.Surface - pre.Surface, devis.Torons - pre.Torons, devis.MontantHT - pre.MontantHT, devis.RatioActif - pre.RatioActif, devis.PrixM2 - pre.PrixM2,
-            devis.RatioPassif > 0 && pre.RatioPassif > 0 ? devis.RatioPassif - pre.RatioPassif : 0, devis.Ancrages - pre.Ancrages);
+            devis.RatioPassif > 0 && pre.RatioPassif > 0 ? devis.RatioPassif - pre.RatioPassif : 0, devis.Ancrages - pre.Ancrages, devis.Poids - pre.Poids);
 
     /// <summary>Total de plusieurs dalles : ratios pondérés par la surface, prix moyen au m².</summary>
     /// <param name="passif">Dalles au ratio passif connu des deux côtés, seules à entrer dans le sien.</param>
@@ -51,7 +53,7 @@ public record MesureDalle(decimal Surface, int Torons, decimal MontantHT, decima
         var surface = l.Sum(m => m.Surface);
         var montant = l.Sum(m => m.MontantHT);
         return new(surface, l.Sum(m => m.Torons), montant,
-            Pondere(l, m => m.RatioActif), surface > 0 ? Math.Round(montant / surface, 2) : 0, Pondere(passif, m => m.RatioPassif), l.Sum(m => m.Ancrages));
+            Pondere(l, m => m.RatioActif), surface > 0 ? Math.Round(montant / surface, 2) : 0, Pondere(passif, m => m.RatioPassif), l.Sum(m => m.Ancrages), l.Sum(m => m.Poids));
     }
 }
 
@@ -119,6 +121,16 @@ public static class ComparaisonExecution
         {
             var ld = devis.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
             var lp = pre?.Lignes.FirstOrDefault(l => l.DalleId == d.Id);
+            if (devis.ParPoutres)
+            {
+                // Poutres : poids, ancrages et montant ; ni surface, ni torons, ni ratio.
+                static MesureDalle Mesure(decimal montant, IReadOnlyList<PoutreLigne> poutres) =>
+                    new(0, 0, montant, Ancrages: poutres.Sum(p => p.Systemes.Sum(s => s.Ancrages)), Poids: poutres.Sum(p => p.Poids));
+                static IEnumerable<SystemeLigne> Systemes(List<PoutreLigne>? poutres) => (poutres ?? []).SelectMany(p => p.Systemes);
+                return new ComparaisonDalle(d.Id, d.Reference, d.Emplacement,
+                    ld is null ? null : Mesure(ld.MontantHT, ld.Poutres), lp is null ? null : Mesure(lp.MontantHT, lp.Poutres),
+                    EcartAncrages.ParType([.. Systemes(ld?.Poutres).Select(s => new EcartAncrages(s.Torons, s.Ancrages, 0)), .. Systemes(lp?.Poutres).Select(s => new EcartAncrages(s.Torons, 0, s.Ancrages))]));
+            }
             return new ComparaisonDalle(d.Id, d.Reference, d.Emplacement,
                 ld is null ? null : new MesureDalle(ld.Surface, Torons(ld.Systemes, d.DoublerAncrages), ld.MontantHT, ld.RatioActif, ld.PrixM2, ld.RatioPassif, ld.Systemes.Sum(s => s.Ancrages)),
                 lp is null ? null : new MesureDalle(lp.Surface, Torons(lp.Systemes, d.DoublerAncrages), lp.MontantHT, lp.RatioActif, lp.PrixM2, lp.RatioPassif, lp.Systemes.Sum(s => s.Ancrages)),
@@ -137,6 +149,7 @@ public static class ComparaisonExecution
             if (Math.Abs(pre.MontantHT - dv.MontantHT) > Tolerance) liste.Add(new(dalle, NaturesEcart.Prix, SourcesExecution.PreExecution, dv.MontantHT, pre.MontantHT));
             if (pre.Torons != dv.Torons) liste.Add(new(dalle, NaturesEcart.Torons, SourcesExecution.PreExecution, dv.Torons, pre.Torons));
             if (Math.Abs(pre.Surface - dv.Surface) > Tolerance) liste.Add(new(dalle, NaturesEcart.Surface, SourcesExecution.PreExecution, dv.Surface, pre.Surface));
+            if (Math.Abs(pre.Poids - dv.Poids) > Tolerance) liste.Add(new(dalle, NaturesEcart.Poids, SourcesExecution.PreExecution, dv.Poids, pre.Poids));
         }
         foreach (var d in c.Comparables) Ajouter(d.DalleId, d.Devis!, d.PreExecution!);
         if (c.TotalDevis is { } td) Ajouter(Guid.Empty, td, c.TotalPreExecution!);

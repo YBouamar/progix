@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Progix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Design;
 using Progix.Modules.Devis.Domain;
 
@@ -50,6 +52,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             foreach (var p in new[] { nameof(DevisEntete.RemiseM2), nameof(DevisEntete.Forfait), nameof(DevisEntete.SurfaceTotale),
                          nameof(DevisEntete.TotalHT), nameof(DevisEntete.RemiseTotale), nameof(DevisEntete.NetHT), nameof(DevisEntete.Tva), nameof(DevisEntete.TotalTTC) })
                 b.Property(p).HasPrecision(14, 2);
+            b.Property(d => d.CoefficientPoutre).HasPrecision(8, 3);
             b.OwnsMany(d => d.Echeances, e => e.ToJson());
             b.Property(d => d.ValidePar).HasMaxLength(200);
             b.Property(d => d.AnnuleMotif).HasMaxLength(500);
@@ -68,8 +71,10 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.EtageCommun).HasDefaultValue(true);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
             b.Property(l => l.RemiseM2).HasPrecision(14, 2);
+            b.Ignore(l => l.PrixUnitaire);
             b.Ignore(l => l.PrixNet);
             b.Ignore(l => l.MontantNet);
+            ColonnePoutres(b.Property(l => l.Poutres));
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
         });
         builder.Entity<EvenementDevis>(b =>
@@ -84,6 +89,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Modalites).HasMaxLength(4000);
             b.Property(x => x.ModifiePar).HasMaxLength(200);
+            b.Property(x => x.CoefficientPoutre).HasPrecision(8, 3).HasDefaultValue(Domain.Poutres.CoefficientParDefaut).HasSentinel(0m);
             b.OwnsMany(x => x.Echeances, e => e.ToJson());
             b.OwnsMany(x => x.Forfaits, e => e.ToJson());
         });
@@ -121,6 +127,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(p => p.ValideePar).HasMaxLength(200);
             foreach (var p in new[] { nameof(PreExecution.Forfait), nameof(PreExecution.SurfaceTotale), nameof(PreExecution.TotalHT) })
                 b.Property(p).HasPrecision(14, 2);
+            b.Property(p => p.CoefficientPoutre).HasPrecision(8, 3);
             b.HasMany(p => p.Lignes).WithOne().HasForeignKey(l => l.PreExecutionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<LignePreExecution>(b =>
@@ -134,6 +141,7 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(l => l.RatioPassif).HasPrecision(8, 3);
             b.Property(l => l.MontantHT).HasPrecision(14, 2);
             b.OwnsMany(l => l.Systemes, s => s.ToJson());
+            ColonnePoutres(b.Property(l => l.Poutres));
         });
         builder.Entity<CompteurDevis>(b =>
         {
@@ -142,6 +150,17 @@ public class DevisDbContext(DbContextOptions<DevisDbContext> options) : DbContex
             b.Property(c => c.Cle).HasMaxLength(40);
         });
     }
+
+    /// <summary>Les poutres d'une ligne tiennent dans une colonne JSON, comparées et copiées par leur contenu.</summary>
+    private static void ColonnePoutres(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<List<PoutreLigne>> p)
+    {
+        p.HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(v => Ecrire(v), s => Lire(s), new ValueComparer<List<PoutreLigne>>((a, b) => Ecrire(a) == Ecrire(b), v => Ecrire(v).GetHashCode(), v => Lire(Ecrire(v))));
+    }
+
+    private static string Ecrire(List<PoutreLigne>? v) => JsonSerializer.Serialize(v ?? []);
+
+    private static List<PoutreLigne> Lire(string s) => JsonSerializer.Deserialize<List<PoutreLigne>>(s) ?? [];
 
     /// <summary>Un devis envoyé dont l'échéance est passée devient expiré.</summary>
     public Task ExpirerAsync(CancellationToken ct = default)

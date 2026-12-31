@@ -148,6 +148,8 @@ public class EtudesProjetTests(BaseDeTest bd) : TestIntegration(bd)
         var (b, bId) = await CompteAsync(Roles.Ingenieur);
         // Sans ingénieur d'étude, un devis créé par la direction n'en a pas ; un second devis n'en donne plus un.
         var sans = await ProjetAsync();
+        // Un ingénieur ne crée un devis que sur un projet auquel il est rattaché (2026-12-31) : créateur ou commercial.
+        foreach (var p in new[] { pid, sans }) await Bd.SqlAsync($"UPDATE projets.projets SET \"CreeParId\" = '{aId}', \"CommercialId\" = '{bId}' WHERE \"Id\" = @id", p);
         Assert.Null((await Dir.PostOk("/api/devis", new { projetId = sans }))["ingenieurId"]);
         Assert.Null((await a.PostOk("/api/devis", new { projetId = sans }))["ingenieurId"]);
         Assert.Null(Ingenieur(await EtudeAsync(Dir, sans)));

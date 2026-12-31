@@ -26,12 +26,12 @@ public static class FichiersEndpoints
     {
         var g = app.MapGroup("/api/fichiers").WithTags("Fichiers").RequireAuthorization();
 
-        g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, ClaimsPrincipal user) =>
+        g.MapGet("/", async (string contexte, Guid cibleId, string? categorie, FichiersDbContext db, IEnumerable<IContexteFichiers> contextes, PerimetreIngenieur perimetre, ClaimsPrincipal user) =>
         {
             var ctx = contextes.FirstOrDefault(c => c.Contexte == contexte);
             if (ctx is null || !await ctx.VisibleAsync(user, cibleId)) return Results.NotFound();
             await ctx.AvantLectureAsync(cibleId);
-            var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null;
+            var ouvert = ctx.PeutDeposer(user) && await ctx.RefusPourAsync(user, cibleId, categorie) is null && await perimetre.PeutModifierAsync(user, contexte, cibleId);
             var rows = await db.Fichiers.AsNoTracking().Where(f => f.Contexte == contexte && f.CibleId == cibleId && f.Complet && !f.Supprime
                     && (categorie == null || f.Categorie == categorie))
                 .OrderByDescending(f => f.CreatedAt).ToListAsync();

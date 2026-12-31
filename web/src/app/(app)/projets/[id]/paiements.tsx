@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useState } from "react";
 import { ImageIcon, Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -48,7 +49,8 @@ export function TauxPaiement({ taux, className }: { taux: number | null; classNa
 
 /** Paiements du projet suivis par dalle : taux de paiement, saisie ventilée, reçus, annulation, remboursement d'un trop-perçu. */
 export function PaiementsProjet({ projetId, onChange }: { projetId: string; onChange?: () => void }) {
-  const [vue, setVue] = useState<VuePaiements | null>(null);
+  const [lue, setVue] = useState<VuePaiements | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutSaisir: false, peutAnnuler: false }));
   // Saisie ouverte ; `dalle` : la dalle d'où l'on part, sinon toutes sont proposées.
   const [saisie, setSaisie] = useState<{ dalle?: string } | null>(null);
   const [rembourser, setRembourser] = useState<DallePaiement | null>(null);

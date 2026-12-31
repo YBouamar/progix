@@ -55,7 +55,8 @@ public class DepassementTests(BaseDeTest bd) : TestIntegration(bd)
     public async Task Chaque_passage_vers_l_execution_est_retenu_jusqu_a_l_accord()
     {
         var (pid, chere, egale) = await ProjetAsync();
-        var (ing, _) = await CompteAsync(Roles.Ingenieur);
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = ingId });
         var (ra, _) = await CompteAsync(Roles.ResponsableAdministratif);
         var (des, desId) = await CompteAsync(Roles.Dessinateur);
         foreach (var d in new[] { chere, egale })

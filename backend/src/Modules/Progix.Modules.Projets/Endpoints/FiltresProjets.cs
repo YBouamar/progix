@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Progix.Modules.Projets.Domain;
 using Progix.Modules.Projets.Infrastructure;
@@ -57,9 +58,10 @@ public record FiltresProjets(string? Client, string? IngenieurEtude, string? Ing
     }
 
     /// <summary>Choix proposés : seulement ce que portent les projets non supprimés, pour ne pas proposer un filtre sans résultat.</summary>
-    public static async Task<object> ChoixAsync(ProjetsDbContext db, IPartenairesLookup partenaires)
+    public static async Task<object> ChoixAsync(ProjetsDbContext db, IPartenairesLookup partenaires, ClaimsPrincipal user)
     {
-        var projets = db.Projets.AsNoTracking().Where(p => !p.Supprime);
+        // Les choix suivent la liste : rien n'y vient d'un projet que la personne n'y voit pas.
+        var projets = PerimetreProjets.Liste(db, user, db.Projets.AsNoTracking().Where(p => !p.Supprime));
         var affectes = await (from a in db.Affectations.AsNoTracking() join p in projets on a.ProjetId equals p.Id where a.Fin == null
                               select new { a.Fonction, a.UserId, a.UserNom, a.CreatedAt }).ToListAsync();
         var dessin = await (from a in db.AffectationsExecution.AsNoTracking() join d in db.Dalles on a.DalleId equals d.Id join p in projets on d.ProjetId equals p.Id

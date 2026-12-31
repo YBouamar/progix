@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -18,7 +19,8 @@ const CATEGORIES: [string, string][] = [["plan", "Plan d'exécution (dwg)"], ["m
 
 /** Versions des plans d'exécution d'une dalle : chaque nouvelle version incrémente la lettre de la référence. */
 export function VersionsPlans({ projetId, dalleId, onChange }: { projetId: string; dalleId: string; onChange: (d: Dalle) => void }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutCreer: false, fige: true }));
   const [commentaire, setCommentaire] = useState("");
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [erreur, setErreur] = useState("");

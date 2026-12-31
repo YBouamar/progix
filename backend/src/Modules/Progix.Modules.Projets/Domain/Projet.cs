@@ -118,6 +118,8 @@ public class Projet : Entity
     public DateTime? SuppressionLe { get; set; }
 
     public string CreePar { get; set; } = "";
+    /// <summary>Compte qui a créé le projet : il y reste rattaché. Absent d'un projet importé.</summary>
+    public Guid? CreeParId { get; set; }
 
     /// <summary>Date de livraison de l'étude (2026-12-26), avec le moment, l'auteur et l'étape pour laquelle elle a été fixée (voir <see cref="DateEtude"/>).</summary>
     public DateOnly? DateEtude { get; set; }

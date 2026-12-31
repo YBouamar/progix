@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquareText, Paperclip } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -24,7 +25,8 @@ export type RemarquesDuNiveau = { code: NiveauRemarque; remarques: Remarque[]; p
 
 /** Remarques d'un niveau pour toutes les dalles du projet, tenues à jour en direct. Null tant qu'elles ne sont pas lues, ou sans accès au niveau. */
 export function useRemarquesDalles(projetId: string | undefined, niveau: NiveauRemarque): RemarquesDuNiveau | null {
-  const [vue, setVue] = useState<{ peutAjouter: boolean; remarques: Remarque[] } | null>(null);
+  const [lue, setVue] = useState<{ peutAjouter: boolean; remarques: Remarque[] } | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutAjouter: false }));
   const charger = useCallback(() => {
     if (projetId) api<{ peutAjouter: boolean; remarques: Remarque[] }>(`/projets/${projetId}/remarques-dalles?niveau=${niveau}`).then(setVue).catch(() => setVue(null));
   }, [projetId, niveau]);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowLeftRight, Lock, Pencil, RotateCcw, Trash2, Unlock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutDiriger, peutSupprimerProjet, peutEcrire, peutGererCommercial, peutGererProjets, peutLire, useAuth, voitMontants } from "@/lib/auth";
+import { FicheFermee, RAISON_FERMEE } from "@/lib/fiche";
 import { AvisActualisation, messagerieSeule, useActualisation } from "@/lib/temps-reel";
 import { cn, formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
 import { BadgeEntite } from "@/components/badge-entite";
@@ -190,6 +191,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
     );
   }
 
+  // Projet d'un autre ingénieur (2026-12-31) : la fiche se consulte, comme un projet supprimé se lit.
+  const ferme = p.peutModifier === false, lecture = p.supprime || ferme;
   const infos: [string, string][] = [
     ["Client", p.client],
     ["Propriétaire", p.proprietaire || "Non renseigné"],
@@ -203,7 +206,8 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
   ];
 
   return (
-    // Place en bas de page : la bulle des messages ne couvre jamais la fin d'un formulaire.
+    <FicheFermee.Provider value={ferme}>
+    {/* Place en bas de page : la bulle des messages ne couvre jamais la fin d'un formulaire. */}
     <div className="pb-24">
       <Retour />
       <AvisActualisation visible={enAttente} onActualiser={actualiser} sujet="ce projet" />
@@ -220,7 +224,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             <h2 className="mt-2 text-xl font-bold break-words md:text-2xl">{p.libelle}</h2>
             <div className="mt-1 text-secondaire">{[p.client, p.typeLabel, p.ville].filter(Boolean).join(" · ")}</div>
           </div>
-          {!p.supprime && (
+          {!lecture && (
             <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
               {peutGererProjets(user) && <Button variant="outline" onClick={() => setEdition(true)}><Pencil size={15} />Modifier</Button>}
               {user?.role === "directeur" && !p.bloque && <Button variant="outline" onClick={() => setAction("bloquer")}><Lock size={15} />Bloquer</Button>}
@@ -265,13 +269,15 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
           </div>
         )}
 
+        {ferme && <div role="status" className="mt-5 rounded-lg border border-bordure-forte bg-fond px-4 py-3 font-semibold">{RAISON_FERMEE}</div>}
+
         {p.supprime && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-bordure-forte bg-fond px-4 py-3">
             <div>
               <div className="font-semibold">Projet supprimé, en lecture seule.</div>
               <div className="text-[13px] text-secondaire">Supprimé le {formatDate(p.suppressionLe)} par {p.suppressionPar}. Motif : {p.suppressionMotif}</div>
             </div>
-            {direction && <Button variant="outline" size="sm" disabled={envoi} onClick={() => executer("restaurer")}><RotateCcw size={14} />Restaurer</Button>}
+            {direction && !ferme && <Button variant="outline" size="sm" disabled={envoi} onClick={() => executer("restaurer")}><RotateCcw size={14} />Restaurer</Button>}
           </div>
         )}
       </div>
@@ -293,34 +299,34 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
             ))}
           </dl>
         </Partie>
-        <IngenieurEtude projetId={p.id} code="informations/ingenieur" lectureSeule={p.supprime} />
+        <IngenieurEtude projetId={p.id} code="informations/ingenieur" lectureSeule={lecture} />
         <DemandeOrigine d={demande} />
         </>
       )}
-      {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !p.supprime} lectureSeule={p.supprime} onChange={charger}
-        extraction={ref && !p.supprime ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
+      {onglet === "dalles" && <DallesProjet key={`dalles-${version}`} projetId={p.id} ecriture={peutEcrire(user, "dalles") && !lecture} lectureSeule={lecture} onChange={charger}
+        extraction={ref && !lecture ? { projet: { id: p.id, code: p.code, libelle: p.libelle, entite: p.entite }, entites: ref.entites } : undefined} />}
       {onglet === "commercial" && (
         <>
-          {voitMontants(user) && <DevisProjet key={`devis-${version}`} projetId={p.id} dalles={dalles} lectureSeule={p.supprime} />}
+          {voitMontants(user) && <DevisProjet key={`devis-${version}`} projetId={p.id} dalles={dalles} lectureSeule={lecture} />}
           {peutLire(user, "contrats") && <ContratsProjet key={`contrats-${version}`} projetId={p.id} />}
         </>
       )}
       {onglet === "preexecution" && (
         <>
-          <IngenieurEtude projetId={p.id} code="preexecution/ingenieur" lectureSeule={p.supprime} />
+          <IngenieurEtude projetId={p.id} code="preexecution/ingenieur" lectureSeule={lecture} />
           <div className="mt-5">
-            <PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={p.supprime}
+            <PreExecutionProjet key={`preexecution-${version}`} projetId={p.id} lectureSeule={lecture}
               dalles={dalles && dalles.map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))}
               fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)}
-              sansPanneau={<FichiersEtRemarques code="preexecution/ecarts" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={p.supprime}
+              sansPanneau={<FichiersEtRemarques code="preexecution/ecarts" key={`fichiers-${version}`} projetId={p.id} niveau="pre_execution" fichiersOuverts={fichiersDe} onFermer={() => setFichiersDe(null)} lectureSeule={lecture}
                 titre="Fichiers par dalle" aide="Plans et pièces propres à chaque dalle. « Valider les fichiers » les déclare prêts pour les plans d'exécution et prévient le dessinateur en chef, dalle par dalle ; c'est distinct de la validation du chiffrage de la pré-exécution."
                 dalles={(dalles ?? []).map((d) => ({ id: d.id, reference: d.reference, emplacement: emplacement(d), surface: d.surface }))} />} />
           </div>
         </>
       )}
-      {onglet === "execution" && <ExecutionProjet key={`execution-${version}`} projetId={p.id} dalles={dalles} ouverte={dalleExecution} onOuvrir={(d) => { setFichiersDe(null); setDalleOuverte(d); }} lectureSeule={p.supprime} onChange={charger} />}
+      {onglet === "execution" && <ExecutionProjet key={`execution-${version}`} projetId={p.id} dalles={dalles} ouverte={dalleExecution} onOuvrir={(d) => { setFichiersDe(null); setDalleOuverte(d); }} lectureSeule={lecture} onChange={charger} />}
       {onglet === "chantier" && <ChantierProjet key={`chantier-${version}`} projetId={p.id} dalles={dalles} ouverte={dalleOuverte} onOuvrir={setDalleOuverte} onChange={charger} />}
-      {onglet === "livraisons" && <LivraisonsFactures key={`livraisons-${version}`} projetId={p.id} lectureSeule={p.supprime} onChange={charger} />}
+      {onglet === "livraisons" && <LivraisonsFactures key={`livraisons-${version}`} projetId={p.id} lectureSeule={lecture} onChange={charger} />}
       {onglet === "paiements" && (
         <>
           {peutGererCommercial(user) && voitMontants(user) && <SituationProjet key={`situation-${version}`} projetId={p.id} />}
@@ -331,12 +337,12 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
       {onglet === "courriers" && <CourriersProjet key={`courriers-${version}`} projetId={p.id} />}
       {onglet === "intervenants" && (
         <>
-          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={p.supprime} />
-          <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !p.supprime} />
+          <EquipeProjet key={`equipe-${version}`} projetId={p.id} lectureSeule={lecture} />
+          <PartenairesProjet key={`partenaires-${version}`} projetId={p.id} ecriture={ecriture && !lecture} />
         </>
       )}
       {onglet === "documents" && (
-        <DocumentsProjet key={`documents-${version}`} projetId={p.id} lectureSeule={p.supprime} />
+        <DocumentsProjet key={`documents-${version}`} projetId={p.id} lectureSeule={lecture} />
       )}
 
       <MessagerieProjet projetId={p.id} titre={`${p.code} · ${p.libelle}`} ecriture={!p.supprime} ouvertAuDepart={ancienneRemarque} />
@@ -388,6 +394,7 @@ export default function ProjetFiche({ params }: { params: Promise<{ id: string }
         {erreur && <div role="alert" className="mt-2 text-[13px] text-rouge-texte">{erreur}</div>}
       </Modal>
     </div>
+    </FicheFermee.Provider>
   );
 }
 

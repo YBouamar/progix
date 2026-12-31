@@ -67,23 +67,28 @@ public static class DevisEtatsEndpoints
         return Aujourdhui.DayNumber - HeureMaroc.Jour(d.EnvoyeLe.Value).DayNumber >= JoursAvantRelance ? "à relancer" : null;
     }
 
-    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion) => new
+    public static object Actions(DevisEntete d, ClaimsPrincipal user, bool derniereVersion, bool ferme = false)
     {
-        modifier = d.Etat == EtatsDevis.Brouillon && PeutEcrire(user),
-        // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon.
-        trame = PeutEcrire(user),
-        envoyer = d.Etat == EtatsDevis.Brouillon && PeutEcrire(user),
-        // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
-        envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,
-        reviser = d.Etat == EtatsDevis.Brouillon && PeutRevoir(user),
-        supprimer = SuppressionDevis.Supprimable(d) && PeutEcrire(user),
-        // Dépôt du devis signé et cacheté par le client : après la validation.
-        deposerSigne = d.Etat == EtatsDevis.Valide && PeutSigner(user),
-        valider = d.Etat == EtatsDevis.Envoye && user.AUnRole(RolesValidation),
-        dupliquer = PeutEcrire(user),
-        rejeter = d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && user.AUnRole(RolesRejet),
-        nouvelleVersion = derniereVersion && d.Etat is EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && PeutEcrire(user),
-    };
+        // Projet d'un autre ingénieur : on consulte et on télécharge la trame, on ne fait rien d'autre.
+        var ecrit = !ferme && PeutEcrire(user);
+        return new
+        {
+            modifier = d.Etat == EtatsDevis.Brouillon && ecrit,
+            // La trame de calcul se télécharge à tout moment ; elle se réimporte seulement dans un brouillon.
+            trame = PeutEcrire(user),
+            envoyer = d.Etat == EtatsDevis.Brouillon && ecrit,
+            // Le brouillon peut être marqué envoyé seulement une fois validé en interne.
+            envoyerPret = d.Etat == EtatsDevis.Brouillon && d.RevueEtat == RevuesDevis.Validee,
+            reviser = !ferme && d.Etat == EtatsDevis.Brouillon && PeutRevoir(user),
+            supprimer = SuppressionDevis.Supprimable(d) && ecrit,
+            // Dépôt du devis signé et cacheté par le client : après la validation.
+            deposerSigne = !ferme && d.Etat == EtatsDevis.Valide && PeutSigner(user),
+            valider = !ferme && d.Etat == EtatsDevis.Envoye && user.AUnRole(RolesValidation),
+            dupliquer = ecrit,
+            rejeter = !ferme && d.Etat is EtatsDevis.Brouillon or EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && user.AUnRole(RolesRejet),
+            nouvelleVersion = derniereVersion && d.Etat is EtatsDevis.Envoye or EtatsDevis.Expire or EtatsDevis.Valide && ecrit,
+        };
+    }
 
     public static void Map(IEndpointRouteBuilder app)
     {

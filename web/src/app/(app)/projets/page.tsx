@@ -168,6 +168,9 @@ function Projets() {
 
       {erreur && <div role="alert" className="mb-4 rounded-lg bg-rouge-fond px-4 py-3 text-rouge-texte">{erreur}</div>}
 
+      {data?.limiteAMesProjets && (
+        <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent vos projets. Les autres se consultent par la recherche générale, la loupe de l&apos;en-tête, sans pouvoir les modifier.</p>
+      )}
       {data?.limiteAuxPlans && (
         <p className="mb-4 rounded-lg bg-marine/5 px-4 py-3 text-[13px] text-secondaire">Seuls s&apos;affichent les projets qui attendent des plans d&apos;exécution, leur envoi au bureau de contrôle ou sa réponse. Les autres s&apos;ouvrent par la recherche générale, la loupe de l&apos;en-tête.</p>
       )}

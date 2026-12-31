@@ -1365,6 +1365,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("CreeParId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateOnly>("DateCreation")
                         .HasColumnType("date");
 

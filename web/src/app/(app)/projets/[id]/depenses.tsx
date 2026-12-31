@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -20,7 +21,8 @@ const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 
 /** Dépenses du projet, dalle par dalle, comparées au montant facturé pour les rôles qui le voient. */
 export function DepensesProjet({ projetId }: { projetId: string }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutSaisir: false, peutAnnuler: false }));
   const [ouvertes, setOuvertes] = useState<string[]>([]);
   const [saisie, setSaisie] = useState<string | null>(null);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);

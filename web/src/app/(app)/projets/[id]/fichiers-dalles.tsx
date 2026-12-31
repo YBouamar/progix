@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -31,6 +32,7 @@ export function useFichiersDalles(projetId: string): ValidationFichiers {
  * et qui a validé. Sans fichier, ni bouton ni explication.
  */
 export function ValidationDalle({ dalleId, reference, validation, lectureSeule, className }: { dalleId: string; reference: string; validation: ValidationFichiers; lectureSeule?: boolean; className?: string }) {
+  const ferme = useFicheFermee();
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const f = validation.de(dalleId);
@@ -41,8 +43,8 @@ export function ValidationDalle({ dalleId, reference, validation, lectureSeule, 
     finally { setEnvoi(false); }
   };
   const etat = f.valides ? (f.repris ? "Validés (repris)" : "Validés") : !f.attendue ? null : f.fichiers > 0 ? "À valider" : "Aucun fichier à valider";
-  const valider = !lectureSeule && f.peutValider && f.fichiers > 0;
-  const reprendre = !lectureSeule && f.peutReprendre;
+  const valider = !lectureSeule && !ferme && f.peutValider && f.fichiers > 0;
+  const reprendre = !lectureSeule && !ferme && f.peutReprendre;
   const par = f.valideLe ? `Validés par ${f.validePar} le ${formatDateHeure(f.valideLe)}` : undefined;
   return (
     <div className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-left text-[11.5px]", className)}>

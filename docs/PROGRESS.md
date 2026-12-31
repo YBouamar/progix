@@ -8,6 +8,13 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Périmètre de l'ingénieur (2026-12-31, branche `prod-bct`)
+
+- [décidé 2026-12-31, Yassine ; code] Fait : liste des projets filtrée, fiche et devis d'un autre ingénieur en lecture seule, écritures refusées par un contrôle unique, projets sans ingénieur réservés. Migration `CreateurDuProjet`. Tests : `PerimetreIngenieurTests` (unitaires et intégration). Points à confirmer : BUSINESS_RULES.md, à côté de la liste du dessinateur en chef.
+- **Toute nouvelle route d'écriture** s'inscrit dans `RoutesEcriture` (`Progix.SharedKernel/PerimetreIngenieur.cs`), sinon un test échoue.
+- Reste : les menus Exécution et Chantier et la page Étude peuvent encore montrer des actions sur un projet d'un autre ; l'API les refuse avec le message.
+- À reporter sur `refonte-interface`.
+
 ## Planning : étiquettes de couleur (2026-12-31, branche `prod-bct`)
 
 - [décidé 2026-12-31, Yassine ; code] Fait : étiquettes (quatre d'office, palette fixe), fenêtre « Étiquettes », pose depuis la fiche, rectangles dans la liste et les cartes, repères dans l'agenda, filtre. Réservé à l'ingénieur en chef, au chef de projet et au directeur. Migration `EtiquettesPlanning`. Test : `EtiquettesPlanningTests`. Points à confirmer : BUSINESS_RULES.md, section du planning.

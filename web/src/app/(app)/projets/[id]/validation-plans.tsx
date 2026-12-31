@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee } from "@/lib/fiche";
 import { useState } from "react";
 import { Check, Undo2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -39,6 +40,7 @@ function Explication({ p, ingenieur }: { p: PlansDalle; ingenieur: string | null
 export function ValidationPlans({ projetId, dalleId, reference, emplacement, plans: p, ingenieur, onChange }: {
   projetId: string; dalleId: string; reference: string; emplacement: string; plans: PlansDalle; ingenieur: string | null; onChange: () => void;
 }) {
+  const ferme = useFicheFermee();
   const [renvoi, setRenvoi] = useState(false);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState("");
@@ -53,7 +55,7 @@ export function ValidationPlans({ projetId, dalleId, reference, emplacement, pla
     <Partie simple code="execution/dalle/validation" titre="Validation des plans" badges={<Badge ton={TON_PLANS[p.code]}>{p.label}</Badge>}>
       <Explication p={p} ingenieur={ingenieur} />
       {!ingenieur && p.code !== "bons" && p.code !== "partis" && <p className="mt-1 text-[13px] font-semibold text-orange-texte">Aucun ingénieur d&apos;exécution n&apos;est affecté au projet : affectez-le en tête de cet onglet.</p>}
-      {(p.peutApprouver || p.peutValider || p.peutRenvoyer) && (
+      {!ferme && (p.peutApprouver || p.peutValider || p.peutRenvoyer) && (
         <div className="mt-3 flex flex-wrap gap-2 max-md:[&>button]:h-11 max-md:[&>button]:w-full">
           {p.peutApprouver && <Button size="sm" disabled={envoi} onClick={() => agir(() => donner("approuver", projetId, [{ dalleId, cle: p.cle }]))}><Check size={15} />Approuver les plans</Button>}
           {p.peutValider && <Button size="sm" disabled={envoi} onClick={() => agir(() => donner("valider", projetId, [{ dalleId, cle: p.cle }]))}><Check size={15} />Bons pour envoi au bureau de contrôle</Button>}
@@ -87,7 +89,8 @@ export function ValidationPlans({ projetId, dalleId, reference, emplacement, pla
 /** Plusieurs dalles prêtes : le dessinateur en chef les approuve, ou l'ingénieur les déclare bonnes, d'un seul geste. */
 export function ValiderPlusieurs({ geste, projetId, dalles, onChange }: { geste: Geste; projetId: string; dalles: { dalleId: string; reference: string; emplacement: string; plans: PlansDalle }[]; onChange: () => void }) {
   const approuve = geste === "approuver";
-  const prets = dalles.filter((d) => approuve ? d.plans.code === "a_approuver" && d.plans.peutApprouver : d.plans.code === "a_valider" && d.plans.peutValider);
+  const ferme = useFicheFermee();
+  const prets = (ferme ? [] : dalles).filter((d) => approuve ? d.plans.code === "a_approuver" && d.plans.peutApprouver : d.plans.code === "a_valider" && d.plans.peutValider);
   const [choix, setChoix] = useState<string[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);

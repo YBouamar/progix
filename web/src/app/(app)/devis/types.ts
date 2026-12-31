@@ -44,6 +44,8 @@ export type DevisDetail = {
   pdfSigne: boolean | null;
   /** Documents du devis : Dossier de l'offre et Dossier Phase Devis. */
   documents: number;
+  /** Ingénieur sur le projet d'un autre : consultation seule. */
+  autreIngenieur?: boolean;
   actions: {
     modifier: boolean; trame: boolean; envoyer: boolean; envoyerPret: boolean; reviser: boolean; supprimer: boolean; deposerSigne: boolean;
     valider: boolean; rejeter: boolean; nouvelleVersion: boolean; dupliquer: boolean;

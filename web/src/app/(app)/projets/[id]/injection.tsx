@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -38,7 +39,8 @@ function versForm(v: Vue): Form {
 
 /** Rapport d'injection, enregistrement ENR-PT-04. */
 export function FicheInjection({ projetId, dalleId }: { projetId: string; dalleId: string }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, modifiable: false }));
   const [f, setF] = useState<Form | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [modifie, setModifie] = useState(false);

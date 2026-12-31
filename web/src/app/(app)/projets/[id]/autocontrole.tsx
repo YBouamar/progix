@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { cn, formatDateHeure } from "@/lib/utils";
@@ -13,7 +14,8 @@ const CHOIX: [string, string, string][] = [["c", "C", "bg-vert-fond text-vert-te
 /** Fiche d'auto-contrôle du plancher (étape 6) : chaque point critique est noté conforme, non conforme ou non applicable. */
 export function FicheAutoControle({ projetId, dalleId }: { projetId: string; dalleId: string }) {
   const base = `/projets/${projetId}/dalles/${dalleId}/auto-controle`;
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, modifiable: false }));
   const [points, setPoints] = useState<Point[]>([]);
   const [modifie, setModifie] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);

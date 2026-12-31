@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee } from "@/lib/fiche";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileDown } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -275,11 +276,12 @@ export function CreationFacture({ projetId, dalles: initiales, onClose, onEmise 
 /** Pièce sans numéro dans une liste : badge, référence interne et, si le numéro se saisit à la main, lien « Saisir le numéro ». */
 export function NumeroSans({ reference, saisir, onSaisir }: { reference: string; saisir: boolean; onSaisir: () => void }) {
   const { user } = useAuth();
+  const ecritFactures = !useFicheFermee() && peutEcrire(user, "facturation");
   return (
     <div>
       <span className="rounded bg-orange-fond px-1.5 py-0.5 text-[12px] font-semibold text-orange-texte">Sans numéro</span>
       <div className="mt-0.5 font-display text-[12px] text-secondaire">Réf. interne {reference}</div>
-      {saisir && peutEcrire(user, "facturation") && (
+      {saisir && ecritFactures && (
         <button type="button" className="mt-0.5 cursor-pointer text-[12px] font-semibold text-marine hover:underline" onClick={(e) => { e.stopPropagation(); onSaisir(); }}>Saisir le numéro</button>
       )}
     </div>
@@ -348,6 +350,7 @@ function SaisieNumero({ piece, url, manuelle, annee, onChange }: { piece: "factu
 /** Encadré d'une facture émise sans numéro, avec la saisie (ou l'attribution) de son numéro définitif. */
 function NumeroterFacture({ facture, onChange }: { facture: Facture; onChange: (f: Facture) => void }) {
   const { user } = useAuth();
+  const ecritFactures = !useFicheFermee() && peutEcrire(user, "facturation");
   const annulee = facture.statut === "annulee";
   return (
     <div className="mb-4 rounded-lg border border-orange-texte/30 bg-orange-fond p-4 text-[13px]">
@@ -356,7 +359,7 @@ function NumeroterFacture({ facture, onChange }: { facture: Facture; onChange: (
         Elle s&apos;imprime sans information juridique, avec seulement le nom de la société en en-tête. Paiements, avoirs et recouvrement s&apos;appliquent normalement.
         {annulee ? " Annulée par un avoir total, elle ne reçoit plus de numéro." : " Une fois le numéro porté, l'impression devient complète (en-tête, mentions et pied de page)."}
       </p>
-      {!annulee && peutEcrire(user, "facturation") && <SaisieNumero piece="facture" url={`/factures/${facture.id}`} manuelle={facture.numerotationManuelle} annee={facture.dateFacture.slice(0, 4)} onChange={onChange} />}
+      {!annulee && ecritFactures && <SaisieNumero piece="facture" url={`/factures/${facture.id}`} manuelle={facture.numerotationManuelle} annee={facture.dateFacture.slice(0, 4)} onChange={onChange} />}
     </div>
   );
 }
@@ -478,6 +481,7 @@ function Reglements({ facture }: { facture: Facture }) {
 }
 
 function Avoirs({ facture, onChange }: { facture: Facture; onChange: (f: Facture) => void }) {
+  const ferme = useFicheFermee();
   const [ouvert, setOuvert] = useState(false);
   const [total, setTotal] = useState(true);
   const [montant, setMontant] = useState("");
@@ -488,6 +492,7 @@ function Avoirs({ facture, onChange }: { facture: Facture; onChange: (f: Facture
   const liste = facture.avoirs ?? [];
   const annulee = facture.statut === "annulee";
   const { user } = useAuth();
+  const ecritFactures = !useFicheFermee() && peutEcrire(user, "facturation");
   const peutAnnuler = !!user && ANNULATION_AVOIR.includes(user.role);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
   const [aSigner, setASigner] = useState<string | null>(null);
@@ -513,7 +518,7 @@ function Avoirs({ facture, onChange }: { facture: Facture; onChange: (f: Facture
     <div className="mt-6">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="font-display font-bold">Avoirs</h3>
-        {!annulee && !ouvert && <Button variant="outline" size="sm" onClick={() => setOuvert(true)}>Émettre un avoir</Button>}
+        {!annulee && !ouvert && !ferme && <Button variant="outline" size="sm" onClick={() => setOuvert(true)}>Émettre un avoir</Button>}
       </div>
       {liste.length === 0 && !ouvert && <p className="text-[13px] text-secondaire">Aucun avoir sur cette facture.</p>}
       {liste.length > 0 && (
@@ -536,7 +541,7 @@ function Avoirs({ facture, onChange }: { facture: Facture; onChange: (f: Facture
                 </div>
               </div>
               <div className="text-[12px] text-attenue">{a.motif} · {formatDH(a.montantHT)} HT, TVA {formatDH(a.tva)} · émis par {a.emisPar}{a.ancienNumero ? ` · ancien numéro ${a.ancienNumero}` : ""}{!a.sansNumero && a.referenceInterne && a.numeroteLe ? ` · émis sans numéro (${a.referenceInterne}), numéro porté le ${formatDateHeure(a.numeroteLe)} par ${a.numerotePar}` : ""}{a.signePar ? ` · signé par ${a.signePar}` : " · non signé"}{a.annule ? ` · annulé par ${a.annulePar} : ${a.motifAnnulation}` : ""}</div>
-              {a.sansNumero && !a.annule && peutEcrire(user, "facturation") && (
+              {a.sansNumero && !a.annule && ecritFactures && (
                 <SaisieNumero piece="avoir" url={`/avoirs/${a.id}`} manuelle={facture.numerotationManuelle} annee={a.dateAvoir.slice(0, 4)} onChange={onChange} />
               )}
               {aSigner === a.id && !a.signePar && <SignatureDoc signePar={null} signeLe={null} quoi="l'avoir" url={`/avoirs/${a.id}`} onSigne={(f) => { setASigner(null); onChange(f); }} />}

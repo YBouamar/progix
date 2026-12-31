@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -25,7 +26,8 @@ const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 
 /** Bordereaux de plans et attestations de conformité du projet. */
 export function CourriersProjet({ projetId }: { projetId: string }) {
-  const [v, setV] = useState<Vue | null>(null);
+  const [lue, setV] = useState<Vue | null>(null);
+  const v = useVueFermable(lue, (x) => ({ ...x, lectureSeule: true, peutAnnuler: false, peutConformite: false }));
   const [creation, setCreation] = useState(false);
   const [aAnnuler, setAAnnuler] = useState<string | null>(null);
   const [motif, setMotif] = useState("");

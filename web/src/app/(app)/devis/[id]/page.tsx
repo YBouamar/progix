@@ -345,7 +345,7 @@ export default function DevisEditeur({ params }: { params: Promise<{ id: string 
           <span className="mr-auto text-[13px] text-secondaire">
             {d.info}{d.alerte && <span className="font-semibold text-orange-texte"> · {d.alerte}</span>}
             {d.annuleMotif && <> · Motif : {d.annuleMotif}</>}
-            {lecture && (d.etat === "brouillon" ? " · Consultation seule pour votre rôle" : " · Lecture seule")}
+            {d.autreIngenieur ? " · Ce projet est suivi par un autre ingénieur : vous pouvez le consulter, pas le modifier." : lecture && (d.etat === "brouillon" ? " · Consultation seule pour votre rôle" : " · Lecture seule")}
           </span>
           {d.actions.trame && <a href={`/api/devis/${d.id}/import/modele`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-bordure-forte bg-white px-3 text-[13px] font-semibold hover:bg-fond"><FileDown size={14} />Trame de calcul Excel</a>}
           {d.actions.modifier && <Button size="sm" variant="outline" onClick={() => setImportOuvert(true)}>Importer depuis Excel</Button>}

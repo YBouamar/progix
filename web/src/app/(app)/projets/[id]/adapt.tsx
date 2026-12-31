@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee } from "@/lib/fiche";
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { formatDateHeure, formatNombre, formatSurface } from "@/lib/utils";
@@ -25,6 +26,7 @@ type DalleAdapt = { id: string; reference: string; emplacement?: string; surface
 export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter, onClose, onImporte }: {
   projetId: string; dalle: T; peutImporter: boolean; onClose: () => void; onImporte: (d: T) => void;
 }) {
+  const ferme = useFicheFermee();
   const [fichiers, setFichiers] = useState<File[]>([]);
   const [erreur, setErreur] = useState("");
   const [avertissements, setAvertissements] = useState<string[]>([]);
@@ -54,7 +56,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
       footer={
         <>
           <Button variant="outline" onClick={onClose}>Fermer</Button>
-          {peutImporter && (
+          {peutImporter && !ferme && (
             <Button disabled={envoi || fichiers.length !== 2} onClick={importer}
               title={fichiers.length !== 2 ? "Choisissez d'abord les deux fichiers ADAPT (PTTotal et RebarTotal)" : undefined}>
               {envoi ? "Lecture..." : a ? "Remplacer les données" : "Importer"}
@@ -74,7 +76,7 @@ export function AdaptDalle<T extends DalleAdapt>({ projetId, dalle, peutImporter
         </div>
       )}
 
-      {peutImporter && (
+      {peutImporter && !ferme && (
         <div className="rounded-lg border border-dashed border-bordure p-4">
           <p className="text-[13px] text-secondaire">
             Déposez ensemble les deux exports ADAPT-Floor Pro de cette dalle : <strong>PTTotal</strong> (câbles, ratio actif) et <strong>RebarTotal</strong> (ratio passif), au format .rtf ou .rtf.doc.

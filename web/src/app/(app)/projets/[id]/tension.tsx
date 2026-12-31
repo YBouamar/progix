@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -21,7 +22,8 @@ const CASE = "mt-0.5 block h-11 w-full min-w-0 rounded-md border border-bordure-
 
 /** Fiche de mise en tension : lectures à 25 % et 100 % de chaque côté. Tolérance de la fiche de mise en tension : entre 0,95 et 1,10 fois Ao, par câble et pour le groupe. */
 export function FicheTension({ projetId, dalleId }: { projetId: string; dalleId: string }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, modifiable: false }));
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [serie, setSerie] = useState({ nombre: "", lon: "" });
   const [entete, setEntete] = useState({ force: "", cr: "", cmp: "" });

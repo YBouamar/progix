@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee, useVueFermable } from "@/lib/fiche";
 import { useState } from "react";
 import { Download, FileDown, FileText, MailCheck, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -39,18 +40,20 @@ const message = (e: unknown) => e instanceof ApiError ? e.message : "Enregistrem
  * Bureau de contrôle technique (décidé le 2026-12-22) : le bordereau signé, son envoi déclaré, puis la réponse avec son rapport. Non validés, les plans
  * se reprennent et repartent avec un nouveau bordereau ; validés, l'étape 2 est faite et les plans figés.
  */
-export function BureauControle({ projetId, dalleId, reference, emplacement, circuit: c, donnees, modification, bons, onChange }: {
+export function BureauControle({ projetId, dalleId, reference, emplacement, circuit: lu, donnees, modification, bons, onChange }: {
   projetId: string; dalleId: string; reference: string; emplacement?: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean;
   /** Plans approuvés par le dessinateur en chef et déclarés bons pour envoi par l'ingénieur d'exécution : sans cela, rien ne part. */
   bons: boolean; onChange: () => void;
 }) {
+  const ferme = useFicheFermee();
+  const c = useVueFermable(lu, (x) => ({ ...x, peutEnvoyer: false, attente: x.attente && { ...x.attente, peutRepondre: false, peutAnnuler: false } }));
   const [fenetre, setFenetre] = useState<{ genre: "bordereau" | "reponse" | "annuler" } | { genre: "envoi"; bordereau: Bordereau } | null>(null);
   const fait = () => { setFenetre(null); onChange(); };
   const siens = donnees?.bordereaux.filter((b) => b.dalles.includes(dalleId)) ?? [];
   const partis = new Set(c.envois.filter((e) => !e.annuleLe && e.bordereau).map((e) => e.bordereau!.id));
   // Bordereaux qui ne figurent pas déjà dans l'historique des envois.
   const enPreparation = siens.filter((b) => !partis.has(b.courrier.id) && !b.courrier.annule);
-  const peutGenerer = donnees?.preparation.dalles.some((d) => d.id === dalleId && d.bordereauBct);
+  const peutGenerer = !ferme && donnees?.preparation.dalles.some((d) => d.id === dalleId && d.bordereauBct);
 
   return (
     <Partie simple code="execution/dalle/bureau" titre="Bureau de contrôle" badges={<Badge ton={TON_BCT[c.code]}>{c.label}</Badge>}

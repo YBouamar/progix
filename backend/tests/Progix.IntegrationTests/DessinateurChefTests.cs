@@ -63,7 +63,9 @@ public class DessinateurChefTests(BaseDeTest bd) : TestIntegration(bd)
         var code = (await chef.GetOk($"/api/projets/{noms["chantier"]}")).Texte("code");
         Assert.Equal(noms["chantier"], (await chef.GetOk($"/api/projets?q={code}"))["items"]!.AsArray().Single()!.Id());
         // Les autres fonctions ne sont pas concernées.
-        foreach (var s in new[] { Dir, (await CompteAsync(Roles.Dessinateur)).S, (await CompteAsync(Roles.ChefProjet)).S })
+        // Sans ingénieur, ces projets ne sont listés que par la direction et les fonctions qui les affectent (2026-12-31).
+        Assert.Empty((await Liste((await CompteAsync(Roles.Dessinateur)).S)).Noms);
+        foreach (var s in new[] { Dir, (await CompteAsync(Roles.ChefProjet)).S })
         {
             (vus, vue) = await Liste(s);
             Assert.Equal(noms.Count - 1, vus.Count);

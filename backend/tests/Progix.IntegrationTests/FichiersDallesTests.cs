@@ -27,7 +27,8 @@ public class FichiersDallesTests(BaseDeTest bd) : TestIntegration(bd)
     {
         var pid = (await Prep.ProjetAsync(await Prep.ClientAsync(), "APT")).Id();
         var (dalle, autre) = (await Prep.DalleAsync(pid), await Prep.DalleAsync(pid));
-        var (ing, _) = await CompteAsync(Roles.Ingenieur);
+        var (ing, ingId) = await CompteAsync(Roles.Ingenieur);
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = ingId });
         var (chef, _) = await CompteAsync(Roles.DessinateurChef);
         string U(string geste, Guid? d = null) => $"/api/projets/{pid}/dalles/{d ?? dalle}/fichiers/{geste}";
         object depot = new { contexte = "dalle", cibleId = dalle, nom = "plan.pdf", taille = 10 };

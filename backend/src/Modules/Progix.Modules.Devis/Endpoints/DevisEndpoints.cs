@@ -202,11 +202,11 @@ public static class DevisEndpoints
             });
         });
 
-        g.MapGet("/{id:guid}", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, ClaimsPrincipal user) =>
+        g.MapGet("/{id:guid}", async (Guid id, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, PerimetreIngenieur perimetre, ClaimsPrincipal user) =>
         {
             await db.ExpirerAsync();
             var d = await db.Devis.AsNoTracking().Include(x => x.Lignes).Include(x => x.Evenements).FirstOrDefaultAsync(x => x.Id == id);
-            return d is null ? Results.NotFound() : Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers));
+            return d is null ? Results.NotFound() : Results.Ok(await Detail(d, projets, partenaires, user, db, fichiers, !await perimetre.PeutModifierAsync(user, PerimetreIngenieur.Projet, d.ProjetId)));
         });
 
         g.MapPost("/", async (CreationInput input, DevisDbContext db, IProjetsLookup projets, IPartenairesLookup partenaires, IFichiersLookup fichiers, IIngenieurEtude etude, ClaimsPrincipal user) =>
@@ -472,7 +472,7 @@ public static class DevisEndpoints
     internal static async Task<int> NombreDocumentsAsync(IFichiersLookup fichiers, Guid devisId) =>
         await fichiers.NombreAsync(IDevisDocuments.ContexteDocuments, devisId) + await fichiers.NombreAsync(IDevisDocuments.ContexteTravail, devisId);
 
-    internal static async Task<object> Detail(DevisEntete d, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user, DevisDbContext db, IFichiersLookup fichiers)
+    internal static async Task<object> Detail(DevisEntete d, IProjetsLookup projets, IPartenairesLookup partenaires, ClaimsPrincipal user, DevisDbContext db, IFichiersLookup fichiers, bool autreIngenieur = false)
     {
         var derniere = !await db.Devis.AnyAsync(x => x.Entite == d.Entite && x.Numero == d.Numero && x.Version > d.Version);
         var brouillon = d.Etat == EtatsDevis.Brouillon;
@@ -496,13 +496,13 @@ public static class DevisEndpoints
             forfait = d.Forfait, surfaceTotale = d.SurfaceTotale, totalHT = d.TotalHT, remiseTotale = d.RemiseTotale, tranchesForfait = grille,
             typesAncrage = SystemesAncrage.Torons,
             netHT = d.NetHT, tva = d.Tva, totalTTC = d.TotalTTC, creePar = d.CreePar, createdAt = d.CreatedAt,
-            signePar = d.SignePar, signeLe = d.SigneLe, signable = d.Etat != EtatsDevis.Brouillon && d.Jeton is null && DevisEtatsEndpoints.PeutSigner(user),
+            signePar = d.SignePar, signeLe = d.SigneLe, signable = d.Etat != EtatsDevis.Brouillon && d.Jeton is null && DevisEtatsEndpoints.PeutSigner(user) && !autreIngenieur,
             info = DevisEtatsEndpoints.Info(d), alerte = DevisEtatsEndpoints.Alerte(d), annuleMotif = d.AnnuleMotif,
             revue = d.Etat == EtatsDevis.Brouillon ? new { etat = d.RevueEtat, par = d.RevuePar, le = d.RevueLe, remarque = d.RevueRemarque } : null,
             // Devis validé : le devis signé et cacheté par le client est-il déposé ? Tant que non, une alerte reste affichée.
             pdfSigne = d.Etat == EtatsDevis.Valide ? await fichiers.NombreAsync(IDevisDocuments.ContexteSigne, d.Id) > 0 : (bool?)null,
             documents = await NombreDocumentsAsync(fichiers, d.Id),
-            actions = DevisEtatsEndpoints.Actions(d, user, derniere),
+            autreIngenieur, actions = DevisEtatsEndpoints.Actions(d, user, derniere, autreIngenieur),
             historique = d.Evenements.OrderByDescending(e => e.CreatedAt).Select(e => new { quand = e.CreatedAt, quoi = e.Quoi, qui = e.Qui }),
             lignes = d.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {

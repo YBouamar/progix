@@ -15,6 +15,7 @@ public class FichiersModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<ILienProjet, Infrastructure.LienDesFichiers>();
         services.AddDbContext<FichiersDbContext>((sp, o) => o.AddInterceptors(sp.GetRequiredService<IntercepteurChangements>()).UseNpgsql(
             configuration.GetConnectionString("Postgres"),
             npgsql => npgsql.MigrationsHistoryTable("__ef_migrations", FichiersDbContext.Schema)));

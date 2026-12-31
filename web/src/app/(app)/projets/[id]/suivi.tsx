@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useEffect, useRef, useState } from "react";
 import { Check, Download, FastForward, Lock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -49,7 +50,8 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
   /** Change de valeur pour relire le suivi (un dossier de plans vient d'être modifié à côté). */
   cle?: unknown;
 }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutForcerDemarrage: false, etapes: x.etapes.map((e) => ({ ...e, peutRealiser: false, peutValiderTechnique: false, peutValiderAdministratif: false, peutValiderChantier: false, peutDeverrouiller: false, peutForcer: false })) }));
   const [remarque, setRemarque] = useState("");
   const [deverrou, setDeverrou] = useState<{ n: number; motif: string } | null>(null);
   const [forcage, setForcage] = useState<{ n: number; motif: string } | null>(null);

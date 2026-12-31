@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -14,7 +15,8 @@ type Vue = { verrou: string | null; fige: boolean; dernierSansFichier: boolean; 
 
 /** Rapports d'écrasement d'une dalle : valeur, conformité et fichier. Un rapport non conforme reste dans l'historique ; un nouveau rapport le remplace. */
 export function RapportsEcrasement({ projetId, dalleId }: { projetId: string; dalleId: string }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, peutCreer: false, fige: true }));
   const [valeur, setValeur] = useState("");
   const [conforme, setConforme] = useState<boolean | null>(null);
   const [remarque, setRemarque] = useState("");

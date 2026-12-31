@@ -11,7 +11,7 @@ public record ProjetDetail(Guid Id, string Code, string Libelle, string Entite, 
     string Statut, string StatutLabel,
     bool Bloque, string? BlocageMotif, string? BlocagePar, DateTime? BlocageLe,
     bool Supprime, string? SuppressionMotif, string? SuppressionPar, DateTime? SuppressionLe,
-    string CreePar, DateTime CreatedAt, decimal? ForfaitPropre = null);
+    string CreePar, DateTime CreatedAt, decimal? ForfaitPropre = null, bool PeutModifier = true);
 
 public record ProjetInput(string Libelle, Guid ClientId, Guid? ProprietaireId, string? ProprietaireLibre,
     string Entite, string TypeConstruction, string? Description,

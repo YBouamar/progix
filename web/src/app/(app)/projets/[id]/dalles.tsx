@@ -47,7 +47,8 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
   const [erreurs, setErreurs] = useState<Record<string, string[]>>({});
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
-  const [peutAdapt, setPeutAdapt] = useState(false);
+  const [droitAdapt, setPeutAdapt] = useState(false);
+  const peutAdapt = droitAdapt && !lectureSeule;
   const [adapt, setAdapt] = useState<string | null>(null);
   const [parNiveaux, setParNiveaux] = useState<FormNiveaux | null>(null);
   const [gestionNiveaux, setGestionNiveaux] = useState(false);

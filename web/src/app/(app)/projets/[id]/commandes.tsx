@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { CircleAlert, Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -20,7 +21,8 @@ const Alerte = ({ texte }: { texte: string }) => <span title={texte} aria-label=
  * Avant la soumission de l'étape, seule la commande initiale se saisit. Après, chaque commande se modifie avec trace.
  */
 export function CommandesDalle({ projetId, dalleId }: { projetId: string; dalleId: string }) {
-  const [liste, setListe] = useState<Liste | null>(null);
+  const [lue, setListe] = useState<Liste | null>(null);
+  const liste = useVueFermable(lue, (x) => ({ ...x, peutCompleter: false }));
   const [nouvelle, setNouvelle] = useState(false);
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [erreur, setErreur] = useState("");

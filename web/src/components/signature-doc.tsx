@@ -1,5 +1,6 @@
 "use client";
 
+import { RAISON_FERMEE, useFicheFermee } from "@/lib/fiche";
 import { useState } from "react";
 import { FileDown } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 export function SignatureDoc<T>({ signePar, signeLe, quoi, url, peutSigner = true, raison, onSigne }: {
   signePar: string | null; signeLe: string | null; quoi: string; url: string; peutSigner?: boolean; raison?: string; onSigne: (r: T) => void;
 }) {
+  const ferme = useFicheFermee();
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   if (signePar) return (
@@ -17,6 +19,7 @@ export function SignatureDoc<T>({ signePar, signeLe, quoi, url, peutSigner = tru
       <a href={`/api${url}/pdf`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-bordure-forte bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-fond"><FileDown size={15} />Télécharger en PDF</a>
     </div>
   );
+  if (ferme) return signePar ? null : <p className="mt-3 text-[12px] text-secondaire">{RAISON_FERMEE}</p>;
   if (!peutSigner) return <p className="mt-3 text-[12px] text-secondaire">{raison ?? `Document non signé : il ne peut pas encore être imprimé ni envoyé.`}</p>;
   const signer = async () => {
     setEnvoi(true); setErreur("");

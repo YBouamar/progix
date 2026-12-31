@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee, useVueFermable } from "@/lib/fiche";
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
@@ -20,7 +21,9 @@ const iso = (d: Date) => d.toLocaleDateString("fr-CA");
 
 /** Contrats du projet : établis sur un devis validé, signés avant impression. */
 export function ContratsProjet({ projetId }: { projetId: string }) {
-  const [v, setV] = useState<Vue | null>(null);
+  const ferme = useFicheFermee();
+  const [lue, setV] = useState<Vue | null>(null);
+  const v = useVueFermable(lue, (x) => ({ ...x, refus: x.refus ?? "", peutAnnuler: false }));
   const [creation, setCreation] = useState(false);
   const [devisId, setDevisId] = useState("");
   const [date, setDate] = useState(iso(new Date()));
@@ -45,7 +48,7 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
     <Partie code="commercial/contrats" titre="Contrats" nb={v.contrats.filter((c) => !c.annule).length}
       badges={v.contrats.some((c) => !c.annule && c.pieceSignee === false) && <Badge ton="orange">Contrat signé à importer</Badge>}
       aide="Établi sur un devis validé, avec la maîtrise d'œuvre et les modalités de paiement du devis." corps="border-t border-bordure"
-      actions={!v.refus && !creation && <Button size="sm" variant="outline" onClick={() => { setCreation(true); setErreur(""); }}><Plus size={16} />Établir un contrat</Button>}>
+      actions={v.refus === null && !creation && <Button size="sm" variant="outline" onClick={() => { setCreation(true); setErreur(""); }}><Plus size={16} />Établir un contrat</Button>}>
       {ingenieur && <PropositionIngenieur projetId={projetId} onClose={() => setIngenieur(false)} />}
       {v.refus && <div className="border-b border-bordure bg-fond px-6 py-3 text-[13px] text-secondaire">{v.refus}</div>}
       {erreur && <div role="alert" className="mx-6 mt-4 rounded-lg bg-rouge-fond px-4 py-3 text-[13px] text-rouge-texte">{erreur}</div>}
@@ -79,9 +82,9 @@ export function ContratsProjet({ projetId }: { projetId: string }) {
                   <Badge ton={TON_STATUT[c.statut]}>{c.statutLabel}</Badge>
                   {c.statut === "envoye" && c.envoyeLe && <span className="text-[12px] text-secondaire">envoyé le {formatDate(c.envoyeLe)} · {c.envoyePar}</span>}
                   {c.statut === "valide_client" && c.valideClientLe && <span className="text-[12px] text-secondaire">validé le {formatDate(c.valideClientLe)} · {c.valideClientPar}</span>}
-                  {c.statut === "en_attente" && <Button size="sm" variant="outline" disabled={!c.signePar} title={c.signePar ? undefined : "Signez le contrat avant de le marquer envoyé"}
+                  {!ferme && c.statut === "en_attente" && <Button size="sm" variant="outline" disabled={!c.signePar} title={c.signePar ? undefined : "Signez le contrat avant de le marquer envoyé"}
                     onClick={() => agir(() => api(`/contrats/${c.id}/statut`, { method: "POST", body: JSON.stringify({ statut: "envoye" }) }))}>Marquer envoyé</Button>}
-                  {c.statut === "envoye" && <Button size="sm" onClick={() => agir(() => api(`/contrats/${c.id}/statut`, { method: "POST", body: JSON.stringify({ statut: "valide_client" }) }))}>Validé par le client</Button>}
+                  {!ferme && c.statut === "envoye" && <Button size="sm" onClick={() => agir(() => api(`/contrats/${c.id}/statut`, { method: "POST", body: JSON.stringify({ statut: "valide_client" }) }))}>Validé par le client</Button>}
                   {c.statut !== "en_attente" && v.peutAnnuler && (
                     <button className="cursor-pointer text-[12px] font-semibold text-secondaire hover:underline"
                       onClick={() => agir(() => api(`/contrats/${c.id}/statut`, { method: "POST", body: JSON.stringify({ statut: c.statut === "valide_client" ? "envoye" : "en_attente" }) }))}>

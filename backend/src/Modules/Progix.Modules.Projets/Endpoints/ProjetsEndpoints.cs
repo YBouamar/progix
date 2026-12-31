@@ -25,7 +25,7 @@ public static class ProjetsEndpoints
             commerciaux = await CommerciauxProposesAsync(users),
         }));
 
-        g.MapGet("/filtres", async (ProjetsDbContext db, IPartenairesLookup partenaires) => Results.Ok(await FiltresProjets.ChoixAsync(db, partenaires)));
+        g.MapGet("/filtres", async (ProjetsDbContext db, IPartenairesLookup partenaires, ClaimsPrincipal user) => Results.Ok(await FiltresProjets.ChoixAsync(db, partenaires, user)));
 
         g.MapGet("/", async (ProjetsDbContext db, IPartenairesLookup partenaires, [AsParameters] FiltresProjets filtres, string? statut, string? entite,
             int? annee, string? q, bool? supprimes, bool? liste, ClaimsPrincipal user, int page = 1, int pageSize = 20) =>
@@ -34,9 +34,9 @@ public static class ProjetsEndpoints
             pageSize = Math.Clamp(pageSize, 1, 100);
             var del = supprimes ?? false;
             var query = db.Projets.AsNoTracking().Where(p => p.Supprime == del);
-            // Page « Projets » (liste=true) : le dessinateur en chef n'y voit que les projets de plans d'exécution. Les recherches ouvrent toujours tout projet.
+            // Page « Projets » (liste=true) : chacun n'y voit que son périmètre. Les recherches ouvrent toujours tout projet.
             var plans = liste == true && PerimetreDessin.Restreint(user);
-            if (plans) { var siens = PerimetreDessin.Projets(db).Select(p => p.Id); query = query.Where(p => siens.Contains(p.Id)); }
+            if (liste == true) query = PerimetreProjets.Liste(db, user, query);
             if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(p => p.Entite == entite);
             if (annee is int a)
                 query = query.Where(p => p.DateCreation >= new DateOnly(a, 1, 1) && p.DateCreation <= new DateOnly(a, 12, 31));
@@ -70,7 +70,7 @@ public static class ProjetsEndpoints
                 ings.GetValueOrDefault((p.Id, Fonctions.Ingenieur), ""), dalles.GetValueOrDefault(p.Id)?.Faites ?? 0, ings.GetValueOrDefault((p.Id, Fonctions.IngenieurEtude), ""))).ToList();
             return Results.Ok(new
             {
-                items, total, page, pageSize, limiteAuxPlans = plans,
+                items, total, page, pageSize, limiteAuxPlans = plans, limiteAMesProjets = liste == true && PerimetreIngenieur.Restreint(user),
                 compteurs = StatutsProjet.Labels.Select(s => new { statut = s.Key, label = s.Value, nb = parStatut.FirstOrDefault(x => x.Statut == s.Key)?.Nb ?? 0 }),
             });
         });
@@ -90,10 +90,12 @@ public static class ProjetsEndpoints
             });
         });
 
-        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, IPartenairesLookup partenaires) =>
+        g.MapGet("/{id:guid}", async (Guid id, ProjetsDbContext db, IPartenairesLookup partenaires, PerimetreIngenieur perimetre, ClaimsPrincipal user) =>
         {
             var p = await db.Projets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-            return p is null ? Results.NotFound() : Results.Ok(await ToDetail(p, partenaires));
+            if (p is null) return Results.NotFound();
+            // La fiche d'un autre ingénieur se consulte, en lecture seule.
+            return Results.Ok(await ToDetail(p, partenaires) with { PeutModifier = await perimetre.PeutModifierAsync(user, PerimetreIngenieur.Projet, id) });
         });
 
         g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user) =>
@@ -193,7 +195,7 @@ public static class ProjetsEndpoints
             var n = new Projet
             {
                 Code = $"{entite}-{date.Year}-{await db.NumeroSuivantAsync($"projet:{entite}:{date.Year}", ct):00000}",
-                Entite = entite, DateCreation = date, CreePar = user.UserName(), Libelle = libelle,
+                Entite = entite, DateCreation = date, CreePar = user.UserName(), CreeParId = user.UserId(), Libelle = libelle,
                 ClientId = p.ClientId, ProprietaireId = p.ProprietaireId, ProprietaireLibre = p.ProprietaireLibre, Adresse = p.Adresse, Ville = p.Ville,
                 TypeConstruction = p.TypeConstruction, Description = p.Description, CommercialId = p.CommercialId, CommercialNom = p.CommercialNom,
                 CommercialRepris = p.CommercialRepris, ForfaitPropre = p.ForfaitPropre,
@@ -300,7 +302,7 @@ public static class ProjetsEndpoints
         var date = input.DateCreation ?? HeureMaroc.Aujourdhui;
         var annee = date.Year;
         var numero = await db.NumeroSuivantAsync($"projet:{input.Entite}:{annee}");
-        var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName() };
+        var p = new Projet { Code = $"{input.Entite}-{annee}-{numero:00000}", Entite = input.Entite, DateCreation = date, CreePar = user.UserName(), CreeParId = user.UserId() };
         Appliquer(p, input, commercial);
         db.Projets.Add(p);
         await db.SaveChangesAsync();

@@ -13,6 +13,8 @@ export type ProjetListe = {
   compteurs: { statut: string; label: string; nb: number }[];
   /** Dessinateur en chef : la liste ne montre que les projets de plans d'exécution. */
   limiteAuxPlans?: boolean;
+  /** Ingénieur : la liste ne montre que ses projets. */
+  limiteAMesProjets?: boolean;
 };
 
 export type ProjetDetail = {
@@ -26,6 +28,8 @@ export type ProjetDetail = {
   creePar: string; createdAt: string;
   /** Forfait en DH/m² propre au projet ; null : la grille des forfaits s'applique. */
   forfaitPropre: number | null;
+  /** Faux pour un ingénieur sur le projet d'un autre : la fiche se lit sans se modifier. */
+  peutModifier: boolean;
 };
 
 export const TON_STATUT: Record<string, "neutre" | "violet" | "orange" | "vert"> = {

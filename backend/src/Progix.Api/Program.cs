@@ -45,6 +45,8 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 // Modifications annoncées en direct aux écrans ouverts (flux /api/evenements).
 builder.Services.AddHttpContextAccessor().AddSingleton<BusChangements>().AddSingleton<IntercepteurChangements>();
 
+builder.Services.AddScoped<PerimetreIngenieur>();
+
 // Courriels aux directeurs : préparés pendant l'action, envoyés par la file des tâches.
 builder.Services.AddScoped<INotificationsDirection, Progix.Api.Notifications.NotificationsDirection>();
 builder.Services.AddTransient<Progix.Api.Notifications.EnvoiCourriel>();
@@ -75,6 +77,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(o => o.DocumentTitle = "PROGIX API");
 }
 app.UseAuthentication();
+// Un ingénieur ne modifie que ses projets : contrôle unique, avant les droits de chaque route.
+app.UsePerimetreIngenieur();
 app.UseAuthorization();
 // Niveau d'accès de la fonction sur le module de la requête, réglé dans l'écran des habilitations.
 app.UseHabilitations();

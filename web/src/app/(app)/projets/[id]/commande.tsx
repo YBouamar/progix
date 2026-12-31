@@ -1,5 +1,6 @@
 "use client";
 
+import { useVueFermable } from "@/lib/fiche";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, FileDown, FileCog, Plus, Trash2, Upload } from "lucide-react";
 import { CaseDoublerAncrages } from "./doubler-ancrages";
@@ -35,7 +36,8 @@ export function CommandeUsine({ projetId, dalleId, commandeId, modele, onChange 
   projetId: string; dalleId: string; commandeId?: string; onChange?: () => void;
   modele?: { typesAncrage: number[]; proposes: Vue["proposes"]; surfaceDalle: number };
 }) {
-  const [vue, setVue] = useState<Vue | null>(null);
+  const [lue, setVue] = useState<Vue | null>(null);
+  const vue = useVueFermable(lue, (x) => ({ ...x, modifiable: false }));
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [accessoires, setAccessoires] = useState<Accessoire[]>([]);
   // Accessoire hors catalogue en cours de saisie (libellé, unité, quantité).

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFicheFermee } from "@/lib/fiche";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
 
@@ -11,6 +12,7 @@ import { api, ApiError } from "@/lib/api";
 export function CaseDoublerAncrages({ projetId, dalleId, valeur, modifiable, onChange }: {
   projetId: string; dalleId: string; valeur: boolean; modifiable: boolean; onChange?: (v: boolean) => void;
 }) {
+  const ferme = useFicheFermee();
   const [coche, setCoche] = useState(valeur);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState("");
@@ -28,7 +30,7 @@ export function CaseDoublerAncrages({ projetId, dalleId, valeur, modifiable, onC
   return (
     <div className="text-[13px]">
       <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
-        <input type="checkbox" className="h-4 w-4 accent-marine" checked={coche} disabled={!modifiable || envoi} onChange={(e) => changer(e.target.checked)} />
+        <input type="checkbox" className="h-4 w-4 accent-marine" checked={coche} disabled={!modifiable || ferme || envoi} onChange={(e) => changer(e.target.checked)} />
         Doubler les ancrages
       </label>
       <p className="mt-0.5 text-[12px] text-secondaire">

@@ -23,6 +23,8 @@ public class PreExecutionTests(BaseDeTest bd) : TestIntegration(bd)
         var pid = p.Id();
         var dalle = await Prep.DalleAsync(pid, 300);
         var ing = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(Roles.Ingenieur));
+        // Un ingénieur ne saisit que sur ses projets (2026-12-31).
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = (await ing.GetOk("/api/auth/me")).Id() });
         var adm = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(Roles.Administrateur));
         var des = await Bd.ConnecterAsync(await Prep.UtilisateurAsync(Roles.Dessinateur));
 

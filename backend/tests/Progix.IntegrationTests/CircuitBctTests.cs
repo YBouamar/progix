@@ -184,6 +184,8 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         // Le dessinateur en chef d'abord : ni envoi, ni accord de l'ingénieur avant son approbation, même pour le directeur.
         await RefuseAsync(await EnvoyerAsync(Dir, pid, b), HttpStatusCode.Conflict, "pas approuvés par le dessinateur en chef");
         await RefuseAsync(await Valider(Dir), HttpStatusCode.Conflict, "d'abord être approuvés");
+        // Rattaché comme ingénieur d'étude : il peut écrire sur le projet, pas encore approuver les plans.
+        await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = ingId });
         foreach (var s in new[] { des, ing, ra }) await RefuseAsync(await Approuver(s), HttpStatusCode.Forbidden, "le dessinateur en chef, l'ingénieur en chef");
         Assert.NotNull(await Avis(chef, "Plans A prêts"));
         await Session.Verifier(await Renvoyer(chef, "Échelle absente"), HttpStatusCode.OK, "renvoi du dessinateur en chef");
@@ -198,7 +200,9 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         await RefuseAsync(await EnvoyerAsync(des, pid, b), HttpStatusCode.Conflict, "n'a pas déclaré les plans A bons");
         var vue = await Plans(ing);
         Assert.Equal(("a_valider", true, true), (vue.Texte("code"), vue["peutValider"]!.GetValue<bool>(), vue["peutRenvoyer"]!.GetValue<bool>()));
-        foreach (var s in new[] { autre, des, chef, ra })
+        // Un autre ingénieur est arrêté avant : ce n'est pas son projet.
+        await RefuseAsync(await Valider(autre), HttpStatusCode.Forbidden, PerimetreIngenieur.Refus);
+        foreach (var s in new[] { des, chef, ra })
         {
             Assert.False((await Plans(s))["peutApprouver"]!.GetValue<bool>());
             await RefuseAsync(await Valider(s), HttpStatusCode.Forbidden, "l'ingénieur d'exécution du projet");
@@ -299,7 +303,8 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         await Dir.PutOk($"/api/projets/{pid}/partenaires/bet", new { partenaireId = bet });
         foreach (var role in new[] { Roles.IngenieurChef, Roles.Ingenieur, Roles.Administrateur })
         {
-            var s = (await CompteAsync(role)).Session;
+            var (s, sid) = await CompteAsync(role);
+            if (role == Roles.Ingenieur) await Dir.PutOk($"/api/etudes/projets/{pid}/ingenieur", new { userId = sid });
             await RefuseAsync(await s.PostAsync(courriers, Corps(dalles[0])), HttpStatusCode.Forbidden, "dessinateur affecté à la dalle");
             var types = (await s.GetOk(courriers))["types"]!.AsArray().Select(t => t!.Texte("code")).ToList();
             Assert.DoesNotContain("bordereau_bct", types);

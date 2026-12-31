@@ -6,7 +6,7 @@ import { formatDate, initiales } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
-import { NouvellePersonne, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
+import { NouvellePersonne, peutAjouterDessinateur, peutAjouterPersonnel, type FonctionPersonnel } from "../nouvelle-personne";
 import { Partie } from "@/components/ui/partie";
 import { IngenieursProjet } from "@/components/ingenieur-projet";
 
@@ -80,10 +80,10 @@ export function EquipeProjet({ projetId, lectureSeule }: { projetId: string; lec
 
   return (
     <Partie code="intervenants/equipe" titre="Équipe" corps="px-4 pb-4 md:px-6 md:pb-6"
-      /* Ajout rapide d'un ingénieur ou d'un dessinateur (technicien) : administrateur et direction. */
-      actions={peutAjouterPersonnel(user) && !lectureSeule && (
+      /* Ajout rapide : ingénieur (administrateur et direction), dessinateur (technicien, aussi par le dessinateur en chef). */
+      actions={peutAjouterDessinateur(user) && !lectureSeule && (
           <>
-            <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("ingenieur"); }}>Nouvel ingénieur</Button>
+            {peutAjouterPersonnel(user) && <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("ingenieur"); }}>Nouvel ingénieur</Button>}
             <Button size="sm" variant="outline" onClick={() => { setInfo(""); setNouvelle("dessinateur"); }}>Nouveau dessinateur</Button>
           </>
         )}>

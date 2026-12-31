@@ -83,6 +83,9 @@ public static class Policies
     /// <summary>Approuver les plans d'exécution avant l'ingénieur (2026-12-31) : le dessinateur en chef, ou en son absence l'ingénieur en chef, le chef de projet et le directeur.</summary>
     public static readonly string[] RolesApprobationPlans = [Roles.DessinateurChef, Roles.IngenieurChef, .. RolesDirection];
 
+    /// <summary>Créer le compte d'un dessinateur avec son mot de passe (2026-12-31) : le dessinateur en chef, le chef de projet et le directeur.</summary>
+    public static readonly string[] RolesCompteDessinateur = [Roles.DessinateurChef, .. RolesDirection];
+
     /// <summary>Forcer une étape sans ses préalables, ou le démarrage d'un projet « Créé » (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
     public static readonly string[] RolesForcageEtape = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 

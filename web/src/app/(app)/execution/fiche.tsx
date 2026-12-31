@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Plus, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateHeure, formatSurface } from "@/lib/utils";
+import { NouvellePersonne, peutAjouterDessinateur } from "../projets/nouvelle-personne";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -64,6 +66,8 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
 }) {
   const [d, setD] = useState<DetailExecution | null>(null);
   const [personnes, setPersonnes] = useState(dessinateurs);
+  const [nouveau, setNouveau] = useState(false);
+  const { user } = useAuth();
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
   // Les blocs de fichiers sont rechargés après chaque action : leurs droits de dépôt en dépendent.
@@ -145,11 +149,12 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
             {e.dessinateurs.length > 1 && <p className="mt-2 text-[12px] text-attenue">Un dossier partagé compte à parts égales pour chacun, dossier et surface.</p>}
             {e.peutAffecter && (
               <div className="mt-3 flex flex-wrap items-end gap-3">
-                {libres.length > 0 && (
+                {(libres.length > 0 || peutAjouterDessinateur(user)) && (
                   <Select className="w-auto" value="" disabled={envoi} aria-label="Affecter un dessinateur"
-                    onChange={(ev) => { if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value }); }}>
+                    onChange={(ev) => { if (ev.target.value === "__nouveau") setNouveau(true); else if (ev.target.value) agir(`${dalleId}/dessinateurs`, { userId: ev.target.value }); }}>
                     <option value="">Affecter un dessinateur</option>
                     {libres.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
+                    {peutAjouterDessinateur(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                   </Select>
                 )}
                 <Field label="Jour prévu" className="w-auto">
@@ -225,6 +230,13 @@ export function ContenuExecution({ dalleId, dessinateurs = [], dansProjet, onCha
           )}
         </div>
       )}
+
+      {/* Le dessinateur créé ici est aussitôt affecté à la dalle. */}
+      {nouveau && <NouvellePersonne fonction="dessinateur" onClose={() => setNouveau(false)} onCree={async (p) => {
+        setNouveau(false);
+        setPersonnes((l) => [...l, { id: p.id, nom: p.nom }].sort((a, b) => a.nom.localeCompare(b.nom)));
+        await agir(`${dalleId}/dessinateurs`, { userId: p.id });
+      }} />}
 
       <Modal open={ouverture} onOpenChange={setOuverture} title={`Ouvrir ${prochain}`}
         description="Une nouvelle version des plans est créée pour la dalle : déposez-y le plan d'exécution et le modèle de calcul."

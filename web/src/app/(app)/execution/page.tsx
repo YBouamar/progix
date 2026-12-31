@@ -13,6 +13,7 @@ import { AttenteLignes } from "@/components/ui/attente";
 import { useActualisation } from "@/lib/temps-reel";
 import { type Etat, type Execution, FicheExecution, type Personne, type SituationBct, TON, TON_BCT } from "./fiche";
 import { NomDalle } from "@/components/dalle";
+import { NouvellePersonne, peutAjouterDessinateur } from "../projets/nouvelle-personne";
 
 type Liste = {
   items: Execution[]; total: number; page: number; pageSize: number;
@@ -34,10 +35,12 @@ export default function ExecutionPage() {
   // Incrémenté à la fermeture d'une fiche : les deux vues se rechargent.
   const [maj, setMaj] = useState(0);
   const [dessinateurs, setDessinateurs] = useState<Personne[]>([]);
+  const [nouveau, setNouveau] = useState(false);
+  const { user } = useAuth();
 
   return (
     <div>
-      <div role="tablist" aria-label="Vue de l'exécution" className="mb-5 flex gap-6 border-b border-bordure">
+      <div role="tablist" aria-label="Vue de l'exécution" className="mb-5 flex flex-wrap items-end gap-x-6 gap-y-2 border-b border-bordure">
         {([["dalles", "Dalles à traiter"], ["jours", "Suivi par jour"]] as const).map(([code, label]) => (
           <button key={code} role="tab" aria-selected={vue === code} onClick={() => setVue(code)}
             className={cn("-mb-px cursor-pointer border-b-2 pb-2.5 text-[14px] font-semibold",
@@ -45,7 +48,10 @@ export default function ExecutionPage() {
             {label}
           </button>
         ))}
+        {peutAjouterDessinateur(user) && <Button variant="outline" size="sm" className="mb-2 ml-auto max-sm:min-h-11" onClick={() => setNouveau(true)}>Nouveau dessinateur</Button>}
       </div>
+      {/* La liste se recharge : le nouveau dessinateur est aussitôt proposé à l'affectation. */}
+      {nouveau && <NouvellePersonne fonction="dessinateur" onClose={() => setNouveau(false)} onCree={() => { setNouveau(false); setMaj((m) => m + 1); }} />}
 
       {vue === "dalles"
         ? <ListeDalles maj={maj} onOuvrir={setOuverte} onDessinateurs={setDessinateurs} />

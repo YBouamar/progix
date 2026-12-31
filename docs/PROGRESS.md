@@ -8,6 +8,11 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Compte dessinateur créé par le dessinateur en chef (2026-12-31, branche `prod-bct`)
+
+- [décidé 2026-12-31, Yassine ; code] Fait : `POST /api/personnel` accepte un mot de passe pour un dessinateur, bouton « Nouveau dessinateur » (Exécution, équipe, choix d'un dessinateur). Sans migration. Test : `CompteDessinateurTests`. Points à confirmer : BUSINESS_RULES.md, section de l'exécution.
+- À reporter sur `refonte-interface`.
+
 ## Planning : la liste s'ouvre sur aujourd'hui (2026-12-31, branche `prod-bct`)
 
 - Fait : défilement jusqu'au premier jour à partir d'aujourd'hui, `page=0` sur `GET /api/planning` (page de ce jour), bouton « Jours précédents ». Sans migration. Test : `PlanningTests`. Règle : BUSINESS_RULES.md, section du planning.

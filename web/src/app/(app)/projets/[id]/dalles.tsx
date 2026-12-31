@@ -13,7 +13,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { GererNiveaux, BoutonGerer } from "../gestion-listes";
 import { type Adapt, AdaptDalle } from "./adapt";
 import { TauxPaiement, type VuePaiements } from "./paiements";
-import { NouvellePersonne, peutAjouterPersonnel } from "../nouvelle-personne";
+import { NouvellePersonne, peutAjouterDessinateur } from "../nouvelle-personne";
 import { ExtraireDalles, peutExtraire } from "./extraction";
 import { CaseDoublerAncrages } from "./doubler-ancrages";
 import type { Ref } from "../types";
@@ -241,7 +241,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                         value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                         <option value="">Dessinateur : non assigné</option>
                         {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
-                        {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
+                        {peutAjouterDessinateur(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                       </Select>
                     ) : <div className="mt-1 text-[13px] text-secondaire">Dessinateur : {d.dessinateur ?? "non assigné"}</div>}
                     {ecriture && <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => ouvrir(d)}>Modifier</Button>}
@@ -304,7 +304,7 @@ export function DallesProjet({ projetId, ecriture, lectureSeule, onChange, extra
                               value={d.dessinateurId ?? ""} onChange={(e) => e.target.value === "__nouveau" ? setNouveauDessinateur(d) : affecter(d, e.target.value)}>
                               <option value="">Non assigné</option>
                               {dessinateurs.map((u) => <option key={u.id} value={u.id}>{u.nom}</option>)}
-                              {peutAjouterPersonnel(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
+                              {peutAjouterDessinateur(user) && <option value="__nouveau">+ Nouveau dessinateur...</option>}
                             </Select>
                           ) : <span className={d.dessinateur ? "" : "text-secondaire"}>{d.dessinateur ?? "Non assigné"}</span>}
                         </td>

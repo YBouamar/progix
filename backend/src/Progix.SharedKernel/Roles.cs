@@ -81,6 +81,9 @@ public static class Policies
     public static readonly string[] RolesAffectationEtude = [.. RolesDirection, Roles.IngenieurChef];
 
     /// <summary>Forcer une étape sans ses préalables, ou le démarrage d'un projet « Créé » (décidé le 2026-12-17) : chef de projet, directeur et responsable administratif.</summary>
+    public static readonly string[] RolesApprobationPlans = [Roles.DessinateurChef, Roles.IngenieurChef, .. RolesDirection];
+
+    /// <summary>Forcer une étape de chantier, ou annuler un envoi au bureau de contrôle.</summary>
     public static readonly string[] RolesForcageEtape = [Roles.Directeur, Roles.ChefProjet, Roles.ResponsableAdministratif];
 
     /// <summary>Motif sur un écart entre le devis validé et la pré-exécution (décidé le 2026-12-17) : direction, administratif et ingénieurs.</summary>

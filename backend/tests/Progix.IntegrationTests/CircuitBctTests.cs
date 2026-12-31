@@ -54,8 +54,13 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
     private static Task<HttpResponseMessage> EnvoyerAsync(Session s, Guid pid, Guid bordereau, DateOnly? date = null) =>
         s.PostAsync($"/api/projets/{pid}/envois-bct", new { bordereauId = bordereau, date = date ?? Jour });
 
-    /// <summary>Plans déclarés bons pour envoi (2026-12-24), ici par le directeur.</summary>
-    private Task<JsonNode> BonsAsync(Guid pid, params Guid[] dalles) => Dir.PostOk($"/api/projets/{pid}/plans/valider", new { dalles = dalles.Select(d => new { dalleId = d }) });
+    /// <summary>Plans approuvés (2026-12-31) puis déclarés bons pour envoi (2026-12-24), ici par le directeur.</summary>
+    private async Task<JsonNode> BonsAsync(Guid pid, params Guid[] dalles)
+    {
+        var corps = new { dalles = dalles.Select(d => new { dalleId = d }) };
+        await Dir.PostOk($"/api/projets/{pid}/plans/approuver", corps);
+        return await Dir.PostOk($"/api/projets/{pid}/plans/valider", corps);
+    }
 
     private static Task<HttpResponseMessage> RepondreAsync(Session s, Guid pid, Guid? rapport, params (Guid Envoi, bool Valide, string? Motif)[] r) =>
         s.PostAsync($"/api/projets/{pid}/envois-bct/reponse", new { rapportId = rapport, date = Jour, resultats = r.Select(x => new { envoiId = x.Envoi, valide = x.Valide, motif = x.Motif }) });
@@ -170,11 +175,22 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         async Task<string?> Avis(Session s, string contient) => (await s.GetOk("/api/notifications/etapes"))["items"]!.AsArray()
             .Where(x => x!["dalleId"]?.GetValue<Guid>() == dalle && x.Texte("texte").Contains(contient)).Select(x => x!.Texte("id")).SingleOrDefault();
         Task<HttpResponseMessage> Valider(Session s, string? cle = null) => s.PostAsync($"/api/projets/{pid}/plans/valider", new { dalles = new[] { new { dalleId = dalle, cle } } });
+        Task<HttpResponseMessage> Approuver(Session s) => s.PostAsync($"/api/projets/{pid}/plans/approuver", new { dalles = new[] { new { dalleId = dalle } } });
         Task<HttpResponseMessage> Renvoyer(Session s, string? motif) => s.PostAsync($"/api/projets/{pid}/plans/renvoyer", new { dalleId = dalle, motif });
 
         await RefuseAsync(await Valider(Dir), HttpStatusCode.Conflict, "Aucune version");
         var v = await PlansAsync(des, dalle);
         var b = await BordereauAsync(des, pid, dalle);
+        // Le dessinateur en chef d'abord : ni envoi, ni accord de l'ingénieur avant son approbation, même pour le directeur.
+        await RefuseAsync(await EnvoyerAsync(Dir, pid, b), HttpStatusCode.Conflict, "pas approuvés par le dessinateur en chef");
+        await RefuseAsync(await Valider(Dir), HttpStatusCode.Conflict, "d'abord être approuvés");
+        foreach (var s in new[] { des, ing, ra }) await RefuseAsync(await Approuver(s), HttpStatusCode.Forbidden, "le dessinateur en chef, l'ingénieur en chef");
+        Assert.NotNull(await Avis(chef, "Plans A prêts"));
+        await Session.Verifier(await Renvoyer(chef, "Échelle absente"), HttpStatusCode.OK, "renvoi du dessinateur en chef");
+        await RefuseAsync(await EnvoyerAsync(Dir, pid, b), HttpStatusCode.Conflict, "le dessinateur en chef a renvoyé les plans A : Échelle absente");
+        Assert.NotNull(await Avis(des, "Échelle absente"));
+        await Session.Verifier(await Approuver(chef), HttpStatusCode.OK, "approbation");
+        await RefuseAsync(await Approuver(cp), HttpStatusCode.Conflict, "déjà approuvés");
         // Sans ingénieur d'exécution, le refus dit de l'affecter ; il vaut aussi pour le directeur et ne coche rien.
         await RefuseAsync(await EnvoyerAsync(Dir, pid, b), HttpStatusCode.Conflict, "affectez-le");
         Assert.Equal(0, await EtapesAsync(pid, dalle));
@@ -184,11 +200,12 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Equal(("a_valider", true, true), (vue.Texte("code"), vue["peutValider"]!.GetValue<bool>(), vue["peutRenvoyer"]!.GetValue<bool>()));
         foreach (var s in new[] { autre, des, chef, ra })
         {
+            Assert.False((await Plans(s))["peutApprouver"]!.GetValue<bool>());
             await RefuseAsync(await Valider(s), HttpStatusCode.Forbidden, "l'ingénieur d'exécution du projet");
             Assert.False((await Plans(s))["peutValider"]!.GetValue<bool>());
         }
-        Assert.NotNull(await Avis(ing, "Plans A prêts"));
-        Assert.Null(await Avis(autre, "prêts"));
+        Assert.NotNull(await Avis(ing, "Plans A approuvés"));
+        Assert.Null(await Avis(autre, "approuvés"));
 
         // Renvoyés : motif obligatoire, dossier terminé rouvert, bureau de dessin prévenu.
         await des.PostOk($"/api/execution/dossiers/{v}/terminer");
@@ -197,12 +214,15 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         await RefuseAsync(await EnvoyerAsync(des, pid, b), HttpStatusCode.Conflict, "Cotes manquantes");
         Assert.Equal("en_cours", (await des.GetOk($"/api/execution/{dalle}"))["dossiers"]![0]!.Texte("etat"));
         foreach (var s in new[] { des, chef }) Assert.NotNull(await Avis(s, "Cotes manquantes"));
-        Assert.Null(await Avis(ing, "prêts"));
+        Assert.Null(await Avis(ing, "approuvés"));
 
-        // Fichier ajouté : à valider de nouveau ; ce que l'ingénieur avait sous les yeux n'est plus à jour.
+        // Fichier ajouté : à approuver, ici par l'ingénieur en chef, et à valider de nouveau ; ce que l'ingénieur avait sous les yeux n'est plus à jour.
         var cle = (await Plans(ing)).Texte("cle");
         var annexe = await Bd.FichierAsync("plan_execution", v, "autre");
-        Assert.NotNull(await Avis(ing, "Plans A prêts"));
+        Assert.NotNull(await Avis(chef, "Plans A prêts"));
+        Assert.Null(await Avis(ing, "approuvés"));
+        await Session.Verifier(await Approuver((await CompteAsync(Roles.IngenieurChef)).Session), HttpStatusCode.OK, "ingénieur en chef");
+        Assert.NotNull(await Avis(ing, "Plans A approuvés"));
         await RefuseAsync(await Valider(ing, cle), HttpStatusCode.Conflict, "viennent de changer");
         await Session.Verifier(await Valider(ing, (await Plans(ing)).Texte("cle")), HttpStatusCode.OK, "validation");
         foreach (var s in new[] { des, chef, ra }) Assert.NotNull(await Avis(s, "bons pour envoi"));
@@ -211,20 +231,46 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         // Un fichier retiré après l'accord : l'envoi est de nouveau refusé, jusqu'à la validation du chef de projet.
         await Bd.SqlAsync("UPDATE fichiers.fichiers SET \"Supprime\" = true WHERE \"Id\" = @id", annexe);
         await RefuseAsync(await EnvoyerAsync(des, pid, b), HttpStatusCode.Conflict, "ont changé");
+        await RefuseAsync(await Valider(cp), HttpStatusCode.Conflict, "d'abord être approuvés");
+        await Session.Verifier(await Approuver(cp), HttpStatusCode.OK, "approbation du chef de projet");
         await Session.Verifier(await Valider(cp), HttpStatusCode.OK, "chef de projet");
         await Session.Verifier(await EnvoyerAsync(des, pid, b), HttpStatusCode.OK, "envoi");
         await RefuseAsync(await Valider(ing), HttpStatusCode.Conflict, "déjà partis");
         var avis = (await Plans(ing))["avis"]!.AsArray();
-        Assert.Equal([true, true, false], avis.Select(a => a!["bons"]!.GetValue<bool>()));
+        Assert.Equal(["ingenieur True", "dessin True", "ingenieur True", "dessin True", "ingenieur False", "dessin True", "dessin False"], avis.Select(a => $"{a!.Texte("niveau")} {a!["bons"]!.GetValue<bool>()}"));
 
         // Réponse défavorable : la version A ne vaut plus, la MODIF repart de zéro.
         var e = (await BctAsync(des, pid, dalle))["attente"]!["envoiId"]!.GetValue<Guid>();
         await Session.Verifier(await RepondreAsync(des, pid, await Bd.FichierAsync("rapport_bct", e), (e, false, "Enrobage")), HttpStatusCode.OK, "refus");
         Assert.Equal("refuses_bct", (await Plans(ing)).Texte("code"));
-        Assert.Null(await Avis(ing, "prêts"));
+        Assert.Null(await Avis(ing, "approuvés"));
         await PlansAsync(des, dalle);
-        await RefuseAsync(await EnvoyerAsync(des, pid, await BordereauAsync(des, pid, dalle)), HttpStatusCode.Conflict, "les plans B bons");
-        Assert.NotNull(await Avis(ing, "Plans B prêts"));
+        var b2 = await BordereauAsync(des, pid, dalle);
+        await RefuseAsync(await EnvoyerAsync(des, pid, b2), HttpStatusCode.Conflict, "les plans B ne sont pas approuvés");
+        Assert.NotNull(await Avis(chef, "Plans B prêts"));
+        await Session.Verifier(await Approuver(chef), HttpStatusCode.OK, "approbation de B");
+        await RefuseAsync(await EnvoyerAsync(des, pid, b2), HttpStatusCode.Conflict, "les plans B bons");
+        Assert.NotNull(await Avis(ing, "Plans B approuvés"));
+    }
+
+    [FactIntegration]
+    public async Task Forcer_l_etape_2_demande_le_rapport_du_bureau_de_controle()
+    {
+        var (pid, dalles) = await ProjetAsync();
+        var dalle = dalles[0];
+        Task<HttpResponseMessage> Forcer(int n, object corps) => Dir.PostAsync($"/api/projets/{pid}/dalles/{dalle}/etapes/{n}/forcer", corps);
+        await Session.Verifier(await Forcer(1, new { motif = "Plans déjà faits" }), HttpStatusCode.OK, "étape 1, sans rapport");
+        await RefuseAsync(await Forcer(2, new { motif = "Accord oral" }), HttpStatusCode.Conflict, "Joignez le rapport du bureau de contrôle");
+        await RefuseAsync(await Forcer(2, new { motif = "Accord oral", rapportId = Guid.NewGuid() }), HttpStatusCode.Conflict, "Joignez le rapport");
+        // Un fichier de la dalle qui n'est pas ce rapport ne compte pas.
+        await RefuseAsync(await Forcer(2, new { motif = "Accord oral", rapportId = await Bd.FichierAsync("dalle", dalle) }), HttpStatusCode.Conflict, "Joignez le rapport");
+        Assert.Equal(1, await EtapesAsync(pid, dalle));
+        var rapport = await Bd.FichierAsync("rapport_bct_forcage", dalle);
+        await RefuseAsync(await Forcer(2, new { motif = " ", rapportId = rapport }), HttpStatusCode.Conflict, "motif est obligatoire");
+        await Session.Verifier(await Forcer(2, new { motif = "Rapport reçu par courriel", rapportId = rapport }), HttpStatusCode.OK, "forçage avec rapport");
+        var etape = (await Dir.GetOk($"/api/projets/{pid}/dalles/{dalle}/etapes"))["etapes"]![1]!;
+        Assert.Equal((true, rapport), (etape["forcee"]!.GetValue<bool>(), etape["rapportId"]!.GetValue<Guid>()));
+        Assert.Equal(2, await EtapesAsync(pid, dalle));
     }
 
     [FactIntegration]
@@ -283,7 +329,7 @@ public class CircuitBctTests(BaseDeTest bd) : TestIntegration(bd)
         await PlansAsync(chef, dalles[1]);
         // L'ingénieur en valide plusieurs d'un coup ; une seule dalle non validée retient tout l'envoi.
         await BonsAsync(pid, dalles[0]);
-        await RefuseAsync(await EnvoyerAsync(chef, pid, b), HttpStatusCode.Conflict, "n'a pas déclaré les plans A bons");
+        await RefuseAsync(await EnvoyerAsync(chef, pid, b), HttpStatusCode.Conflict, "les plans A ne sont pas approuvés");
         await RefuseAsync(await Dir.PostAsync($"/api/projets/{pid}/plans/valider", new { dalles = dalles.Select(d => new { dalleId = d }) }), HttpStatusCode.Conflict, "déjà déclarés bons");
         await BonsAsync(pid, dalles[1]);
         await Session.Verifier(await EnvoyerAsync(chef, pid, b), HttpStatusCode.OK, "envoi des deux");

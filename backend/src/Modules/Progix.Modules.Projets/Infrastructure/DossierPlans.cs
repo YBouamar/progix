@@ -5,7 +5,7 @@ using Progix.SharedKernel;
 
 namespace Progix.Modules.Projets.Infrastructure;
 
-/// <summary>Dernière version des plans de plusieurs dalles et l'avis de l'ingénieur d'exécution, chargés d'un coup.</summary>
+/// <summary>Dernière version des plans de plusieurs dalles et les avis donnés avant le bureau de contrôle, chargés d'un coup.</summary>
 public sealed class DossierPlans
 {
     private readonly Dictionary<Guid, VersionPlan> versions = [];
@@ -30,6 +30,9 @@ public sealed class DossierPlans
     public EmpreinteFichiers? Fichiers(Guid dalleId) => Version(dalleId) is { } v ? fichiers.GetValueOrDefault(v.Id) : null;
     public SituationPlans.Situation Situation(Guid dalleId) => situations[dalleId];
     public IReadOnlyList<ControlePlans> Controles(Guid dalleId) => controles[dalleId].OrderByDescending(c => c.CreatedAt).ToList();
+
+    /// <summary>Approuver les plans avant l'ingénieur (2026-12-31) : le dessinateur en chef, ou en son absence l'ingénieur en chef, le chef de projet et le directeur.</summary>
+    public static bool PeutApprouver(ClaimsPrincipal user) => user.AUnRole(Policies.RolesApprobationPlans);
 
     /// <summary>Déclarer les plans bons ou les renvoyer : l'ingénieur d'exécution du projet, le chef de projet et le directeur.</summary>
     public static async Task<bool> PeutValiderAsync(ProjetsDbContext db, ClaimsPrincipal user, Guid projetId, CancellationToken ct = default)

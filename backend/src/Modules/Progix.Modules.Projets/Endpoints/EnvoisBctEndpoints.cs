@@ -59,7 +59,7 @@ public static class EnvoisBctEndpoints
                     ?? (siens.Any(e => e.AnnuleLe is null && e.BordereauId == b.Id) ? "ce bordereau a déjà servi à un envoi, générez-en un nouveau" : null)
                     ?? (b.Plans.First(p => p.DalleId == d.Id).Lettre != d.Version ? $"ses plans sont passés à la version {d.Version} depuis ce bordereau, générez-en un nouveau" : null)
                     ?? await TerminerPlansAsync(db, fichiers, d, user.UserName())
-                    // Rien ne part sans l'accord de l'ingénieur d'exécution (2026-12-24), quel que soit celui qui envoie.
+                    // Rien ne part sans l'approbation du dessinateur en chef (2026-12-31) puis l'accord de l'ingénieur d'exécution (2026-12-24), quel que soit celui qui envoie.
                     ?? SituationPlans.RefusEnvoi(plans.Situation(d.Id), d.Version, ingenieur);
                 if (motif is not null) refus.Add($"{d.Citer(projet.Code)} : {motif.TrimEnd('.')}.");
                 else db.EnvoisBct.Add(new EnvoiBct

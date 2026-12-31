@@ -131,10 +131,13 @@ public class DessinateurChefTests(BaseDeTest bd) : TestIntegration(bd)
         foreach (var s in new[] { chef, des }) Assert.True(await RecuAsync(s, pid, "rouvert : à reprendre"));
         Assert.False(await RecuAsync(autreChef, pid, "rouvert : à reprendre"));
         await des.PostOk($"/api/projets/{pid}/dalles/{dalle}/etapes/1/realiser", new { });
-        Assert.True(await RecuAsync(chef, pid, "Plans d'exécution terminés"));
+        // Le dessinateur attend l'approbation ; le dessinateur en chef est prévenu que c'est à lui (2026-12-31).
+        Assert.True(await RecuAsync(chef, pid, "Plans A prêts : approuvez-les"));
+        Assert.False(await RecuAsync(des, pid, "approuvez-les"));
         Assert.False(await RecuAsync(chef, pid, "Dossier de plans A terminé"));
 
         // Envoi puis réponse favorable.
+        await Dir.PostOk($"/api/projets/{pid}/plans/approuver", new { dalles = new[] { new { dalleId = dalle } } });
         await Dir.PostOk($"/api/projets/{pid}/plans/valider", new { dalles = new[] { new { dalleId = dalle } } });
         Assert.True(await RecuAsync(chef, pid, "bons pour envoi"));
         var b = (await des.PostOk($"/api/projets/{pid}/bordereau-bct", new

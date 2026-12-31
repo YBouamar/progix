@@ -69,7 +69,7 @@ public class ContratStatutTests(BaseDeTest bd) : TestIntegration(bd)
         var (pid, _) = await ProjetEnEtudeAsync();
         var dalle = (await Dir.GetOk($"/api/projets/{pid}/dalles"))["dalles"]![0]!.Id();
         string Etapes(int n, string quoi) => $"/api/projets/{pid}/dalles/{dalle}/etapes/{n}/{quoi}";
-        for (var n = 1; n <= 3; n++) await Dir.PostOk(Etapes(n, "forcer"), new { motif = "Test" });
+        for (var n = 1; n <= 3; n++) await Dir.PostOk(Etapes(n, "forcer"), new { motif = "Test", rapportId = n == 2 ? await Bd.FichierAsync("rapport_bct_forcage", dalle) : (Guid?)null });
         Assert.Equal("realisation", await StatutAsync(pid));
         await Dir.PostOk(Etapes(3, "deverrouiller"), new { motif = "Test" });
         Assert.Equal("etude", await StatutAsync(pid));

@@ -13,7 +13,8 @@ namespace Progix.Modules.Projets.Endpoints;
 public record RealisationInput(string? Remarque, string? MotDePasse);
 public record ValidationInput(string Type);
 public record DeverrouillageInput(string? Motif);
-public record ForcageInput(string? Motif);
+/// <param name="RapportId">Rapport du bureau de contrôle, exigé pour l'étape 2.</param>
+public record ForcageInput(string? Motif, Guid? RapportId = null);
 
 /// <summary>Suivi de chantier : les 11 étapes d'une dalle, dans l'ordre strict et sans exception.</summary>
 public static class SuiviEndpoints
@@ -164,7 +165,7 @@ public static class SuiviEndpoints
     /// </summary>
     private static void MapForcage(RouteGroupBuilder g, IEndpointRouteBuilder app)
     {
-        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, PassageExecution passage) =>
+        g.MapPost("/{n:int}/forcer", async (Guid id, Guid did, int n, ForcageInput input, ProjetsDbContext db, ClaimsPrincipal user, IContratsProjet contrats, IEncoursProjet encours, PassageExecution passage, IFichiersContenu contenu) =>
         {
             if (!PeutForcer(user)) return Results.Forbid();
             var (projet, dalle) = await Charger(db, id, did, suivi: true);
@@ -175,10 +176,14 @@ public static class SuiviEndpoints
             if (ForcageEtape.Refus(n, dalle.EtapesFaites, input.Motif) is { } refus) return ProjetsEndpoints.Conflit(refus);
             // Le forçage passe les préalables de l'étape, pas l'accord sur une dalle plus chère que le devis (2026-12-25).
             if (n == 1 && await passage.RefusAsync(dalle) is { } retenue) return ProjetsEndpoints.Conflit(retenue);
+            // La validation du bureau de contrôle ne va jamais sans son rapport, même forcée (2026-12-31).
+            if (n == Etapes.ValidationBct && !(input.RapportId is { } r && (await contenu.ListerAsync(ForcageEtape.ContexteRapport, did, null)).Any(f => f.Id == r)))
+                return ProjetsEndpoints.Conflit("Joignez le rapport du bureau de contrôle (PDF ou image) pour forcer cette étape.");
             var motif = input.Motif!.Trim();
             var e = await db.Etapes.FirstOrDefaultAsync(x => x.DalleId == did && x.Numero == n);
             if (e is null) db.Etapes.Add(e = new EtapeDalle { DalleId = did, Numero = n });
             ForcageEtape.Forcer(e, user.UserName(), motif, DateTime.UtcNow);
+            if (n == Etapes.ValidationBct) e.RapportId = input.RapportId;
             dalle.EtapesFaites = n;
             dalle.UpdatedAt = DateTime.UtcNow;
             db.EtapeTraces.Add(new EtapeTrace { DalleId = did, Numero = n, Motif = motif, Par = user.UserName(), Nature = EtapeTrace.Forcage });
@@ -319,7 +324,7 @@ public static class SuiviEndpoints
                     peutDeverrouiller = !projet.Supprime && e is not null && def.Numero == derniere && Direction(user),
                     // Forçage (2026-12-17) : l'étape en cours, sur un projet démarré, non bloqué, par qui en a le droit.
                     peutForcer = !projet.Supprime && !projet.Bloque && projet.Statut != StatutsProjet.Cree && def.Numero == courante && (def.Numero != 1 || retenue is null) && e?.Terminee != true && PeutForcer(user),
-                    forcee = e?.Forcee == true, forceePar = e?.ForceePar, forceeLe = e?.ForceeLe, motifForcage = e?.MotifForcage,
+                    forcee = e?.Forcee == true, forceePar = e?.ForceePar, forceeLe = e?.ForceeLe, motifForcage = e?.MotifForcage, rapportId = e?.RapportId,
                     deverrouillages = traces.Where(t => t.Numero == def.Numero && t.Nature != EtapeTrace.Forcage).Select(t => new { motif = t.Motif, par = t.Par, date = t.CreatedAt }),
                     // Historique de l'étape : déverrouillages et forçages, du plus récent au plus ancien.
                     historique = traces.Where(t => t.Numero == def.Numero).Select(t => new { nature = t.Nature, motif = t.Motif, par = t.Par, date = t.CreatedAt }),

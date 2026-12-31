@@ -78,6 +78,9 @@ public class CircuitPlansBctTests
     {
         // Plans terminés : ils attendent l'ingénieur d'exécution (2026-12-24) ; son avis donné, c'est lui qui prévient.
         Assert.Contains("attendent la validation de l'ingénieur", Assert.Single(Avis(1, [], Roles.Dessinateur)).Texte);
+        // Avant l'approbation (2026-12-31), le dessinateur attend ; le dessinateur en chef a son propre avis.
+        Assert.Contains("l'approbation du dessinateur en chef", Assert.Single(Avis(1, [], Roles.Dessinateur, plans: SituationPlans.AApprouver)).Texte);
+        Assert.Empty(Avis(1, [], Roles.DessinateurChef, plans: SituationPlans.AApprouver));
         foreach (var dit in new[] { SituationPlans.Bons, SituationPlans.Renvoyes }) Assert.Empty(Avis(1, [], Roles.Dessinateur, plans: dit));
         Assert.Empty(Avis(1, [], Roles.Ingenieur));
         Assert.Contains("rouverte", Assert.Single(Avis(1, [], Roles.DessinateurChef, rouverte: true)).Texte);

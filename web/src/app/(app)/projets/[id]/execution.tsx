@@ -50,16 +50,17 @@ export function ExecutionProjet({ projetId, dalles, ouverte, onOuvrir, lectureSe
   return (
     <>
       <IngenieurExecution projetId={projetId} lectureSeule={lectureSeule} />
-      <Partie code="execution/dalles" titre="Plans d'exécution par dalle" nb={dalles?.length} aide="Fichiers de la dalle, plans d'exécution, validation de l'ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler."
+      <Partie code="execution/dalles" titre="Plans d'exécution par dalle" nb={dalles?.length} aide="Fichiers de la dalle, plans d'exécution, approbation du dessinateur en chef, validation de l'ingénieur, envoi au bureau de contrôle et sa réponse. Ouvrez une dalle pour y travailler."
         badges={<>
           {nbRetenues > 0 && <Badge ton="rouge">{nbRetenues} en attente d&apos;accord</Badge>}
+          {nbPlans("a_approuver") > 0 && <Badge ton="orange">{nbPlans("a_approuver")} à approuver</Badge>}
           {nbPlans("a_valider") > 0 && <Badge ton="orange">{nbPlans("a_valider")} à valider</Badge>}
           {nbPlans("renvoyes") + nbPlans("refuses_bct") > 0 && <Badge ton="rouge">{nbPlans("renvoyes") + nbPlans("refuses_bct")} à reprendre</Badge>}
           {nbPlans("bons") > 0 && <Badge ton="vert">{nbPlans("bons")} à envoyer</Badge>}
         </>}>
-        <div className="px-4 pb-4 empty:hidden md:px-6">
-          {dalles && resume && <ValiderPlusieurs projetId={projetId} onChange={() => { charger(); onChange(); }}
-            dalles={dalles.flatMap((d) => { const p = resume.dalles.find((x) => x.dalleId === d.id)?.plans; return p ? [{ dalleId: d.id, reference: d.reference, emplacement: emplacement(d), plans: p }] : []; })} />}
+        <div className="flex flex-wrap gap-2 px-4 pb-4 empty:hidden md:px-6">
+          {dalles && resume && (["approuver", "valider"] as const).map((geste) => <ValiderPlusieurs key={geste} geste={geste} projetId={projetId} onChange={() => { charger(); onChange(); }}
+            dalles={dalles.flatMap((d) => { const p = resume.dalles.find((x) => x.dalleId === d.id)?.plans; return p ? [{ dalleId: d.id, reference: d.reference, emplacement: emplacement(d), plans: p }] : []; })} />)}
         </div>
         {!dalles || !resume ? <AttenteLignes /> : dalles.length === 0 ? (
           <div className="border-t border-bordure px-6 py-10 text-center text-secondaire">Aucune dalle pour ce projet.</div>

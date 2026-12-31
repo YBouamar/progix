@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, FastForward, Lock } from "lucide-react";
+import { Check, Download, FastForward, Lock } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { envoyerFichier } from "@/lib/fichiers";
 import { cn, formatDateHeure } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { VersionsPlans } from "./versions";
 import { FicheTension } from "./tension";
@@ -27,7 +29,7 @@ type Etape = {
   peutRealiser: boolean; peutValiderTechnique: boolean; peutValiderAdministratif: boolean; peutDeverrouiller: boolean;
   deverrouillages: { motif: string; par: string; date: string }[];
   // Forçage (2026-12-17) : l'étape en cours passée sans ses préalables, motif obligatoire, tracé dans l'historique.
-  peutForcer: boolean; forcee: boolean; forceePar: string | null; forceeLe: string | null; motifForcage: string | null;
+  peutForcer: boolean; forcee: boolean; forceePar: string | null; forceeLe: string | null; motifForcage: string | null; /** Rapport du bureau de contrôle joint au forçage de l'étape 2. */ rapportId: string | null;
   historique: { nature: "deverrouillage" | "forcage"; motif: string; par: string; date: string }[];
 };
 type Vue = { dalle: { id: string; reference: string; niveauLabel: string; emplacement?: string; etape: string }; suspendu: string | null; /** Raison qui retient l'étape 1, sans montant. */ retenue: string | null; laboratoire: boolean; etapes: Etape[];
@@ -51,6 +53,9 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
   const [remarque, setRemarque] = useState("");
   const [deverrou, setDeverrou] = useState<{ n: number; motif: string } | null>(null);
   const [forcage, setForcage] = useState<{ n: number; motif: string } | null>(null);
+  // Étape 2 : le rapport du bureau de contrôle accompagne le forçage. Déjà déposé quand le forçage a été refusé ensuite, il ne repart pas.
+  const [rapport, setRapport] = useState<File | null>(null);
+  const [depose, setDepose] = useState<{ fichier: File; id: string } | null>(null);
   const [demarrage, setDemarrage] = useState<string | null>(null);
   const [erreur, setErreur] = useState("");
   // Étape dont l'action vient d'échouer : le message s'affiche à côté de son bouton, là où l'on regarde.
@@ -61,11 +66,16 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
 
   useEffect(() => { api<Vue>(base).then(setVue).catch(() => setErreur("Chargement impossible.")); }, [base, cle]);
 
-  async function agir(chemin: string, corps: object) {
+  async function agir(chemin: string, corps: object, fichier?: File | null) {
     setEnvoi(true); setErreur(""); setErreurEtape(null);
     try {
-      const r = await api<Vue>(`${base}/${chemin}`, { method: "POST", body: JSON.stringify(corps) });
-      setVue(r); setRemarque(""); setDeverrou(null); setForcage(null); setSel(null); onChange(r.dalle);
+      let rapportId = depose?.fichier === fichier ? depose?.id : undefined;
+      if (fichier && !rapportId) {
+        rapportId = (await envoyerFichier<{ id: string }>("rapport_bct_forcage", dalleId, undefined, fichier)).id;
+        setDepose({ fichier, id: rapportId });
+      }
+      const r = await api<Vue>(`${base}/${chemin}`, { method: "POST", body: JSON.stringify(fichier ? { ...corps, rapportId } : corps) });
+      setVue(r); setRemarque(""); setDeverrou(null); setForcage(null); setRapport(null); setDepose(null); setSel(null); onChange(r.dalle);
     } catch (e) {
       setErreur(e instanceof ApiError ? (e.status === 403 ? "Votre rôle ne permet pas cette action." : e.errors?.motif?.[0] ?? e.message) : "Action impossible.");
       setErreurEtape(parseInt(chemin, 10) || null);
@@ -190,6 +200,8 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
               </div>
             ))}
 
+            {e.rapportId && <Button asChild size="sm" variant="outline" className="mt-2"><a href={`/api/fichiers/${e.rapportId}/contenu`} download><Download size={14} />Rapport du bureau de contrôle</a></Button>}
+
             {e.numero === 1 && vue.retenue && <Retenue raison={vue.retenue} />}
             {e.numero === 2 && e.etat === "courante" && <p className="mt-2 text-[13px] text-secondaire">Cette étape se fait d&apos;elle-même quand la réponse du bureau de contrôle est enregistrée comme validée.</p>}
             {e.numero === 1 && !sansVersions && <VersionsPlans key={vue.dalle.etape} projetId={projetId} dalleId={dalleId} onChange={(dalle) => { onChange(dalle); api<Vue>(base).then(setVue).catch(() => undefined); }} />}
@@ -257,15 +269,20 @@ export function SuiviDalle({ projetId, dalleId, onClose, onChange, etapes: [prem
             )}
             {e.peutForcer && (forcage?.n === e.numero ? (
               <div className="mt-2 rounded-lg border border-orange-texte/40 bg-orange-fond/40 p-3">
-                <p className="mb-2 text-[12px] text-orange-texte">L&apos;étape passe sans ses préalables (photos, fiches, commande, validations). Le motif est tracé dans son historique et dans la messagerie du projet.</p>
+                <p className="mb-2 text-[12px] text-orange-texte">{e.numero === 2 ? "L'étape passe sans la réponse enregistrée du bureau de contrôle, mais son rapport reste obligatoire." : "L'étape passe sans ses préalables (photos, fiches, commande, validations)."} Le motif est tracé dans son historique et dans la messagerie du projet.</p>
                 <textarea rows={2} autoFocus maxLength={500} className={ZONE} placeholder="Motif du forçage (obligatoire)" value={forcage.motif} onChange={(ev) => setForcage({ n: e.numero, motif: ev.target.value })} />
+                {e.numero === 2 && (
+                  <Field label="Rapport du bureau de contrôle (PDF ou image)" required className="mt-2">
+                    <Input type="file" accept="application/pdf,image/*" className="h-auto bg-white py-2" onChange={(ev) => setRapport(ev.target.files?.[0] ?? null)} />
+                  </Field>
+                )}
                 <div className="mt-2 flex gap-2">
-                  <Button size="sm" disabled={envoi || !forcage.motif.trim()} onClick={() => agir(`${e.numero}/forcer`, { motif: forcage.motif })}>Forcer l&apos;étape</Button>
+                  <Button size="sm" disabled={envoi || !forcage.motif.trim() || (e.numero === 2 && !rapport)} onClick={() => agir(`${e.numero}/forcer`, { motif: forcage.motif }, e.numero === 2 ? rapport : null)}>Forcer l&apos;étape</Button>
                   <Button size="sm" variant="outline" onClick={() => setForcage(null)}>Annuler</Button>
                 </div>
               </div>
             ) : (
-              <button onClick={() => setForcage({ n: e.numero, motif: "" })} className="mr-4 mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-secondaire hover:text-orange-texte">
+              <button onClick={() => { setRapport(null); setForcage({ n: e.numero, motif: "" }); }} className="mr-4 mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-secondaire hover:text-orange-texte">
                 <FastForward size={12} />Forcer cette étape
               </button>
             ))}

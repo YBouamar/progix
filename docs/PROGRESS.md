@@ -8,6 +8,11 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Approbation du dessinateur en chef et rapport BCT (2026-12-31, branche `prod-bct`)
+
+- Fait : approbation des plans avant l'ingénieur (`POST /plans/approuver`, renvoi avec motif, plusieurs dalles, avis dans la cloche), rapport obligatoire pour forcer l'étape 2, migration `ApprobationDessinateurChef`. Tests : `SituationPlansTests`, `CircuitPlansBctTests`, `CircuitBctTests`, `DessinateurChefTests`. Points à confirmer : BUSINESS_RULES.md, section du suivi.
+- À reporter sur `refonte-interface`.
+
 ## Planning : validation des demandes (2026-12-30, branche `prod-bct`)
 
 - Fait : état Validée, routes `valider` et `annuler-validation`, filtre et compteur « À valider », date prévue dans les informations du projet, migration `ValidationDemandePlanning`. Tests : `DemandePlanningTests`, `PlanningTests`.

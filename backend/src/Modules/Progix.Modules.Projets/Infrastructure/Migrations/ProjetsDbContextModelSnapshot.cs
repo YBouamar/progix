@@ -342,6 +342,13 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("Niveau")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("ingenieur");
+
                     b.Property<string>("Par")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -696,6 +703,9 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
 
                     b.Property<int>("Numero")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("RapportId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Remarque")
                         .HasMaxLength(2000)

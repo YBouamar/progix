@@ -374,6 +374,7 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
         {
             b.ToTable("controles_plans");
             b.Property(x => x.Motif).HasMaxLength(ControlePlans.MotifMax);
+            b.Property(x => x.Niveau).HasMaxLength(20).HasDefaultValue(ControlePlans.Ingenieur);
             b.Property(x => x.Par).HasMaxLength(200);
             b.Property(x => x.Fichiers).HasMaxLength(64);
             b.HasIndex(x => x.DalleId);

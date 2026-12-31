@@ -41,7 +41,7 @@ const message = (e: unknown) => e instanceof ApiError ? e.message : "Enregistrem
  */
 export function BureauControle({ projetId, dalleId, reference, emplacement, circuit: c, donnees, modification, bons, onChange }: {
   projetId: string; dalleId: string; reference: string; emplacement?: string; circuit: CircuitBct; donnees: Bordereaux | null; modification: boolean;
-  /** Plans déclarés bons pour envoi par l'ingénieur d'exécution : sans cela, rien ne part. */
+  /** Plans approuvés par le dessinateur en chef et déclarés bons pour envoi par l'ingénieur d'exécution : sans cela, rien ne part. */
   bons: boolean; onChange: () => void;
 }) {
   const [fenetre, setFenetre] = useState<{ genre: "bordereau" | "reponse" | "annuler" } | { genre: "envoi"; bordereau: Bordereau } | null>(null);
@@ -70,7 +70,7 @@ export function BureauControle({ projetId, dalleId, reference, emplacement, circ
             </div>
             <SignatureDoc signePar={b.courrier.signePar} signeLe={b.courrier.signeLe} quoi="le bordereau" url={`/projets/${projetId}/bordereau-bct/${b.courrier.id}`} peutSigner={b.peutSigner} onSigne={onChange} />
             {pret && <Button size="sm" className="mt-3 max-md:h-11 max-md:w-full" disabled={!bons} onClick={() => setFenetre({ genre: "envoi", bordereau: b })}><Send size={15} />Envoyé au bureau de contrôle</Button>}
-            {pret && !bons && <p className="mt-2 text-[12px] text-orange-texte">L&apos;envoi attend que l&apos;ingénieur d&apos;exécution déclare les plans bons, ci-dessus.</p>}
+            {pret && !bons && <p className="mt-2 text-[12px] text-orange-texte">L&apos;envoi attend l&apos;approbation du dessinateur en chef puis l&apos;accord de l&apos;ingénieur d&apos;exécution, ci-dessus.</p>}
             {perime && <p className="mt-2 text-[12px] text-orange-texte">Les plans ont changé de version depuis ce bordereau : générez-en un nouveau pour l&apos;envoi.</p>}
           </div>
         );

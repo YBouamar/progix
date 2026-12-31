@@ -132,7 +132,9 @@ public class FichiersRapportBct(ProjetsDbContext db, CircuitBct circuit) : ICont
 
     public bool PeutDeposer(ClaimsPrincipal user) => user.AUnRole([.. Policies.RolesBordereauBct, Roles.Dessinateur, .. Etapes.Get(Etapes.ValidationBct).Roles]);
 
-    public string? RefusFichier(string nom, string? contentType) =>
+    public string? RefusFichier(string nom, string? contentType) => RefusRapport(nom, contentType);
+
+    internal static string? RefusRapport(string nom, string? contentType) =>
         Extensions.Contains(Path.GetExtension(nom).ToLowerInvariant()) && (string.IsNullOrEmpty(contentType) || contentType == "application/octet-stream" || contentType == "application/pdf" || contentType.StartsWith("image/"))
             ? null : "Le rapport du bureau de contrôle est un PDF ou une image.";
 
@@ -149,5 +151,22 @@ public class FichiersRapportBct(ProjetsDbContext db, CircuitBct circuit) : ICont
         if (await RefusAsync(cibleId, categorie, ct) is { } refus) return refus;
         var dalle = await db.EnvoisBct.Where(x => x.Id == cibleId).Select(x => x.DalleId).FirstAsync(ct);
         return (await circuit.DroitsAsync(user, [dalle], ct)).Repondre(dalle) ? null : DroitsBct.RefusReponse;
+    }
+}
+
+/// <summary>Rapport du bureau de contrôle joint au forçage de l'étape 2 (2026-12-31), rattaché à la dalle : déposé juste avant, figé une fois l'étape faite.</summary>
+public class FichiersRapportForcage(ProjetsDbContext db) : IContexteFichiers
+{
+    public string Contexte => ForcageEtape.ContexteRapport;
+    public IReadOnlyList<string> Categories => [];
+
+    public bool PeutDeposer(ClaimsPrincipal user) => user.AUnRole(Policies.RolesForcageEtape);
+    public string? RefusFichier(string nom, string? contentType) => FichiersRapportBct.RefusRapport(nom, contentType);
+
+    public async Task<string?> RefusAsync(Guid cibleId, string? categorie, CancellationToken ct = default)
+    {
+        var x = await db.Dalles.AsNoTracking().Where(d => d.Id == cibleId).Join(db.Projets, d => d.ProjetId, p => p.Id, (d, p) => new { d.EtapesFaites, p.Supprime }).FirstOrDefaultAsync(ct);
+        return x is null ? "Dalle introuvable." : x.Supprime ? "Un projet supprimé est en lecture seule."
+            : x.EtapesFaites == Etapes.ValidationBct - 1 ? null : "Ce rapport ne se dépose que pour forcer la validation du bureau de contrôle, quand elle est l'étape en cours.";
     }
 }

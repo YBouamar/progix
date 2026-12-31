@@ -47,7 +47,8 @@ public static class ExecutionEndpoints
             var parId = dalles.ToDictionary(d => d.Id);
             var plans = await DossierPlans.ChargerAsync(db, fichiers, dalles);
             var retenues = await passage.RetenuesAsync(dalles);
-            var peutValider = !projet.Supprime && !projet.Bloque && await DossierPlans.PeutValiderAsync(db, user, id);
+            var ouvert = !projet.Supprime && !projet.Bloque;
+            var peutValider = ouvert && await DossierPlans.PeutValiderAsync(db, user, id);
             return Results.Ok(new
             {
                 ingenieur = await db.Affectations.Where(a => a.ProjetId == id && a.Fonction == Fonctions.Ingenieur && a.Fin == null).Select(a => a.UserNom).FirstOrDefaultAsync(),
@@ -60,7 +61,7 @@ public static class ExecutionEndpoints
                     {
                         fichiersAValider = FichiersAValider(d), retenue = retenues.Contains(d.Id) ? DalleRetenue.Motif : null,
                         dalleId = d.Id, etat, etatLabel = ExecutionDalle.Labels[etat], dossier = dernier is null ? null : $"{ExecutionDalle.Types[ExecutionDalle.Type(versions[d.Id].Count() == 1)]} {dernier.Lettre}",
-                        bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId), plans = ControlePlansEndpoints.Vue(d, plans, peutValider),
+                        bct = EnvoisBctEndpoints.Vue(projet, d, bct, droits, user, parId), plans = ControlePlansEndpoints.Vue(d, plans, ouvert && DossierPlans.PeutApprouver(user), peutValider),
                     };
                 }),
             });

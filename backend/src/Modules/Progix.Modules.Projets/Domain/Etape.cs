@@ -67,6 +67,8 @@ public class EtapeDalle : Entity
     public DateTime? ForceeLe { get; set; }
     public string? ForceePar { get; set; }
     public string? MotifForcage { get; set; }
+    /// <summary>Rapport du bureau de contrôle joint au forçage de l'étape 2 (2026-12-31) ; hors forçage, il est sur l'envoi.</summary>
+    public Guid? RapportId { get; set; }
     public bool Forcee => ForceeLe != null;
 
     public bool Validee => ValidationTechniqueLe != null && ValidationAdministrativeLe != null
@@ -79,6 +81,8 @@ public class EtapeDalle : Entity
 public static class ForcageEtape
 {
     public const int MotifMax = 500;
+    /// <summary>Contexte de dépôt du rapport du bureau de contrôle joint au forçage, rattaché à la dalle.</summary>
+    public const string ContexteRapport = "rapport_bct_forcage";
 
     /// <summary>Refus de forcer l'étape n d'une dalle, ou null : seule l'étape en cours se force, avec un motif.</summary>
     public static string? Refus(int n, int etapesFaites, string? motif)

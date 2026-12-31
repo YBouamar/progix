@@ -111,7 +111,7 @@ public static class NotificationsEtapes
     /// </summary>
     /// <param name="debut">Fin de l'étape 1, ou déverrouillage de l'étape 2, et son auteur.</param>
     /// <param name="concerne">Dessinateur affecté à la dalle, ou ingénieur d'exécution du projet.</param>
-    /// <param name="plans">Où en sont les plans avec l'ingénieur d'exécution (SituationPlans).</param>
+    /// <param name="plans">Où en sont les plans avant le bureau de contrôle (SituationPlans).</param>
     public static IEnumerable<Avis> PourBct(int etapesFaites, IReadOnlyCollection<EnvoiBct> envois, (DateTime Le, string? Par) debut, bool rouverte, Func<string, bool> aRole, bool concerne, string plans)
     {
         var dernier = envois.Where(e => e.AnnuleLe is null).MaxBy(e => e.Numero);
@@ -126,30 +126,36 @@ public static class NotificationsEtapes
                 yield return new(ATour, Etapes.ValidationBct, dernier.CreatedAt, dernier.DeclarePar, $"Plans envoyés au bureau de contrôle (envoi n° {dernier.Numero}) : enregistrez sa réponse dès sa réception.");
         }
         // Plans bons pour envoi, ou renvoyés : l'avis de l'ingénieur dit la suite (voir PourPlans).
-        else if (etapesFaites == Etapes.ValidationBct - 1 && Etapes.Get(1).Roles.Any(aRole) && plans is not (SituationPlans.Bons or SituationPlans.Renvoyes))
+        else if (etapesFaites == Etapes.ValidationBct - 1 && Etapes.Get(1).Roles.Any(aRole) && plans is not (SituationPlans.Bons or SituationPlans.Renvoyes)
+            && !(plans == SituationPlans.AApprouver && aRole(Roles.DessinateurChef)))
             yield return new(ATour, Etapes.ValidationBct, debut.Le, debut.Par, rouverte ? "Validation BCT a été rouverte : préparez un nouvel envoi au bureau de contrôle."
-                : "Plans d'exécution terminés : ils attendent la validation de l'ingénieur d'exécution avant le bureau de contrôle.");
+                : plans == SituationPlans.AValider ? "Plans d'exécution terminés : ils attendent la validation de l'ingénieur d'exécution avant le bureau de contrôle."
+                : "Plans d'exécution terminés : ils attendent l'approbation du dessinateur en chef, puis la validation de l'ingénieur d'exécution.");
     }
 
     /// <summary>
-    /// Validation des plans avant le bureau de contrôle (2026-12-24). Plans prêts : l'ingénieur d'exécution. Bons pour envoi : ceux qui envoient, sauf le directeur
+    /// Validation des plans avant le bureau de contrôle (2026-12-24). Plans prêts : le dessinateur en chef (2026-12-31). Approuvés : l'ingénieur d'exécution. Bons pour envoi : ceux qui envoient, sauf le directeur
     /// et le chef de projet, qui ne reçoivent que les validations qui leur reviennent (décidé le 2026-11-12). Renvoyés : le bureau de dessin.
     /// </summary>
     /// <param name="ingenieurDepuis">Affectation de la personne comme ingénieur d'exécution du projet, ou null.</param>
     /// <param name="dessin">Dessinateur affecté à la dalle, ou dessinateur en chef.</param>
     public static IEnumerable<Avis> PourPlans(SituationPlans.Situation s, VersionPlan? v, EmpreinteFichiers? fichiers, int avisDonnes, DateTime? derniereReponse, DateTime? ingenieurDepuis, bool dessin, Func<string, bool> aRole)
     {
-        if (s.Code == SituationPlans.AValider && ingenieurDepuis is { } depuis && v is not null && fichiers is not null)
+        if (s.Code == SituationPlans.AApprouver && aRole(Roles.DessinateurChef) && v is not null && fichiers is not null)
         {
             var (le, par) = v.TermineLe is { } fin ? (fin, v.TerminePar) : (fichiers.DernierLe, fichiers.DernierPar);
             if (derniereReponse > le) (le, par) = (derniereReponse.Value, null);
-            if (depuis > le) (le, par) = (depuis, null);
-            yield return new(AValider, 1, le, par, $"Plans {v.Lettre} prêts : déclarez-les bons pour envoi au bureau de contrôle, ou renvoyez-les.", $"plans-{v.Lettre}-{avisDonnes}");
+            yield return new(AValider, 1, le, par, $"Plans {v.Lettre} prêts : approuvez-les avant l'ingénieur d'exécution, ou renvoyez-les.", $"approbation-{v.Lettre}-{avisDonnes}");
+        }
+        else if (s is { Code: SituationPlans.AValider, Approbation: { } a } && ingenieurDepuis is { } depuis)
+        {
+            var (le, par) = depuis > a.CreatedAt ? (depuis, null) : (a.CreatedAt, (string?)a.Par);
+            yield return new(AValider, 1, le, par, $"Plans {a.Lettre} approuvés : déclarez-les bons pour envoi au bureau de contrôle, ou renvoyez-les.", $"plans-{a.Lettre}-{avisDonnes}");
         }
         else if (s is { Code: SituationPlans.Bons, Dernier: { } bons } && (dessin || aRole(Roles.ResponsableAdministratif)))
             yield return new(ATour, Etapes.ValidationBct, bons.CreatedAt, bons.Par, $"Plans {bons.Lettre} bons pour envoi : envoyez-les au bureau de contrôle avec leur bordereau.");
         else if (s is { Code: SituationPlans.Renvoyes, Dernier: { } renvoi } && dessin)
-            yield return new(PlansRenvoyes, 1, renvoi.CreatedAt, renvoi.Par, $"Plans {renvoi.Lettre} renvoyés par l'ingénieur d'exécution : {renvoi.Motif}");
+            yield return new(PlansRenvoyes, 1, renvoi.CreatedAt, renvoi.Par, $"Plans {renvoi.Lettre} {(renvoi.Niveau == ControlePlans.Dessin ? "non approuvés, à reprendre" : "renvoyés par l'ingénieur d'exécution")} : {renvoi.Motif}");
     }
 
     /// <summary>

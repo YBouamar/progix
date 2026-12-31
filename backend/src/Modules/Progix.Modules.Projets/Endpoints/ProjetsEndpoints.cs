@@ -99,11 +99,12 @@ public static class ProjetsEndpoints
             return Results.Ok(await ToDetail(p, partenaires) with { PeutModifier = await perimetre.PeutModifierAsync(user, PerimetreIngenieur.Projet, id) });
         });
 
-        g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapPost("/", async (ProjetInput input, ProjetsDbContext db, IPartenairesLookup partenaires, IUtilisateursLookup users, EtudesProjet etudes, ClaimsPrincipal user) =>
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             var (p, erreurs) = await CreerAsync(input, db, partenaires, users, user);
             if (p is null) return Results.ValidationProblem(erreurs);
+            await etudes.AffecterCreateurAsync(p, user);
             await tx.CommitAsync();
             return Results.Created($"/api/projets/{p.Id}", await ToDetail(p, partenaires));
         }).RequireAuthorization(Policies.Commercial);

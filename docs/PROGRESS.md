@@ -8,6 +8,10 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Ingénieur créateur affecté à l'étude (2026-12-31, branche `prod-bct`)
+
+- Fait : affectation automatique à la création d'un projet, test dans `PerimetreIngenieurTests`. Aucune migration. À reporter sur `refonte-interface`.
+
 ## Trame Excel des poutres (2026-12-31, branche `prod-bct`)
 
 - [décidé 2026-12-31, Yassine ; code] Fait : trame téléchargée et réimportée, devis et pré-exécution (`TramePoutres.cs`, `import-poutres.tsx`), fichier d'origine du client lu. Sans migration ni nouvelle route. Test : `PoutresTests`. Points à confirmer : BUSINESS_RULES.md, section 8, « Poutres ».

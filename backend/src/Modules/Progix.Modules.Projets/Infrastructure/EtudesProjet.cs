@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Progix.Modules.Projets.Domain;
@@ -140,6 +141,17 @@ public class EtudesProjet(ProjetsDbContext db, IUtilisateursLookup users, IEtude
         if (await PremierActifAsync(d, ct) is { } premier) await DefinirAsync(p.Id, premier, par, ct);
         // Une date limite déjà tenue ne met pas l'étude en retard.
         if (d.DateLimite is { } limite && EtatsDemande.Ouvertes.Contains(d.Etat)) await DaterAsync(p, limite, par, ct);
+    }
+
+    /// <summary>
+    /// Projet créé par un ingénieur (2026-12-31) : il en devient aussitôt l'ingénieur d'étude, dans la transaction de l'appelant. L'ingénieur en chef et la direction,
+    /// qui créent pour les autres, affectent eux-mêmes ; une demande du planning garde d'abord son propre ingénieur.
+    /// </summary>
+    public async Task AffecterCreateurAsync(Projet p, ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        if (!PerimetreIngenieur.Restreint(user) || await ActuelAsync(p.Id, ct) is not null) return;
+        await DefinirAsync(p.Id, new UtilisateurFiche(user.UserId(), user.UserName(), ""), user.UserName(), ct);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Un échec ici ne défait pas l'affectation : les brouillons reprennent aussi l'ingénieur du projet à leur enregistrement et à leur envoi.</summary>

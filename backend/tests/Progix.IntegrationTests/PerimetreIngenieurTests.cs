@@ -49,6 +49,26 @@ public class PerimetreIngenieurTests(BaseDeTest bd) : TestIntegration(bd)
         Assert.Empty(portee.ServiceProvider.GetServices<IContexteFichiers>().Select(c => c.Contexte).Where(c => !connus.Contains(c) && !libres.Contains(c)));
     }
 
+    // ---------- Créer un projet ----------
+
+    [FactIntegration]
+    public async Task Un_ingenieur_qui_cree_un_projet_en_devient_l_ingenieur_d_etude()
+    {
+        var client = await Prep.ClientAsync();
+        async Task<List<(string Fonction, Guid Id)>> CreerAsync(Session s)
+        {
+            var pid = (await s.PostOk("/api/projets", new { libelle = $"Projet {Preparation.Lettres()}", clientId = client, entite = "APT", typeConstruction = "immeuble" })).Id();
+            using var portee = Bd.Api.Services.CreateScope();
+            return portee.ServiceProvider.GetRequiredService<ProjetsDbContext>().Affectations.Where(a => a.ProjetId == pid && a.Fin == null).Select(a => new { a.Fonction, a.UserId }).ToList()
+                .Select(a => (a.Fonction, a.UserId)).ToList();
+        }
+        var (ing, id) = await CompteAsync(Roles.Ingenieur);
+        Assert.Equal([(Fonctions.IngenieurEtude, id)], await CreerAsync(ing));
+        // L'ingénieur en chef et la direction créent pour les autres : ils affectent eux-mêmes.
+        Assert.Empty(await CreerAsync((await CompteAsync(Roles.IngenieurChef)).S));
+        Assert.Empty(await CreerAsync(Dir));
+    }
+
     // ---------- Chaque route contrôlée ----------
 
     /// <summary>Projet avec une pièce de chaque genre, et un fichier sur chaque contexte.</summary>
@@ -254,9 +274,9 @@ public class PerimetreIngenieurTests(BaseDeTest bd) : TestIntegration(bd)
 
         foreach (var role in PerimetreProjets.RolesVoientTout)
             Assert.Equal(noms.Keys.Order(), (await Liste((await CompteAsync(role)).S)).Noms);
-        // Les autres fonctions ne voient pas un projet sans ingénieur.
+        // Les autres fonctions ne voient pas un projet sans ingénieur ; créé par un ingénieur, un projet en a un.
         var (logistique, _) = await CompteAsync(Roles.ResponsableLogistique);
-        Assert.Equal(new[] { "autre ingénieur", "exécution", "étude" }.Order(), (await Liste(logistique)).Noms);
+        Assert.Equal(new[] { "autre ingénieur", "créé par moi", "exécution", "étude" }.Order(), (await Liste(logistique)).Noms);
     }
 
     [FactIntegration]

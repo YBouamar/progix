@@ -77,6 +77,9 @@ public static class Policies
     /// <summary>Planning des demandes : affecter les ingénieurs et fixer la date limite (ingénieur en chef ajouté le 2026-12-24).</summary>
     public static readonly string[] RolesAffectationPlanning = [.. RolesDirection, Roles.IngenieurChef];
 
+    /// <summary>Étiquettes du planning (décidé le 2026-12-31) : les créer, les modifier, les supprimer, les poser et les retirer.</summary>
+    public static readonly string[] RolesEtiquettesPlanning = [.. RolesDirection, Roles.IngenieurChef];
+
     /// <summary>Étude d'un projet (2026-12-26) : affecter son ingénieur, fixer sa date de livraison, voir tous les projets en étude.</summary>
     public static readonly string[] RolesAffectationEtude = [.. RolesDirection, Roles.IngenieurChef];
 

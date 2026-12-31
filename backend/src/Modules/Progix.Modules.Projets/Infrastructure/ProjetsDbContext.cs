@@ -41,6 +41,8 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
     public DbSet<EnvoiBct> EnvoisBct => Set<EnvoiBct>();
     public DbSet<ControlePlans> ControlesPlans => Set<ControlePlans>();
     public DbSet<DemandePlanning> DemandesPlanning => Set<DemandePlanning>();
+    public DbSet<EtiquettePlanning> EtiquettesPlanning => Set<EtiquettePlanning>();
+    public DbSet<EtiquetteDemande> EtiquettesDemandes => Set<EtiquetteDemande>();
     public DbSet<IngenieurDemande> IngenieursDemandes => Set<IngenieurDemande>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -409,6 +411,20 @@ public class ProjetsDbContext(DbContextOptions<ProjetsDbContext> options) : DbCo
             b.Property(x => x.UserNom).HasMaxLength(200);
             b.Property(x => x.AffectePar).HasMaxLength(200);
             b.HasIndex(x => x.UserId);
+        });
+        builder.Entity<EtiquettePlanning>(b =>
+        {
+            b.ToTable("planning_etiquettes");
+            b.Property(x => x.Libelle).HasMaxLength(EtiquettePlanning.LibelleMax);
+            b.Property(x => x.Couleur).HasMaxLength(20);
+        });
+        builder.Entity<EtiquetteDemande>(b =>
+        {
+            b.ToTable("demandes_planning_etiquettes");
+            b.HasKey(x => new { x.DemandeId, x.EtiquetteId });
+            b.HasIndex(x => x.EtiquetteId);
+            b.HasOne<DemandePlanning>().WithMany().HasForeignKey(x => x.DemandeId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<EtiquettePlanning>().WithMany().HasForeignKey(x => x.EtiquetteId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<RemarqueTrace>(b =>
         {

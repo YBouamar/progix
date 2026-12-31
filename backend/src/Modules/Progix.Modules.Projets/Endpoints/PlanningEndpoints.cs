@@ -28,20 +28,24 @@ public static class PlanningEndpoints
     private const string LigneDepassee = "Cette demande vient d'être modifiée par une autre personne. Vérifiez la ligne, puis recommencez.";
     private const string AffectationReservee = "Seuls le chef de projet, le directeur et l'ingénieur en chef affectent les ingénieurs et fixent la date limite.";
 
-    private static IResult Interdit(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
+    internal static IResult Interdit(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status403Forbidden);
 
     public static void Map(IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/planning").WithTags("Planning").RequireAuthorization();
 
-        g.MapGet("/referentiel", async (AccesPlanning acces, IUtilisateursLookup users, ClaimsPrincipal user) =>
+        g.MapGet("/referentiel", async (ProjetsDbContext db, AccesPlanning acces, IUtilisateursLookup users, ClaimsPrincipal user) =>
         {
             var actifs = (await users.ParRolesAsync(EtudeProjet.RolesIngenieur)).DistinctBy(u => u.Id).ToList();
             // Un ingénieur désactivé garde ses demandes : il sert encore au filtre, sans être proposé à l'affectation.
             var affectes = await acces.Visibles(user).AsNoTracking().SelectMany(d => d.Ingenieurs).Select(i => new { i.UserId, i.UserNom }).Distinct().ToListAsync();
             var anciens = affectes.Where(a => actifs.All(u => u.Id != a.UserId)).DistinctBy(a => a.UserId);
+            var gererEtiquettes = await acces.NiveauAsync(user) >= Habilitations.Ecriture && AccesPlanning.Etiquette(user);
+            var etiquettes = await db.EtiquettesPlanning.AsNoTracking().OrderBy(e => e.CreatedAt).ThenBy(e => e.Libelle)
+                .Select(e => new { id = e.Id, libelle = e.Libelle, couleur = e.Couleur, demandes = db.EtiquettesDemandes.Count(x => x.EtiquetteId == e.Id) }).ToListAsync();
             return Results.Ok(new
             {
+                etiquettes, gererEtiquettes,
                 ingenieurs = actifs.Select(u => new { id = u.Id, nom = u.Nom, actif = true }).Concat(anciens.Select(a => new { id = a.UserId, nom = a.UserNom, actif = false })),
                 commerciaux = await ProjetsEndpoints.CommerciauxProposesAsync(users),
                 entites = Entites.Labels.Select(e => new { code = e.Key, label = e.Value }),
@@ -52,7 +56,7 @@ public static class PlanningEndpoints
         // Liste groupée par date limite, celles sans date d'abord, filtrée par limiteDu, limiteAu ou quand (retard, aujourdhui, semaine, sans_date).
         // « page=0 » rend la page où tombe la première demande d'aujourd'hui ou après (la première s'il n'y en a pas).
         // Avec « du » et « au », les demandes de la période (agenda) et à part celles qui n'ont pas de date.
-        g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, string? q,
+        g.MapGet("/", async (ProjetsDbContext db, AccesPlanning acces, IFichiersLookup fichiers, ClaimsPrincipal user, string? etat, string? alerte, Guid? ingenieur, string? entite, Guid? etiquette, string? q,
             string? quand, DateOnly? limiteDu, DateOnly? limiteAu, DateOnly? du, DateOnly? au, int page = 1, int pageSize = 50) =>
         {
             pageSize = Math.Clamp(pageSize, 1, 100);
@@ -61,6 +65,7 @@ public static class PlanningEndpoints
             var query = acces.Visibles(user).AsNoTracking();
             if (ingenieur is Guid ing) query = query.Where(d => d.Ingenieurs.Any(i => i.UserId == ing));
             if (!string.IsNullOrWhiteSpace(entite)) query = query.Where(d => d.Entite == entite);
+            if (etiquette is Guid et) query = query.Where(d => db.EtiquettesDemandes.Any(x => x.DemandeId == d.Id && x.EtiquetteId == et));
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var like = $"%{q.Trim()}%";
@@ -330,6 +335,7 @@ public static class PlanningEndpoints
         // Devenue un projet, la demande montre les documents du projet.
         var siens = await fichiers.NombresAsync(DemandePlanning.Contexte, demandes.Where(d => d.ProjetId is null).Select(d => d.Id).ToList());
         var duProjet = await fichiers.NombresAsync(FichiersProjet.Nom, projetIds);
+        var etiquettes = await EtiquettesPlanningEndpoints.PoseesAsync(db, demandes.Select(d => d.Id).ToList());
         var jour = HeureMaroc.Aujourdhui;
         return demandes.Select(d => (object)new
         {
@@ -338,6 +344,7 @@ public static class PlanningEndpoints
             id = d.Id, libelle = d.Libelle, client = d.Client, ville = d.Ville, commercial = d.CommercialNom, entite = d.Entite, dateEntree = d.DateEntree, dateLimite = d.DateLimite,
             etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat], alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, jour), envoyeeLe = d.EnvoyeeLe, aValider = d.RefusValider() is null, remarque = d.Remarque,
             ingenieurs = d.Ingenieurs.OrderBy(i => i.Ordre).Select(i => new { id = i.UserId, nom = i.UserNom }),
+            etiquettes = etiquettes[d.Id],
             fichiers = d.ProjetId is Guid p ? duProjet.GetValueOrDefault(p) : siens.GetValueOrDefault(d.Id),
             projet = d.ProjetId is Guid pid ? projets.GetValueOrDefault(pid) : null,
         }).ToList();
@@ -351,8 +358,10 @@ public static class PlanningEndpoints
         var ecrit = await acces.NiveauAsync(user) >= SharedKernel.Habilitations.Ecriture;
         var dirige = ecrit && AccesPlanning.Dirige(user);
         var travaille = ecrit && AccesPlanning.Travaille(user, d);
+        var etiquettes = (await EtiquettesPlanningEndpoints.PoseesAsync(db, [d.Id]))[d.Id];
         return new
         {
+            etiquettes,
             id = d.Id, version = d.Version, libelle = d.Libelle, description = d.Description, ville = d.Ville, client = d.Client, commercialId = d.CommercialId, commercial = d.CommercialNom,
             entite = d.Entite, entiteLabel = d.Entite is null ? null : Entites.Labels.GetValueOrDefault(d.Entite, d.Entite), dateEntree = d.DateEntree, remarque = d.Remarque,
             dateLimite = d.DateLimite, alerte = AlerteDemande.Pour(d.DateLimite, d.Etat, HeureMaroc.Aujourdhui), etat = d.Etat, etatLabel = EtatsDemande.Labels[d.Etat],
@@ -368,6 +377,7 @@ public static class PlanningEndpoints
                 commencer = travaille && d.RefusCommencer() is null, envoyer = travaille && d.RefusEnvoyer() is null, annulerEnvoi = dirige && d.RefusAnnulerEnvoi() is null,
                 valider = dirige && d.RefusValider() is null, annulerValidation = dirige && d.RefusAnnulerValidation() is null,
                 annuler = dirige && d.RefusAnnuler() is null, retablir = dirige && d.RefusRetablir() is null,
+                etiqueter = ecrit && AccesPlanning.Etiquette(user) && d.RefusModifier() is null,
                 transformer = travaille && d.RefusTransformer() is null && await habilitations.NiveauAsync(user, SharedKernel.Habilitations.GestionProjets) >= SharedKernel.Habilitations.Ecriture,
             },
         };

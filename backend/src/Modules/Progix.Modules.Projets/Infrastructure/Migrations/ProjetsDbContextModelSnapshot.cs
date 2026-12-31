@@ -785,6 +785,48 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.ToTable("etape_traces", "projets");
                 });
 
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtiquetteDemande", b =>
+                {
+                    b.Property<Guid>("DemandeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EtiquetteId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("DemandeId", "EtiquetteId");
+
+                    b.HasIndex("EtiquetteId");
+
+                    b.ToTable("demandes_planning_etiquettes", "projets");
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtiquettePlanning", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Couleur")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Libelle")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("planning_etiquettes", "projets");
+                });
+
             modelBuilder.Entity("Progix.Modules.Projets.Domain.FicheAutoControle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2174,6 +2216,21 @@ namespace Progix.Modules.Projets.Infrastructure.Migrations
                     b.HasOne("Progix.Modules.Projets.Domain.Dalle", null)
                         .WithMany()
                         .HasForeignKey("DalleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Progix.Modules.Projets.Domain.EtiquetteDemande", b =>
+                {
+                    b.HasOne("Progix.Modules.Projets.Domain.DemandePlanning", null)
+                        .WithMany()
+                        .HasForeignKey("DemandeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Progix.Modules.Projets.Domain.EtiquettePlanning", null)
+                        .WithMany()
+                        .HasForeignKey("EtiquetteId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

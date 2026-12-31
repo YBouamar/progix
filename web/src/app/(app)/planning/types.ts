@@ -5,7 +5,10 @@ export type Alerte = "aucune" | "proche" | "retard";
 export type Etat = "a_affecter" | "affectee" | "en_cours" | "envoyee" | "validee" | "annulee";
 export type ProjetLie = { id: string; code: string; libelle: string; supprime: boolean };
 
+export type Etiquette = { id: string; libelle: string; couleur: string };
+
 export type Demande = {
+  etiquettes: Etiquette[];
   id: string; libelle: string; client: string | null; ville: string | null; commercial: string | null; entite: string | null;
   dateEntree: string; dateLimite: string | null; etat: Etat; etatLabel: string; alerte: Alerte; envoyeeLe: string | null; /** Envoyée ou devenue un projet : attend le chef de projet ou le directeur. */ aValider: boolean; remarque: string | null;
   ingenieurs: { id: string; nom: string }[]; fichiers: number; projet: ProjetLie | null;
@@ -18,7 +21,7 @@ export type DemandeDetail = Omit<Demande, "ingenieurs" | "fichiers" | "modifier"
   ingenieurs: { id: string; nom: string; affecteLe: string; affectePar: string }[];
   creePar: string; creeLe: string; commenceLe: string | null; commencePar: string | null; envoyeePar: string | null; envoyeeParDevis: boolean;
   valideeLe: string | null; valideePar: string | null; annuleeLe: string | null; annuleePar: string | null; annulationMotif: string | null; transformeeLe: string | null; transformeePar: string | null;
-  gestes: Record<"modifier" | "affecter" | "commencer" | "envoyer" | "annulerEnvoi" | "valider" | "annulerValidation" | "annuler" | "retablir" | "transformer", boolean>;
+  gestes: Record<"modifier" | "affecter" | "commencer" | "envoyer" | "annulerEnvoi" | "valider" | "annulerValidation" | "annuler" | "retablir" | "transformer" | "etiqueter", boolean>;
 };
 
 type Compteurs = { retard: number; proche: number; aAffecter: number; aValider: number };
@@ -26,6 +29,7 @@ export type ListeDemandes = { items: Demande[]; groupes: GroupeJour[]; total: nu
 export type AgendaDemandes = { items: Demande[]; sansDate: Demande[]; compteurs: Compteurs; aujourdhui: string };
 
 export type ReferentielPlanning = {
+  etiquettes: (Etiquette & { demandes: number })[]; gererEtiquettes: boolean;
   ingenieurs: { id: string; nom: string; actif: boolean }[]; commerciaux: CommercialPropose[];
   entites: { code: string; label: string }[]; etats: { code: string; label: string }[];
 };

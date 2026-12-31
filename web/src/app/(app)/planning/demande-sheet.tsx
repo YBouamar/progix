@@ -18,6 +18,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { ProjetSheet } from "../projets/projet-sheet";
 import type { Referentiel } from "../projets/types";
 import { DemandeForm } from "./demande-form";
+import { EtiquettesDemande } from "./etiquettes";
 import { TEXTE_ALERTE, TON_ETAT, type DemandeDetail, type ReferentielPlanning } from "./types";
 
 /** Panneau d'une demande : état, gestes, affectation, informations et fichiers. */
@@ -37,7 +38,7 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
   const charger = useCallback(() => api<DemandeDetail>(`/planning/${id}`).then((x) => { setD(x); setErreur(""); })
     .catch((e) => { setErreur(e instanceof ApiError && e.status === 404 ? "Cette demande n'existe pas, ou elle ne vous est pas ouverte." : e instanceof ApiError ? e.message : "Chargement impossible."); if (e instanceof ApiError && e.status === 404) setD(null); }), [id]);
   useEffect(() => { void charger(); }, [charger]);
-  const { enAttente, actualiser } = useActualisation([`DemandePlanning:${id}`, `cible:${id}`], (dIci) => { void charger(); if (!dIci) setFichiers((n) => n + 1); },
+  const { enAttente, actualiser } = useActualisation([`DemandePlanning:${id}`, `cible:${id}`, "type:EtiquettePlanning"], (dIci) => { void charger(); if (!dIci) setFichiers((n) => n + 1); },
     { retenir: () => affectationModifiee || edition || !!projet });
 
   async function agir(chemin: string, corps?: object) {
@@ -91,6 +92,8 @@ export function DemandeSheet({ id, referentiel, aujourdhui, manques, onClose }: 
               {d.aValider && <Badge>À valider</Badge>}
               <span className="text-[13px] text-secondaire">{!d.dateLimite ? "Sans date limite" : ["envoyee", "validee", "annulee"].includes(d.etat) ? `Date limite : ${formatDate(d.dateLimite)}` : `À envoyer le ${formatDate(d.dateLimite)} au plus tard`}</span>
             </div>
+
+            <EtiquettesDemande d={d} referentiel={referentiel} onSaved={setD} />
 
             {d.etat === "annulee" && (
               <div className="rounded-lg border border-bordure-forte bg-fond px-4 py-3">

@@ -17,6 +17,9 @@ public class AccesPlanning(ProjetsDbContext db, IHabilitations habilitations)
     /// <summary>Affecter les ingénieurs, fixer la date limite, voir toutes les demandes et recevoir leurs alertes : les mêmes et l'ingénieur en chef.</summary>
     public static bool Affecte(ClaimsPrincipal user) => user.AUnRole(Policies.RolesAffectationPlanning);
 
+    /// <summary>Gérer les étiquettes et les poser sur les demandes ; les autres les voient seulement.</summary>
+    public static bool Etiquette(ClaimsPrincipal user) => user.AUnRole(Policies.RolesEtiquettesPlanning);
+
     /// <summary>Commencer, envoyer, transformer : l'ingénieur affecté, le chef de projet et le directeur.</summary>
     public static bool Travaille(ClaimsPrincipal user, DemandePlanning d) => Dirige(user) || d.Ingenieurs.Any(i => i.UserId == user.UserId());
 

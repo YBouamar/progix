@@ -8,6 +8,11 @@ Remplace `docs/AVANCEMENT.md` et `TODO.md` (2026-10-06), gardés comme historiqu
 
 
 
+## Planning : étiquettes de couleur (2026-12-31, branche `prod-bct`)
+
+- [décidé 2026-12-31, Yassine ; code] Fait : étiquettes (quatre d'office, palette fixe), fenêtre « Étiquettes », pose depuis la fiche, rectangles dans la liste et les cartes, repères dans l'agenda, filtre. Réservé à l'ingénieur en chef, au chef de projet et au directeur. Migration `EtiquettesPlanning`. Test : `EtiquettesPlanningTests`. Points à confirmer : BUSINESS_RULES.md, section du planning.
+- À reporter sur `refonte-interface`.
+
 ## Compte dessinateur créé par le dessinateur en chef (2026-12-31, branche `prod-bct`)
 
 - [décidé 2026-12-31, Yassine ; code] Fait : `POST /api/personnel` accepte un mot de passe pour un dessinateur, bouton « Nouveau dessinateur » (Exécution, équipe, choix d'un dessinateur). Sans migration. Test : `CompteDessinateurTests`. Points à confirmer : BUSINESS_RULES.md, section de l'exécution.

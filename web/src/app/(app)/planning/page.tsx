@@ -2,7 +2,7 @@
 
 import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronUp, List, Paperclip, Pencil, Plus, Search } from "lucide-react";
+import { CalendarDays, ChevronUp, List, Paperclip, Pencil, Plus, Search, Tags } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { peutEcrire, useAuth } from "@/lib/auth";
 import { useListeStable } from "@/lib/liste-stable";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { DemandeForm } from "./demande-form";
 import { DemandeSheet } from "./demande-sheet";
+import { Bandes, GestionEtiquettes, Marques } from "./etiquettes";
 import { TEXTE_ALERTE, TON_ETAT, type AgendaDemandes, type Demande, type DemandeDetail, type ListeDemandes, type ReferentielPlanning } from "./types";
 
 const PAGE = 50;
@@ -49,6 +50,8 @@ function Planning() {
   const [entre, setEntre] = useState({ du: "", au: "" });
   const [ingenieur, setIngenieur] = useState("");
   const [entite, setEntite] = useState("");
+  const [etiquette, setEtiquette] = useState("");
+  const [gestion, setGestion] = useState(false);
   const [saisie, setSaisie] = useState("");
   const [q, setQ] = useState("");
   /** 0 : la page où tombe aujourd'hui, choisie par l'API. */
@@ -85,7 +88,7 @@ function Planning() {
     // Seule la dernière lecture demandée s'affiche, quel que soit l'ordre des réponses.
     const n = ++lecture.current;
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, q, ...(vue === "agenda" ? { du, au } : { quand: quand === "periode" ? "" : quand, limiteDu: quand === "periode" ? entre.du : "", limiteAu: quand === "periode" ? entre.au : "", page: String(page || pageDuJour.current), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ etat, alerte, ingenieur, entite, etiquette, q, ...(vue === "agenda" ? { du, au } : { quand: quand === "periode" ? "" : quand, limiteDu: quand === "periode" ? entre.du : "", limiteAu: quand === "periode" ? entre.au : "", page: String(page || pageDuJour.current), pageSize: String(PAGE) }) })) if (v) p.set(k, v);
     try {
       const r = await api<ListeDemandes | AgendaDemandes>(`/planning?${p}`);
       if (n !== lecture.current) return;
@@ -98,10 +101,10 @@ function Planning() {
       }
       setErreur("");
     } catch (e) { if (n === lecture.current) setErreur(e instanceof ApiError ? e.message : "Chargement impossible."); }
-  }, [vue, etat, alerte, quand, entre, ingenieur, entite, q, page, du, au, montrer]);
+  }, [vue, etat, alerte, quand, entre, ingenieur, entite, etiquette, q, page, du, au, montrer]);
   useEffect(() => { void charger(); }, [charger]);
   useEffect(() => { const t = setInterval(() => void charger(), RELECTURE); return () => clearInterval(t); }, [charger]);
-  useActualisation((s) => s.includes("type:DemandePlanning") || s.includes("type:Fichier"), () => { void charger(); void chargerRef(); }, { forcer: true });
+  useActualisation((s) => s.includes("type:DemandePlanning") || s.includes("type:EtiquettePlanning") || s.includes("type:Fichier"), () => { void charger(); void chargerRef(); }, { forcer: true });
 
   useLayoutEffect(() => {
     if (vue !== "liste" || !liste || cible.current !== liste) return;
@@ -121,7 +124,9 @@ function Planning() {
   const ouvrir = (id: string) => router.push(`/planning?demande=${id}`, { scroll: false });
   const courante = page || liste?.page || 1;
   const pages = liste ? Math.max(1, Math.ceil(liste.total / PAGE)) : 1;
-  const filtree = !!(q || ingenieur || entite || alerte || quand || etat !== "au_planning");
+  // Une étiquette supprimée ailleurs ne doit pas rester choisie dans le filtre.
+  useEffect(() => { if (etiquette && ref && !ref.etiquettes.some((e) => e.id === etiquette)) { setEtiquette(""); auJour(); } }, [ref, etiquette]);
+  const filtree = !!(q || ingenieur || entite || etiquette || alerte || quand || etat !== "au_planning");
   const choisirQuand = (v: string) => { setAlerte(v === "retard" ? v : ""); setQuand(v === "retard" ? "" : v); if (v === "retard") setEtat("au_planning"); auJour(); };
   const modifier = (id: string) => { api<DemandeDetail>(`/planning/${id}`).then(setEdition).catch((e) => setErreur(e instanceof ApiError ? e.message : "Chargement impossible.")); };
 
@@ -133,7 +138,7 @@ function Planning() {
     { cle: "a_valider", label: "À valider", nb: compteurs?.aValider ?? 0, actif: etat === "a_valider", ton: "border-vert-texte/40 bg-vert-fond text-vert-texte", choix: () => { filtre(etat === "a_valider" ? "au_planning" : "a_valider", setEtat); setAlerte(""); setQuand(""); } },
   ];
   const enEvenement = (d: Demande): EvenementAgenda => ({
-    cle: d.id, jour: d.dateLimite, titre: d.libelle, detail: [TEXTE_ALERTE[d.alerte] || d.etatLabel, d.aValider ? "à valider" : "", d.ingenieurs.map((i) => i.nom).join(", ")].filter(Boolean).join(" · "),
+    cle: d.id, jour: d.dateLimite, titre: d.libelle, marques: d.etiquettes.length > 0 ? <Marques liste={d.etiquettes} /> : undefined, detail: [TEXTE_ALERTE[d.alerte] || d.etatLabel, d.aValider ? "à valider" : "", d.ingenieurs.map((i) => i.nom).join(", ")].filter(Boolean).join(" · "),
     ton: d.alerte !== "aucune" ? d.alerte : d.etat === "envoyee" || d.etat === "validee" ? "envoyee" : d.etat === "annulee" ? d.etat : "autre", barre: d.etat === "annulee", onOuvrir: () => ouvrir(d.id),
   });
 
@@ -150,7 +155,8 @@ function Planning() {
             </button>
           ))}
         </div>
-        {ecriture && <Button className="ml-auto max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg" disabled={!ref} onClick={() => setCreation(true)}><Plus size={16} />Nouvelle demande</Button>}
+        {ref?.gererEtiquettes && <Button variant="outline" className="ml-auto max-md:h-11" onClick={() => setGestion(true)}><Tags size={16} />Étiquettes</Button>}
+        {ecriture && <Button className={cn(!ref?.gererEtiquettes && "ml-auto", "max-md:fixed max-md:bottom-[calc(72px+max(env(safe-area-inset-bottom),8px))] max-md:right-4 max-md:z-20 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:shadow-lg")} disabled={!ref} onClick={() => setCreation(true)}><Plus size={16} />Nouvelle demande</Button>}
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3 md:flex md:flex-wrap md:items-center">
@@ -178,6 +184,12 @@ function Planning() {
           <option value="">Ingénieur : tous</option>
           {ref?.ingenieurs.map((i) => <option key={i.id} value={i.id}>{i.nom}{i.actif ? "" : " (inactif)"}</option>)}
         </Select>
+        {ref && (ref.etiquettes.length > 0 || etiquette) && (
+          <Select className="max-md:pl-2 max-md:pr-5 md:w-auto md:max-w-64" aria-label="Filtrer par étiquette" value={etiquette} onChange={(e) => filtre(e.target.value, setEtiquette)}>
+            <option value="">Étiquette : toutes</option>
+            {ref.etiquettes.map((e) => <option key={e.id} value={e.id}>{e.libelle}</option>)}
+          </Select>
+        )}
         {vue === "liste" && quand === "periode" && (
           <div className="col-span-2 grid grid-cols-2 gap-3 md:flex md:w-full" data-sans-saisie>
             <Field label="Date limite du" className="md:w-44"><Input type="date" value={entre.du} onChange={(e) => { setEntre({ ...entre, du: e.target.value }); auDebut(); }} /></Field>
@@ -228,6 +240,7 @@ function Planning() {
           }} />
       )}
       {edition && ref && <DemandeForm demande={edition} referentiel={ref} aujourdhui={aujourdhui} onClose={() => setEdition(null)} onSaved={() => { setEdition(null); void charger(); }} />}
+      {gestion && ref && <GestionEtiquettes referentiel={ref} onChange={async () => { await chargerRef(); await charger(); }} onClose={() => setGestion(false)} />}
       {ouverte && ref && <DemandeSheet key={ouverte} id={ouverte} referentiel={ref} aujourdhui={aujourdhui} manques={manques?.id === ouverte ? manques.noms : []} onClose={() => router.replace("/planning", { scroll: false })} />}
     </div>
   );
@@ -285,7 +298,8 @@ function Cartes({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
           <h2 className="mb-2"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></h2>
           <ul className="space-y-2">
             {items.map((d) => (
-              <li key={d.id} className={cn("rounded-xl border border-l-4 border-bordure bg-white", d.alerte === "retard" ? "border-l-rouge-vif" : d.alerte === "proche" ? "border-l-gaine" : "border-l-bordure")}>
+              <li key={d.id} className={cn("relative overflow-hidden rounded-xl border border-l-4 border-bordure bg-white", d.etiquettes.length > 0 && "pl-2", d.alerte === "retard" ? "border-l-rouge-vif" : d.alerte === "proche" ? "border-l-gaine" : "border-l-bordure")}>
+                <Bandes liste={d.etiquettes} className="left-0.5 w-2" />
                 <button type="button" onClick={() => onOuvrir(d.id)} className="block w-full cursor-pointer px-4 pb-2 pt-3 text-left">
                   <Situation d={d} />
                   <span className="mt-1 block font-semibold break-words">{d.libelle}</span>
@@ -329,7 +343,8 @@ function Tableau({ liste, onOuvrir, onModifier, ...date }: ActionsListe) {
               <tr data-jour={g.date ?? undefined} className="scroll-mt-20 bg-fond"><th scope="rowgroup" colSpan={11} className="px-3 py-2 text-left"><TitreGroupe g={g} montrees={items.length} aujourdhui={liste.aujourdhui} unite="demande" sansDate="Sans date limite" /></th></tr>
               {items.map((d) => (
                 <tr key={d.id} onClick={() => onOuvrir(d.id)} className="cursor-pointer align-top hover:bg-fond">
-                  <td className="min-w-[180px] px-3 py-3">
+                  <td className="relative min-w-[180px] py-3 pl-4 pr-3">
+                    <Bandes liste={d.etiquettes} />
                     <button type="button" onClick={(e) => { e.stopPropagation(); onOuvrir(d.id); }} className="cursor-pointer text-left font-semibold break-words hover:underline">{d.libelle}</button>
                     {(d.ville || d.projet) && <div className="text-[12px] text-secondaire">{[d.ville, d.projet?.code].filter(Boolean).join(" · ")}</div>}
                   </td>

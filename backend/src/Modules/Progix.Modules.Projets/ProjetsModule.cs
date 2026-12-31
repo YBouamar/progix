@@ -21,6 +21,7 @@ public class ProjetsModule : IModule
     {
         ProjetsEndpoints.Map(app);
         PlanningEndpoints.Map(app);
+        EtiquettesPlanningEndpoints.Map(app);
         AvisPlanningEndpoints.Map(app);
         ProjetPartenairesEndpoints.Map(app);
         RemarquesEndpoints.Map(app);
